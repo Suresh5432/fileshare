@@ -1,8 +1,8 @@
 use anyhow::{Result, bail};
 use clap::{Parser, Subcommand};
-use core::ShareEngine;
 use crypto::{decrypt_chunk, encrypt_chunk, merkle_root};
 use proto::{Bitmap, ChunkIndex, RecipientKey, WireMessage};
+use sharely_core::ShareEngine;
 use std::io::Write;
 use std::path::PathBuf;
 use transport::{Connection, TcpConnection, TcpTransport};

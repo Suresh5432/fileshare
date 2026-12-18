@@ -24,6 +24,7 @@ impl ShareEngine {
         chunk_size: u32,
         share_id: ShareId,
     ) -> Result<(ShareHeader, Vec<[u8; 32]>, KeyBytes)> {
+        anyhow::ensure!(chunk_size > 0, "chunk size must be greater than zero");
         let data = std::fs::read(source)?;
         let mut hashes = Vec::new();
         let key = random_key();
@@ -73,6 +74,13 @@ impl ShareEngine {
             .store
             .load_bitmap(share_id)?
             .unwrap_or_else(|| Bitmap::new(0)))
+    }
+
+    pub fn resume_bitmap_for(&self, share_id: &ShareId, chunk_count: u32) -> Result<Bitmap> {
+        Ok(self
+            .store
+            .load_bitmap(share_id)?
+            .unwrap_or_else(|| Bitmap::new(chunk_count)))
     }
 
     pub fn mark_chunk_received(

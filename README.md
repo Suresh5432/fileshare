@@ -11,6 +11,7 @@ greenfield Phase 1 workspace described in `docs/build-design.md`.
 - `transport`: transport and in-memory connection adapters
 - `core`: share engine and resume state
 - `cli`: `sharely send`, `receive`, `peers` and `bench`
+- `ffi`: UniFFI facade for Kotlin and other native clients
 
 ## Build and test
 
@@ -25,4 +26,16 @@ cargo test --workspace
 echo "hello" >/tmp/share.txt
 cargo run -p sharely -- send /tmp/share.txt --chunk-size 1024
 cargo run -p sharely -- bench --bytes 1048576
+```
+
+## Kotlin bindings
+
+The UniFFI facade exposes `SharelyClient` for creating file-share metadata and querying
+missing chunk ranges. Regenerate the checked-in Kotlin bindings with:
+
+```sh
+cargo build -p sharely-ffi
+cargo run -p sharely-ffi --bin uniffi-bindgen -- generate \
+  --library target/debug/libsharely_ffi.so \
+  --language kotlin --no-format --out-dir bindings/kotlin
 ```

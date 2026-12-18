@@ -6,6 +6,7 @@ members = [
     "crates/transport",
     "crates/core",
     "crates/cli",
+    "crates/ffi",
 ]
 resolver = "3"
 
@@ -18,4 +19,6 @@ postcard = { version = "1", features = ["alloc"] }
 rand = "0.9"
 rusqlite = { version = "0.32", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+uniffi = { version = "0.33", features = ["cli"] }
 zeroize = { version = "1", features = ["derive"] }
