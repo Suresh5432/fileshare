@@ -15,11 +15,12 @@ greenfield Phase 1 workspace described in `docs/build-design.md`.
 - `server`: Axum service bootstrap, PostgreSQL migrations, and health endpoints
 
 The Iroh transport path is opt-in. `IrohTransport` and `AsyncConnection` integrate with
-`ShareEngine`'s async file send/receive methods; the CLI and Android FFI still use TCP.
-Run `cargo test -p sharely-core --features iroh-transport` for a loopback file transfer. The
-default endpoint uses Iroh's N0 relay service; the integration test uses direct addresses.
-Iroh's generated endpoint key is not linked to Sharely's device identity, and self-hosted
-relay configuration and cross-platform builds have not been validated.
+`ShareEngine`'s async file send/receive methods, and the CLI supports it with `--iroh`.
+Android FFI still uses TCP. Run `cargo test -p sharely --features iroh-transport` to verify
+the CLI build and `cargo test -p sharely-core --features iroh-transport` for a loopback file
+transfer. The default endpoint uses Iroh's N0 relay service; the core integration test uses
+direct addresses. Iroh's generated endpoint key is not linked to Sharely's device identity,
+and self-hosted relay configuration and cross-platform builds have not been validated.
 
 ## Build and test
 
@@ -41,6 +42,16 @@ echo "hello" >/tmp/share.txt
 cargo run -p sharely -- send /tmp/share.txt --chunk-size 1024
 cargo run -p sharely -- bench --bytes 1048576
 ```
+
+For an Iroh transfer, start a receiver and use its printed endpoint ID as the peer:
+
+```sh
+cargo run -p sharely --features iroh-transport -- listen --iroh --output /tmp/received.txt
+cargo run -p sharely --features iroh-transport -- send /tmp/share.txt --iroh --peer <endpoint-id>
+```
+
+The CLI still uses TCP unless `--iroh` is supplied. Iroh CLI transfers are experimental and
+do not yet authenticate endpoint IDs against Sharely device identities.
 
 ## Kotlin bindings
 
