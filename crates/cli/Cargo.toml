@@ -12,3 +12,6 @@ anyhow = { workspace = true }
 blake3 = { workspace = true }
 clap = { workspace = true }
 core = { path = "../core" }
+crypto = { path = "../crypto" }
+proto = { path = "../proto" }
+transport = { path = "../transport" }

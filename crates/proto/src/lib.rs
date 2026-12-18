@@ -125,6 +125,11 @@ pub enum WireMessage {
         share_id: ShareId,
         signed: Vec<u8>,
     },
+    ChunkData {
+        share_id: ShareId,
+        index: u32,
+        ciphertext: Vec<u8>,
+    },
     Cancel {
         share_id: ShareId,
         reason: String,
