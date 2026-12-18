@@ -212,6 +212,20 @@ impl ShareEngine {
         output: &Path,
         key: &KeyBytes,
     ) -> Result<ShareHeader> {
+        self.receive_file_with_key_resolver(connection, output, |_| Ok(*key))
+            .await
+    }
+
+    pub async fn receive_file_with_key_resolver<C, F>(
+        &self,
+        connection: &mut C,
+        output: &Path,
+        key_resolver: F,
+    ) -> Result<ShareHeader>
+    where
+        C: AsyncConnection,
+        F: FnOnce(&ShareHeader) -> Result<KeyBytes>,
+    {
         let header = match connection.receive().await? {
             Some(WireMessage::Offer { header }) => header,
             message => anyhow::bail!("expected Offer, received {message:?}"),
@@ -224,7 +238,8 @@ impl ShareEngine {
             "chunk size exceeds the transport frame limit"
         );
 
-        self.save_received_header(&header, key, output.to_string_lossy().as_ref())?;
+        let key = key_resolver(&header)?;
+        self.save_received_header(&header, &key, output.to_string_lossy().as_ref())?;
         let bitmap = self.resume_bitmap_for(&header.id, header.chunk_count)?;
         let missing_ranges = bitmap.missing_ranges(header.chunk_count);
         connection
@@ -269,7 +284,7 @@ impl ShareEngine {
                 "ciphertext exceeds the declared chunk size"
             );
             let plaintext = decrypt_chunk(
-                key,
+                &key,
                 &header.id,
                 index,
                 index + 1 == header.chunk_count,
@@ -384,7 +399,17 @@ mod iroh_transfer_tests {
             let receive = async {
                 let mut connection = receiver.accept().await?;
                 let result = receiver_engine
-                    .receive_file(&mut connection, &output, &key)
+                    .receive_file_with_key_resolver(&mut connection, &output, |header| {
+                        let wrapped_key = header
+                            .recipients
+                            .first()
+                            .map(|recipient| recipient.wrapped_key.as_slice())
+                            .ok_or_else(|| anyhow::anyhow!("share has no recipient key"))?;
+                        let key: KeyBytes = wrapped_key
+                            .try_into()
+                            .map_err(|_| anyhow::anyhow!("invalid content key length"))?;
+                        Ok(key)
+                    })
                     .await?;
                 let _ = release_receiver.await;
                 Ok::<_, anyhow::Error>(result)

@@ -3548,6 +3548,7 @@ dependencies = [
  "crypto",
  "proto",
  "sharely-core",
+ "tokio",
  "transport",
 ]
 

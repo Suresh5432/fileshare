@@ -7,6 +7,9 @@ edition = "2024"
 name = "sharely"
 path = "src/main.rs"
 
+[features]
+iroh-transport = ["sharely-core/iroh-transport", "transport/iroh-transport", "dep:tokio"]
+
 [dependencies]
 anyhow = { workspace = true }
 blake3 = { workspace = true }
@@ -15,3 +18,4 @@ sharely-core = { path = "../core" }
 crypto = { path = "../crypto" }
 proto = { path = "../proto" }
 transport = { path = "../transport" }
+tokio = { workspace = true, optional = true }

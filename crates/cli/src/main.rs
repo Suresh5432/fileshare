@@ -25,6 +25,8 @@ enum Command {
         database: PathBuf,
         #[arg(long)]
         peer: Option<String>,
+        #[arg(long)]
+        iroh: bool,
     },
     Receive {
         share_id: String,
@@ -43,6 +45,8 @@ enum Command {
         output: PathBuf,
         #[arg(long, default_value = "sharely.sqlite")]
         database: PathBuf,
+        #[arg(long)]
+        iroh: bool,
     },
 }
 
@@ -54,7 +58,20 @@ fn main() -> Result<()> {
             chunk_size,
             database,
             peer,
+            iroh,
         } => {
+            if iroh {
+                #[cfg(feature = "iroh-transport")]
+                {
+                    let runtime = tokio::runtime::Builder::new_multi_thread()
+                        .enable_all()
+                        .build()?;
+                    runtime.block_on(send_iroh(file, chunk_size, database, peer))?;
+                    return Ok(());
+                }
+                #[cfg(not(feature = "iroh-transport"))]
+                bail!("Iroh support is disabled; rebuild with --features iroh-transport");
+            }
             let engine = ShareEngine::open(database)?;
             let mut id = [0u8; 16];
             id.copy_from_slice(&blake3::hash(file.to_string_lossy().as_bytes()).as_bytes()[..16]);
@@ -164,7 +181,20 @@ fn main() -> Result<()> {
             address,
             output,
             database,
+            iroh,
         } => {
+            if iroh {
+                #[cfg(feature = "iroh-transport")]
+                {
+                    let runtime = tokio::runtime::Builder::new_multi_thread()
+                        .enable_all()
+                        .build()?;
+                    runtime.block_on(listen_iroh(output, database))?;
+                    return Ok(());
+                }
+                #[cfg(not(feature = "iroh-transport"))]
+                bail!("Iroh support is disabled; rebuild with --features iroh-transport");
+            }
             let server = TcpTransport::listen(address.as_str())?;
             let local_address = server.local_addr()?;
             let hash = blake3::hash(address.as_bytes());
@@ -250,6 +280,67 @@ fn main() -> Result<()> {
             println!("received {received} chunks");
         }
     }
+    Ok(())
+}
+
+#[cfg(feature = "iroh-transport")]
+async fn send_iroh(
+    file: PathBuf,
+    chunk_size: u32,
+    database: PathBuf,
+    peer: Option<String>,
+) -> Result<()> {
+    let peer = peer.ok_or_else(|| anyhow::anyhow!("--peer is required with --iroh"))?;
+    let engine = ShareEngine::open(database)?;
+    let mut id = [0u8; 16];
+    id.copy_from_slice(&blake3::hash(file.to_string_lossy().as_bytes()).as_bytes()[..16]);
+    let (mut header, hashes, key) = engine.create_file_header(&file, chunk_size, id)?;
+    header.recipients = vec![RecipientKey {
+        device_id: [0u8; 16],
+        wrapped_key: key.to_vec(),
+    }];
+
+    let transport = transport::IrohTransport::bind().await?;
+    let mut connection = transport.connect(&peer).await?;
+    engine
+        .send_file(&mut connection, &file, &header, &hashes, &key)
+        .await?;
+    println!("sent to peer: chunks={}", header.chunk_count);
+    println!("share_id={}", hex(&header.id));
+    println!(
+        "chunks={} index_hashes={}",
+        header.chunk_count,
+        hashes.len()
+    );
+    Ok(())
+}
+
+#[cfg(feature = "iroh-transport")]
+async fn listen_iroh(output: PathBuf, database: PathBuf) -> Result<()> {
+    let transport = transport::IrohTransport::bind().await?;
+    println!("endpoint_id={}", transport.endpoint_id());
+    let mut connection = transport.accept().await?;
+    let engine = ShareEngine::open(database)?;
+    let header = engine
+        .receive_file_with_key_resolver(&mut connection, &output, |header| {
+            let wrapped_key = header
+                .recipients
+                .first()
+                .map(|recipient| recipient.wrapped_key.as_slice())
+                .ok_or_else(|| anyhow::anyhow!("share has no recipient key"))?;
+            if wrapped_key.len() != 32 {
+                bail!("invalid content key length");
+            }
+            let mut key = [0u8; 32];
+            key.copy_from_slice(wrapped_key);
+            Ok(key)
+        })
+        .await?;
+    println!(
+        "received share={} chunks={}",
+        hex(&header.id),
+        header.chunk_count
+    );
     Ok(())
 }
 

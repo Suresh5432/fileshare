@@ -14,6 +14,7 @@ jobs:
       - run: cargo test --workspace
       - run: cargo test -p transport --features iroh-transport
       - run: cargo test -p sharely-core --features iroh-transport
+      - run: cargo test -p sharely --features iroh-transport
       - run: cargo build -p sharely-ffi
       - run: cargo run -p sharely-ffi --bin uniffi-bindgen -- generate --library target/debug/libsharely_ffi.so --language kotlin --no-format --out-dir bindings/kotlin
       - run: git diff --exit-code -- bindings/kotlin
