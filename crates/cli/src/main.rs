@@ -1,11 +1,12 @@
 use anyhow::{Result, bail};
 use clap::{Parser, Subcommand};
 use crypto::{decrypt_chunk, encrypt_chunk, merkle_root};
-use proto::{Bitmap, ChunkIndex, RecipientKey, WireMessage};
+use proto::{ChunkIndex, RecipientKey, WireMessage};
 use sharely_core::ShareEngine;
-use std::io::Write;
+use std::io::{Seek, SeekFrom, Write};
 use std::path::PathBuf;
-use transport::{Connection, TcpConnection, TcpTransport};
+use std::time::Duration;
+use transport::{Connection, LanAdvertiser, TcpConnection, TcpTransport, discover_lan_peers};
 
 #[derive(Debug, Parser)]
 #[command(name = "sharely", about = "Cross-device file sharing")]
@@ -58,7 +59,12 @@ fn main() -> Result<()> {
             let mut id = [0u8; 16];
             id.copy_from_slice(&blake3::hash(file.to_string_lossy().as_bytes()).as_bytes()[..16]);
             let (mut header, hashes, key) = engine.create_file_header(&file, chunk_size, id)?;
-            if let Some(address) = peer {
+            if let Some(address) = peer.or_else(|| {
+                discover_lan_peers(Duration::from_millis(500))
+                    .ok()
+                    .and_then(|peers| peers.into_iter().next())
+                    .map(|peer| peer.address.to_string())
+            }) {
                 header.recipients = vec![RecipientKey {
                     device_id: [0u8; 16],
                     wrapped_key: key.to_vec(),
@@ -67,25 +73,35 @@ fn main() -> Result<()> {
                 connection.send(&WireMessage::Offer {
                     header: header.clone(),
                 })?;
-                match connection.receive()? {
-                    Some(WireMessage::Accept { share_id, .. }) if share_id == header.id => {}
+                let have = match connection.receive()? {
+                    Some(WireMessage::Accept { share_id, have }) if share_id == header.id => have,
                     message => bail!("expected Accept, received {message:?}"),
-                }
+                };
+                let ranges = have.missing_ranges(header.chunk_count);
+                connection.send(&WireMessage::Want {
+                    share_id: header.id,
+                    ranges: ranges.clone(),
+                })?;
 
                 let data = std::fs::read(&file)?;
-                for (index, chunk) in data.chunks(chunk_size as usize).enumerate() {
-                    let is_last = index + 1 == header.chunk_count as usize;
-                    let (ciphertext, actual_hash) =
-                        encrypt_chunk(&key, &header.id, index as u32, is_last, chunk)
-                            .map_err(anyhow::Error::msg)?;
-                    if actual_hash != hashes[index] {
-                        bail!("source changed while preparing share");
+                for (start, end) in ranges {
+                    for index in start..end {
+                        let start = index as usize * chunk_size as usize;
+                        let end = (start + chunk_size as usize).min(data.len());
+                        let chunk = &data[start..end];
+                        let is_last = index + 1 == header.chunk_count;
+                        let (ciphertext, actual_hash) =
+                            encrypt_chunk(&key, &header.id, index, is_last, chunk)
+                                .map_err(anyhow::Error::msg)?;
+                        if actual_hash != hashes[index as usize] {
+                            bail!("source changed while preparing share");
+                        }
+                        connection.send(&WireMessage::ChunkData {
+                            share_id: header.id,
+                            index,
+                            ciphertext,
+                        })?;
                     }
-                    connection.send(&WireMessage::ChunkData {
-                        share_id: header.id,
-                        index: index as u32,
-                        ciphertext,
-                    })?;
                 }
                 connection.send(&WireMessage::Index {
                     index: ChunkIndex {
@@ -120,7 +136,16 @@ fn main() -> Result<()> {
                 bitmap.missing_ranges(0)
             );
         }
-        Command::Peers => println!("No peers discovered"),
+        Command::Peers => {
+            let peers = discover_lan_peers(Duration::from_millis(750))?;
+            if peers.is_empty() {
+                println!("No peers discovered");
+            } else {
+                for peer in peers {
+                    println!("device={} address={}", hex(&peer.device_id), peer.address);
+                }
+            }
+        }
         Command::Bench { bytes } => {
             let start = std::time::Instant::now();
             let mut data = vec![0u8; bytes];
@@ -141,7 +166,13 @@ fn main() -> Result<()> {
             database,
         } => {
             let server = TcpTransport::listen(address.as_str())?;
-            println!("listening on {}", server.local_addr()?);
+            let local_address = server.local_addr()?;
+            let hash = blake3::hash(address.as_bytes());
+            let mut device_id = [0u8; 16];
+            device_id.copy_from_slice(&hash.as_bytes()[..16]);
+            let _advertiser = LanAdvertiser::start(device_id, local_address.port())?;
+            println!("listening on {local_address}");
+            println!("device_id={}", hex(&device_id));
             let mut connection = server.accept()?;
             let header = match connection.receive()? {
                 Some(WireMessage::Offer { header }) => header,
@@ -160,12 +191,26 @@ fn main() -> Result<()> {
 
             let engine = ShareEngine::open(database)?;
             engine.save_received_header(&header, wrapped_key, output.to_string_lossy().as_ref())?;
+            let bitmap = engine.resume_bitmap_for(&header.id, header.chunk_count)?;
             connection.send(&WireMessage::Accept {
                 share_id: header.id,
-                have: Bitmap::new(header.chunk_count),
+                have: bitmap,
             })?;
 
-            let mut output_file = std::fs::File::create(output)?;
+            match connection.receive()? {
+                Some(WireMessage::Want { share_id, ranges }) if share_id == header.id => {
+                    if ranges.is_empty() {
+                        println!("receiver already has all chunks");
+                    }
+                }
+                message => bail!("expected Want, received {message:?}"),
+            }
+
+            let mut output_file = std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create(true)
+                .open(output)?;
             let mut received = 0u32;
             loop {
                 match connection.receive()? {
@@ -178,6 +223,8 @@ fn main() -> Result<()> {
                         let plaintext =
                             decrypt_chunk(&key, &header.id, index, is_last, &ciphertext)
                                 .map_err(anyhow::Error::msg)?;
+                        output_file
+                            .seek(SeekFrom::Start(index as u64 * header.chunk_size as u64))?;
                         output_file.write_all(&plaintext)?;
                         received += 1;
                         engine.mark_chunk_received(&header.id, index, header.chunk_count)?;
