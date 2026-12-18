@@ -1,8 +1,19 @@
+use anyhow::{Context, ensure};
+use crypto::{chunk_hash, decrypt_chunk, encrypt_chunk, merkle_root};
+use proto::{ChunkIndex, RecipientKey, WireMessage};
 use sharely_core::ShareEngine;
-use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::{
+    fs::OpenOptions,
+    io::{Seek, SeekFrom, Write},
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 use thiserror::Error;
-use zeroize::Zeroize;
+use transport::{
+    Connection, LanAdvertiser, TcpConnection, TcpServer, TcpTransport, discover_lan_peers,
+};
+use zeroize::{Zeroize, Zeroizing};
 
 uniffi::setup_scaffolding!();
 
@@ -22,6 +33,12 @@ pub struct ShareSummary {
 pub struct ChunkRange {
     pub start: u32,
     pub end: u32,
+}
+
+#[derive(Debug, uniffi::Record)]
+pub struct PeerInfo {
+    pub device_id: Vec<u8>,
+    pub address: String,
 }
 
 #[derive(uniffi::Object)]
@@ -77,10 +94,268 @@ impl SharelyClient {
             .map(|(start, end)| ChunkRange { start, end })
             .collect())
     }
+
+    pub fn discover_peers(&self, timeout_ms: u32) -> Result<Vec<PeerInfo>, SharelyError> {
+        let timeout = Duration::from_millis(u64::from(timeout_ms.min(10_000)));
+        discover_lan_peers(timeout)
+            .map(|peers| {
+                peers
+                    .into_iter()
+                    .map(|peer| PeerInfo {
+                        device_id: peer.device_id.to_vec(),
+                        address: peer.address.to_string(),
+                    })
+                    .collect()
+            })
+            .map_err(operation_error)
+    }
+
+    pub fn send_file(
+        &self,
+        source_path: String,
+        chunk_size: u32,
+        share_id: Vec<u8>,
+        peer_address: String,
+    ) -> Result<ShareSummary, SharelyError> {
+        let share_id: [u8; 16] = share_id
+            .try_into()
+            .map_err(|_| SharelyError::Operation("share id must be exactly 16 bytes".into()))?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        send_file(
+            &engine,
+            Path::new(&source_path),
+            chunk_size,
+            share_id,
+            &peer_address,
+        )
+        .map_err(operation_error)
+    }
+
+    pub fn receive_file(
+        &self,
+        output_directory: String,
+        device_id: Vec<u8>,
+    ) -> Result<ShareSummary, SharelyError> {
+        let device_id: [u8; 16] = device_id
+            .try_into()
+            .map_err(|_| SharelyError::Operation("device id must be exactly 16 bytes".into()))?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        receive_file(&engine, PathBuf::from(output_directory), device_id).map_err(operation_error)
+    }
+}
+
+fn send_file(
+    engine: &ShareEngine,
+    source_path: &Path,
+    chunk_size: u32,
+    share_id: [u8; 16],
+    peer_address: &str,
+) -> anyhow::Result<ShareSummary> {
+    let (mut header, hashes, key) = engine.create_file_header(source_path, chunk_size, share_id)?;
+    let key = Zeroizing::new(key);
+    header.recipients = vec![RecipientKey {
+        device_id: [0; 16],
+        wrapped_key: key.to_vec(),
+    }];
+
+    let mut connection = TcpConnection::connect(peer_address)?;
+    connection.send(&WireMessage::Offer {
+        header: header.clone(),
+    })?;
+    let have = match connection.receive()? {
+        Some(WireMessage::Accept { share_id, have }) if share_id == header.id => have,
+        message => anyhow::bail!("expected Accept, received {message:?}"),
+    };
+    let ranges = have.missing_ranges(header.chunk_count);
+    connection.send(&WireMessage::Want {
+        share_id: header.id,
+        ranges: ranges.clone(),
+    })?;
+
+    let data = std::fs::read(source_path)?;
+    for (start, end) in ranges {
+        ensure!(
+            start <= end && end <= header.chunk_count,
+            "invalid chunk range"
+        );
+        for index in start..end {
+            let offset = usize::try_from(u64::from(index) * u64::from(chunk_size))?;
+            let chunk_end = offset.saturating_add(chunk_size as usize).min(data.len());
+            let chunk = data
+                .get(offset..chunk_end)
+                .context("requested chunk is outside the source file")?;
+            let is_last = index + 1 == header.chunk_count;
+            let (ciphertext, hash) = encrypt_chunk(&key, &header.id, index, is_last, chunk)
+                .map_err(anyhow::Error::msg)?;
+            ensure!(
+                hashes.get(index as usize) == Some(&hash),
+                "source changed while preparing share"
+            );
+            connection.send(&WireMessage::ChunkData {
+                share_id: header.id,
+                index,
+                ciphertext,
+            })?;
+        }
+    }
+
+    connection.send(&WireMessage::Index {
+        index: ChunkIndex {
+            share_id: header.id,
+            chunk_hashes: hashes.clone(),
+            root_hash: merkle_root(&hashes),
+            signature: Vec::new(),
+        },
+    })?;
+    match connection.receive()? {
+        Some(WireMessage::Receipt { share_id, .. }) if share_id == header.id => {}
+        message => anyhow::bail!("expected Receipt, received {message:?}"),
+    }
+    Ok(ShareSummary {
+        share_id: header.id.to_vec(),
+        chunk_count: header.chunk_count,
+    })
+}
+
+fn receive_file(
+    engine: &ShareEngine,
+    output_directory: PathBuf,
+    device_id: [u8; 16],
+) -> anyhow::Result<ShareSummary> {
+    let server = TcpTransport::listen("0.0.0.0:0")?;
+    let address = server.local_addr()?;
+    let _advertiser = LanAdvertiser::start(device_id, address.port())?;
+    receive_file_from_server(engine, output_directory, &server)
+}
+
+fn receive_file_from_server(
+    engine: &ShareEngine,
+    output_directory: PathBuf,
+    server: &TcpServer,
+) -> anyhow::Result<ShareSummary> {
+    let mut connection = server.accept()?;
+
+    let header = match connection.receive()? {
+        Some(WireMessage::Offer { header }) => header,
+        message => anyhow::bail!("expected Offer, received {message:?}"),
+    };
+    ensure!(header.chunk_size > 0, "invalid chunk size");
+    ensure!(header.chunk_count <= 1_000_000, "too many chunks");
+    ensure!(
+        header.chunk_size <= 16 * 1024 * 1024 - 64,
+        "chunk size exceeds the transport frame limit"
+    );
+    let wrapped_key = header
+        .recipients
+        .first()
+        .map(|recipient| recipient.wrapped_key.as_slice())
+        .context("share has no recipient key")?;
+    ensure!(wrapped_key.len() == 32, "invalid content key length");
+    let mut key = [0u8; 32];
+    key.copy_from_slice(wrapped_key);
+    let key = Zeroizing::new(key);
+
+    std::fs::create_dir_all(&output_directory)?;
+    let output_path = output_directory.join(format!("share-{}", hex(&header.id)));
+    engine.save_received_header(&header, wrapped_key, output_path.to_string_lossy().as_ref())?;
+    let mut bitmap = engine.resume_bitmap_for(&header.id, header.chunk_count)?;
+    let missing_ranges = bitmap.missing_ranges(header.chunk_count);
+    connection.send(&WireMessage::Accept {
+        share_id: header.id,
+        have: bitmap.clone(),
+    })?;
+    match connection.receive()? {
+        Some(WireMessage::Want { share_id, ranges })
+            if share_id == header.id && ranges == missing_ranges => {}
+        message => anyhow::bail!("expected matching Want, received {message:?}"),
+    }
+
+    let mut output = OpenOptions::new()
+        .create(true)
+        .read(true)
+        .write(true)
+        .open(&output_path)?;
+    if header.chunk_count == 0 || missing_ranges == [(0, header.chunk_count)] {
+        output.set_len(0)?;
+    }
+    let mut received_hashes = vec![None; header.chunk_count as usize];
+
+    loop {
+        match connection.receive()? {
+            Some(WireMessage::ChunkData {
+                share_id,
+                index,
+                ciphertext,
+            }) if share_id == header.id => {
+                ensure!(index < header.chunk_count, "chunk index out of range");
+                ensure!(!bitmap.is_set(index), "duplicate chunk received");
+                let is_last = index + 1 == header.chunk_count;
+                let plaintext = decrypt_chunk(&key, &header.id, index, is_last, &ciphertext)
+                    .map_err(anyhow::Error::msg)?;
+                ensure!(
+                    plaintext.len() <= header.chunk_size as usize,
+                    "chunk exceeds declared chunk size"
+                );
+                if !is_last {
+                    ensure!(
+                        plaintext.len() == header.chunk_size as usize,
+                        "non-final chunk has an invalid size"
+                    );
+                }
+                output.seek(SeekFrom::Start(
+                    u64::from(index) * u64::from(header.chunk_size),
+                ))?;
+                output.write_all(&plaintext)?;
+                received_hashes[index as usize] = Some(chunk_hash(&ciphertext));
+                bitmap.set(index);
+                engine.mark_chunk_received(&header.id, index, header.chunk_count)?;
+            }
+            Some(WireMessage::Index { index }) => {
+                ensure!(index.share_id == header.id, "index share id mismatch");
+                ensure!(
+                    index.chunk_hashes.len() == header.chunk_count as usize,
+                    "chunk index count mismatch"
+                );
+                ensure!(
+                    merkle_root(&index.chunk_hashes) == index.root_hash,
+                    "chunk index root mismatch"
+                );
+                ensure!(
+                    bitmap.missing_ranges(header.chunk_count).is_empty(),
+                    "transfer ended with missing chunks"
+                );
+                for (chunk_index, received_hash) in received_hashes.iter().enumerate() {
+                    if let Some(hash) = received_hash {
+                        ensure!(
+                            index.chunk_hashes[chunk_index] == *hash,
+                            "chunk hash does not match index"
+                        );
+                    }
+                }
+                output.flush()?;
+                connection.send(&WireMessage::Receipt {
+                    share_id: header.id,
+                    signed: Vec::new(),
+                })?;
+                break;
+            }
+            Some(message) => anyhow::bail!("unexpected message: {message:?}"),
+            None => anyhow::bail!("connection closed before transfer completed"),
+        }
+    }
+
+    Ok(ShareSummary {
+        share_id: header.id.to_vec(),
+        chunk_count: header.chunk_count,
+    })
 }
 
 fn operation_error(error: impl std::fmt::Display) -> SharelyError {
     SharelyError::Operation(error.to_string())
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 #[cfg(test)]
@@ -114,6 +389,38 @@ mod tests {
 
         drop(client);
         let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn ffi_transfer_sends_and_receives_file_over_tcp() {
+        let directory =
+            std::env::temp_dir().join(format!("sharely-ffi-transfer-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let source = directory.join("source.bin");
+        let output_directory = directory.join("received");
+        let output = output_directory.join(format!("share-{}", hex(&[11; 16])));
+        let sender_database = directory.join("sender.sqlite");
+        let receiver_database = directory.join("receiver.sqlite");
+        let payload = b"android ffi transfer round trip";
+        std::fs::write(&source, payload).unwrap();
+
+        let server = TcpTransport::listen("127.0.0.1:0").unwrap();
+        let address = server.local_addr().unwrap().to_string();
+        let receiver_output = output.clone();
+        let receiver_directory = output_directory.clone();
+        let receiver = std::thread::spawn(move || {
+            let engine = ShareEngine::open(receiver_database).unwrap();
+            receive_file_from_server(&engine, receiver_directory, &server).unwrap();
+            receiver_output
+        });
+
+        let sender_engine = ShareEngine::open(sender_database).unwrap();
+        let summary = send_file(&sender_engine, &source, 8, [11; 16], &address).unwrap();
+        let received_path = receiver.join().unwrap();
+
+        assert_eq!(summary.chunk_count, 4);
+        assert_eq!(std::fs::read(received_path).unwrap(), payload);
+        std::fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
