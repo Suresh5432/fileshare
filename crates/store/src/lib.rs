@@ -3,6 +3,51 @@ use proto::{Bitmap, ShareHeader, ShareState};
 use rusqlite::{Connection, params};
 use std::path::Path;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OutboxState {
+    Queued,
+    Connecting,
+    Sending,
+    AwaitingReceipt,
+    Done,
+    Revoked,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OutboxEvent {
+    Connect,
+    Send,
+    AwaitReceipt,
+    Receipt,
+    Backoff,
+    Retry,
+    Revoke,
+    Fail(String),
+}
+
+pub fn transition_outbox(state: OutboxState, event: OutboxEvent) -> OutboxState {
+    use OutboxEvent::*;
+    use OutboxState::*;
+
+    match (state, event) {
+        (_, Revoke) => Revoked,
+        (_, Fail(_)) => Failed,
+        (Queued, Connect) => Connecting,
+        (Queued, Backoff) => Queued,
+        (Connecting, Send) => Sending,
+        (Connecting, Backoff) => Queued,
+        (Sending, AwaitReceipt) => AwaitingReceipt,
+        (Sending, Backoff) => Queued,
+        (AwaitingReceipt, Receipt) => Done,
+        (AwaitingReceipt, Retry) => Queued,
+        (Done, _) => Done,
+        (Revoked, _) => Revoked,
+        (Failed, _) => Failed,
+        (state, _) => state,
+    }
+}
+
 pub struct Store {
     connection: Connection,
 }
@@ -99,6 +144,24 @@ impl Store {
         )?;
         Ok(())
     }
+
+    pub fn save_chunk_hashes(&self, share_id: &[u8; 16], hashes: &[[u8; 32]]) -> Result<()> {
+        let blob = postcard::to_allocvec(hashes)?;
+        self.connection.execute(
+            "UPDATE share_chunks SET ciphertext_hashes_blob=?1 WHERE share_id=?2",
+            params!(blob, share_id.as_slice()),
+        )?;
+        Ok(())
+    }
+
+    pub fn save_index(&self, share_id: &[u8; 16], index: &proto::ChunkIndex) -> Result<()> {
+        let blob = postcard::to_allocvec(index)?;
+        self.connection.execute(
+            "UPDATE shares SET index_blob=?1 WHERE share_id=?2",
+            params!(blob, share_id.as_slice()),
+        )?;
+        Ok(())
+    }
 }
 
 trait OptionalExtension<T> {
@@ -147,5 +210,21 @@ mod tests {
         assert_eq!(store.load_bitmap(&header.id).unwrap(), Some(bitmap));
         drop(store);
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn outbox_transitions_are_monotonic() {
+        let state = transition_outbox(OutboxState::Queued, OutboxEvent::Connect);
+        assert_eq!(state, OutboxState::Connecting);
+        let state = transition_outbox(state, OutboxEvent::Send);
+        assert_eq!(state, OutboxState::Sending);
+        let state = transition_outbox(state, OutboxEvent::AwaitReceipt);
+        assert_eq!(state, OutboxState::AwaitingReceipt);
+        let state = transition_outbox(state, OutboxEvent::Receipt);
+        assert_eq!(state, OutboxState::Done);
+        assert_eq!(
+            transition_outbox(state, OutboxEvent::Fail("network".into())),
+            OutboxState::Failed
+        );
     }
 }

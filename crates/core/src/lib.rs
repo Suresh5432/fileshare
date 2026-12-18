@@ -1,8 +1,11 @@
 use anyhow::Result;
-use crypto::{encrypt_chunk, random_key};
-use proto::{Bitmap, CipherId, ShareHeader, ShareId, ShareKind};
+use crypto::{KeyBytes, encrypt_chunk, merkle_root, random_key};
+use proto::{Bitmap, ChunkIndex, CipherId, ShareHeader, ShareId, ShareKind};
 use std::path::Path;
 use store::Store;
+
+mod sim;
+pub use sim::{SimConfig, SimResult, run_simulation};
 
 pub struct ShareEngine {
     store: Store,
@@ -20,10 +23,10 @@ impl ShareEngine {
         source: &Path,
         chunk_size: u32,
         share_id: ShareId,
-    ) -> Result<(ShareHeader, Vec<[u8; 32]>)> {
+    ) -> Result<(ShareHeader, Vec<[u8; 32]>, KeyBytes)> {
         let data = std::fs::read(source)?;
         let mut hashes = Vec::new();
-        let mut key = random_key();
+        let key = random_key();
         let chunk_count = data.chunks(chunk_size as usize).len();
         for (index, chunk) in data.chunks(chunk_size as usize).enumerate() {
             let is_last = index + 1 == chunk_count;
@@ -49,13 +52,20 @@ impl ShareEngine {
             expires_at: 0,
             signature: Vec::new(),
         };
-        let key_bytes = key.as_mut_slice();
-        for byte in key_bytes.iter_mut() {
-            *byte = 0;
-        }
         self.store
             .save_share(&header, "sent", &[], source.to_string_lossy().as_ref())?;
-        Ok((header, hashes))
+        self.store.save_chunk_hashes(&share_id, &hashes)?;
+        self.store.save_index(
+            &share_id,
+            &ChunkIndex {
+                share_id,
+                chunk_hashes: hashes.clone(),
+                root_hash: merkle_root(&hashes),
+                signature: Vec::new(),
+            },
+        )?;
+        let result_key = key;
+        Ok((header, hashes, result_key))
     }
 
     pub fn resume_bitmap(&self, share_id: &ShareId) -> Result<Bitmap> {
@@ -77,5 +87,15 @@ impl ShareEngine {
             .unwrap_or_else(|| Bitmap::new(chunk_count));
         bitmap.set(index);
         self.store.save_bitmap(share_id, &bitmap)
+    }
+
+    pub fn save_received_header(
+        &self,
+        header: &ShareHeader,
+        sealed_key: &[u8],
+        source_ref: &str,
+    ) -> Result<()> {
+        self.store
+            .save_share(header, "received", sealed_key, source_ref)
     }
 }
