@@ -1,0 +1,14 @@
+[package]
+name = "sharely"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "sharely"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = { workspace = true }
+blake3 = { workspace = true }
+clap = { workspace = true }
+core = { path = "../core" }
