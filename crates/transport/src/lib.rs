@@ -5,6 +5,11 @@ use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream, ToSocketAddrs, UdpSocket};
 use std::sync::{Arc, Mutex};
 
+#[cfg(feature = "iroh-transport")]
+mod iroh_transport;
+#[cfg(feature = "iroh-transport")]
+pub use iroh_transport::IrohTransport;
+
 pub trait Transport: Send + Sync {
     fn connect(&self, peer_id: &str) -> Result<Box<dyn Connection>>;
 }

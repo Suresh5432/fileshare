@@ -3,6 +3,18 @@ name = "transport"
 version = "0.1.0"
 edition = "2024"
 
+[features]
+iroh-transport = ["dep:iroh"]
+
 [dependencies]
 anyhow = { workspace = true }
+iroh = {
+    version = "1.7",
+    default-features = false,
+    features = ["tls-ring"],
+    optional = true,
+}
 proto = { path = "../proto" }
+
+[dev-dependencies]
+tokio = { workspace = true }
