@@ -1,4 +1,10 @@
-use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
+use axum::{
+    Json, Router,
+    extract::{Path, State},
+    http::StatusCode,
+    routing::{delete, get, post, put},
+};
+use serde::Deserialize;
 use serde::Serialize;
 use sqlx::PgPool;
 
@@ -22,7 +28,363 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(liveness))
         .route("/readyz", get(readiness))
+        .route(
+            "/v1/presence/{device_id}",
+            put(register_presence)
+                .delete(remove_presence)
+                .get(get_presence),
+        )
+        .route(
+            "/v1/signals/{device_id}",
+            post(send_signal).get(list_signals),
+        )
+        .route(
+            "/v1/signals/{device_id}/{signal_id}",
+            delete(acknowledge_signal),
+        )
         .with_state(state)
+}
+
+#[derive(Debug, Deserialize)]
+pub struct PresenceRequest {
+    relay_url: Option<String>,
+    endpoints: Vec<String>,
+    ttl_seconds: Option<u64>,
+}
+
+#[derive(Debug, Serialize)]
+struct PresenceRecord {
+    device_id: String,
+    relay_url: Option<String>,
+    endpoints: serde_json::Value,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SignalRequest {
+    sender_device_id: String,
+    kind: String,
+    payload: serde_json::Value,
+}
+
+#[derive(Debug, Serialize)]
+struct SignalRecord {
+    signal_id: i64,
+    sender_device_id: String,
+    kind: String,
+    payload: serde_json::Value,
+    created_at: String,
+}
+
+#[derive(Debug, Serialize)]
+struct ApiError {
+    error: &'static str,
+}
+
+fn valid_device_id(device_id: &str) -> bool {
+    device_id.len() == 32
+        && device_id
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+fn ttl_seconds(request: &PresenceRequest) -> Result<i64, (StatusCode, Json<ApiError>)> {
+    let ttl = request.ttl_seconds.unwrap_or(300).min(3600);
+    if !(30..=3600).contains(&ttl) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(ApiError {
+                error: "ttl_seconds must be between 30 and 3600",
+            }),
+        ));
+    }
+    Ok(ttl as i64)
+}
+
+async fn register_presence(
+    State(state): State<AppState>,
+    Path(device_id): Path<String>,
+    Json(request): Json<PresenceRequest>,
+) -> Result<(StatusCode, Json<PresenceRecord>), (StatusCode, Json<ApiError>)> {
+    if !valid_device_id(&device_id) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(ApiError {
+                error: "invalid device_id",
+            }),
+        ));
+    }
+    if request.endpoints.len() > 16 {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(ApiError {
+                error: "too many endpoints",
+            }),
+        ));
+    }
+    let ttl = ttl_seconds(&request)?;
+    let endpoints = serde_json::to_value(&request.endpoints).map_err(|_| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(ApiError {
+                error: "invalid endpoint payload",
+            }),
+        )
+    })?;
+
+    sqlx::query(
+        r#"INSERT INTO relay_presence (device_id, relay_url, endpoints, expires_at)
+           VALUES ($1, $2, $3, now() + ($4 * interval '1 second'))
+           ON CONFLICT (device_id) DO UPDATE
+           SET relay_url = EXCLUDED.relay_url,
+               endpoints = EXCLUDED.endpoints,
+               expires_at = EXCLUDED.expires_at"#,
+    )
+    .bind(&device_id)
+    .bind(&request.relay_url)
+    .bind(&endpoints)
+    .bind(ttl)
+    .execute(&state.pool)
+    .await
+    .map_err(|_| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(ApiError {
+                error: "database unavailable",
+            }),
+        )
+    })?;
+
+    Ok((
+        StatusCode::OK,
+        Json(PresenceRecord {
+            device_id,
+            relay_url: request.relay_url,
+            endpoints,
+        }),
+    ))
+}
+
+async fn get_presence(
+    State(state): State<AppState>,
+    Path(device_id): Path<String>,
+) -> Result<Json<PresenceRecord>, (StatusCode, Json<ApiError>)> {
+    if !valid_device_id(&device_id) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(ApiError {
+                error: "invalid device_id",
+            }),
+        ));
+    }
+
+    let row = sqlx::query(
+        r#"SELECT relay_url, endpoints
+           FROM relay_presence
+           WHERE device_id = $1 AND expires_at > now()"#,
+    )
+    .bind(&device_id)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(|_| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(ApiError {
+                error: "database unavailable",
+            }),
+        )
+    })?;
+
+    match row {
+        Some(row) => {
+            use sqlx::Row;
+            Ok(Json(PresenceRecord {
+                device_id,
+                relay_url: row.try_get("relay_url").ok(),
+                endpoints: row
+                    .try_get("endpoints")
+                    .unwrap_or_else(|_| serde_json::json!([])),
+            }))
+        }
+        None => Err((
+            StatusCode::NOT_FOUND,
+            Json(ApiError {
+                error: "presence not found",
+            }),
+        )),
+    }
+}
+
+async fn remove_presence(
+    State(state): State<AppState>,
+    Path(device_id): Path<String>,
+) -> Result<StatusCode, (StatusCode, Json<ApiError>)> {
+    if !valid_device_id(&device_id) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(ApiError {
+                error: "invalid device_id",
+            }),
+        ));
+    }
+    sqlx::query("DELETE FROM relay_presence WHERE device_id = $1")
+        .bind(&device_id)
+        .execute(&state.pool)
+        .await
+        .map_err(|_| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(ApiError {
+                    error: "database unavailable",
+                }),
+            )
+        })?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn send_signal(
+    State(state): State<AppState>,
+    Path(recipient_device_id): Path<String>,
+    Json(request): Json<SignalRequest>,
+) -> Result<(StatusCode, Json<serde_json::Value>), (StatusCode, Json<ApiError>)> {
+    if !valid_device_id(&recipient_device_id) || !valid_device_id(&request.sender_device_id) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(ApiError {
+                error: "invalid device_id",
+            }),
+        ));
+    }
+    if request.kind.is_empty() || request.kind.len() > 64 {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(ApiError {
+                error: "invalid signal kind",
+            }),
+        ));
+    }
+    let payload_size = serde_json::to_vec(&request.payload)
+        .map(|bytes| bytes.len())
+        .unwrap_or(usize::MAX);
+    if payload_size > 64 * 1024 {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(ApiError {
+                error: "signal payload too large",
+            }),
+        ));
+    }
+
+    let row = sqlx::query(
+        r#"INSERT INTO relay_signals
+           (recipient_device_id, sender_device_id, kind, payload)
+           VALUES ($1, $2, $3, $4)
+           RETURNING signal_id"#,
+    )
+    .bind(&recipient_device_id)
+    .bind(&request.sender_device_id)
+    .bind(&request.kind)
+    .bind(&request.payload)
+    .fetch_one(&state.pool)
+    .await
+    .map_err(|_| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(ApiError {
+                error: "database unavailable",
+            }),
+        )
+    })?;
+    use sqlx::Row;
+    let signal_id: i64 = row.try_get("signal_id").unwrap_or_default();
+
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(serde_json::json!({ "signal_id": signal_id })),
+    ))
+}
+
+async fn list_signals(
+    State(state): State<AppState>,
+    Path(recipient_device_id): Path<String>,
+) -> Result<Json<Vec<SignalRecord>>, (StatusCode, Json<ApiError>)> {
+    if !valid_device_id(&recipient_device_id) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(ApiError {
+                error: "invalid device_id",
+            }),
+        ));
+    }
+    let rows = sqlx::query(
+        r#"SELECT signal_id, sender_device_id, kind, payload, created_at::text AS created_at
+           FROM relay_signals
+           WHERE recipient_device_id = $1
+           ORDER BY signal_id
+           LIMIT 100"#,
+    )
+    .bind(&recipient_device_id)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(|_| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(ApiError {
+                error: "database unavailable",
+            }),
+        )
+    })?;
+
+    use sqlx::Row;
+    let records = rows
+        .into_iter()
+        .map(|row| SignalRecord {
+            signal_id: row.try_get("signal_id").unwrap_or_default(),
+            sender_device_id: row.try_get("sender_device_id").unwrap_or_default(),
+            kind: row.try_get("kind").unwrap_or_default(),
+            payload: row
+                .try_get("payload")
+                .unwrap_or_else(|_| serde_json::json!({})),
+            created_at: row.try_get("created_at").unwrap_or_default(),
+        })
+        .collect();
+    Ok(Json(records))
+}
+
+async fn acknowledge_signal(
+    State(state): State<AppState>,
+    Path((recipient_device_id, signal_id)): Path<(String, i64)>,
+) -> Result<StatusCode, (StatusCode, Json<ApiError>)> {
+    if !valid_device_id(&recipient_device_id) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(ApiError {
+                error: "invalid device_id",
+            }),
+        ));
+    }
+    let result =
+        sqlx::query("DELETE FROM relay_signals WHERE recipient_device_id = $1 AND signal_id = $2")
+            .bind(&recipient_device_id)
+            .bind(signal_id)
+            .execute(&state.pool)
+            .await
+            .map_err(|_| {
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(ApiError {
+                        error: "database unavailable",
+                    }),
+                )
+            })?;
+    if result.rows_affected() == 0 {
+        return Err((
+            StatusCode::NOT_FOUND,
+            Json(ApiError {
+                error: "signal not found",
+            }),
+        ));
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn liveness() -> Json<HealthStatus> {
@@ -68,5 +430,29 @@ mod tests {
             .unwrap();
 
         assert_eq!(response.status(), StatusCode::OK);
+    }
+
+    #[test]
+    fn device_ids_must_be_lowercase_hex() {
+        assert!(valid_device_id("0123456789abcdef0123456789abcdef"));
+        assert!(!valid_device_id("0123456789ABCDEF0123456789abcdef"));
+        assert!(!valid_device_id("short"));
+    }
+
+    #[test]
+    fn presence_ttl_is_bounded() {
+        let default_request = PresenceRequest {
+            relay_url: None,
+            endpoints: Vec::new(),
+            ttl_seconds: None,
+        };
+        assert_eq!(ttl_seconds(&default_request).unwrap(), 300);
+
+        let invalid_request = PresenceRequest {
+            relay_url: None,
+            endpoints: Vec::new(),
+            ttl_seconds: Some(5),
+        };
+        assert!(ttl_seconds(&invalid_request).is_err());
     }
 }

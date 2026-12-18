@@ -17,6 +17,12 @@ greenfield Phase 1 workspace described in `docs/build-design.md`.
 ## Build and test
 
 ```sh
+
+The transport crate also provides UDP LAN discovery on port `46821`:
+
+- Peers advertise a 16-byte device ID and TCP transfer port.
+- Clients broadcast a discovery probe and receive peer responses.
+- TCP connections support read/write timeouts and peer-address inspection.sh
 cargo fmt --all -- --check
 cargo test --workspace
 ```
@@ -67,3 +73,12 @@ DATABASE_URL=postgres://sharely:sharely@localhost/sharely \
 ```
 
 `GET /healthz` is a liveness check; `GET /readyz` also checks the database connection.
+
+The relay signaling API uses 16-byte device IDs encoded as lowercase 32-character hex:
+
+- `PUT /v1/presence/{device_id}` registers relay and direct endpoints.
+- `GET /v1/presence/{device_id}` resolves a live presence record.
+- `DELETE /v1/presence/{device_id}` removes presence.
+- `POST /v1/signals/{device_id}` queues a blind signaling payload.
+- `GET /v1/signals/{device_id}` polls queued payloads.
+- `DELETE /v1/signals/{device_id}/{signal_id}` acknowledges a delivered payload.
