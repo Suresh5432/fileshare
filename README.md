@@ -14,12 +14,12 @@ greenfield Phase 1 workspace described in `docs/build-design.md`.
 - `ffi`: UniFFI facade for Kotlin and other native clients
 - `server`: Axum service bootstrap, PostgreSQL migrations, and health endpoints
 
-The Iroh transport spike is opt-in: run it with
-`cargo test -p transport --features iroh-transport`. It exposes async Iroh endpoints and
-message streams; it is not yet wired into the synchronous core transport or CLI. The default
-endpoint uses Iroh's N0 relay service. The loopback test uses direct addresses only. Iroh's
-generated endpoint key is not yet linked to Sharely's device identity, and self-hosted relay
-configuration and cross-platform builds have not been validated.
+The Iroh transport path is opt-in. `IrohTransport` and `AsyncConnection` integrate with
+`ShareEngine`'s async file send/receive methods; the CLI and Android FFI still use TCP.
+Run `cargo test -p sharely-core --features iroh-transport` for a loopback file transfer. The
+default endpoint uses Iroh's N0 relay service; the integration test uses direct addresses.
+Iroh's generated endpoint key is not linked to Sharely's device identity, and self-hosted
+relay configuration and cross-platform builds have not been validated.
 
 ## Build and test
 

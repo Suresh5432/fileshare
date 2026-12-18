@@ -3559,6 +3559,8 @@ dependencies = [
  "crypto",
  "proto",
  "store",
+ "tokio",
+ "transport",
 ]
 
 [[package]]
