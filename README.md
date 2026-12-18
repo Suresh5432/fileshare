@@ -39,3 +39,19 @@ cargo run -p sharely-ffi --bin uniffi-bindgen -- generate \
   --library target/debug/libsharely_ffi.so \
   --language kotlin --no-format --out-dir bindings/kotlin
 ```
+
+## Android app
+
+The Android app is in `apps/android`. Build the Rust JNI libraries first, then build the APK
+with Gradle:
+
+```sh
+rustup target add aarch64-linux-android x86_64-linux-android
+cargo install cargo-ndk
+scripts/build-android-native.sh
+cd apps/android
+gradle assembleDebug
+```
+
+The current app prepares share metadata for a picked file. Live peer discovery and transfer
+controls are not yet wired into the Android UI.
