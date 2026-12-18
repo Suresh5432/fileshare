@@ -100,6 +100,19 @@ fn ttl_seconds(request: &PresenceRequest) -> Result<i64, (StatusCode, Json<ApiEr
     Ok(ttl as i64)
 }
 
+fn valid_relay_url(relay_url: &Option<String>) -> bool {
+    match relay_url {
+        None => true,
+        Some(url) => {
+            url.len() <= 2048 && (url.starts_with("http://") || url.starts_with("https://"))
+        }
+    }
+}
+
+fn valid_endpoints(endpoints: &[String]) -> bool {
+    endpoints.iter().all(|endpoint| endpoint.len() <= 2048)
+}
+
 async fn register_presence(
     State(state): State<AppState>,
     Path(device_id): Path<String>,
@@ -113,11 +126,27 @@ async fn register_presence(
             }),
         ));
     }
+    if !valid_relay_url(&request.relay_url) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(ApiError {
+                error: "invalid relay_url",
+            }),
+        ));
+    }
     if request.endpoints.len() > 16 {
         return Err((
             StatusCode::BAD_REQUEST,
             Json(ApiError {
                 error: "too many endpoints",
+            }),
+        ));
+    }
+    if !valid_endpoints(&request.endpoints) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(ApiError {
+                error: "invalid endpoint",
             }),
         ));
     }
@@ -130,6 +159,18 @@ async fn register_presence(
             }),
         )
     })?;
+
+    sqlx::query("DELETE FROM relay_presence WHERE expires_at <= now()")
+        .execute(&state.pool)
+        .await
+        .map_err(|_| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(ApiError {
+                    error: "database unavailable",
+                }),
+            )
+        })?;
 
     sqlx::query(
         r#"INSERT INTO relay_presence (device_id, relay_url, endpoints, expires_at)
@@ -274,10 +315,44 @@ async fn send_signal(
         ));
     }
 
+    sqlx::query("DELETE FROM relay_signals WHERE expires_at <= now()")
+        .execute(&state.pool)
+        .await
+        .map_err(|_| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(ApiError {
+                    error: "database unavailable",
+                }),
+            )
+        })?;
+
+    let queue_count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM relay_signals WHERE recipient_device_id = $1")
+            .bind(&recipient_device_id)
+            .fetch_one(&state.pool)
+            .await
+            .map_err(|_| {
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(ApiError {
+                        error: "database unavailable",
+                    }),
+                )
+            })?;
+    if queue_count >= 100 {
+        return Err((
+            StatusCode::TOO_MANY_REQUESTS,
+            Json(ApiError {
+                error: "recipient signal queue is full",
+            }),
+        ));
+    }
+
     let row = sqlx::query(
         r#"INSERT INTO relay_signals
-           (recipient_device_id, sender_device_id, kind, payload)
-           VALUES ($1, $2, $3, $4)
+           (recipient_device_id, sender_device_id, kind, payload, expires_at)
+           VALUES ($1, $2, $3, $4, now() + interval '24 hours')
            RETURNING signal_id"#,
     )
     .bind(&recipient_device_id)
@@ -315,6 +390,17 @@ async fn list_signals(
             }),
         ));
     }
+    sqlx::query("DELETE FROM relay_signals WHERE expires_at <= now()")
+        .execute(&state.pool)
+        .await
+        .map_err(|_| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(ApiError {
+                    error: "database unavailable",
+                }),
+            )
+        })?;
     let rows = sqlx::query(
         r#"SELECT signal_id, sender_device_id, kind, payload, created_at::text AS created_at
            FROM relay_signals
@@ -454,5 +540,20 @@ mod tests {
             ttl_seconds: Some(5),
         };
         assert!(ttl_seconds(&invalid_request).is_err());
+    }
+
+    #[test]
+    fn presence_urls_must_be_http() {
+        assert!(valid_relay_url(&None));
+        assert!(valid_relay_url(&Some(
+            "https://relay.example.com".to_string()
+        )));
+        assert!(!valid_relay_url(&Some("relay.example.com".to_string())));
+    }
+
+    #[test]
+    fn presence_endpoints_are_bounded() {
+        assert!(valid_endpoints(&["udp://192.0.2.1:46821".to_string()]));
+        assert!(!valid_endpoints(&vec!["x".repeat(2049)]));
     }
 }
