@@ -12,6 +12,7 @@ greenfield Phase 1 workspace described in `docs/build-design.md`.
 - `core`: share engine and resume state
 - `cli`: `sharely send`, `receive`, `peers` and `bench`
 - `ffi`: UniFFI facade for Kotlin and other native clients
+- `server`: Axum service bootstrap, PostgreSQL migrations, and health endpoints
 
 ## Build and test
 
@@ -39,3 +40,14 @@ cargo run -p sharely-ffi --bin uniffi-bindgen -- generate \
   --library target/debug/libsharely_ffi.so \
   --language kotlin --no-format --out-dir bindings/kotlin
 ```
+
+## Server
+
+The server requires PostgreSQL and applies its migrations at startup:
+
+```sh
+DATABASE_URL=postgres://sharely:sharely@localhost/sharely \
+  cargo run -p sharely-server
+```
+
+`GET /healthz` is a liveness check; `GET /readyz` also checks the database connection.
