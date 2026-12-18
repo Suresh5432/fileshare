@@ -1,6 +1,8 @@
 package dev.sharely.android
 
+import android.content.Context
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -13,9 +15,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -25,10 +30,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uniffi.sharely_ffi.PeerInfo
 import uniffi.sharely_ffi.SharelyClient
 import java.io.File
 import java.security.SecureRandom
@@ -49,19 +55,22 @@ class MainActivity : ComponentActivity() {
     @androidx.compose.runtime.Composable
     private fun ShareScreen() {
         var selectedUri by remember { mutableStateOf<Uri?>(null) }
-        var message by remember { mutableStateOf("Choose a file to prepare its share metadata.") }
+        var peers by remember { mutableStateOf<List<PeerInfo>>(emptyList()) }
+        var selectedPeer by remember { mutableStateOf<String?>(null) }
+        var message by remember { mutableStateOf("Choose a file to send, or receive a file from a peer.") }
         var isWorking by remember { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
             selectedUri = it
-            message = if (it == null) "No file selected." else "File selected. Prepare the share when ready."
+            message = if (it == null) "No file selected." else "File selected. Discover a peer to send it."
         }
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(24.dp),
-            verticalArrangement = Arrangement.Center,
+                .padding(24.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.Top,
         ) {
             Text("Sharely", style = MaterialTheme.typography.headlineLarge)
             Spacer(Modifier.height(12.dp))
@@ -77,43 +86,156 @@ class MainActivity : ComponentActivity() {
             Spacer(Modifier.height(12.dp))
             Button(
                 onClick = {
-                    val uri = selectedUri ?: return@Button
                     isWorking = true
-                    message = "Preparing share metadata…"
+                    message = "Searching the local network…"
                     scope.launch {
-                        message = try {
-                            val summary = withContext(Dispatchers.IO) { prepareShare(uri) }
-                            "Prepared metadata for ${summary.second} chunks.\nShare ID: ${summary.first}"
+                        try {
+                            peers = withContext(Dispatchers.IO) { discoverPeers() }
+                            selectedPeer = null
+                            message = if (peers.isEmpty()) {
+                                "No peers found. On the other phone, tap Receive and keep Sharely open."
+                            } else {
+                                "Choose a discovered peer below."
+                            }
                         } catch (error: CancellationException) {
                             throw error
                         } catch (error: Exception) {
-                            "Could not prepare share: ${error.message ?: "unknown error"}"
+                            message = "Peer discovery failed: ${error.message ?: "unknown error"}"
+                        } finally {
+                            isWorking = false
                         }
-                        isWorking = false
                     }
                 },
-                enabled = selectedUri != null && !isWorking,
+                enabled = !isWorking,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Discover peers")
+            }
+            peers.forEach { peer ->
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        selectedPeer = peer.address
+                        message = "Selected peer ${peer.address}."
+                    },
+                    enabled = !isWorking,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        if (selectedPeer == peer.address) "Selected: ${peer.address}"
+                        else "Peer: ${peer.address}"
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Button(
+                onClick = {
+                    val uri = selectedUri ?: return@Button
+                    val address = selectedPeer ?: return@Button
+                    isWorking = true
+                    message = "Sending file to $address…"
+                    scope.launch {
+                        try {
+                            val summary = withContext(Dispatchers.IO) { sendFile(uri, address) }
+                            message = "Transfer complete: ${summary.chunkCount} chunks.\nShare ID: ${summary.shareId.toHex()}"
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            message = "Could not send file: ${error.message ?: "unknown error"}"
+                        } finally {
+                            isWorking = false
+                        }
+                    }
+                },
+                enabled = selectedUri != null && selectedPeer != null && !isWorking,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 if (isWorking) {
                     CircularProgressIndicator()
                 } else {
-                    Text("Prepare share")
+                    Text("Send file")
                 }
+            }
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = {
+                    isWorking = true
+                    message = "Waiting for a sender on the local network…"
+                    scope.launch {
+                        try {
+                            val (summary, output) = withContext(Dispatchers.IO) { receiveFile() }
+                            message = "Received ${summary.chunkCount} chunks.\nSaved to ${output.absolutePath}"
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            message = "Could not receive file: ${error.message ?: "unknown error"}"
+                        } finally {
+                            isWorking = false
+                        }
+                    }
+                },
+                enabled = !isWorking,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Receive file")
+            }
+            if (isWorking) {
+                Spacer(Modifier.height(12.dp))
+                CircularProgressIndicator()
             }
         }
     }
 
-    private fun prepareShare(uri: Uri): Pair<String, UInt> {
-        val source = copyToPrivateStorage(uri)
-        val shareId = ByteArray(16).also(SecureRandom()::nextBytes)
-        val database = File(filesDir, "sharely.sqlite")
-        val client = SharelyClient(database.absolutePath)
-        return client.use {
-            val summary = it.createFileShare(source.absolutePath, 1_048_576u, shareId)
-            summary.shareId.joinToString("") { byte -> "%02x".format(byte) } to summary.chunkCount
+    private fun discoverPeers(): List<PeerInfo> {
+        return withMulticastLock {
+            SharelyClient(databasePath()).use { it.discoverPeers(750u) }
         }
     }
+
+    private fun <T> withMulticastLock(block: () -> T): T {
+        val wifi = getSystemService(Context.WIFI_SERVICE) as WifiManager
+        val multicastLock = wifi.createMulticastLock("sharely-discovery")
+        multicastLock.setReferenceCounted(false)
+        multicastLock.acquire()
+        return try {
+            block()
+        } finally {
+            multicastLock.release()
+        }
+    }
+
+    private fun sendFile(uri: Uri, peerAddress: String): uniffi.sharely_ffi.ShareSummary {
+        val source = copyToPrivateStorage(uri)
+        val shareId = ByteArray(16).also(SecureRandom()::nextBytes)
+        return try {
+            SharelyClient(databasePath()).use {
+                it.sendFile(source.absolutePath, 1_048_576u, shareId, peerAddress)
+            }
+        } finally {
+            source.delete()
+        }
+    }
+
+    private fun receiveFile(): Pair<uniffi.sharely_ffi.ShareSummary, File> {
+        val outputDirectory = File(filesDir, "received")
+        check(outputDirectory.isDirectory || outputDirectory.mkdirs()) {
+            "The app could not create its received-files directory."
+        }
+        val deviceId = ByteArray(16).also(SecureRandom()::nextBytes)
+        val summary =
+            withMulticastLock {
+                SharelyClient(databasePath()).use {
+                    it.receiveFile(outputDirectory.absolutePath, deviceId)
+                }
+            }
+        val output = File(outputDirectory, "share-${summary.shareId.toHex()}")
+        return summary to output
+    }
+
+    private fun databasePath() = File(filesDir, "sharely.sqlite").absolutePath
+
+    private fun ByteArray.toHex(): String =
+        joinToString("") { byte -> "%02x".format(byte) }
 
     private fun copyToPrivateStorage(uri: Uri): File {
         val input = contentResolver.openInputStream(uri)

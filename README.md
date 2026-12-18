@@ -49,8 +49,10 @@ cargo run -p sharely-ffi --bin uniffi-bindgen -- generate \
 
 ## Android app
 
-The Android app is in `apps/android`. Build the Rust JNI libraries first, then build the APK
-with Gradle:
+The Android app is in `apps/android`. On the same local network, one device can start
+receiving while the other discovers it and sends a picked file. Received files are saved in
+the app's private `received` directory. Keep the receiver app open during a transfer. Build
+the Rust JNI libraries first, then build the APK with Gradle:
 
 ```sh
 rustup target add aarch64-linux-android x86_64-linux-android
@@ -60,8 +62,7 @@ cd apps/android
 gradle assembleDebug
 ```
 
-The current app prepares share metadata for a picked file. Live peer discovery and transfer
-controls are not yet wired into the Android UI.
+See `docs/android-transfers.md` for the transfer flow and current security limitations.
 
 ## Server
 

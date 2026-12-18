@@ -1936,8 +1936,12 @@ dependencies = [
 name = "sharely-ffi"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
+ "crypto",
+ "proto",
  "sharely-core",
  "thiserror",
+ "transport",
  "uniffi",
  "zeroize",
 ]
