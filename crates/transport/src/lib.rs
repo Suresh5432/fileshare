@@ -19,6 +19,12 @@ pub trait Connection: Send {
     fn receive(&mut self) -> Result<Option<WireMessage>>;
 }
 
+#[allow(async_fn_in_trait)]
+pub trait AsyncConnection: Send {
+    async fn send(&mut self, message: &WireMessage) -> Result<()>;
+    async fn receive(&mut self) -> Result<Option<WireMessage>>;
+}
+
 #[derive(Clone, Default)]
 pub struct MemoryTransport {
     queues: Arc<Mutex<VecDeque<WireMessage>>>,

@@ -1,3 +1,4 @@
+use crate::AsyncConnection;
 use anyhow::{Context, Result, bail};
 use iroh::endpoint::{Builder, Connection as IrohConnectionInner, RecvStream};
 use iroh::{Endpoint, EndpointAddr, endpoint::presets};
@@ -67,7 +68,7 @@ pub struct IrohConnection {
 }
 
 impl IrohConnection {
-    pub async fn send(&self, message: &WireMessage) -> Result<()> {
+    pub async fn send(&mut self, message: &WireMessage) -> Result<()> {
         let bytes = proto::encode(message)?;
         if bytes.len() > MAX_FRAME_SIZE {
             bail!("wire frame exceeds 16 MiB");
@@ -80,9 +81,19 @@ impl IrohConnection {
         Ok(())
     }
 
-    pub async fn receive(&self) -> Result<Option<WireMessage>> {
+    pub async fn receive(&mut self) -> Result<Option<WireMessage>> {
         let mut stream = self.connection.accept_uni().await?;
         read_message(&mut stream).await
+    }
+}
+
+impl AsyncConnection for IrohConnection {
+    async fn send(&mut self, message: &WireMessage) -> Result<()> {
+        IrohConnection::send(self, message).await
+    }
+
+    async fn receive(&mut self) -> Result<Option<WireMessage>> {
+        IrohConnection::receive(self).await
     }
 }
 
@@ -128,14 +139,14 @@ mod tests {
             .unwrap();
         let receiver_addr = receiver.endpoint_addr();
         let receiving = tokio::spawn(async move {
-            let connection = receiver.accept().await.unwrap();
+            let mut connection = receiver.accept().await.unwrap();
             (
                 connection.receive().await.unwrap().unwrap(),
                 connection.receive().await.unwrap().unwrap(),
             )
         });
 
-        let connection = sender.connect_addr(receiver_addr).await.unwrap();
+        let mut connection = sender.connect_addr(receiver_addr).await.unwrap();
         let first = WireMessage::Hello {
             version: 1,
             device_id: [3; 16],

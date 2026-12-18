@@ -3,8 +3,15 @@ name = "sharely-core"
 version = "0.1.0"
 edition = "2024"
 
+[features]
+iroh-transport = ["transport/iroh-transport"]
+
 [dependencies]
 anyhow = { workspace = true }
 crypto = { path = "../crypto" }
 proto = { path = "../proto" }
 store = { path = "../store" }
+transport = { path = "../transport" }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["time"] }
