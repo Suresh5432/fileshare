@@ -12,6 +12,7 @@ greenfield Phase 1 workspace described in `docs/build-design.md`.
 - `core`: share engine and resume state
 - `cli`: `sharely send`, `receive`, `peers` and `bench`
 - `ffi`: UniFFI facade for Kotlin and other native clients
+- `server`: Axum service bootstrap, PostgreSQL migrations, and health endpoints
 
 ## Build and test
 
@@ -55,3 +56,14 @@ gradle assembleDebug
 
 The current app prepares share metadata for a picked file. Live peer discovery and transfer
 controls are not yet wired into the Android UI.
+
+## Server
+
+The server requires PostgreSQL and applies its migrations at startup:
+
+```sh
+DATABASE_URL=postgres://sharely:sharely@localhost/sharely \
+  cargo run -p sharely-server
+```
+
+`GET /healthz` is a liveness check; `GET /readyz` also checks the database connection.

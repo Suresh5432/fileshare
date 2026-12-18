@@ -1,0 +1,20 @@
+[package]
+name = "sharely-server"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "sharely-server"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = { workspace = true }
+axum = "0.8"
+serde = { workspace = true }
+sqlx = { version = "0.8", features = ["macros", "migrate", "postgres", "runtime-tokio-rustls"] }
+tokio = { workspace = true }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
