@@ -1353,6 +1353,7 @@ mod tests {
         assert_eq!(summary.peer_fingerprint, receiver_fingerprint);
         assert_eq!(received.peer_fingerprint, sender.device_info().fingerprint);
         assert_eq!(std::fs::read(received_path).unwrap(), payload);
+        drop(sender);
         std::fs::remove_dir_all(directory).unwrap();
     }
 
