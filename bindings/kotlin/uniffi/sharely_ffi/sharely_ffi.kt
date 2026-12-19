@@ -783,6 +783,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_get_entitlement(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_link_layout(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_list_contacts(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_list_recipient_groups(
@@ -790,6 +792,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_manage_url(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_missing_ranges(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_prepare_link(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file(
     ): Int
@@ -873,6 +877,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_get_entitlement(`ptr`: Long,`accountId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_link_layout(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_list_contacts(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_list_recipient_groups(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -880,6 +886,8 @@ internal object UniffiLib {
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_manage_url(`ptr`: Long,`accountId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_missing_ranges(`ptr`: Long,`shareId`: RustBuffer.ByValue,`chunkCount`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_prepare_link(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`linkId`: RustBuffer.ByValue,`outputDirectory`: RustBuffer.ByValue,`baseUrl`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_receive_file(`ptr`: Long,`outputDirectory`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1053,6 +1061,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_get_entitlement() and 0xFFFF) != 59537) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_link_layout() and 0xFFFF) != 51402) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_list_contacts() and 0xFFFF) != 62955) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1063,6 +1074,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_missing_ranges() and 0xFFFF) != 45079) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_prepare_link() and 0xFFFF) != 49942) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file() and 0xFFFF) != 41032) {
@@ -1287,6 +1301,33 @@ private class JavaLangRefCleanable(
     val cleanable: java.lang.ref.Cleaner.Cleanable
 ) : UniffiCleaner.Cleanable {
     override fun clean() = cleanable.clean()
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterUShort: FfiConverter<UShort, Short> {
+    override fun lift(value: Short): UShort {
+        return value.toUShort()
+    }
+
+    fun lift(value: Int): UShort {
+        return value.toUShort()
+    }
+
+    override fun read(buf: ByteBuffer): UShort {
+        return lift(buf.getShort())
+    }
+
+    override fun lower(value: UShort): Short {
+        return value.toShort()
+    }
+
+    override fun allocationSize(value: UShort) = 2UL
+
+    override fun write(value: UShort, buf: ByteBuffer) {
+        buf.putShort(value.toShort())
+    }
 }
 
 /**
@@ -1922,6 +1963,11 @@ public interface SharelyClientInterface {
     
     fun `getEntitlement`(`accountId`: kotlin.String): EntitlementInfo?
     
+    /**
+     * Chunk count and ciphertext size of a file for a share link.
+     */
+    fun `linkLayout`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt): LinkLayout
+    
     fun `listContacts`(): List<ContactInfo>
     
     fun `listRecipientGroups`(): List<RecipientGroupInfo>
@@ -1929,6 +1975,13 @@ public interface SharelyClientInterface {
     fun `manageUrl`(`accountId`: kotlin.String): kotlin.String
     
     fun `missingRanges`(`shareId`: kotlin.ByteArray, `chunkCount`: kotlin.UInt): List<ChunkRange>
+    
+    /**
+     * Encrypt a file for the link id the server reserved, writing one chunk file per
+     * chunk into `output_directory`, and build the link for `base_url` (the server's
+     * origin). The key exists only inside the returned link.
+     */
+    fun `prepareLink`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `linkId`: kotlin.ByteArray, `outputDirectory`: kotlin.String, `baseUrl`: kotlin.String): LinkPackage
     
     fun `receiveFile`(`outputDirectory`: kotlin.String, `deviceId`: kotlin.ByteArray): ShareSummary
     
@@ -2230,6 +2283,25 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     
 
     
+    /**
+     * Chunk count and ciphertext size of a file for a share link.
+     */
+    @Throws(SharelyException::class)override fun `linkLayout`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt): LinkLayout {
+            return FfiConverterTypeLinkLayout.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_link_layout(
+        it,
+        
+        FfiConverterString.lower(`sourcePath`),
+        FfiConverterUInt.lower(`chunkSize`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(SharelyException::class)override fun `listContacts`(): List<ContactInfo> {
             return FfiConverterSequenceTypeContactInfo.lift(
     callWithHandle {
@@ -2282,6 +2354,30 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         
         FfiConverterByteArray.lower(`shareId`),
         FfiConverterUInt.lower(`chunkCount`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Encrypt a file for the link id the server reserved, writing one chunk file per
+     * chunk into `output_directory`, and build the link for `base_url` (the server's
+     * origin). The key exists only inside the returned link.
+     */
+    @Throws(SharelyException::class)override fun `prepareLink`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `linkId`: kotlin.ByteArray, `outputDirectory`: kotlin.String, `baseUrl`: kotlin.String): LinkPackage {
+            return FfiConverterTypeLinkPackage.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_prepare_link(
+        it,
+        
+        FfiConverterString.lower(`sourcePath`),
+        FfiConverterUInt.lower(`chunkSize`),
+        FfiConverterByteArray.lower(`linkId`),
+        FfiConverterString.lower(`outputDirectory`),
+        FfiConverterString.lower(`baseUrl`),_status)
 }
     }
     )
@@ -2787,6 +2883,117 @@ public object FfiConverterTypeEntitlementInfo: FfiConverterRustBuffer<Entitlemen
 
 
 
+/**
+ * How a file splits for a share link, so the app can reserve the link
+ * (`POST /v1/links`) before encrypting.
+ */
+data class LinkLayout (
+    var `chunkCount`: kotlin.UInt
+    , 
+    /**
+     * Total ciphertext bytes (`size_bytes`).
+     */
+    var `sizeBytes`: kotlin.ULong
+    , 
+    /**
+     * Cipher id for `POST /v1/links`.
+     */
+    var `cipher`: kotlin.UShort
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLinkLayout: FfiConverterRustBuffer<LinkLayout> {
+    override fun read(buf: ByteBuffer): LinkLayout {
+        return LinkLayout(
+            FfiConverterUInt.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterUShort.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LinkLayout) = (
+            FfiConverterUInt.allocationSize(value.`chunkCount`) +
+            FfiConverterULong.allocationSize(value.`sizeBytes`) +
+            FfiConverterUShort.allocationSize(value.`cipher`)
+    )
+
+    override fun write(value: LinkLayout, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`chunkCount`, buf)
+            FfiConverterULong.write(value.`sizeBytes`, buf)
+            FfiConverterUShort.write(value.`cipher`, buf)
+    }
+}
+
+
+
+/**
+ * An encrypted file ready to upload as a share link.
+ */
+data class LinkPackage (
+    /**
+     * Upload file `i` to `/v1/links/<id>/chunks/<i>`, then `POST …/complete`.
+     */
+    var `chunkPaths`: List<kotlin.String>
+    , 
+    var `chunkCount`: kotlin.UInt
+    , 
+    var `sizeBytes`: kotlin.ULong
+    , 
+    /**
+     * The link to share, key included in its `#fragment`. Treat it like the file:
+     * anyone holding it can download and read the file until it expires.
+     */
+    var `url`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLinkPackage: FfiConverterRustBuffer<LinkPackage> {
+    override fun read(buf: ByteBuffer): LinkPackage {
+        return LinkPackage(
+            FfiConverterSequenceString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LinkPackage) = (
+            FfiConverterSequenceString.allocationSize(value.`chunkPaths`) +
+            FfiConverterUInt.allocationSize(value.`chunkCount`) +
+            FfiConverterULong.allocationSize(value.`sizeBytes`) +
+            FfiConverterString.allocationSize(value.`url`)
+    )
+
+    override fun write(value: LinkPackage, buf: ByteBuffer) {
+            FfiConverterSequenceString.write(value.`chunkPaths`, buf)
+            FfiConverterUInt.write(value.`chunkCount`, buf)
+            FfiConverterULong.write(value.`sizeBytes`, buf)
+            FfiConverterString.write(value.`url`, buf)
+    }
+}
+
+
+
 data class PeerInfo (
     var `deviceId`: kotlin.ByteArray
     , 
@@ -3214,6 +3421,34 @@ public object FfiConverterOptionalTypeEntitlementInfo: FfiConverterRustBuffer<En
         } else {
             buf.put(1)
             FfiConverterTypeEntitlementInfo.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
+    override fun read(buf: ByteBuffer): List<kotlin.String> {
+        val len = buf.getInt()
+        return List<kotlin.String>(len) {
+            FfiConverterString.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.String>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterString.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.String>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterString.write(it, buf)
         }
     }
 }

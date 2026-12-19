@@ -53,6 +53,29 @@ pub struct ContactDeviceInfo {
     pub revoked: bool,
 }
 
+/// How a file splits for a share link, so the app can reserve the link
+/// (`POST /v1/links`) before encrypting.
+#[derive(Debug, uniffi::Record)]
+pub struct LinkLayout {
+    pub chunk_count: u32,
+    /// Total ciphertext bytes (`size_bytes`).
+    pub size_bytes: u64,
+    /// Cipher id for `POST /v1/links`.
+    pub cipher: u16,
+}
+
+/// An encrypted file ready to upload as a share link.
+#[derive(Debug, uniffi::Record)]
+pub struct LinkPackage {
+    /// Upload file `i` to `/v1/links/<id>/chunks/<i>`, then `POST …/complete`.
+    pub chunk_paths: Vec<String>,
+    pub chunk_count: u32,
+    pub size_bytes: u64,
+    /// The link to share, key included in its `#fragment`. Treat it like the file:
+    /// anyone holding it can download and read the file until it expires.
+    pub url: String,
+}
+
 /// One recipient's delivery state for a sent share.
 #[derive(Debug, uniffi::Record)]
 pub struct RecipientStatusInfo {
@@ -376,6 +399,60 @@ impl SharelyClient {
         let contact_id = id16(contact_id, "contact id")?;
         let engine = self.engine.lock().map_err(operation_error)?;
         engine.remove_contact(&contact_id).map_err(operation_error)
+    }
+
+    /// Chunk count and ciphertext size of a file for a share link.
+    pub fn link_layout(
+        &self,
+        source_path: String,
+        chunk_size: u32,
+    ) -> Result<LinkLayout, SharelyError> {
+        let len = std::fs::metadata(&source_path)
+            .map_err(operation_error)?
+            .len();
+        let (chunk_count, size_bytes) =
+            sharely_core::link::link_layout(len, chunk_size).map_err(operation_error)?;
+        Ok(LinkLayout {
+            chunk_count,
+            size_bytes,
+            cipher: sharely_core::link::LINK_CIPHER.id(),
+        })
+    }
+
+    /// Encrypt a file for the link id the server reserved, writing one chunk file per
+    /// chunk into `output_directory`, and build the link for `base_url` (the server's
+    /// origin). The key exists only inside the returned link.
+    pub fn prepare_link(
+        &self,
+        source_path: String,
+        chunk_size: u32,
+        link_id: Vec<u8>,
+        output_directory: String,
+        base_url: String,
+    ) -> Result<LinkPackage, SharelyError> {
+        let link_id = id16(link_id, "link id")?;
+        let source = Path::new(&source_path);
+        let upload = sharely_core::link::prepare_link_upload(
+            source,
+            chunk_size,
+            &link_id,
+            Path::new(&output_directory),
+        )
+        .map_err(operation_error)?;
+        let name = source
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        Ok(LinkPackage {
+            chunk_paths: upload
+                .chunk_paths
+                .iter()
+                .map(|path| path.to_string_lossy().into_owned())
+                .collect(),
+            chunk_count: upload.chunk_count,
+            size_bytes: upload.size_bytes,
+            url: sharely_core::link::link_url(&base_url, &link_id, &upload.key, &name),
+        })
     }
 
     /// Delivery state of a sent share for each device it was sent to.
@@ -1002,6 +1079,56 @@ mod tests {
         assert_eq!(alice.list_contacts().unwrap().len(), 1);
         assert!(alice.remove_contact(bob_contact.contact_id).unwrap());
         assert!(alice.list_contacts().unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn prepares_a_link_whose_url_decrypts_the_chunks() {
+        let directory =
+            std::env::temp_dir().join(format!("sharely-ffi-link-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let source = directory.join("notes.txt");
+        std::fs::write(&source, vec![b'x'; 2500]).unwrap();
+        let client =
+            SharelyClient::new(directory.join("c.sqlite").to_string_lossy().into_owned()).unwrap();
+        let source_path = source.to_string_lossy().into_owned();
+        let layout = client.link_layout(source_path.clone(), 1000).unwrap();
+        assert_eq!(
+            (layout.chunk_count, layout.size_bytes, layout.cipher),
+            (3, 2548, 1)
+        );
+        let package = client
+            .prepare_link(
+                source_path,
+                1000,
+                vec![7; 16],
+                directory.join("chunks").to_string_lossy().into_owned(),
+                "https://share.example".into(),
+            )
+            .unwrap();
+        assert_eq!(package.chunk_paths.len(), 3);
+        assert!(
+            package
+                .url
+                .starts_with(&format!("https://share.example/l/{}#k=", "07".repeat(16)))
+        );
+        let parsed = sharely_core::link::parse_link_url(&package.url).unwrap();
+        assert_eq!(parsed.file_name, "notes.txt");
+        let last = std::fs::read(&package.chunk_paths[2]).unwrap();
+        let plain = crypto::decrypt_chunk(&parsed.key, &[7; 16], 2, true, &last).unwrap();
+        assert_eq!(plain.as_slice(), vec![b'x'; 500].as_slice());
+        assert!(
+            client
+                .prepare_link(
+                    String::new(),
+                    1000,
+                    vec![1; 15],
+                    String::new(),
+                    String::new()
+                )
+                .is_err()
+        );
         let _ = std::fs::remove_dir_all(directory);
     }
 

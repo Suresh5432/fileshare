@@ -493,6 +493,22 @@ private let UNIFFI_CALLBACK_UNEXPECTED_ERROR: Int32 = 2
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterUInt16: FfiConverterPrimitive {
+    typealias FfiType = UInt16
+    typealias SwiftType = UInt16
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UInt16 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterUInt32: FfiConverterPrimitive {
     typealias FfiType = UInt32
     typealias SwiftType = UInt32
@@ -888,6 +904,11 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     
     func getEntitlement(accountId: String) throws  -> EntitlementInfo?
     
+    /**
+     * Chunk count and ciphertext size of a file for a share link.
+     */
+    func linkLayout(sourcePath: String, chunkSize: UInt32) throws  -> LinkLayout
+    
     func listContacts() throws  -> [ContactInfo]
     
     func listRecipientGroups() throws  -> [RecipientGroupInfo]
@@ -895,6 +916,13 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func manageUrl(accountId: String) throws  -> String
     
     func missingRanges(shareId: Data, chunkCount: UInt32) throws  -> [ChunkRange]
+    
+    /**
+     * Encrypt a file for the link id the server reserved, writing one chunk file per
+     * chunk into `output_directory`, and build the link for `base_url` (the server's
+     * origin). The key exists only inside the returned link.
+     */
+    func prepareLink(sourcePath: String, chunkSize: UInt32, linkId: Data, outputDirectory: String, baseUrl: String) throws  -> LinkPackage
     
     func receiveFile(outputDirectory: String, deviceId: Data) throws  -> ShareSummary
     
@@ -1110,6 +1138,20 @@ open func getEntitlement(accountId: String)throws  -> EntitlementInfo?  {
 })
 }
     
+    /**
+     * Chunk count and ciphertext size of a file for a share link.
+     */
+open func linkLayout(sourcePath: String, chunkSize: UInt32)throws  -> LinkLayout  {
+    return try  FfiConverterTypeLinkLayout_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_link_layout(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sourcePath),
+        FfiConverterUInt32.lower(chunkSize),uniffiCallStatus
+    )
+})
+}
+    
 open func listContacts()throws  -> [ContactInfo]  {
     return try  FfiConverterSequenceTypeContactInfo.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
@@ -1145,6 +1187,25 @@ open func missingRanges(shareId: Data, chunkCount: UInt32)throws  -> [ChunkRange
             self.uniffiCloneHandle(),
         FfiConverterData.lower(shareId),
         FfiConverterUInt32.lower(chunkCount),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Encrypt a file for the link id the server reserved, writing one chunk file per
+     * chunk into `output_directory`, and build the link for `base_url` (the server's
+     * origin). The key exists only inside the returned link.
+     */
+open func prepareLink(sourcePath: String, chunkSize: UInt32, linkId: Data, outputDirectory: String, baseUrl: String)throws  -> LinkPackage  {
+    return try  FfiConverterTypeLinkPackage_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_prepare_link(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sourcePath),
+        FfiConverterUInt32.lower(chunkSize),
+        FfiConverterData.lower(linkId),
+        FfiConverterString.lower(outputDirectory),
+        FfiConverterString.lower(baseUrl),uniffiCallStatus
     )
 })
 }
@@ -1666,6 +1727,159 @@ public func FfiConverterTypeEntitlementInfo_lift(_ buf: RustBuffer) throws -> En
 }
 
 
+/**
+ * How a file splits for a share link, so the app can reserve the link
+ * (`POST /v1/links`) before encrypting.
+ */
+public struct LinkLayout: Equatable, Hashable {
+    public var chunkCount: UInt32
+    /**
+     * Total ciphertext bytes (`size_bytes`).
+     */
+    public var sizeBytes: UInt64
+    /**
+     * Cipher id for `POST /v1/links`.
+     */
+    public var cipher: UInt16
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(chunkCount: UInt32, 
+        /**
+         * Total ciphertext bytes (`size_bytes`).
+         */sizeBytes: UInt64, 
+        /**
+         * Cipher id for `POST /v1/links`.
+         */cipher: UInt16) {
+        self.chunkCount = chunkCount
+        self.sizeBytes = sizeBytes
+        self.cipher = cipher
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LinkLayout: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLinkLayout: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LinkLayout {
+        return
+            try LinkLayout(
+                chunkCount: FfiConverterUInt32.read(from: &buf), 
+                sizeBytes: FfiConverterUInt64.read(from: &buf), 
+                cipher: FfiConverterUInt16.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LinkLayout, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.chunkCount, into: &buf)
+        FfiConverterUInt64.write(value.sizeBytes, into: &buf)
+        FfiConverterUInt16.write(value.cipher, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLinkLayout_lift(_ buf: RustBuffer) throws -> LinkLayout {
+    return try FfiConverterTypeLinkLayout.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeLinkLayout_lower(_ value: LinkLayout) -> RustBuffer {
+    return FfiConverterTypeLinkLayout.lower(value)
+}
+
+
+/**
+ * An encrypted file ready to upload as a share link.
+ */
+public struct LinkPackage: Equatable, Hashable {
+    /**
+     * Upload file `i` to `/v1/links/<id>/chunks/<i>`, then `POST …/complete`.
+     */
+    public var chunkPaths: [String]
+    public var chunkCount: UInt32
+    public var sizeBytes: UInt64
+    /**
+     * The link to share, key included in its `#fragment`. Treat it like the file:
+     * anyone holding it can download and read the file until it expires.
+     */
+    public var url: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Upload file `i` to `/v1/links/<id>/chunks/<i>`, then `POST …/complete`.
+         */chunkPaths: [String], chunkCount: UInt32, sizeBytes: UInt64, 
+        /**
+         * The link to share, key included in its `#fragment`. Treat it like the file:
+         * anyone holding it can download and read the file until it expires.
+         */url: String) {
+        self.chunkPaths = chunkPaths
+        self.chunkCount = chunkCount
+        self.sizeBytes = sizeBytes
+        self.url = url
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LinkPackage: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLinkPackage: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LinkPackage {
+        return
+            try LinkPackage(
+                chunkPaths: FfiConverterSequenceString.read(from: &buf), 
+                chunkCount: FfiConverterUInt32.read(from: &buf), 
+                sizeBytes: FfiConverterUInt64.read(from: &buf), 
+                url: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LinkPackage, into buf: inout [UInt8]) {
+        FfiConverterSequenceString.write(value.chunkPaths, into: &buf)
+        FfiConverterUInt32.write(value.chunkCount, into: &buf)
+        FfiConverterUInt64.write(value.sizeBytes, into: &buf)
+        FfiConverterString.write(value.url, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLinkPackage_lift(_ buf: RustBuffer) throws -> LinkPackage {
+    return try FfiConverterTypeLinkPackage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeLinkPackage_lower(_ value: LinkPackage) -> RustBuffer {
+    return FfiConverterTypeLinkPackage.lower(value)
+}
+
+
 public struct PeerInfo: Equatable, Hashable {
     public var deviceId: Data
     public var address: String
@@ -2152,6 +2366,31 @@ fileprivate struct FfiConverterOptionTypeEntitlementInfo: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
+    typealias SwiftType = [String]
+
+    public static func write(_ value: [String], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterString.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [String] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [String]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterString.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceData: FfiConverterRustBuffer {
     typealias SwiftType = [Data]
 
@@ -2372,6 +2611,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_get_entitlement() != 59537) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_link_layout() != 51402) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_list_contacts() != 62955) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -2382,6 +2624,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_missing_ranges() != 45079) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_prepare_link() != 49942) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file() != 41032) {

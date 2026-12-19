@@ -1,0 +1,136 @@
+// Link parsing and chunk decryption for the share-link page. No DOM here, so Node
+// tests use the same code the page does.
+
+export const ERR_ARGUMENT = -1;
+export const ERR_CIPHER = -2;
+export const ERR_AUTH = -3;
+
+export class LinkError extends Error {}
+
+function fromBase64Url(text) {
+  const base64 = text.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+  const binary = atob(padded);
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+}
+
+export function hexToBytes(hex) {
+  if (!/^([0-9a-f]{2})*$/.test(hex)) throw new LinkError("invalid hex");
+  return Uint8Array.from(hex.match(/../g) ?? [], (pair) => parseInt(pair, 16));
+}
+
+/// `/l/<32 hex>` and `#k=<base64url 32 bytes>&n=<base64url UTF-8 name>`.
+export function parseLink(pathname, hash) {
+  const match = /^\/l\/([0-9a-f]{32})\/?$/.exec(pathname);
+  if (!match) throw new LinkError("This is not a share link.");
+  const params = new URLSearchParams(hash.replace(/^#/, ""));
+  const keyText = params.get("k");
+  if (!keyText) throw new LinkError("The link is missing its key. Copy the whole link, including everything after #.");
+  let key;
+  try {
+    key = fromBase64Url(keyText);
+  } catch {
+    throw new LinkError("The link's key is damaged.");
+  }
+  if (key.length !== 32) throw new LinkError("The link's key is damaged.");
+  let name = "shared-file";
+  const nameText = params.get("n");
+  if (nameText) {
+    try {
+      name = new TextDecoder("utf-8", { fatal: true }).decode(fromBase64Url(nameText));
+    } catch {
+      name = "shared-file";
+    }
+  }
+  return { linkId: match[1], key, name: sanitizeName(name) };
+}
+
+/// A file name safe to offer for download: no path parts or control characters.
+export function sanitizeName(name) {
+  const cleaned = name
+    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .replace(/[\\/]/g, "_")
+    .replace(/^\.+/, "")
+    .trim()
+    .slice(0, 200);
+  return cleaned || "shared-file";
+}
+
+export function formatBytes(bytes) {
+  const units = ["bytes", "KB", "MB", "GB"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1000 && unit < units.length - 1) {
+    value /= 1000;
+    unit += 1;
+  }
+  return unit === 0 ? `${value} bytes` : `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`;
+}
+
+/// Instantiate the module. Its only imports are wasm-bindgen hooks the exported
+/// functions never call; they are stubbed to throw if that ever changes.
+export async function loadCrypto(source) {
+  const module = source instanceof WebAssembly.Module ? source : await WebAssembly.compile(source);
+  const imports = {};
+  for (const { module: from, name } of WebAssembly.Module.imports(module)) {
+    (imports[from] ??= {})[name] = () => {
+      throw new Error(`unexpected WebAssembly import ${from}.${name}`);
+    };
+  }
+  const instance = await WebAssembly.instantiate(module, imports);
+  return new ChunkCipher(instance.exports);
+}
+
+export class ChunkCipher {
+  constructor(exports) {
+    this.w = exports;
+  }
+
+  #put(bytes) {
+    const ptr = this.w.alloc(bytes.length);
+    new Uint8Array(this.w.memory.buffer, ptr, bytes.length).set(bytes);
+    return [ptr, bytes.length];
+  }
+
+  #run(fn, cipher, key, shareId, index, isLast, input) {
+    const buffers = [this.#put(key), this.#put(shareId), this.#put(input)];
+    try {
+      const result = fn(cipher, ...buffers[0], ...buffers[1], index, isLast ? 1 : 0, ...buffers[2]);
+      if (result < 0) return result;
+      return new Uint8Array(this.w.memory.buffer, this.w.output_ptr(), this.w.output_len()).slice();
+    } finally {
+      for (const [ptr, len] of buffers) this.w.dealloc(ptr, len);
+    }
+  }
+
+  decrypt(cipher, key, shareId, index, isLast, ciphertext) {
+    return this.#run(this.w.decrypt_chunk, cipher, key, shareId, index, isLast, ciphertext);
+  }
+
+  encrypt(cipher, key, shareId, index, isLast, plaintext) {
+    return this.#run(this.w.encrypt_chunk, cipher, key, shareId, index, isLast, plaintext);
+  }
+}
+
+/// Download and decrypt every chunk, in order, handing plaintext to `write`.
+/// `fetchChunk(index)` returns the ciphertext bytes.
+export async function decryptLink({ crypto, link, meta, fetchChunk, write, onProgress }) {
+  const shareId = hexToBytes(link.linkId);
+  for (let index = 0; index < meta.chunk_count; index += 1) {
+    const ciphertext = await fetchChunk(index);
+    const plaintext = crypto.decrypt(
+      meta.cipher,
+      link.key,
+      shareId,
+      index,
+      index + 1 === meta.chunk_count,
+      ciphertext,
+    );
+    if (plaintext === ERR_AUTH) {
+      throw new LinkError("The file could not be decrypted. The link may be incomplete, or the file was altered.");
+    }
+    if (typeof plaintext === "number") throw new LinkError("This file uses a format this page does not support.");
+    await write(plaintext);
+    onProgress?.(index + 1, meta.chunk_count);
+  }
+}

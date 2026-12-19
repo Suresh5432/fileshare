@@ -357,6 +357,11 @@ RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_discover_peers(uint64_t pt
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_get_entitlement(uint64_t ptr, RustBuffer account_id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_LINK_LAYOUT
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_LINK_LAYOUT
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_link_layout(uint64_t ptr, RustBuffer source_path, uint32_t chunk_size, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_LIST_CONTACTS
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_LIST_CONTACTS
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_list_contacts(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -375,6 +380,11 @@ RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_manage_url(uint64_t ptr, R
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_MISSING_RANGES
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_MISSING_RANGES
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_missing_ranges(uint64_t ptr, RustBuffer share_id, uint32_t chunk_count, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_PREPARE_LINK
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_PREPARE_LINK
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_prepare_link(uint64_t ptr, RustBuffer source_path, uint32_t chunk_size, RustBuffer link_id, RustBuffer output_directory, RustBuffer base_url, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_RECEIVE_FILE
@@ -753,6 +763,12 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_get_entitlement(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_LINK_LAYOUT
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_LINK_LAYOUT
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_link_layout(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_LIST_CONTACTS
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_LIST_CONTACTS
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_list_contacts(void
@@ -774,6 +790,12 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_manage_url(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_MISSING_RANGES
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_MISSING_RANGES
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_missing_ranges(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_PREPARE_LINK
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_PREPARE_LINK
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_prepare_link(void
     
 );
 #endif
