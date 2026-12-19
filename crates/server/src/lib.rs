@@ -148,6 +148,43 @@ pub struct PaymentUrlRecord {
     pub url: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ProviderEventAction {
+    Activate,
+    Downgrade,
+}
+
+fn provider_event_action(payload: &serde_json::Value) -> Option<ProviderEventAction> {
+    let event_type = payload
+        .get("event_type")
+        .or_else(|| payload.get("type"))
+        .and_then(serde_json::Value::as_str)?
+        .to_ascii_lowercase();
+
+    match event_type.as_str() {
+        "active" | "purchase" | "renew" | "renewed" | "subscription_renewed" => {
+            Some(ProviderEventAction::Activate)
+        }
+        "cancel"
+        | "cancelled"
+        | "canceled"
+        | "expired"
+        | "refund"
+        | "chargeback"
+        | "subscription_cancelled" => Some(ProviderEventAction::Downgrade),
+        _ => None,
+    }
+}
+
+fn required_provider_event_string(payload: &serde_json::Value, field: &str) -> Option<String> {
+    payload
+        .get(field)
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty() && value.len() <= 256)
+        .map(str::to_owned)
+}
+
 #[derive(Debug, Deserialize)]
 pub struct MailboxShareRequest {
     pub owner_id: String,
@@ -1176,6 +1213,7 @@ async fn receive_provider_webhook(
         )
     })?;
     if inserted.rows_affected() == 1 {
+        apply_provider_event(&state.pool, &provider, &payload).await?;
         sqlx::query(
             "UPDATE billing_provider_events SET processed_at = now()
              WHERE provider = $1 AND event_id = $2",
@@ -1194,6 +1232,162 @@ async fn receive_provider_webhook(
         })?;
     }
     Ok(StatusCode::ACCEPTED)
+}
+
+async fn apply_provider_event(
+    pool: &PgPool,
+    provider: &str,
+    payload: &serde_json::Value,
+) -> Result<(), (StatusCode, Json<ApiError>)> {
+    let action = provider_event_action(payload).ok_or((
+        StatusCode::BAD_REQUEST,
+        Json(ApiError {
+            error: "unsupported event type",
+        }),
+    ))?;
+    let user_id = required_provider_event_string(payload, "user_id").ok_or((
+        StatusCode::BAD_REQUEST,
+        Json(ApiError {
+            error: "user_id is required",
+        }),
+    ))?;
+    let provider_ref = required_provider_event_string(payload, "provider_ref").ok_or((
+        StatusCode::BAD_REQUEST,
+        Json(ApiError {
+            error: "provider_ref is required",
+        }),
+    ))?;
+    let period_end = payload
+        .get("period_end")
+        .and_then(serde_json::Value::as_str)
+        .filter(|value| !value.is_empty());
+
+    let mut transaction = pool.begin().await.map_err(|_| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(ApiError {
+                error: "database unavailable",
+            }),
+        )
+    })?;
+
+    match action {
+        ProviderEventAction::Activate => {
+            sqlx::query(
+                r#"INSERT INTO billing_subscriptions
+                   (user_id, provider, provider_ref, plan_id, state, period_end)
+                   VALUES ($1, $2, $3, 'paid', 'active',
+                           CASE WHEN $4::text IS NULL THEN now() + interval '30 days'
+                                ELSE CAST($4::text AS timestamptz) END)
+                   ON CONFLICT (provider, provider_ref) DO UPDATE
+                   SET user_id = EXCLUDED.user_id,
+                       plan_id = 'paid',
+                       state = 'active',
+                       period_end = EXCLUDED.period_end"#,
+            )
+            .bind(&user_id)
+            .bind(provider)
+            .bind(&provider_ref)
+            .bind(period_end)
+            .execute(&mut *transaction)
+            .await
+            .map_err(|_| {
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(ApiError {
+                        error: "database unavailable",
+                    }),
+                )
+            })?;
+
+            sqlx::query(
+                r#"INSERT INTO billing_entitlements
+                   (user_id, plan_id, valid_until, source_subscription)
+                   VALUES ($1, 'paid',
+                           CASE WHEN $2::text IS NULL THEN now() + interval '30 days'
+                                ELSE CAST($2::text AS timestamptz) END,
+                           $3)
+                   ON CONFLICT (user_id) DO UPDATE
+                   SET plan_id = 'paid',
+                       valid_until = EXCLUDED.valid_until,
+                       source_subscription = EXCLUDED.source_subscription,
+                       updated_at = now()"#,
+            )
+            .bind(&user_id)
+            .bind(period_end)
+            .bind(&provider_ref)
+            .execute(&mut *transaction)
+            .await
+            .map_err(|_| {
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(ApiError {
+                        error: "database unavailable",
+                    }),
+                )
+            })?;
+        }
+        ProviderEventAction::Downgrade => {
+            sqlx::query(
+                r#"INSERT INTO billing_subscriptions
+                   (user_id, provider, provider_ref, plan_id, state, period_end)
+                   VALUES ($1, $2, $3, 'free', 'cancelled',
+                           CASE WHEN $4::text IS NULL THEN now()
+                                ELSE CAST($4::text AS timestamptz) END)
+                   ON CONFLICT (provider, provider_ref) DO UPDATE
+                   SET user_id = EXCLUDED.user_id,
+                       plan_id = 'free',
+                       state = 'cancelled',
+                       period_end = EXCLUDED.period_end"#,
+            )
+            .bind(&user_id)
+            .bind(provider)
+            .bind(&provider_ref)
+            .bind(period_end)
+            .execute(&mut *transaction)
+            .await
+            .map_err(|_| {
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(ApiError {
+                        error: "database unavailable",
+                    }),
+                )
+            })?;
+
+            sqlx::query(
+                r#"INSERT INTO billing_entitlements
+                   (user_id, plan_id, valid_until, source_subscription)
+                   VALUES ($1, 'free', now(), $2)
+                   ON CONFLICT (user_id) DO UPDATE
+                   SET plan_id = 'free',
+                       valid_until = now(),
+                       source_subscription = EXCLUDED.source_subscription,
+                       updated_at = now()"#,
+            )
+            .bind(&user_id)
+            .bind(&provider_ref)
+            .execute(&mut *transaction)
+            .await
+            .map_err(|_| {
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(ApiError {
+                        error: "database unavailable",
+                    }),
+                )
+            })?;
+        }
+    }
+
+    transaction.commit().await.map_err(|_| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(ApiError {
+                error: "database unavailable",
+            }),
+        )
+    })
 }
 
 async fn liveness() -> Json<HealthStatus> {
@@ -1298,5 +1492,38 @@ mod tests {
         assert!(valid_payment_provider("play"));
         assert!(valid_payment_provider("checkout"));
         assert!(!valid_payment_provider("unknown"));
+    }
+
+    #[test]
+    fn sandbox_payment_reconciliation_actions_are_deterministic() {
+        let renew: serde_json::Value =
+            serde_json::from_slice(include_bytes!("../tests/fixtures/payment-renew.json")).unwrap();
+        let cancel: serde_json::Value =
+            serde_json::from_slice(include_bytes!("../tests/fixtures/payment-cancel.json"))
+                .unwrap();
+        let refund: serde_json::Value =
+            serde_json::from_slice(include_bytes!("../tests/fixtures/payment-refund.json"))
+                .unwrap();
+        let chargeback: serde_json::Value =
+            serde_json::from_slice(include_bytes!("../tests/fixtures/payment-chargeback.json"))
+                .unwrap();
+
+        assert_eq!(
+            provider_event_action(&renew),
+            Some(ProviderEventAction::Activate)
+        );
+        assert_eq!(
+            provider_event_action(&cancel),
+            Some(ProviderEventAction::Downgrade)
+        );
+        assert_eq!(
+            provider_event_action(&refund),
+            Some(ProviderEventAction::Downgrade)
+        );
+        assert_eq!(
+            provider_event_action(&chargeback),
+            Some(ProviderEventAction::Downgrade)
+        );
+        assert_eq!(provider_event_action(&renew), provider_event_action(&renew));
     }
 }

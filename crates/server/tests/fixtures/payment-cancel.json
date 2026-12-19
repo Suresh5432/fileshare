@@ -1,0 +1,7 @@
+{
+  "event_id": "sandbox-cancel-001",
+  "event_type": "cancelled",
+  "user_id": "account-123",
+  "provider_ref": "sandbox-subscription-001",
+  "period_end": "2027-01-01T00:00:00Z"
+}

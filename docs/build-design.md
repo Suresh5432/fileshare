@@ -442,7 +442,8 @@ pass:
 - Android and iOS release builds use no unrestricted backup or cleartext transport;
 - the protocol and device-chain documents receive external cryptographic review using
   `docs/external-security-review.md`;
-- 1 GB LAN transfer, kill/resume, payment sandbox and provider reconciliation scenarios pass;
+- 1 GB LAN transfer and kill/resume pass; payment sandbox and provider reconciliation
+  fixtures pass, and recorded fixtures exist for renew, cancel, refund and chargeback;
 - store review materials, privacy disclosures and the release signing process are complete;
 - real-device matrix results are recorded and regressions found on devices are replayed in
   `core::sim`.

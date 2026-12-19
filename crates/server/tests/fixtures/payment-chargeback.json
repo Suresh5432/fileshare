@@ -1,0 +1,6 @@
+{
+  "event_id": "sandbox-chargeback-001",
+  "event_type": "chargeback",
+  "user_id": "account-123",
+  "provider_ref": "sandbox-subscription-001"
+}

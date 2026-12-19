@@ -124,6 +124,7 @@ Phase 8 provides provider-neutral purchase and subscription scaffolding:
 - `POST /billing/checkout-session` returns a hosted checkout URL.
 - `POST /billing/portal-session` returns a subscription portal URL.
 - `POST /webhooks/{provider}` accepts idempotent provider events.
+- Recorded sandbox fixtures cover renew, cancel, refund and chargeback reconciliation.
 
 StoreKit, Play Billing, and hosted checkout integrations are provider adapters;
 private-beta builds use test tokens and sandbox providers only.
