@@ -13,6 +13,7 @@ struct AccountView: View {
     @State private var approveText = ""
     @State private var pending: JoinRequestInfo?
     @State private var removing: AccountDeviceInfo?
+    @State private var deleting = false
     @State private var scanningAccountId = false
     @State private var scanningRequest = false
 
@@ -77,6 +78,19 @@ struct AccountView: View {
             }
         } message: {
             Text("It will no longer be able to sign in or receive anything sent after this. Files it already has stay on it.")
+        }
+        .alert("Delete your account?", isPresented: $deleting) {
+            Button("Delete account", role: .destructive) {
+                state.perform("Deleting the account…") {
+                    try await sharely.call { try $0.deleteAccount() }
+                    account = nil
+                    plan = nil
+                    return "Your account was deleted."
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This removes the account and all its devices, shares, links, clipboard, synced documents and plan from the server. It cannot be undone, and your other devices will be signed out. A subscription bought in the App Store must be cancelled there.")
         }
     }
 
@@ -205,6 +219,12 @@ struct AccountView: View {
                 }
                 .disabled(state.busy)
             }
+        }
+        Section("Delete account") {
+            Text("Deletes the account and everything it stored on the server. Contacts, received files and notes stay on this device.")
+                .font(.footnote)
+            Button("Delete account…", role: .destructive) { deleting = true }
+                .disabled(state.busy)
         }
     }
 }

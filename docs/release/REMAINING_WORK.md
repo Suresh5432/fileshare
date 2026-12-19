@@ -119,9 +119,19 @@ screen calls any of it.
 
 - [ ] Move mailbox and link ciphertext from Postgres `BYTEA` to S3-compatible object
       storage.
-- [ ] Rate limiting and request-size limits on public endpoints.
+- [x] Rate limiting per client address (strict for sign-in and account creation),
+      with `429` and `Retry-After`; see `SHARELY_RATE_LIMITS` and
+      `SHARELY_TRUST_PROXY` in `docs/operations/RUNBOOK.md`. Request bodies are capped
+      at 2 MB, and chunk uploads at the 4 MiB chunk size.
 - [ ] Push delivery (FCM, APNs); notifications are only queued in `push_notifications`.
-- [ ] Account deletion endpoint and data-deletion flow (required by Google Play).
+- [x] Account deletion: `POST /v1/accounts/{user_id}/delete`, confirmed by the device's
+      signature over a fresh challenge, removes everything the server holds for the
+      account. "Delete account" in the Android and iOS Account tabs.
+- [ ] Account deletion from the web, which Google Play also requires for users who
+      no longer have the app: a page at the published deletion URL that signs in
+      with a device, or a support process that verifies the request.
+- [ ] Other devices of a deleted account only see sign-in failures; tell them the
+      account is gone and leave it locally.
 - [ ] TLS termination, production secrets, and `SHARELY_PAYMENTS_SANDBOX` unset.
 
 ### 1.6 Production hosting
