@@ -11,7 +11,10 @@ if [[ -z "$output" ]]; then
 fi
 
 mkdir -p "$output"
-commit="$(git rev-parse HEAD)"
+# Package the code the reviewer is asked to review: the handoff commit named in
+# HANDOFF.md, not whatever happens to be checked out.
+commit="$(rg 'Handoff commit:' docs/security/HANDOFF.md | sed -E 's/.*`([0-9a-f]+)`.*/\1/')"
+git cat-file -e "${commit}^{commit}"
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 packet="$output/sharely-crypto-review-${commit:0:12}-${stamp}"
 mkdir -p "$packet"
@@ -34,11 +37,15 @@ files=(
 
 for file in "${files[@]}"; do
   mkdir -p "$packet/$(dirname "$file")"
-  cp "$file" "$packet/$file"
+  case "$file" in
+    # Review instructions and records are current; reviewed material is frozen.
+    docs/security/*) cp "$file" "$packet/$file" ;;
+    *) git show "${commit}:${file}" > "$packet/$file" ;;
+  esac
 done
 
-printf 'Repository: Suresh5432/fileshare\nCommit: %s\nGenerated: %s\n' \
-  "$commit" "$stamp" > "$packet/REVIEW_TARGET.txt"
+printf 'Repository: Suresh5432/fileshare\nCommit: %s\nPackaged from: %s\nGenerated: %s\n' \
+  "$commit" "$(git rev-parse HEAD)" "$stamp" > "$packet/REVIEW_TARGET.txt"
 
 (
   cd "$packet"
