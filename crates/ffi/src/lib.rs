@@ -138,6 +138,30 @@ pub enum SyncOpResult {
     },
 }
 
+/// A file uploaded to the server mailbox.
+#[derive(Debug, uniffi::Record)]
+pub struct MailboxSendInfo {
+    pub share_id: Vec<u8>,
+    pub chunk_count: u32,
+    /// Ciphertext bytes uploaded, counted against the mailbox quota.
+    pub size_bytes: u64,
+    /// Devices the share was sealed to.
+    pub recipient_devices: u32,
+}
+
+/// A mailbox share waiting for this device.
+#[derive(Debug, uniffi::Record)]
+pub struct MailboxEntry {
+    pub share_id: Vec<u8>,
+    pub sender_device_id: Vec<u8>,
+    /// The sending device's name. `None` when it is neither one of this account's
+    /// devices nor a contact's: such a share cannot be received until the sender
+    /// is added as a contact.
+    pub sender_name: Option<String>,
+    pub size_bytes: u64,
+    pub chunk_count: u32,
+}
+
 /// How a file splits for a share link, so the app can reserve the link
 /// (`POST /v1/links`) before encrypting.
 #[derive(Debug, uniffi::Record)]
@@ -357,6 +381,105 @@ impl SharelyClient {
             .save_entitlement(&hex(&user_id), &entitlement)
             .map_err(operation_error)?;
         Ok(entitlement_info(entitlement))
+    }
+
+    /// Upload a file to the server mailbox for every device of a contact. The
+    /// contact's devices download it later with `receive_from_mailbox`, even if
+    /// none of them is online now.
+    pub fn send_to_contact_via_mailbox(
+        &self,
+        source_path: String,
+        chunk_size: u32,
+        contact_id: Vec<u8>,
+    ) -> Result<MailboxSendInfo, SharelyError> {
+        let contact_id = id16(contact_id, "contact id")?;
+        self.send_via_mailbox(source_path, chunk_size, |engine, _| {
+            engine.contact_recipients(&contact_id)
+        })
+    }
+
+    /// Upload a file to the server mailbox for this account's other devices.
+    pub fn send_to_own_devices_via_mailbox(
+        &self,
+        source_path: String,
+        chunk_size: u32,
+    ) -> Result<MailboxSendInfo, SharelyError> {
+        self.send_via_mailbox(source_path, chunk_size, |engine, me| {
+            let devices = engine.own_other_devices(me)?;
+            anyhow::ensure!(!devices.is_empty(), "this account has no other devices");
+            Ok(devices)
+        })
+    }
+
+    /// Mailbox shares waiting for this device.
+    pub fn mailbox_inbox(&self) -> Result<Vec<MailboxEntry>, SharelyError> {
+        let server = self.server()?;
+        let entries = server
+            .mailbox_inbox(&self.device.keys)
+            .map_err(network_error)?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        entries
+            .into_iter()
+            .map(|entry| {
+                Ok(MailboxEntry {
+                    share_id: entry.share_id.to_vec(),
+                    sender_device_id: entry.sender_device.to_vec(),
+                    sender_name: engine
+                        .known_device(&entry.sender_device)
+                        .map_err(operation_error)?
+                        .map(|device| device.name),
+                    size_bytes: entry.size_bytes,
+                    chunk_count: entry.chunk_count,
+                })
+            })
+            .collect()
+    }
+
+    /// Download a mailbox share into `output_directory` as `share-<share id hex>`,
+    /// verify it, and tell the server it arrived. Only shares from this account's
+    /// devices or a contact's are accepted. Calling it again after a failure
+    /// fetches only the chunks still missing.
+    pub fn receive_from_mailbox(
+        &self,
+        share_id: Vec<u8>,
+        output_directory: String,
+    ) -> Result<ShareSummary, SharelyError> {
+        let share_id = id16(share_id, "share id")?;
+        let server = self.server()?;
+        let keys = &self.device.keys;
+        let header = server
+            .mailbox_header(keys, &share_id)
+            .map_err(network_error)?;
+        let directory = PathBuf::from(output_directory);
+        std::fs::create_dir_all(&directory).map_err(operation_error)?;
+        let output = directory.join(format!("share-{}", hex(&share_id)));
+        let received = {
+            let engine = self.engine.lock().map_err(operation_error)?;
+            engine
+                .receive_via_mailbox(&header, &output, &self.device, |index| {
+                    Ok(server.download_mailbox_chunk(keys, &share_id, index)?)
+                })
+                .map_err(engine_error)?
+        };
+        server
+            .mark_mailbox_downloaded(keys, &share_id)
+            .map_err(network_error)?;
+        let peer = received.sender.clone();
+        let contact = {
+            let engine = self.engine.lock().map_err(operation_error)?;
+            engine
+                .contact_for_device(&peer.device_id)
+                .map_err(operation_error)?
+        };
+        let summary = ShareSummary {
+            share_id: share_id.to_vec(),
+            chunk_count: received.header.chunk_count,
+            peer_fingerprint: fingerprint(&public_keys(&peer).map_err(operation_error)?),
+            peer_device_id: peer.device_id.to_vec(),
+            peer_contact_name: contact.map(|contact| contact.name),
+        };
+        self.remember(peer)?;
+        Ok(summary)
     }
 
     pub fn device_info(&self) -> DeviceInfo {
@@ -1302,6 +1425,71 @@ impl SharelyClient {
             .ok_or_else(|| {
                 SharelyError::Operation("this device has no account; call create_account".into())
             })
+    }
+}
+
+impl SharelyClient {
+    fn send_via_mailbox(
+        &self,
+        source_path: String,
+        chunk_size: u32,
+        recipients: impl FnOnce(
+            &ShareEngine,
+            &LocalDevice,
+        ) -> anyhow::Result<Vec<crypto::keys::DevicePublicKeys>>,
+    ) -> Result<MailboxSendInfo, SharelyError> {
+        let server = self.server()?;
+        let keys = &self.device.keys;
+        let share_id: [u8; 16] = crypto::random_key()[..16]
+            .try_into()
+            .map_err(operation_error)?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        let recipients = recipients(&engine, &self.device).map_err(operation_error)?;
+        let created = std::cell::Cell::new(false);
+        let result =
+            engine.send_via_mailbox(
+                Path::new(&source_path),
+                chunk_size,
+                share_id,
+                &self.device,
+                &recipients,
+                |header, size| {
+                    server.create_mailbox_share(keys, header, size)?;
+                    created.set(true);
+                    Ok(())
+                },
+                |index, ciphertext| {
+                    Ok(server.upload_mailbox_chunk(keys, &share_id, index, ciphertext)?)
+                },
+                || Ok(server.complete_mailbox_share(keys, &share_id)?),
+            );
+        match result {
+            Ok(share) => Ok(MailboxSendInfo {
+                share_id: share_id.to_vec(),
+                chunk_count: share.header.chunk_count,
+                size_bytes: share.size_bytes,
+                recipient_devices: recipients.len() as u32,
+            }),
+            Err(error) => {
+                // Release the quota held by a half-uploaded share. If this fails
+                // too, the server expires it.
+                if created.get() {
+                    let _ = server.delete_mailbox_share(keys, &share_id);
+                }
+                Err(engine_error(error))
+            }
+        }
+    }
+}
+
+/// An error from the engine, keeping a network failure inside it recognizable.
+fn engine_error(error: anyhow::Error) -> SharelyError {
+    match error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<sharely_net::NetError>())
+    {
+        Some(sharely_net::NetError::Transport(_)) => SharelyError::Network(format!("{error:#}")),
+        _ => SharelyError::Operation(format!("{error:#}")),
     }
 }
 

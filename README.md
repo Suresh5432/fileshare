@@ -11,7 +11,7 @@ greenfield Phase 1 workspace described in `docs/build-design.md`.
 - `transport`: transport and in-memory connection adapters
 - `core`: share engine and resume state
 - `cli`: `sharely send`, `receive`, `peers` and `bench`
-- `net`: blocking client for the server API (accounts, device sign-in, entitlements)
+- `net`: blocking client for the server API (accounts, device sign-in, entitlements, mailbox)
 - `ffi`: UniFFI facade for Kotlin and other native clients
 - `server`: Axum service bootstrap, PostgreSQL migrations, and health endpoints
 
@@ -122,6 +122,15 @@ cargo run -p sharely -- account show --server http://127.0.0.1:8080
 ```
 
 The server URL must be `https`; plain `http` is accepted only for localhost.
+
+Send a file through the server mailbox to a saved contact who need not be online,
+then list and receive it on their device:
+
+```sh
+cargo run -p sharely -- mailbox send report.pdf --to bob --server https://api.example.org
+cargo run -p sharely -- mailbox inbox --server https://api.example.org
+cargo run -p sharely -- mailbox receive <share-id> --output ~/Downloads --server https://api.example.org
+```
 
 `GET /healthz` is a liveness check; `GET /readyz` also checks the database connection.
 `GET /metrics` exposes dependency-free Prometheus text for HTTP and readiness counters.

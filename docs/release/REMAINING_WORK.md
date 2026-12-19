@@ -22,17 +22,23 @@ were not run as part of the audit.
 ### 1.1 Client-to-server networking
 
 `crates/net` (`sharely-net`) is the client side of the server API: a blocking HTTP
-client with challenge-response sign-in. Accounts, sign-in and entitlements are wired
-through to the UniFFI facade and the CLI and tested against the real server and
-PostgreSQL. The rest of the server API has no client yet, and no app screen calls any
-of it.
+client with challenge-response sign-in. Accounts, sign-in, entitlements and the
+mailbox are wired through to the UniFFI facade and the CLI and tested against the
+real server and PostgreSQL. The rest of the server API has no client yet, and no app
+screen calls any of it.
 
 - [x] Add an HTTP client to the client side and a configurable server URL
       (`SharelyClient.connect_server`; `https` only, `http` for localhost).
 - [x] Account creation and device sign-in (`/v1/accounts`, `/v1/auth/challenge`,
       `/v1/auth/token`), with token refresh (`create_account`, `refresh_account`,
       `sign_in`; `sharely account create|show --server`).
-- [ ] Mailbox upload and download as a transfer source (`/v1/mailbox/...`).
+- [x] Mailbox upload and download (`/v1/mailbox/...`): `send_to_contact_via_mailbox`,
+      `send_to_own_devices_via_mailbox`, `mailbox_inbox`, `receive_from_mailbox`;
+      `sharely mailbox send|inbox|receive`. Downloads resume; uploads restart.
+- [ ] Mailbox uploads through signed chunk URLs and a platform background-transfer
+      service (`BackgroundUploader`), so a send survives the app being suspended.
+- [ ] Mailbox as one more source for the receiver-driven LAN transfer, instead of a
+      separate path.
 - [ ] Share-link creation and upload from the apps (`/v1/links`).
 - [ ] Clipboard sync and document sync against the server (`/v1/sync/...`).
 - [x] Entitlement fetch from `/billing/entitlement` instead of the local cache only

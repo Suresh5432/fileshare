@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use crypto::chain::{DeviceSet, verify_chain};
 use crypto::keys::{DeviceKeys, SignContext, auth_message};
-use proto::{ChainEntry, Entitlement};
+use proto::{ChainEntry, DeviceId, Entitlement, ShareHeader, ShareId};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -21,6 +21,8 @@ use thiserror::Error;
 /// Sign in again when the token has less than this left.
 const TOKEN_REFRESH_MARGIN: Duration = Duration::from_secs(60);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// Large enough for the biggest mailbox chunk the server accepts (16 MiB).
+const MAX_RESPONSE_BYTES: u64 = 17 * 1024 * 1024;
 
 #[derive(Debug, Error)]
 pub enum NetError {
@@ -316,19 +318,38 @@ impl ServerClient {
         token: Option<&str>,
         body: Option<Value>,
     ) -> Result<T> {
+        let body = match &body {
+            Some(value) => Body::Json(value),
+            None => Body::None,
+        };
+        let bytes = self.exchange(method, path, token, body)?;
+        let text = if bytes.is_empty() {
+            b"null".as_slice()
+        } else {
+            &bytes
+        };
+        serde_json::from_slice(text)
+            .map_err(|error| NetError::Protocol(format!("{method} {path}: {error}")))
+    }
+
+    /// One HTTP exchange. Returns the response body of a 2xx answer.
+    fn exchange(
+        &self,
+        method: &str,
+        path: &str,
+        token: Option<&str>,
+        body: Body,
+    ) -> Result<Vec<u8>> {
         let url = format!("{}{path}", self.base);
         let transport = |error: ureq::Error| NetError::Transport(error.to_string());
         let bearer = token.map(|token| format!("Bearer {token}"));
         let mut response = match (method, body) {
-            ("GET", None) => {
-                let mut request = self.agent.get(&url);
-                if let Some(bearer) = &bearer {
-                    request = request.header("authorization", bearer);
-                }
-                request.call().map_err(transport)?
-            }
-            ("DELETE", None) => {
-                let mut request = self.agent.delete(&url);
+            ("GET" | "DELETE", Body::None) => {
+                let mut request = if method == "GET" {
+                    self.agent.get(&url)
+                } else {
+                    self.agent.delete(&url)
+                };
                 if let Some(bearer) = &bearer {
                     request = request.header("authorization", bearer);
                 }
@@ -344,28 +365,214 @@ impl ServerClient {
                     request = request.header("authorization", bearer);
                 }
                 match body {
-                    Some(body) => request.send_json(&body).map_err(transport)?,
-                    None => request.send_empty().map_err(transport)?,
+                    Body::Json(value) => request.send_json(value).map_err(transport)?,
+                    Body::Bytes(bytes) => request
+                        .content_type("application/octet-stream")
+                        .send(bytes)
+                        .map_err(transport)?,
+                    Body::None => request.send_empty().map_err(transport)?,
                 }
             }
             _ => return Err(NetError::Protocol("unsupported request".into())),
         };
         let status = response.status().as_u16();
-        let text = response
+        let bytes = response
             .body_mut()
-            .read_to_string()
+            .with_config()
+            .limit(MAX_RESPONSE_BYTES)
+            .read_to_vec()
             .map_err(|error| NetError::Transport(error.to_string()))?;
         if !(200..300).contains(&status) {
-            let message = serde_json::from_str::<Value>(&text)
+            let message = serde_json::from_slice::<Value>(&bytes)
                 .ok()
                 .and_then(|value| value.get("error")?.as_str().map(str::to_owned))
                 .unwrap_or_else(|| "no detail".into());
             return Err(NetError::Api { status, message });
         }
-        let text = if text.is_empty() { "null" } else { &text };
-        serde_json::from_str(text)
-            .map_err(|error| NetError::Protocol(format!("{method} {path}: {error}")))
+        Ok(bytes)
     }
+
+    /// `exchange` as the signed-in device, signing in again once on a 401.
+    fn authorized_exchange(
+        &self,
+        keys: &DeviceKeys,
+        method: &str,
+        path: &str,
+        body: Body,
+    ) -> Result<Vec<u8>> {
+        let token = self.token(keys)?;
+        match self.exchange(method, path, Some(&token), body) {
+            Err(error) if error.status() == Some(401) => {
+                let token = self.new_session(keys)?;
+                self.exchange(method, path, Some(&token), body)
+            }
+            other => other,
+        }
+    }
+
+    // --- Mailbox (ADR 0010) ------------------------------------------------------
+
+    /// `PUT /v1/mailbox/shares/{id}` with a header sealed to its recipients and
+    /// signed by this device. `size_bytes` is the total ciphertext to upload.
+    pub fn create_mailbox_share(
+        &self,
+        keys: &DeviceKeys,
+        header: &ShareHeader,
+        size_bytes: u64,
+    ) -> Result<()> {
+        let encoded = proto::encode(header)
+            .map_err(|_| NetError::Protocol("header could not be encoded".into()))?;
+        let _: Value = self.authorized(
+            keys,
+            "PUT",
+            &format!("/v1/mailbox/shares/{}", hex(&header.id)),
+            Some(json!({ "header": hex(&encoded), "size_bytes": size_bytes })),
+        )?;
+        Ok(())
+    }
+
+    /// `PUT /v1/mailbox/shares/{id}/chunks/{index}`: one ciphertext chunk.
+    pub fn upload_mailbox_chunk(
+        &self,
+        keys: &DeviceKeys,
+        share_id: &ShareId,
+        index: u32,
+        ciphertext: &[u8],
+    ) -> Result<()> {
+        self.authorized_exchange(
+            keys,
+            "PUT",
+            &format!("/v1/mailbox/shares/{}/chunks/{index}", hex(share_id)),
+            Body::Bytes(ciphertext),
+        )
+        .map(|_| ())
+    }
+
+    /// `POST /v1/mailbox/shares/{id}/complete`: every chunk is uploaded; the
+    /// recipients may now see the share.
+    pub fn complete_mailbox_share(&self, keys: &DeviceKeys, share_id: &ShareId) -> Result<()> {
+        self.authorized_exchange(
+            keys,
+            "POST",
+            &format!("/v1/mailbox/shares/{}/complete", hex(share_id)),
+            Body::None,
+        )
+        .map(|_| ())
+    }
+
+    /// `DELETE /v1/mailbox/shares/{id}`: the owner withdraws a share.
+    pub fn delete_mailbox_share(&self, keys: &DeviceKeys, share_id: &ShareId) -> Result<()> {
+        self.authorized_exchange(
+            keys,
+            "DELETE",
+            &format!("/v1/mailbox/shares/{}", hex(share_id)),
+            Body::None,
+        )
+        .map(|_| ())
+    }
+
+    /// `GET /v1/mailbox/inbox`: completed shares waiting for this device.
+    pub fn mailbox_inbox(&self, keys: &DeviceKeys) -> Result<Vec<InboxEntry>> {
+        let entries: Vec<InboxRecord> = self.authorized(keys, "GET", "/v1/mailbox/inbox", None)?;
+        entries
+            .into_iter()
+            .map(|entry| {
+                Ok(InboxEntry {
+                    share_id: unhex_array(&entry.share_id)
+                        .ok_or_else(|| NetError::Protocol("malformed inbox share id".into()))?,
+                    sender_device: unhex_array(&entry.sender_device)
+                        .ok_or_else(|| NetError::Protocol("malformed inbox sender".into()))?,
+                    size_bytes: u64::try_from(entry.size_bytes)
+                        .map_err(|_| NetError::Protocol("negative inbox size".into()))?,
+                    chunk_count: u32::try_from(entry.chunk_count)
+                        .map_err(|_| NetError::Protocol("negative inbox chunk count".into()))?,
+                })
+            })
+            .collect()
+    }
+
+    /// `GET /v1/mailbox/shares/{id}`: the share's signed header. The caller must
+    /// still verify its signature against a sender it knows.
+    pub fn mailbox_header(&self, keys: &DeviceKeys, share_id: &ShareId) -> Result<ShareHeader> {
+        let record: MailboxShareRecord = self.authorized(
+            keys,
+            "GET",
+            &format!("/v1/mailbox/shares/{}", hex(share_id)),
+            None,
+        )?;
+        let header: ShareHeader = unhex(&record.header)
+            .and_then(|bytes| proto::decode(&bytes).ok())
+            .ok_or_else(|| NetError::Protocol("malformed share header".into()))?;
+        if &header.id != share_id {
+            return Err(NetError::Protocol(
+                "server sent another share's header".into(),
+            ));
+        }
+        Ok(header)
+    }
+
+    /// `GET /v1/mailbox/shares/{id}/chunks/{index}`: one ciphertext chunk.
+    pub fn download_mailbox_chunk(
+        &self,
+        keys: &DeviceKeys,
+        share_id: &ShareId,
+        index: u32,
+    ) -> Result<Vec<u8>> {
+        self.authorized_exchange(
+            keys,
+            "GET",
+            &format!("/v1/mailbox/shares/{}/chunks/{index}", hex(share_id)),
+            Body::None,
+        )
+    }
+
+    /// `POST /v1/mailbox/shares/{id}/downloaded`. Returns how many recipients have
+    /// not downloaded yet; at zero the server has deleted the share.
+    pub fn mark_mailbox_downloaded(&self, keys: &DeviceKeys, share_id: &ShareId) -> Result<u64> {
+        let record: DownloadedRecord = self.authorized(
+            keys,
+            "POST",
+            &format!("/v1/mailbox/shares/{}/downloaded", hex(share_id)),
+            None,
+        )?;
+        u64::try_from(record.remaining)
+            .map_err(|_| NetError::Protocol("negative remaining count".into()))
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Body<'a> {
+    None,
+    Json(&'a Value),
+    Bytes(&'a [u8]),
+}
+
+/// A completed mailbox share waiting for this device.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InboxEntry {
+    pub share_id: ShareId,
+    pub sender_device: DeviceId,
+    /// Ciphertext bytes.
+    pub size_bytes: u64,
+    pub chunk_count: u32,
+}
+
+#[derive(Deserialize)]
+struct InboxRecord {
+    share_id: String,
+    sender_device: String,
+    size_bytes: i64,
+    chunk_count: i64,
+}
+
+#[derive(Deserialize)]
+struct MailboxShareRecord {
+    header: String,
+}
+
+#[derive(Deserialize)]
+struct DownloadedRecord {
+    remaining: i64,
 }
 
 #[derive(Deserialize)]

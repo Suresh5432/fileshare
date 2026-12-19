@@ -1000,6 +1000,11 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     
     func listRecipientGroups() throws  -> [RecipientGroupInfo]
     
+    /**
+     * Mailbox shares waiting for this device.
+     */
+    func mailboxInbox() throws  -> [MailboxEntry]
+    
     func manageUrl(accountId: String) throws  -> String
     
     func markSyncOpPosted(id: Int64) throws  -> Bool
@@ -1037,6 +1042,14 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * Receive one share, accepting it only from a device of a saved contact.
      */
     func receiveFileFromContacts(outputDirectory: String, deviceId: Data) throws  -> ShareSummary
+    
+    /**
+     * Download a mailbox share into `output_directory` as `share-<share id hex>`,
+     * verify it, and tell the server it arrived. Only shares from this account's
+     * devices or a contact's are accepted. Calling it again after a failure
+     * fetches only the chunks still missing.
+     */
+    func receiveFromMailbox(shareId: Data, outputDirectory: String) throws  -> ShareSummary
     
     /**
      * Delivery state of a sent share for each device it was sent to.
@@ -1078,6 +1091,18 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * Send only if the device at `peer_address` is one of the contact's devices.
      */
     func sendFileToContact(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String, contactId: Data) throws  -> ShareSummary
+    
+    /**
+     * Upload a file to the server mailbox for every device of a contact. The
+     * contact's devices download it later with `receive_from_mailbox`, even if
+     * none of them is online now.
+     */
+    func sendToContactViaMailbox(sourcePath: String, chunkSize: UInt32, contactId: Data) throws  -> MailboxSendInfo
+    
+    /**
+     * Upload a file to the server mailbox for this account's other devices.
+     */
+    func sendToOwnDevicesViaMailbox(sourcePath: String, chunkSize: UInt32) throws  -> MailboxSendInfo
     
     func setClipboardSync(enabled: Bool) throws 
     
@@ -1513,6 +1538,18 @@ open func listRecipientGroups()throws  -> [RecipientGroupInfo]  {
 })
 }
     
+    /**
+     * Mailbox shares waiting for this device.
+     */
+open func mailboxInbox()throws  -> [MailboxEntry]  {
+    return try  FfiConverterSequenceTypeMailboxEntry.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_mailbox_inbox(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
 open func manageUrl(accountId: String)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
@@ -1632,6 +1669,23 @@ open func receiveFileFromContacts(outputDirectory: String, deviceId: Data)throws
             self.uniffiCloneHandle(),
         FfiConverterString.lower(outputDirectory),
         FfiConverterData.lower(deviceId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Download a mailbox share into `output_directory` as `share-<share id hex>`,
+     * verify it, and tell the server it arrived. Only shares from this account's
+     * devices or a contact's are accepted. Calling it again after a failure
+     * fetches only the chunks still missing.
+     */
+open func receiveFromMailbox(shareId: Data, outputDirectory: String)throws  -> ShareSummary  {
+    return try  FfiConverterTypeShareSummary_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_receive_from_mailbox(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(shareId),
+        FfiConverterString.lower(outputDirectory),uniffiCallStatus
     )
 })
 }
@@ -1764,6 +1818,37 @@ open func sendFileToContact(sourcePath: String, chunkSize: UInt32, shareId: Data
         FfiConverterData.lower(shareId),
         FfiConverterString.lower(peerAddress),
         FfiConverterData.lower(contactId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Upload a file to the server mailbox for every device of a contact. The
+     * contact's devices download it later with `receive_from_mailbox`, even if
+     * none of them is online now.
+     */
+open func sendToContactViaMailbox(sourcePath: String, chunkSize: UInt32, contactId: Data)throws  -> MailboxSendInfo  {
+    return try  FfiConverterTypeMailboxSendInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_send_to_contact_via_mailbox(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sourcePath),
+        FfiConverterUInt32.lower(chunkSize),
+        FfiConverterData.lower(contactId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Upload a file to the server mailbox for this account's other devices.
+     */
+open func sendToOwnDevicesViaMailbox(sourcePath: String, chunkSize: UInt32)throws  -> MailboxSendInfo  {
+    return try  FfiConverterTypeMailboxSendInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_send_to_own_devices_via_mailbox(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sourcePath),
+        FfiConverterUInt32.lower(chunkSize),uniffiCallStatus
     )
 })
 }
@@ -2782,6 +2867,162 @@ public func FfiConverterTypeLinkPackage_lift(_ buf: RustBuffer) throws -> LinkPa
 }
 
 
+/**
+ * A mailbox share waiting for this device.
+ */
+public struct MailboxEntry: Equatable, Hashable {
+    public var shareId: Data
+    public var senderDeviceId: Data
+    /**
+     * The sending device's name. `None` when it is neither one of this account's
+     * devices nor a contact's: such a share cannot be received until the sender
+     * is added as a contact.
+     */
+    public var senderName: String?
+    public var sizeBytes: UInt64
+    public var chunkCount: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(shareId: Data, senderDeviceId: Data, 
+        /**
+         * The sending device's name. `None` when it is neither one of this account's
+         * devices nor a contact's: such a share cannot be received until the sender
+         * is added as a contact.
+         */senderName: String?, sizeBytes: UInt64, chunkCount: UInt32) {
+        self.shareId = shareId
+        self.senderDeviceId = senderDeviceId
+        self.senderName = senderName
+        self.sizeBytes = sizeBytes
+        self.chunkCount = chunkCount
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MailboxEntry: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMailboxEntry: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MailboxEntry {
+        return
+            try MailboxEntry(
+                shareId: FfiConverterData.read(from: &buf), 
+                senderDeviceId: FfiConverterData.read(from: &buf), 
+                senderName: FfiConverterOptionString.read(from: &buf), 
+                sizeBytes: FfiConverterUInt64.read(from: &buf), 
+                chunkCount: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MailboxEntry, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.shareId, into: &buf)
+        FfiConverterData.write(value.senderDeviceId, into: &buf)
+        FfiConverterOptionString.write(value.senderName, into: &buf)
+        FfiConverterUInt64.write(value.sizeBytes, into: &buf)
+        FfiConverterUInt32.write(value.chunkCount, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMailboxEntry_lift(_ buf: RustBuffer) throws -> MailboxEntry {
+    return try FfiConverterTypeMailboxEntry.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeMailboxEntry_lower(_ value: MailboxEntry) -> RustBuffer {
+    return FfiConverterTypeMailboxEntry.lower(value)
+}
+
+
+/**
+ * A file uploaded to the server mailbox.
+ */
+public struct MailboxSendInfo: Equatable, Hashable {
+    public var shareId: Data
+    public var chunkCount: UInt32
+    /**
+     * Ciphertext bytes uploaded, counted against the mailbox quota.
+     */
+    public var sizeBytes: UInt64
+    /**
+     * Devices the share was sealed to.
+     */
+    public var recipientDevices: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(shareId: Data, chunkCount: UInt32, 
+        /**
+         * Ciphertext bytes uploaded, counted against the mailbox quota.
+         */sizeBytes: UInt64, 
+        /**
+         * Devices the share was sealed to.
+         */recipientDevices: UInt32) {
+        self.shareId = shareId
+        self.chunkCount = chunkCount
+        self.sizeBytes = sizeBytes
+        self.recipientDevices = recipientDevices
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MailboxSendInfo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMailboxSendInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MailboxSendInfo {
+        return
+            try MailboxSendInfo(
+                shareId: FfiConverterData.read(from: &buf), 
+                chunkCount: FfiConverterUInt32.read(from: &buf), 
+                sizeBytes: FfiConverterUInt64.read(from: &buf), 
+                recipientDevices: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MailboxSendInfo, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.shareId, into: &buf)
+        FfiConverterUInt32.write(value.chunkCount, into: &buf)
+        FfiConverterUInt64.write(value.sizeBytes, into: &buf)
+        FfiConverterUInt32.write(value.recipientDevices, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMailboxSendInfo_lift(_ buf: RustBuffer) throws -> MailboxSendInfo {
+    return try FfiConverterTypeMailboxSendInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeMailboxSendInfo_lower(_ value: MailboxSendInfo) -> RustBuffer {
+    return FfiConverterTypeMailboxSendInfo.lower(value)
+}
+
+
 public struct PeerInfo: Equatable, Hashable {
     public var deviceId: Data
     public var address: String
@@ -3775,6 +4016,31 @@ fileprivate struct FfiConverterSequenceTypeFolderFile: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeMailboxEntry: FfiConverterRustBuffer {
+    typealias SwiftType = [MailboxEntry]
+
+    public static func write(_ value: [MailboxEntry], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMailboxEntry.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MailboxEntry] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MailboxEntry]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMailboxEntry.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypePeerInfo: FfiConverterRustBuffer {
     typealias SwiftType = [PeerInfo]
 
@@ -3971,6 +4237,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_list_recipient_groups() != 12419) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_mailbox_inbox() != 35603) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_manage_url() != 51543) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4001,6 +4270,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_from_contacts() != 27309) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_from_mailbox() != 16575) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_recipient_statuses() != 25702) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4029,6 +4301,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_contact() != 42389) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_contact_via_mailbox() != 3608) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_own_devices_via_mailbox() != 31422) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_set_clipboard_sync() != 11621) {

@@ -817,6 +817,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_list_recipient_groups(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_mailbox_inbox(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_manage_url(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_mark_sync_op_posted(
@@ -837,6 +839,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_from_contacts(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_receive_from_mailbox(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_recipient_statuses(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_refresh_account(
@@ -856,6 +860,10 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_file(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_contact(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_contact_via_mailbox(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_own_devices_via_mailbox(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_set_clipboard_sync(
     ): Int
@@ -971,6 +979,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_list_recipient_groups(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_mailbox_inbox(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_manage_url(`ptr`: Long,`accountId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_mark_sync_op_posted(`ptr`: Long,`id`: Long,uniffi_out_err: Pointer, 
@@ -991,6 +1001,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_receive_file_from_contacts(`ptr`: Long,`outputDirectory`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_receive_from_mailbox(`ptr`: Long,`shareId`: RustBuffer.ByValue,`outputDirectory`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_recipient_statuses(`ptr`: Long,`shareId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_refresh_account(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -1010,6 +1022,10 @@ internal object UniffiLib {
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_file(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`shareId`: RustBuffer.ByValue,`peerAddress`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_file_to_contact(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`shareId`: RustBuffer.ByValue,`peerAddress`: RustBuffer.ByValue,`contactId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_to_contact_via_mailbox(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`contactId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_to_own_devices_via_mailbox(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_set_clipboard_sync(`ptr`: Long,`enabled`: Byte,uniffi_out_err: Pointer, 
     ): Unit
@@ -1232,6 +1248,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_list_recipient_groups() and 0xFFFF) != 12419) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_mailbox_inbox() and 0xFFFF) != 35603) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_manage_url() and 0xFFFF) != 51543) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1262,6 +1281,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_from_contacts() and 0xFFFF) != 27309) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_receive_from_mailbox() and 0xFFFF) != 16575) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_recipient_statuses() and 0xFFFF) != 25702) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1290,6 +1312,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_contact() and 0xFFFF) != 42389) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_contact_via_mailbox() and 0xFFFF) != 3608) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_own_devices_via_mailbox() and 0xFFFF) != 31422) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_set_clipboard_sync() and 0xFFFF) != 11621) {
@@ -2276,6 +2304,11 @@ public interface SharelyClientInterface {
     
     fun `listRecipientGroups`(): List<RecipientGroupInfo>
     
+    /**
+     * Mailbox shares waiting for this device.
+     */
+    fun `mailboxInbox`(): List<MailboxEntry>
+    
     fun `manageUrl`(`accountId`: kotlin.String): kotlin.String
     
     fun `markSyncOpPosted`(`id`: kotlin.Long): kotlin.Boolean
@@ -2313,6 +2346,14 @@ public interface SharelyClientInterface {
      * Receive one share, accepting it only from a device of a saved contact.
      */
     fun `receiveFileFromContacts`(`outputDirectory`: kotlin.String, `deviceId`: kotlin.ByteArray): ShareSummary
+    
+    /**
+     * Download a mailbox share into `output_directory` as `share-<share id hex>`,
+     * verify it, and tell the server it arrived. Only shares from this account's
+     * devices or a contact's are accepted. Calling it again after a failure
+     * fetches only the chunks still missing.
+     */
+    fun `receiveFromMailbox`(`shareId`: kotlin.ByteArray, `outputDirectory`: kotlin.String): ShareSummary
     
     /**
      * Delivery state of a sent share for each device it was sent to.
@@ -2354,6 +2395,18 @@ public interface SharelyClientInterface {
      * Send only if the device at `peer_address` is one of the contact's devices.
      */
     fun `sendFileToContact`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray, `peerAddress`: kotlin.String, `contactId`: kotlin.ByteArray): ShareSummary
+    
+    /**
+     * Upload a file to the server mailbox for every device of a contact. The
+     * contact's devices download it later with `receive_from_mailbox`, even if
+     * none of them is online now.
+     */
+    fun `sendToContactViaMailbox`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `contactId`: kotlin.ByteArray): MailboxSendInfo
+    
+    /**
+     * Upload a file to the server mailbox for this account's other devices.
+     */
+    fun `sendToOwnDevicesViaMailbox`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt): MailboxSendInfo
     
     fun `setClipboardSync`(`enabled`: kotlin.Boolean)
     
@@ -2960,6 +3013,23 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     
 
     
+    /**
+     * Mailbox shares waiting for this device.
+     */
+    @Throws(SharelyException::class)override fun `mailboxInbox`(): List<MailboxEntry> {
+            return FfiConverterSequenceTypeMailboxEntry.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_mailbox_inbox(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(SharelyException::class)override fun `manageUrl`(`accountId`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     callWithHandle {
@@ -3126,6 +3196,28 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         
         FfiConverterString.lower(`outputDirectory`),
         FfiConverterByteArray.lower(`deviceId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Download a mailbox share into `output_directory` as `share-<share id hex>`,
+     * verify it, and tell the server it arrived. Only shares from this account's
+     * devices or a contact's are accepted. Calling it again after a failure
+     * fetches only the chunks still missing.
+     */
+    @Throws(SharelyException::class)override fun `receiveFromMailbox`(`shareId`: kotlin.ByteArray, `outputDirectory`: kotlin.String): ShareSummary {
+            return FfiConverterTypeShareSummary.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_receive_from_mailbox(
+        it,
+        
+        FfiConverterByteArray.lower(`shareId`),
+        FfiConverterString.lower(`outputDirectory`),_status)
 }
     }
     )
@@ -3308,6 +3400,47 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         FfiConverterByteArray.lower(`shareId`),
         FfiConverterString.lower(`peerAddress`),
         FfiConverterByteArray.lower(`contactId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Upload a file to the server mailbox for every device of a contact. The
+     * contact's devices download it later with `receive_from_mailbox`, even if
+     * none of them is online now.
+     */
+    @Throws(SharelyException::class)override fun `sendToContactViaMailbox`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `contactId`: kotlin.ByteArray): MailboxSendInfo {
+            return FfiConverterTypeMailboxSendInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_send_to_contact_via_mailbox(
+        it,
+        
+        FfiConverterString.lower(`sourcePath`),
+        FfiConverterUInt.lower(`chunkSize`),
+        FfiConverterByteArray.lower(`contactId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Upload a file to the server mailbox for this account's other devices.
+     */
+    @Throws(SharelyException::class)override fun `sendToOwnDevicesViaMailbox`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt): MailboxSendInfo {
+            return FfiConverterTypeMailboxSendInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_send_to_own_devices_via_mailbox(
+        it,
+        
+        FfiConverterString.lower(`sourcePath`),
+        FfiConverterUInt.lower(`chunkSize`),_status)
 }
     }
     )
@@ -4166,6 +4299,124 @@ public object FfiConverterTypeLinkPackage: FfiConverterRustBuffer<LinkPackage> {
             FfiConverterUInt.write(value.`chunkCount`, buf)
             FfiConverterULong.write(value.`sizeBytes`, buf)
             FfiConverterString.write(value.`url`, buf)
+    }
+}
+
+
+
+/**
+ * A mailbox share waiting for this device.
+ */
+data class MailboxEntry (
+    var `shareId`: kotlin.ByteArray
+    , 
+    var `senderDeviceId`: kotlin.ByteArray
+    , 
+    /**
+     * The sending device's name. `None` when it is neither one of this account's
+     * devices nor a contact's: such a share cannot be received until the sender
+     * is added as a contact.
+     */
+    var `senderName`: kotlin.String?
+    , 
+    var `sizeBytes`: kotlin.ULong
+    , 
+    var `chunkCount`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMailboxEntry: FfiConverterRustBuffer<MailboxEntry> {
+    override fun read(buf: ByteBuffer): MailboxEntry {
+        return MailboxEntry(
+            FfiConverterByteArray.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: MailboxEntry) = (
+            FfiConverterByteArray.allocationSize(value.`shareId`) +
+            FfiConverterByteArray.allocationSize(value.`senderDeviceId`) +
+            FfiConverterOptionalString.allocationSize(value.`senderName`) +
+            FfiConverterULong.allocationSize(value.`sizeBytes`) +
+            FfiConverterUInt.allocationSize(value.`chunkCount`)
+    )
+
+    override fun write(value: MailboxEntry, buf: ByteBuffer) {
+            FfiConverterByteArray.write(value.`shareId`, buf)
+            FfiConverterByteArray.write(value.`senderDeviceId`, buf)
+            FfiConverterOptionalString.write(value.`senderName`, buf)
+            FfiConverterULong.write(value.`sizeBytes`, buf)
+            FfiConverterUInt.write(value.`chunkCount`, buf)
+    }
+}
+
+
+
+/**
+ * A file uploaded to the server mailbox.
+ */
+data class MailboxSendInfo (
+    var `shareId`: kotlin.ByteArray
+    , 
+    var `chunkCount`: kotlin.UInt
+    , 
+    /**
+     * Ciphertext bytes uploaded, counted against the mailbox quota.
+     */
+    var `sizeBytes`: kotlin.ULong
+    , 
+    /**
+     * Devices the share was sealed to.
+     */
+    var `recipientDevices`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMailboxSendInfo: FfiConverterRustBuffer<MailboxSendInfo> {
+    override fun read(buf: ByteBuffer): MailboxSendInfo {
+        return MailboxSendInfo(
+            FfiConverterByteArray.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: MailboxSendInfo) = (
+            FfiConverterByteArray.allocationSize(value.`shareId`) +
+            FfiConverterUInt.allocationSize(value.`chunkCount`) +
+            FfiConverterULong.allocationSize(value.`sizeBytes`) +
+            FfiConverterUInt.allocationSize(value.`recipientDevices`)
+    )
+
+    override fun write(value: MailboxSendInfo, buf: ByteBuffer) {
+            FfiConverterByteArray.write(value.`shareId`, buf)
+            FfiConverterUInt.write(value.`chunkCount`, buf)
+            FfiConverterULong.write(value.`sizeBytes`, buf)
+            FfiConverterUInt.write(value.`recipientDevices`, buf)
     }
 }
 
@@ -5120,6 +5371,34 @@ public object FfiConverterSequenceTypeFolderFile: FfiConverterRustBuffer<List<Fo
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeFolderFile.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeMailboxEntry: FfiConverterRustBuffer<List<MailboxEntry>> {
+    override fun read(buf: ByteBuffer): List<MailboxEntry> {
+        val len = buf.getInt()
+        return List<MailboxEntry>(len) {
+            FfiConverterTypeMailboxEntry.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<MailboxEntry>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeMailboxEntry.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<MailboxEntry>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeMailboxEntry.write(it, buf)
         }
     }
 }

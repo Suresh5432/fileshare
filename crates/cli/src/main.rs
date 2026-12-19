@@ -62,6 +62,16 @@ enum Command {
         #[arg(long, default_value = "sharely.sqlite", global = true)]
         database: PathBuf,
     },
+    /// Send and receive files through a Sharely server's mailbox, for devices that
+    /// are not online at the same time.
+    Mailbox {
+        #[command(subcommand)]
+        command: MailboxCommand,
+        #[arg(long, global = true)]
+        server: Option<String>,
+        #[arg(long, default_value = "sharely.sqlite", global = true)]
+        database: PathBuf,
+    },
     /// Print this device's id, public key and fingerprint.
     Id {
         #[arg(long, default_value = "sharely.sqlite")]
@@ -97,6 +107,27 @@ enum Command {
         save_as: Option<String>,
         #[arg(long)]
         iroh: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum MailboxCommand {
+    /// Upload a file for every device of a contact, or for this account's other
+    /// devices when `--to` is left out.
+    Send {
+        file: PathBuf,
+        #[arg(long)]
+        to: Option<String>,
+        #[arg(long, default_value = "1048576")]
+        chunk_size: u32,
+    },
+    /// List shares waiting for this device.
+    Inbox,
+    /// Download a share, verify it and remove it from the mailbox.
+    Receive {
+        share_id: String,
+        #[arg(long, default_value = ".")]
+        output: PathBuf,
     },
 }
 
@@ -232,6 +263,98 @@ fn main() -> Result<()> {
                 println!("device={} name={}", hex(&device.device_id), device.name);
             }
             println!("plan={}", entitlement.plan_id);
+        }
+        Command::Mailbox {
+            command,
+            server,
+            database,
+        } => {
+            let server = server.context("--server is required")?;
+            let server = sharely_net::ServerClient::new(&server)?;
+            let engine = ShareEngine::open(&database)?;
+            let me = identity(&engine)?;
+            let keys = &me.keys;
+            match command {
+                MailboxCommand::Send {
+                    file,
+                    to,
+                    chunk_size,
+                } => {
+                    let recipients = match to {
+                        Some(name) => {
+                            engine.contact_recipients(&find_contact(&engine, &name)?.id)?
+                        }
+                        None => engine.own_other_devices(&me)?,
+                    };
+                    anyhow::ensure!(!recipients.is_empty(), "no devices to send to");
+                    let share_id: [u8; 16] = crypto::random_key()[..16].try_into()?;
+                    let created = std::cell::Cell::new(false);
+                    let result = engine.send_via_mailbox(
+                        &file,
+                        chunk_size,
+                        share_id,
+                        &me,
+                        &recipients,
+                        |header, size| {
+                            server.create_mailbox_share(keys, header, size)?;
+                            created.set(true);
+                            Ok(())
+                        },
+                        |index, ciphertext| {
+                            Ok(server.upload_mailbox_chunk(keys, &share_id, index, ciphertext)?)
+                        },
+                        || Ok(server.complete_mailbox_share(keys, &share_id)?),
+                    );
+                    match result {
+                        Ok(share) => println!(
+                            "share_id={} chunks={} bytes={} devices={}",
+                            hex(&share_id),
+                            share.header.chunk_count,
+                            share.size_bytes,
+                            recipients.len()
+                        ),
+                        Err(error) => {
+                            if created.get() {
+                                let _ = server.delete_mailbox_share(keys, &share_id);
+                            }
+                            return Err(error);
+                        }
+                    }
+                }
+                MailboxCommand::Inbox => {
+                    for entry in server.mailbox_inbox(keys)? {
+                        let sender = engine
+                            .known_device(&entry.sender_device)?
+                            .map_or_else(|| "unknown device".into(), |device| device.name);
+                        println!(
+                            "share_id={} from={} sender_device={} bytes={} chunks={}",
+                            hex(&entry.share_id),
+                            sender,
+                            hex(&entry.sender_device),
+                            entry.size_bytes,
+                            entry.chunk_count
+                        );
+                    }
+                }
+                MailboxCommand::Receive { share_id, output } => {
+                    let share_id: [u8; 16] = hex_decode(&share_id)?
+                        .try_into()
+                        .map_err(|_| anyhow::anyhow!("share id must be 32 hex characters"))?;
+                    let header = server.mailbox_header(keys, &share_id)?;
+                    std::fs::create_dir_all(&output)?;
+                    let path = output.join(format!("share-{}", hex(&share_id)));
+                    let received = engine.receive_via_mailbox(&header, &path, &me, |index| {
+                        Ok(server.download_mailbox_chunk(keys, &share_id, index)?)
+                    })?;
+                    server.mark_mailbox_downloaded(keys, &share_id)?;
+                    println!(
+                        "saved={} name={} from={}",
+                        path.display(),
+                        received.header.manifest,
+                        received.sender.name
+                    );
+                }
+            }
         }
         Command::Id { database } => {
             let engine = ShareEngine::open(&database)?;

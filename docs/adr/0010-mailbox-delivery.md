@@ -49,6 +49,23 @@ released (build design 2.4). Otherwise the owner can delete it, or the retention
 removes it on expiry. Retention also clears expired presence, signals, login
 challenges, tokens and old push rows.
 
+## Clients
+
+`sharely_core::mailbox` does the sending and receiving with no network code;
+`sharely-net` makes the HTTP calls, and the UniFFI facade and the CLI join the two.
+
+- A receiver accepts a share only from a device it already knows: an active device
+  of its own account or a non-revoked contact device. The inbox still lists shares
+  from other devices, without a name, so the user can add the sender as a contact.
+- Chunks are authenticated by their AEAD tags; the signed header fixes the chunk
+  count. The mailbox carries no `ChunkIndex`, which the server cannot check anyway,
+  so there is nothing extra to verify at the end.
+- Downloads resume from the chunk bitmap while the output file exists. Uploads do
+  not resume: a failed send deletes its share to release quota and starts over
+  with a new share id and key.
+- Chunk upload routes accept bodies up to `MAX_CHUNK_BYTES`; axum's 2 MB default
+  had refused any chunk larger than that.
+
 ## Known gap
 
 The signed header includes the file name (`manifest`) in clear, so the server learns
