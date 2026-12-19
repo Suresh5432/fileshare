@@ -21,6 +21,13 @@ the client SQLite database and remain local to that device.
 Phase 4 adds a free-plan entitlement cache in SQLite, entitlements APIs on the
 server, and WebAssembly exports for chunk verification/decryption in link shares.
 
+## Cross-platform app targets
+
+CI builds the Rust workspace on Linux, Windows, and macOS. Apple Swift bindings
+are generated under `bindings/swift`; Android Kotlin bindings remain under
+`bindings/kotlin`. Platform app shells live in `apps/apple`, `apps/windows`,
+and `apps/linux`; they depend on the same UniFFI core facade.
+
 The Iroh transport path is opt-in. `IrohTransport` and `AsyncConnection` integrate with
 `ShareEngine`'s async file send/receive methods, and the CLI supports it with `--iroh`.
 Android FFI still uses TCP. Run `cargo test -p sharely --features iroh-transport` to verify
