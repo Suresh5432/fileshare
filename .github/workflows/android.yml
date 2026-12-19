@@ -27,5 +27,3 @@ jobs:
           gradle-version: "8.9"
       - run: gradle assembleDebug
         working-directory: apps/android
-      - run: gradle assembleRelease
-        working-directory: apps/android

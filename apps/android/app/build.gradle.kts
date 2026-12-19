@@ -59,6 +59,23 @@ android {
     }
 }
 
+tasks.configureEach {
+    if (name == "assembleRelease" || name == "bundleRelease") {
+        doFirst {
+            val requiredSecrets = listOf(
+                "SHARELY_UPLOAD_KEYSTORE",
+                "SHARELY_UPLOAD_KEY_ALIAS",
+                "SHARELY_UPLOAD_STORE_PASSWORD",
+                "SHARELY_UPLOAD_KEY_PASSWORD",
+            )
+            val missing = requiredSecrets.filter { System.getenv(it).isNullOrBlank() }
+            check(missing.isEmpty()) {
+                "Release signing requires protected environment variables: ${missing.joinToString()}"
+            }
+        }
+    }
+}
+
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.02.00"))
     implementation("androidx.activity:activity-compose:1.10.1")
