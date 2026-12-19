@@ -2,6 +2,55 @@ use serde::{Deserialize, Serialize};
 
 pub type ShareId = [u8; 16];
 pub type GroupId = [u8; 16];
+pub type DeviceId = [u8; 16];
+/// BLAKE3 of the account's genesis chain entry (ADR 0005).
+pub type UserId = [u8; 32];
+
+/// A device's public identity as it appears in its account's device chain.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct DeviceRecord {
+    pub device_id: DeviceId,
+    pub signing_public: [u8; 32],
+    pub encryption_public: [u8; 32],
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ChainOp {
+    /// First entry of an account, signed by the device it introduces.
+    Genesis {
+        device: DeviceRecord,
+    },
+    /// Adds a device. `possession` is the new device's own signature over the
+    /// account and its record, proving it holds the private keys being enrolled.
+    Add {
+        device: DeviceRecord,
+        possession: Vec<u8>,
+    },
+    Revoke {
+        device_id: DeviceId,
+    },
+}
+
+/// One signed link of an account's device chain.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChainEntry {
+    pub seq: u64,
+    /// BLAKE3 of the previous entry's encoding; all zero for the genesis entry.
+    pub prev_hash: [u8; 32],
+    pub op: ChainOp,
+    pub signer: DeviceId,
+    pub created_at: u64,
+    pub signature: Vec<u8>,
+}
+
+/// What a new device shows as a QR code so an existing device can enroll it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PairingPayload {
+    pub version: u16,
+    pub device: DeviceRecord,
+    pub nonce: [u8; 32],
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entitlement {
@@ -31,6 +80,39 @@ pub enum CipherId {
 pub enum ShareKind {
     Text,
     File,
+    /// One clipboard item between a user's own devices. Appended last, so existing
+    /// encodings keep their meaning.
+    Clipboard,
+    /// A change batch or snapshot of a synced document (automerge bytes).
+    SyncOp {
+        doc: DocId,
+    },
+}
+
+/// A synced document's id, random per document.
+pub type DocId = [u8; 16];
+
+/// A synced-document change batch or snapshot as it travels; same shape as a
+/// clipboard item (one encrypted chunk holding automerge bytes).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SyncOpItem {
+    pub header: ShareHeader,
+    pub ciphertext: Vec<u8>,
+}
+
+/// A clipboard item as it travels: a signed header (kind `Clipboard`, one chunk,
+/// key wrapped to each of the user's other devices) and that one encrypted chunk.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClipboardItem {
+    pub header: ShareHeader,
+    pub ciphertext: Vec<u8>,
+}
+
+/// The plaintext of a clipboard item's chunk.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClipboardPayload {
+    pub mime: String,
+    pub data: Vec<u8>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,6 +140,8 @@ pub struct ShareHeader {
     pub cipher: CipherId,
     pub chunk_size: u32,
     pub chunk_count: u32,
+    /// Device that signed this header.
+    pub sender: DeviceId,
     pub recipients: Vec<RecipientKey>,
     pub created_at: u64,
     pub expires_at: u64,
@@ -116,12 +200,57 @@ impl Bitmap {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ReceiptEvent {
+    Delivered,
+    Downloaded,
+    Declined,
+}
+
+/// A recipient device's statement about a share. Signed, so status stays correct
+/// for transfers the server never carried (spec section 7).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Receipt {
+    pub share_id: ShareId,
+    pub device_id: DeviceId,
+    pub event: ReceiptEvent,
+    pub at: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignedReceipt {
+    pub receipt: Receipt,
+    pub signature: Vec<u8>,
+}
+
+/// Messages for pairing two nearby devices without a camera, by comparing a
+/// 6-digit code (commit, then reveal, so neither side can choose the code).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PairingMessage {
+    Commit {
+        commitment: [u8; 32],
+    },
+    Respond {
+        device: DeviceRecord,
+        nonce: [u8; 32],
+    },
+    Reveal {
+        device: DeviceRecord,
+        nonce: [u8; 32],
+    },
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WireMessage {
     Hello {
         version: u16,
         device_id: [u8; 16],
         capabilities: u64,
+    },
+    /// Each side's device keys, exchanged before an offer so the sender can wrap
+    /// the content key to the receiver and the receiver can check the signature.
+    Identify {
+        device: DeviceRecord,
     },
     Offer {
         header: ShareHeader,

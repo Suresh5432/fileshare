@@ -1,0 +1,12 @@
+[package]
+name = "sharely-link-wasm"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Chunk decryption for the share-link web page, as plain WebAssembly exports"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+crypto = { path = "../crypto" }

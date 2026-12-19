@@ -1,5 +1,41 @@
 # Sharely web link
 
-The browser link client will compile `crates/crypto` to `wasm32-unknown-unknown`.
-Its verification and decryption exports are in `crypto::wasm_merkle_root` and
-`crypto::wasm_decrypt_chunk`. Link shares are capped at 2 GB by default.
+The page at `/l/<link_id>` downloads and decrypts a share link in the browser.
+
+- **Keys stay in the fragment.** A link looks like
+  `https://<server>/l/<link_id>#k=<key>&n=<name>`. Browsers do not send the part
+  after `#`, so the server stores only ciphertext and sizes, never the key or the
+  file name.
+- **Same cryptography as the apps.** `crates/link-wasm` exports `crates/crypto`'s
+  chunk functions as plain WebAssembly functions (ADR 0006), loaded with
+  `WebAssembly.instantiate`; no generated glue or JavaScript dependencies.
+- **Hardened page.** Served with a strict Content-Security-Policy (`'self'` only,
+  no inline script), `no-referrer`, and `no-store`.
+
+## Files
+
+- `public/index.html`, `link.css`: the page.
+- `public/link.js`: page logic (DOM, fetching, saving).
+- `public/sharely-link-core.js`: link parsing and decryption, shared with the tests.
+- `test/link.test.mjs`: runs the page module against the WebAssembly build and
+  `test/vectors.json`, which a `sharely-core` test checks against the native code.
+
+## Build and test
+
+```bash
+scripts/build-web-link.sh
+node --test apps/web-link/test/link.test.mjs
+```
+
+The build writes `apps/web-link/dist/`, which the server serves when
+`SHARELY_WEB_LINK_DIR` points there (its default when the directory exists).
+
+To try a link locally against a running server:
+
+```bash
+DATABASE_URL=postgres://... cargo run -p sharely-server --example demo_link -- <file> http://127.0.0.1:8080
+```
+
+Large files stream to disk where the browser supports `showSaveFilePicker`
+(Chromium); elsewhere they are assembled in memory, so link sizes are capped by the
+plan (2 GB on the free plan).

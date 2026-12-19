@@ -9,13 +9,21 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = { workspace = true }
+blake3 = { workspace = true }
+crypto = { path = "../crypto" }
+hmac = "0.12"
+proto = { path = "../proto" }
 axum = "0.8"
 serde = { workspace = true }
 serde_json = "1"
+sha2 = "0.10"
 sqlx = { version = "0.8", features = ["macros", "migrate", "postgres", "runtime-tokio-rustls"] }
-tokio = { workspace = true }
+tokio = { workspace = true, features = ["fs", "sync", "time"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [dev-dependencies]
+sharely-core = { path = "../core" }
+zeroize = { workspace = true }
+tokio = { workspace = true }
 tower = { version = "0.5", features = ["util"] }

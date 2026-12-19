@@ -18,6 +18,13 @@ starts. Build a reproducible handoff archive with:
 scripts/build-external-review-package.sh /protected/review
 ```
 
+The archive always contains the reviewed code as it is at the handoff commit named in
+`HANDOFF.md`, whatever is checked out. `scripts/check-security-review-manifest.sh`
+(run in CI) checks the manifest against that commit, so development can continue
+during the review; it prints a note when review-scoped files have changed since.
+Before release, either have the changes re-reviewed or move the handoff commit and
+manifest forward and send the reviewer the difference.
+
 ## Artifact rules
 
 - Do not fabricate reviewer status or conclusions.

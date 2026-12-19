@@ -1,12 +1,15 @@
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
-use crypto::{decrypt_chunk, encrypt_chunk, merkle_root};
-use proto::{ChunkIndex, RecipientKey, WireMessage};
-use sharely_core::ShareEngine;
-use std::io::{Seek, SeekFrom, Write};
-use std::path::PathBuf;
+use crypto::keys::DevicePublicKeys;
+use crypto::{encrypt_chunk, merkle_root};
+use sharely_core::envelope::fingerprint;
+use sharely_core::{
+    Blocking, Contact, LocalDevice, ShareEngine, TrustPolicy, Verification, block_on,
+};
+use std::path::{Path, PathBuf};
 use std::time::Duration;
-use transport::{Connection, LanAdvertiser, TcpConnection, TcpTransport, discover_lan_peers};
+use transport::{LanAdvertiser, TcpConnection, TcpTransport, discover_lan_peers};
+use zeroize::Zeroizing;
 
 #[derive(Debug, Parser)]
 #[command(name = "sharely", about = "Cross-device file sharing")]
@@ -25,8 +28,34 @@ enum Command {
         database: PathBuf,
         #[arg(long)]
         peer: Option<String>,
+        /// A contact name, or the receiving device's public key from `sharely id` on
+        /// that device. Without it the first device to answer is trusted and its
+        /// fingerprint printed.
+        #[arg(long)]
+        to: Option<String>,
+        /// After a first-use transfer, save the receiving device as this contact.
+        #[arg(long)]
+        save_as: Option<String>,
         #[arg(long)]
         iroh: bool,
+    },
+    /// Manage the devices this device sends to and accepts shares from.
+    Contact {
+        #[command(subcommand)]
+        command: ContactCommand,
+        #[arg(long, default_value = "sharely.sqlite", global = true)]
+        database: PathBuf,
+    },
+    /// Show a sent share's delivery state for each recipient.
+    Status {
+        share_id: String,
+        #[arg(long, default_value = "sharely.sqlite")]
+        database: PathBuf,
+    },
+    /// Print this device's id, public key and fingerprint.
+    Id {
+        #[arg(long, default_value = "sharely.sqlite")]
+        database: PathBuf,
     },
     Receive {
         share_id: String,
@@ -49,8 +78,35 @@ enum Command {
         output: PathBuf,
         #[arg(long, default_value = "sharely.sqlite")]
         database: PathBuf,
+        /// A contact name, or the sending device's public key. Without it the first
+        /// sender is trusted.
+        #[arg(long)]
+        from: Option<String>,
+        /// After a first-use transfer, save the sending device as this contact.
+        #[arg(long)]
+        save_as: Option<String>,
         #[arg(long)]
         iroh: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum ContactCommand {
+    /// Add a device from the public key `sharely id` prints on it.
+    Add {
+        name: String,
+        public_key: String,
+        /// You compared the fingerprint with the one shown on that device.
+        #[arg(long)]
+        verified: bool,
+    },
+    List,
+    /// Record that you compared this contact's fingerprint on both screens.
+    Verify {
+        contact: String,
+    },
+    Remove {
+        contact: String,
     },
 }
 
@@ -62,88 +118,64 @@ fn main() -> Result<()> {
             chunk_size,
             database,
             peer,
+            to,
+            save_as,
             iroh,
         } => {
+            let trust = trust_policy(&ShareEngine::open(&database)?, to.as_deref())?;
             if iroh {
                 #[cfg(feature = "iroh-transport")]
                 {
                     let runtime = tokio::runtime::Builder::new_multi_thread()
                         .enable_all()
                         .build()?;
-                    runtime.block_on(send_iroh(file, chunk_size, database, peer))?;
+                    runtime
+                        .block_on(send_iroh(file, chunk_size, database, peer, trust, save_as))?;
                     return Ok(());
                 }
                 #[cfg(not(feature = "iroh-transport"))]
                 bail!("Iroh support is disabled; rebuild with --features iroh-transport");
             }
-            let engine = ShareEngine::open(database)?;
-            let mut id = [0u8; 16];
-            id.copy_from_slice(&blake3::hash(file.to_string_lossy().as_bytes()).as_bytes()[..16]);
-            let (mut header, hashes, key) = engine.create_file_header(&file, chunk_size, id)?;
+            let engine = ShareEngine::open(&database)?;
+            let me = identity(&engine)?;
+            let prepared =
+                engine.create_file_header(&file, chunk_size, share_id_for(&file), &me)?;
             if let Some(address) = peer.or_else(|| {
                 discover_lan_peers(Duration::from_millis(500))
                     .ok()
                     .and_then(|peers| peers.into_iter().next())
                     .map(|peer| peer.address.to_string())
             }) {
-                header.recipients = vec![RecipientKey {
-                    device_id: [0u8; 16],
-                    wrapped_key: key.to_vec(),
-                }];
-                let mut connection = TcpConnection::connect(address)?;
-                connection.send(&WireMessage::Offer {
-                    header: header.clone(),
-                })?;
-                let have = match connection.receive()? {
-                    Some(WireMessage::Accept { share_id, have }) if share_id == header.id => have,
-                    message => bail!("expected Accept, received {message:?}"),
-                };
-                let ranges = have.missing_ranges(header.chunk_count);
-                connection.send(&WireMessage::Want {
-                    share_id: header.id,
-                    ranges: ranges.clone(),
-                })?;
-
-                let data = std::fs::read(&file)?;
-                for (start, end) in ranges {
-                    for index in start..end {
-                        let start = index as usize * chunk_size as usize;
-                        let end = (start + chunk_size as usize).min(data.len());
-                        let chunk = &data[start..end];
-                        let is_last = index + 1 == header.chunk_count;
-                        let (ciphertext, actual_hash) =
-                            encrypt_chunk(&key, &header.id, index, is_last, chunk)
-                                .map_err(anyhow::Error::msg)?;
-                        if actual_hash != hashes[index as usize] {
-                            bail!("source changed while preparing share");
-                        }
-                        connection.send(&WireMessage::ChunkData {
-                            share_id: header.id,
-                            index,
-                            ciphertext,
-                        })?;
-                    }
-                }
-                connection.send(&WireMessage::Index {
-                    index: ChunkIndex {
-                        share_id: header.id,
-                        chunk_hashes: hashes.clone(),
-                        root_hash: merkle_root(&hashes),
-                        signature: Vec::new(),
-                    },
-                })?;
-                match connection.receive()? {
-                    Some(WireMessage::Receipt { share_id, .. }) if share_id == header.id => {}
-                    message => bail!("expected Receipt, received {message:?}"),
-                }
-                println!("sent to peer: chunks={}", header.chunk_count);
+                let connection = TcpConnection::connect(address)?;
+                let receiver = block_on(engine.send_file(
+                    &mut Blocking(connection),
+                    &file,
+                    &prepared,
+                    &me,
+                    &trust,
+                ))?;
+                print_peer("sent to", &receiver)?;
+                save_first_use_peer(&engine, &trust, save_as.as_deref(), receiver)?;
+                println!("sent to peer: chunks={}", prepared.header.chunk_count);
             }
-            println!("share_id={}", hex(&header.id));
+            println!("share_id={}", hex(&prepared.header.id));
             println!(
                 "chunks={} index_hashes={}",
-                header.chunk_count,
-                hashes.len()
+                prepared.header.chunk_count,
+                prepared.hashes.len()
             );
+        }
+        Command::Id { database } => {
+            let engine = ShareEngine::open(&database)?;
+            let me = identity(&engine)?;
+            let public = me.keys.public();
+            println!("device_id={}", hex(&public.device_id()));
+            println!(
+                "public_key={}{}",
+                hex(&public.signing),
+                hex(&public.encryption)
+            );
+            println!("fingerprint={}", me.fingerprint());
         }
         Command::Receive { share_id, database } => {
             let bytes = hex_decode(&share_id)?;
@@ -216,106 +248,168 @@ fn main() -> Result<()> {
             address,
             output,
             database,
+            from,
+            save_as,
             iroh,
         } => {
+            let trust = trust_policy(&ShareEngine::open(&database)?, from.as_deref())?;
             if iroh {
                 #[cfg(feature = "iroh-transport")]
                 {
                     let runtime = tokio::runtime::Builder::new_multi_thread()
                         .enable_all()
                         .build()?;
-                    runtime.block_on(listen_iroh(output, database))?;
+                    runtime.block_on(listen_iroh(output, database, trust, save_as))?;
                     return Ok(());
                 }
                 #[cfg(not(feature = "iroh-transport"))]
                 bail!("Iroh support is disabled; rebuild with --features iroh-transport");
             }
+            let engine = ShareEngine::open(&database)?;
+            let me = identity(&engine)?;
             let server = TcpTransport::listen(address.as_str())?;
             let local_address = server.local_addr()?;
-            let hash = blake3::hash(address.as_bytes());
-            let mut device_id = [0u8; 16];
-            device_id.copy_from_slice(&hash.as_bytes()[..16]);
+            let device_id = me.keys.public().device_id();
             let _advertiser = LanAdvertiser::start(device_id, local_address.port())?;
             println!("listening on {local_address}");
             println!("device_id={}", hex(&device_id));
-            let mut connection = server.accept()?;
-            let header = match connection.receive()? {
-                Some(WireMessage::Offer { header }) => header,
-                message => bail!("expected Offer, received {message:?}"),
-            };
-            let wrapped_key = header
-                .recipients
-                .first()
-                .map(|recipient| recipient.wrapped_key.as_slice())
-                .ok_or_else(|| anyhow::anyhow!("share has no recipient key"))?;
-            if wrapped_key.len() != 32 {
-                bail!("invalid content key length");
-            }
-            let mut key = [0u8; 32];
-            key.copy_from_slice(wrapped_key);
-
-            let engine = ShareEngine::open(database)?;
-            engine.save_received_header(&header, wrapped_key, output.to_string_lossy().as_ref())?;
-            let bitmap = engine.resume_bitmap_for(&header.id, header.chunk_count)?;
-            connection.send(&WireMessage::Accept {
-                share_id: header.id,
-                have: bitmap,
-            })?;
-
-            match connection.receive()? {
-                Some(WireMessage::Want { share_id, ranges }) if share_id == header.id => {
-                    if ranges.is_empty() {
-                        println!("receiver already has all chunks");
+            println!("fingerprint={}", me.fingerprint());
+            let connection = server.accept()?;
+            let received =
+                block_on(engine.receive_file(&mut Blocking(connection), &output, &me, &trust))?;
+            print_peer("received from", &received.sender)?;
+            save_first_use_peer(&engine, &trust, save_as.as_deref(), received.sender.clone())?;
+            println!(
+                "received share={} chunks={}",
+                hex(&received.header.id),
+                received.header.chunk_count
+            );
+        }
+        Command::Contact { command, database } => {
+            let engine = ShareEngine::open(&database)?;
+            match command {
+                ContactCommand::Add {
+                    name,
+                    public_key,
+                    verified,
+                } => {
+                    let keys = parse_public_key(&public_key)?;
+                    let record = proto::DeviceRecord {
+                        device_id: keys.device_id(),
+                        signing_public: keys.signing,
+                        encryption_public: keys.encryption,
+                        name: name.clone(),
+                    };
+                    let verification = if verified {
+                        Verification::Fingerprint
+                    } else {
+                        Verification::FirstUse
+                    };
+                    let contact = engine.add_device_contact(&name, record, verification)?;
+                    print_contact(&contact)?;
+                }
+                ContactCommand::List => {
+                    for contact in engine.contacts()? {
+                        print_contact(&contact)?;
                     }
                 }
-                message => bail!("expected Want, received {message:?}"),
-            }
-
-            let mut output_file = std::fs::OpenOptions::new()
-                .read(true)
-                .write(true)
-                .create(true)
-                .truncate(false)
-                .open(output)?;
-            let mut received = 0u32;
-            loop {
-                match connection.receive()? {
-                    Some(WireMessage::ChunkData {
-                        share_id,
-                        index,
-                        ciphertext,
-                    }) if share_id == header.id => {
-                        let is_last = index + 1 == header.chunk_count;
-                        let plaintext =
-                            decrypt_chunk(&key, &header.id, index, is_last, &ciphertext)
-                                .map_err(anyhow::Error::msg)?;
-                        output_file
-                            .seek(SeekFrom::Start(index as u64 * header.chunk_size as u64))?;
-                        output_file.write_all(&plaintext)?;
-                        received += 1;
-                        engine.mark_chunk_received(&header.id, index, header.chunk_count)?;
-                    }
-                    Some(WireMessage::Index { index }) => {
-                        if index.chunk_hashes.len() != header.chunk_count as usize {
-                            bail!("chunk index count mismatch");
-                        }
-                        if merkle_root(&index.chunk_hashes) != index.root_hash {
-                            bail!("chunk index root mismatch");
-                        }
-                        connection.send(&WireMessage::Receipt {
-                            share_id: header.id,
-                            signed: Vec::new(),
-                        })?;
-                        break;
-                    }
-                    Some(message) => bail!("unexpected message: {message:?}"),
-                    None => bail!("connection closed before transfer completed"),
+                ContactCommand::Verify { contact } => {
+                    let id = find_contact(&engine, &contact)?.id;
+                    print_contact(&engine.mark_contact_verified(&id, Verification::Fingerprint)?)?;
+                }
+                ContactCommand::Remove { contact } => {
+                    let contact = find_contact(&engine, &contact)?;
+                    engine.remove_contact(&contact.id)?;
+                    println!("removed {}", contact.name);
                 }
             }
-            output_file.flush()?;
-            println!("received {received} chunks");
+        }
+        Command::Status { share_id, database } => {
+            let engine = ShareEngine::open(&database)?;
+            let share_id: [u8; 16] = hex_decode(&share_id)?
+                .try_into()
+                .map_err(|_| anyhow::anyhow!("share id must be 16 bytes"))?;
+            let statuses = engine.recipient_statuses(&share_id)?;
+            if statuses.is_empty() {
+                println!("no recipients recorded for this share");
+            }
+            for view in statuses {
+                let who = view
+                    .contact
+                    .as_ref()
+                    .map_or_else(|| "(not a contact)".to_owned(), |c| c.name.clone());
+                println!(
+                    "{} device={} state={} updated_at={}{}",
+                    who,
+                    hex(&view.status.recipient),
+                    view.status.state.as_str(),
+                    view.status.updated_at,
+                    view.status
+                        .reason
+                        .as_deref()
+                        .map(|reason| format!(" reason={reason:?}"))
+                        .unwrap_or_default()
+                );
+            }
         }
     }
+    Ok(())
+}
+
+fn print_contact(contact: &Contact) -> Result<()> {
+    println!(
+        "{} id={} verification={}",
+        contact.name,
+        hex(&contact.id),
+        contact.verification.as_str()
+    );
+    for device in &contact.devices {
+        let keys = sharely_core::envelope::public_keys(&device.record)?;
+        println!(
+            "  device={} name={:?} fingerprint={}{}",
+            hex(&device.record.device_id),
+            device.record.name,
+            fingerprint(&keys),
+            if device.revoked { " revoked" } else { "" }
+        );
+    }
+    Ok(())
+}
+
+/// Find a contact by exact id (hex) or by name, ignoring case.
+fn find_contact(engine: &ShareEngine, query: &str) -> Result<Contact> {
+    let contacts = engine.contacts()?;
+    if let Some(contact) = contacts.iter().find(|c| hex(&c.id) == query) {
+        return Ok(contact.clone());
+    }
+    let mut matches = contacts
+        .into_iter()
+        .filter(|c| c.name.eq_ignore_ascii_case(query));
+    match (matches.next(), matches.next()) {
+        (Some(contact), None) => Ok(contact),
+        (Some(_), Some(_)) => bail!("several contacts are named {query:?}; use the id"),
+        (None, _) => bail!("no contact named {query:?}"),
+    }
+}
+
+/// Pin a peer the user accepted on first use, so later transfers can require it.
+fn save_first_use_peer(
+    engine: &ShareEngine,
+    trust: &TrustPolicy,
+    name: Option<&str>,
+    peer: proto::DeviceRecord,
+) -> Result<()> {
+    let Some(name) = name else { return Ok(()) };
+    anyhow::ensure!(
+        matches!(trust, TrustPolicy::FirstUse)
+            || engine.contact_for_device(&peer.device_id)?.is_none(),
+        "--save-as is for first-use transfers"
+    );
+    let contact = engine.add_device_contact(name, peer, Verification::FirstUse)?;
+    println!(
+        "saved contact {} (compare the fingerprint, then run `sharely contact verify`)",
+        contact.name
+    );
     Ok(())
 }
 
@@ -325,57 +419,103 @@ async fn send_iroh(
     chunk_size: u32,
     database: PathBuf,
     peer: Option<String>,
+    trust: TrustPolicy,
+    save_as: Option<String>,
 ) -> Result<()> {
     let peer = peer.ok_or_else(|| anyhow::anyhow!("--peer is required with --iroh"))?;
-    let engine = ShareEngine::open(database)?;
-    let mut id = [0u8; 16];
-    id.copy_from_slice(&blake3::hash(file.to_string_lossy().as_bytes()).as_bytes()[..16]);
-    let (mut header, hashes, key) = engine.create_file_header(&file, chunk_size, id)?;
-    header.recipients = vec![RecipientKey {
-        device_id: [0u8; 16],
-        wrapped_key: key.to_vec(),
-    }];
-
+    let engine = ShareEngine::open(&database)?;
+    let me = identity(&engine)?;
+    let prepared = engine.create_file_header(&file, chunk_size, share_id_for(&file), &me)?;
     let transport = transport::IrohTransport::bind().await?;
     let mut connection = transport.connect(&peer).await?;
-    engine
-        .send_file(&mut connection, &file, &header, &hashes, &key)
+    let receiver = engine
+        .send_file(&mut connection, &file, &prepared, &me, &trust)
         .await?;
-    println!("sent to peer: chunks={}", header.chunk_count);
-    println!("share_id={}", hex(&header.id));
-    println!(
-        "chunks={} index_hashes={}",
-        header.chunk_count,
-        hashes.len()
-    );
+    print_peer("sent to", &receiver)?;
+    save_first_use_peer(&engine, &trust, save_as.as_deref(), receiver)?;
+    println!("sent to peer: chunks={}", prepared.header.chunk_count);
+    println!("share_id={}", hex(&prepared.header.id));
     Ok(())
 }
 
 #[cfg(feature = "iroh-transport")]
-async fn listen_iroh(output: PathBuf, database: PathBuf) -> Result<()> {
+async fn listen_iroh(
+    output: PathBuf,
+    database: PathBuf,
+    trust: TrustPolicy,
+    save_as: Option<String>,
+) -> Result<()> {
+    let engine = ShareEngine::open(&database)?;
+    let me = identity(&engine)?;
     let transport = transport::IrohTransport::bind().await?;
     println!("endpoint_id={}", transport.endpoint_id());
+    println!("fingerprint={}", me.fingerprint());
     let mut connection = transport.accept().await?;
-    let engine = ShareEngine::open(database)?;
-    let header = engine
-        .receive_file_with_key_resolver(&mut connection, &output, |header| {
-            let wrapped_key = header
-                .recipients
-                .first()
-                .map(|recipient| recipient.wrapped_key.as_slice())
-                .ok_or_else(|| anyhow::anyhow!("share has no recipient key"))?;
-            if wrapped_key.len() != 32 {
-                bail!("invalid content key length");
-            }
-            let mut key = [0u8; 32];
-            key.copy_from_slice(wrapped_key);
-            Ok(key)
-        })
+    let received = engine
+        .receive_file(&mut connection, &output, &me, &trust)
         .await?;
+    print_peer("received from", &received.sender)?;
+    save_first_use_peer(&engine, &trust, save_as.as_deref(), received.sender.clone())?;
     println!(
         "received share={} chunks={}",
-        hex(&header.id),
-        header.chunk_count
+        hex(&received.header.id),
+        received.header.chunk_count
+    );
+    Ok(())
+}
+
+/// The CLI is a development tool with no platform keystore, so its key seed is
+/// stored in its own database without sealing. Native apps seal it (ADR 0003).
+fn identity(engine: &ShareEngine) -> Result<LocalDevice> {
+    let name = std::env::var("HOSTNAME").unwrap_or_else(|_| "sharely-cli".into());
+    engine.load_or_create_identity(
+        &name,
+        |seed| Ok(seed.to_vec()),
+        |sealed| Ok(Zeroizing::new(sealed.to_vec())),
+    )
+}
+
+fn share_id_for(file: &Path) -> [u8; 16] {
+    let mut id = [0u8; 16];
+    let seed = format!("{}:{:?}", file.display(), std::time::SystemTime::now());
+    id.copy_from_slice(&blake3::hash(seed.as_bytes()).as_bytes()[..16]);
+    id
+}
+
+/// `--to` / `--from`: a 128-hex-character public key, or a contact name or id.
+fn trust_policy(engine: &ShareEngine, peer: Option<&str>) -> Result<TrustPolicy> {
+    let Some(peer) = peer else {
+        return Ok(TrustPolicy::FirstUse);
+    };
+    if peer.len() == 128 && peer.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Ok(TrustPolicy::Known(vec![parse_public_key(peer)?]));
+    }
+    engine.trust_for_contact(&find_contact(engine, peer)?.id)
+}
+
+fn parse_public_key(public_key: &str) -> Result<DevicePublicKeys> {
+    let bytes = hex_decode(public_key).context("public key must be hex")?;
+    anyhow::ensure!(
+        bytes.len() == 64,
+        "public key must be 64 bytes (128 hex characters), as printed by `sharely id`"
+    );
+    let mut signing = [0u8; 32];
+    let mut encryption = [0u8; 32];
+    signing.copy_from_slice(&bytes[..32]);
+    encryption.copy_from_slice(&bytes[32..]);
+    Ok(DevicePublicKeys {
+        signing,
+        encryption,
+    })
+}
+
+fn print_peer(label: &str, device: &proto::DeviceRecord) -> Result<()> {
+    let keys = sharely_core::envelope::public_keys(device)?;
+    println!(
+        "{label}: device={} name={:?} fingerprint={}",
+        hex(&device.device_id),
+        device.name,
+        fingerprint(&keys)
     );
     Ok(())
 }
@@ -386,7 +526,7 @@ fn hex(bytes: &[u8]) -> String {
 
 fn hex_decode(value: &str) -> Result<Vec<u8>> {
     if !value.len().is_multiple_of(2) {
-        bail!("share id must contain an even number of hex characters");
+        bail!("value must contain an even number of hex characters");
     }
     (0..value.len())
         .step_by(2)

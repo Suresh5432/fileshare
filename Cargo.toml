@@ -8,6 +8,8 @@ members = [
     "crates/cli",
     "crates/ffi",
     "crates/server",
+    "crates/link-wasm",
+    "crates/sync",
 ]
 resolver = "3"
 

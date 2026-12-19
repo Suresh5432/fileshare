@@ -1,19 +1,16 @@
-use anyhow::{Context, ensure};
-use crypto::{chunk_hash, decrypt_chunk, encrypt_chunk, merkle_root};
-use proto::{ChunkIndex, RecipientKey, WireMessage};
-use sharely_core::ShareEngine;
+use sharely_core::envelope::{fingerprint, public_keys};
+use sharely_core::{
+    Blocking, Contact, LocalDevice, ShareEngine, TrustPolicy, Verification, block_on,
+};
 use std::{
-    fs::OpenOptions,
-    io::{Seek, SeekFrom, Write},
+    collections::HashMap,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::Duration,
 };
 use thiserror::Error;
-use transport::{
-    Connection, LanAdvertiser, TcpConnection, TcpServer, TcpTransport, discover_lan_peers,
-};
-use zeroize::{Zeroize, Zeroizing};
+use transport::{LanAdvertiser, TcpConnection, TcpServer, TcpTransport, discover_lan_peers};
+use zeroize::Zeroizing;
 
 uniffi::setup_scaffolding!();
 
@@ -21,12 +18,176 @@ uniffi::setup_scaffolding!();
 pub enum SharelyError {
     #[error("{0}")]
     Operation(String),
+    /// A clipboard item came from a device this one does not know as the account's.
+    /// Fetch the account's chain, pass it to `set_own_chain`, and offer the item again.
+    #[error("{0}")]
+    StaleAccountChain(String),
 }
 
 #[derive(Debug, uniffi::Record)]
 pub struct ShareSummary {
     pub share_id: Vec<u8>,
     pub chunk_count: u32,
+    /// Fingerprint of the device on the other end, for the user to compare with
+    /// what that device shows. Empty when no transfer took place.
+    pub peer_fingerprint: String,
+    /// The device on the other end; empty when no transfer took place. Pass it to
+    /// `save_peer_as_contact` to trust it by name next time.
+    pub peer_device_id: Vec<u8>,
+    /// The contact that device belongs to, if any.
+    pub peer_contact_name: Option<String>,
+}
+
+#[derive(Debug, uniffi::Record)]
+pub struct ContactInfo {
+    pub contact_id: Vec<u8>,
+    pub name: String,
+    /// "first_use", "fingerprint" or "qr".
+    pub verification: String,
+    /// Set for account contacts.
+    pub user_id: Option<Vec<u8>>,
+    pub devices: Vec<ContactDeviceInfo>,
+}
+
+#[derive(Debug, uniffi::Record)]
+pub struct ContactDeviceInfo {
+    pub device_id: Vec<u8>,
+    pub name: String,
+    pub fingerprint: String,
+    pub revoked: bool,
+}
+
+/// The account this device belongs to, from its verified device chain.
+#[derive(Debug, uniffi::Record)]
+pub struct AccountInfo {
+    pub user_id: Vec<u8>,
+    pub devices: Vec<AccountDeviceInfo>,
+}
+
+#[derive(Debug, uniffi::Record)]
+pub struct AccountDeviceInfo {
+    pub device_id: Vec<u8>,
+    pub name: String,
+    pub is_this_device: bool,
+}
+
+/// A clipboard item from another of the user's devices.
+#[derive(Debug, uniffi::Record)]
+pub struct ClipboardClip {
+    /// For example `text/plain` or `image/png`.
+    pub mime: String,
+    pub data: Vec<u8>,
+    pub sender_device_id: Vec<u8>,
+    /// Sender's clock; for display only.
+    pub created_at: u64,
+    /// Server sequence; poll `GET /v1/clipboard?after=` with `clipboard_last_seq`.
+    pub seq: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum DocumentKind {
+    Note,
+    Folder,
+    /// The op that created it has not arrived yet.
+    Pending,
+}
+
+#[derive(Debug, uniffi::Record)]
+pub struct DocumentSummary {
+    pub doc_id: Vec<u8>,
+    pub kind: DocumentKind,
+    pub title: String,
+    /// The `after` for `GET /v1/sync/docs/{doc_id}/ops`.
+    pub last_op_seq: u64,
+}
+
+/// One file in a synced folder; its body moves as an ordinary share.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FolderFile {
+    /// Relative, `/`-separated.
+    pub path: String,
+    pub size: u64,
+    /// BLAKE3 of the file's contents, 32 bytes.
+    pub content_hash: Vec<u8>,
+    /// The share carrying the body, once sent.
+    pub share_id: Option<Vec<u8>>,
+    pub modified: u64,
+}
+
+/// A document op waiting to be posted.
+#[derive(Debug, uniffi::Record)]
+pub struct SyncOpUpload {
+    pub id: i64,
+    pub doc_id: Vec<u8>,
+    /// Body of `POST /v1/sync/docs/{doc_id}/ops`.
+    pub item: Vec<u8>,
+    /// For a snapshot, add `?snapshot_through=` with this value.
+    pub snapshot_through: Option<u64>,
+}
+
+#[derive(Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum SyncOpResult {
+    Applied,
+    AlreadyApplied,
+    /// Unusable here and recorded as seen; a later snapshot carries its changes.
+    Skipped {
+        reason: String,
+    },
+}
+
+/// How a file splits for a share link, so the app can reserve the link
+/// (`POST /v1/links`) before encrypting.
+#[derive(Debug, uniffi::Record)]
+pub struct LinkLayout {
+    pub chunk_count: u32,
+    /// Total ciphertext bytes (`size_bytes`).
+    pub size_bytes: u64,
+    /// Cipher id for `POST /v1/links`.
+    pub cipher: u16,
+}
+
+/// An encrypted file ready to upload as a share link.
+#[derive(Debug, uniffi::Record)]
+pub struct LinkPackage {
+    /// Upload file `i` to `/v1/links/<id>/chunks/<i>`, then `POST …/complete`.
+    pub chunk_paths: Vec<String>,
+    pub chunk_count: u32,
+    pub size_bytes: u64,
+    /// The link to share, key included in its `#fragment`. Treat it like the file:
+    /// anyone holding it can download and read the file until it expires.
+    pub url: String,
+}
+
+/// One recipient's delivery state for a sent share.
+#[derive(Debug, uniffi::Record)]
+pub struct RecipientStatusInfo {
+    pub device_id: Vec<u8>,
+    pub contact_name: Option<String>,
+    /// "queued", "connecting", "sending", "awaiting_receipt", "done", "revoked" or
+    /// "failed".
+    pub state: String,
+    /// Why the last attempt did not finish, if it did not.
+    pub reason: Option<String>,
+    /// Unix seconds.
+    pub updated_at: u64,
+}
+
+#[derive(Debug, uniffi::Record)]
+pub struct DeviceInfo {
+    pub device_id: Vec<u8>,
+    /// Ed25519 signing key followed by X25519 encryption key, 64 bytes.
+    pub public_key: Vec<u8>,
+    pub fingerprint: String,
+    pub name: String,
+}
+
+/// The platform keystore (Keychain, Android Keystore, DPAPI, Secret Service).
+/// It seals the device's 64-byte key seed; the core never stores it unsealed when
+/// a keystore is supplied (ADR 0003).
+#[uniffi::export(with_foreign)]
+pub trait KeyStore: Send + Sync {
+    fn seal(&self, plaintext: Vec<u8>) -> Result<Vec<u8>, SharelyError>;
+    fn unseal(&self, sealed: Vec<u8>) -> Result<Vec<u8>, SharelyError>;
 }
 
 #[derive(Debug, uniffi::Record)]
@@ -63,16 +224,62 @@ pub struct EntitlementInfo {
 #[derive(uniffi::Object)]
 pub struct SharelyClient {
     engine: Mutex<ShareEngine>,
+    device: LocalDevice,
+    /// Devices met in transfers this session, so the app can save one as a contact.
+    recent_peers: Mutex<HashMap<[u8; 16], proto::DeviceRecord>>,
 }
 
 #[uniffi::export]
 impl SharelyClient {
+    /// Opens the client without a platform keystore: the device key seed is kept
+    /// unsealed in the app's private database. Apps should move to `with_keystore`.
     #[uniffi::constructor]
     pub fn new(database_path: String) -> Result<Arc<Self>, SharelyError> {
         let engine = ShareEngine::open(database_path).map_err(operation_error)?;
+        let device = engine
+            .load_or_create_identity(
+                "sharely-device",
+                |seed| Ok(seed.to_vec()),
+                |sealed| Ok(Zeroizing::new(sealed.to_vec())),
+            )
+            .map_err(operation_error)?;
         Ok(Arc::new(Self {
             engine: Mutex::new(engine),
+            device,
+            recent_peers: Mutex::default(),
         }))
+    }
+
+    /// Opens the client with the device key seed sealed by the platform keystore.
+    #[uniffi::constructor]
+    pub fn with_keystore(
+        database_path: String,
+        device_name: String,
+        keystore: Arc<dyn KeyStore>,
+    ) -> Result<Arc<Self>, SharelyError> {
+        let engine = ShareEngine::open(database_path).map_err(operation_error)?;
+        let device = engine
+            .load_or_create_identity(
+                &device_name,
+                |seed| Ok(keystore.seal(seed.to_vec())?),
+                |sealed| Ok(Zeroizing::new(keystore.unseal(sealed.to_vec())?)),
+            )
+            .map_err(operation_error)?;
+        Ok(Arc::new(Self {
+            engine: Mutex::new(engine),
+            device,
+            recent_peers: Mutex::default(),
+        }))
+    }
+
+    pub fn device_info(&self) -> DeviceInfo {
+        let public = self.device.keys.public();
+        DeviceInfo {
+            device_id: public.device_id().to_vec(),
+            public_key: [public.signing, public.encryption].concat(),
+            fingerprint: self.device.fingerprint(),
+            name: self.device.name.clone(),
+        }
     }
 
     pub fn create_file_share(
@@ -85,13 +292,15 @@ impl SharelyClient {
             .try_into()
             .map_err(|_| SharelyError::Operation("share id must be exactly 16 bytes".into()))?;
         let engine = self.engine.lock().map_err(operation_error)?;
-        let (header, _hashes, mut key) = engine
-            .create_file_header(Path::new(&source_path), chunk_size, share_id)
+        let prepared = engine
+            .create_file_header(Path::new(&source_path), chunk_size, share_id, &self.device)
             .map_err(operation_error)?;
-        key.zeroize();
         Ok(ShareSummary {
-            share_id: header.id.to_vec(),
-            chunk_count: header.chunk_count,
+            share_id: prepared.header.id.to_vec(),
+            chunk_count: prepared.header.chunk_count,
+            peer_fingerprint: String::new(),
+            peer_device_id: Vec::new(),
+            peer_contact_name: None,
         })
     }
 
@@ -139,15 +348,25 @@ impl SharelyClient {
         let share_id: [u8; 16] = share_id
             .try_into()
             .map_err(|_| SharelyError::Operation("share id must be exactly 16 bytes".into()))?;
-        let engine = self.engine.lock().map_err(operation_error)?;
-        send_file(
-            &engine,
-            Path::new(&source_path),
-            chunk_size,
-            share_id,
-            &peer_address,
-        )
-        .map_err(operation_error)
+        self.send_with_trust(source_path, chunk_size, share_id, peer_address, |_| {
+            Ok(TrustPolicy::FirstUse)
+        })
+    }
+
+    /// Send only if the device at `peer_address` is one of the contact's devices.
+    pub fn send_file_to_contact(
+        &self,
+        source_path: String,
+        chunk_size: u32,
+        share_id: Vec<u8>,
+        peer_address: String,
+        contact_id: Vec<u8>,
+    ) -> Result<ShareSummary, SharelyError> {
+        let contact_id = id16(contact_id, "contact id")?;
+        let share_id: [u8; 16] = id16(share_id, "share id")?;
+        self.send_with_trust(source_path, chunk_size, share_id, peer_address, |engine| {
+            engine.trust_for_contact(&contact_id)
+        })
     }
 
     pub fn receive_file(
@@ -155,11 +374,464 @@ impl SharelyClient {
         output_directory: String,
         device_id: Vec<u8>,
     ) -> Result<ShareSummary, SharelyError> {
-        let device_id: [u8; 16] = device_id
+        self.receive_with_trust(output_directory, device_id, |_| Ok(TrustPolicy::FirstUse))
+    }
+
+    /// Receive one share, accepting it only from a device of a saved contact.
+    pub fn receive_file_from_contacts(
+        &self,
+        output_directory: String,
+        device_id: Vec<u8>,
+    ) -> Result<ShareSummary, SharelyError> {
+        self.receive_with_trust(output_directory, device_id, |engine| {
+            engine.trust_for_all_contacts()
+        })
+    }
+
+    /// Add a device as a contact from the 64-byte public key its `device_info`
+    /// shows. Set `verified` once the user compared fingerprints on both screens.
+    pub fn add_contact(
+        &self,
+        name: String,
+        public_key: Vec<u8>,
+        verified: bool,
+    ) -> Result<ContactInfo, SharelyError> {
+        let public_key: [u8; 64] = public_key
             .try_into()
-            .map_err(|_| SharelyError::Operation("device id must be exactly 16 bytes".into()))?;
+            .map_err(|_| SharelyError::Operation("public key must be exactly 64 bytes".into()))?;
+        let mut signing = [0u8; 32];
+        let mut encryption = [0u8; 32];
+        signing.copy_from_slice(&public_key[..32]);
+        encryption.copy_from_slice(&public_key[32..]);
+        let keys = crypto::keys::DevicePublicKeys {
+            signing,
+            encryption,
+        };
+        let record = proto::DeviceRecord {
+            device_id: keys.device_id(),
+            signing_public: signing,
+            encryption_public: encryption,
+            name: name.clone(),
+        };
         let engine = self.engine.lock().map_err(operation_error)?;
-        receive_file(&engine, PathBuf::from(output_directory), device_id).map_err(operation_error)
+        engine
+            .add_device_contact(&name, record, verification(verified))
+            .map_err(operation_error)
+            .and_then(|contact| contact_info(&contact))
+    }
+
+    /// Save a device met in a transfer during this session as a contact.
+    pub fn save_peer_as_contact(
+        &self,
+        device_id: Vec<u8>,
+        name: String,
+        verified: bool,
+    ) -> Result<ContactInfo, SharelyError> {
+        let device_id = id16(device_id, "device id")?;
+        let record = self
+            .recent_peers
+            .lock()
+            .map_err(operation_error)?
+            .get(&device_id)
+            .cloned()
+            .ok_or_else(|| {
+                SharelyError::Operation("no transfer with that device in this session".into())
+            })?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine
+            .add_device_contact(&name, record, verification(verified))
+            .map_err(operation_error)
+            .and_then(|contact| contact_info(&contact))
+    }
+
+    pub fn list_contacts(&self) -> Result<Vec<ContactInfo>, SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine
+            .contacts()
+            .map_err(operation_error)?
+            .iter()
+            .map(contact_info)
+            .collect()
+    }
+
+    /// Record that the user compared this contact's fingerprint on both screens.
+    pub fn verify_contact(&self, contact_id: Vec<u8>) -> Result<ContactInfo, SharelyError> {
+        let contact_id = id16(contact_id, "contact id")?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine
+            .mark_contact_verified(&contact_id, Verification::Fingerprint)
+            .map_err(operation_error)
+            .and_then(|contact| contact_info(&contact))
+    }
+
+    pub fn rename_contact(
+        &self,
+        contact_id: Vec<u8>,
+        name: String,
+    ) -> Result<ContactInfo, SharelyError> {
+        let contact_id = id16(contact_id, "contact id")?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine
+            .rename_contact(&contact_id, &name)
+            .map_err(operation_error)
+            .and_then(|contact| contact_info(&contact))
+    }
+
+    pub fn remove_contact(&self, contact_id: Vec<u8>) -> Result<bool, SharelyError> {
+        let contact_id = id16(contact_id, "contact id")?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine.remove_contact(&contact_id).map_err(operation_error)
+    }
+
+    /// Record the device chain of the account this device belongs to (entries as
+    /// `GET /v1/accounts/{user_id}/chain` returns them, hex-decoded). Later chains must
+    /// extend the stored one, so revoked devices stay revoked.
+    pub fn set_own_chain(&self, chain: Vec<Vec<u8>>) -> Result<AccountInfo, SharelyError> {
+        let chain = chain
+            .iter()
+            .map(|entry| proto::decode(entry))
+            .collect::<Result<Vec<proto::ChainEntry>, _>>()
+            .map_err(|_| SharelyError::Operation("invalid chain entry".into()))?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        let set = engine
+            .set_own_chain(&self.device.keys, &chain)
+            .map_err(operation_error)?;
+        Ok(account_info(&set, &self.device))
+    }
+
+    /// The account this device belongs to, if it has joined one.
+    pub fn own_account(&self) -> Result<Option<AccountInfo>, SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        Ok(engine
+            .own_devices()
+            .map_err(operation_error)?
+            .map(|set| account_info(&set, &self.device)))
+    }
+
+    /// The clipboard sync setting; off until the user turns it on.
+    pub fn clipboard_sync_enabled(&self) -> Result<bool, SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine.clipboard_sync_enabled().map_err(operation_error)
+    }
+
+    pub fn set_clipboard_sync(&self, enabled: bool) -> Result<(), SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine.set_clipboard_sync(enabled).map_err(operation_error)
+    }
+
+    /// Newest clipboard sequence applied: the `after` for `GET /v1/clipboard`.
+    pub fn clipboard_last_seq(&self) -> Result<u64, SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine.clipboard_last_seq().map_err(operation_error)
+    }
+
+    /// Encrypt a copied item (up to 1 MB) for the account's other devices. Post the
+    /// result as the body of `POST /v1/clipboard`.
+    pub fn seal_clipboard(&self, mime: String, data: Vec<u8>) -> Result<Vec<u8>, SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine
+            .seal_clip(&self.device.keys, &mime, &data)
+            .map_err(operation_error)
+    }
+
+    /// Apply an item from `GET /v1/clipboard` (its body, and its
+    /// `sharely-clipboard-seq` header). `None` when sync is off or the item is not
+    /// newer than the last one applied.
+    pub fn accept_clipboard(
+        &self,
+        seq: u64,
+        item: Vec<u8>,
+    ) -> Result<Option<ClipboardClip>, SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        let clip = engine
+            .accept_clip(&self.device.keys, seq, &item)
+            .map_err(chain_error)?;
+        Ok(clip.map(|clip| ClipboardClip {
+            mime: clip.mime,
+            data: clip.data.to_vec(),
+            sender_device_id: clip.sender.to_vec(),
+            created_at: clip.created_at,
+            seq: clip.seq,
+        }))
+    }
+
+    /// Create a synced note; returns its document id.
+    pub fn create_note(&self, title: String) -> Result<Vec<u8>, SharelyError> {
+        self.create_document(sharely_core::documents::DocKind::Note, &title)
+    }
+
+    /// Create a synced folder; returns its document id.
+    pub fn create_folder(&self, title: String) -> Result<Vec<u8>, SharelyError> {
+        self.create_document(sharely_core::documents::DocKind::Folder, &title)
+    }
+
+    pub fn list_documents(&self) -> Result<Vec<DocumentSummary>, SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        Ok(engine
+            .documents()
+            .map_err(operation_error)?
+            .into_iter()
+            .map(|info| DocumentSummary {
+                doc_id: info.doc_id.to_vec(),
+                kind: match info.kind {
+                    Some(sharely_core::documents::DocKind::Note) => DocumentKind::Note,
+                    Some(sharely_core::documents::DocKind::Folder) => DocumentKind::Folder,
+                    None => DocumentKind::Pending,
+                },
+                title: info.title,
+                last_op_seq: info.last_op_seq,
+            })
+            .collect())
+    }
+
+    pub fn rename_document(&self, doc_id: Vec<u8>, title: String) -> Result<(), SharelyError> {
+        self.edit_document(doc_id, |doc| doc.set_title(&title))
+    }
+
+    /// Delete a document on every device of the account.
+    pub fn delete_document(&self, doc_id: Vec<u8>) -> Result<(), SharelyError> {
+        let doc_id = id16(doc_id, "document id")?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine
+            .delete_document(&self.device.keys, &doc_id)
+            .map_err(operation_error)
+    }
+
+    /// Queue a snapshot that compacts the document's history on the server. Run it
+    /// about monthly per document.
+    pub fn compact_document(&self, doc_id: Vec<u8>) -> Result<(), SharelyError> {
+        let doc_id = id16(doc_id, "document id")?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine
+            .compact_document(&self.device.keys, &doc_id)
+            .map_err(operation_error)
+    }
+
+    pub fn note_text(&self, doc_id: Vec<u8>) -> Result<String, SharelyError> {
+        let doc_id = id16(doc_id, "document id")?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        let doc = engine.document(&doc_id).map_err(operation_error)?;
+        doc.text().map_err(operation_error)
+    }
+
+    /// Replace a note's text. The difference is recorded as edits, so concurrent
+    /// edits elsewhere in the text survive.
+    pub fn set_note_text(&self, doc_id: Vec<u8>, text: String) -> Result<(), SharelyError> {
+        self.edit_document(doc_id, |doc| doc.set_text(&text))
+    }
+
+    /// Delete `delete` characters at `position` and insert `insert` there. Positions
+    /// count Unicode scalar values.
+    pub fn splice_note(
+        &self,
+        doc_id: Vec<u8>,
+        position: u64,
+        delete: u64,
+        insert: String,
+    ) -> Result<(), SharelyError> {
+        let position = usize::try_from(position).map_err(operation_error)?;
+        let delete = usize::try_from(delete).map_err(operation_error)?;
+        self.edit_document(doc_id, |doc| doc.splice_text(position, delete, &insert))
+    }
+
+    pub fn folder_files(&self, doc_id: Vec<u8>) -> Result<Vec<FolderFile>, SharelyError> {
+        let doc_id = id16(doc_id, "document id")?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        let doc = engine.document(&doc_id).map_err(operation_error)?;
+        Ok(doc
+            .files()
+            .map_err(operation_error)?
+            .into_iter()
+            .map(|(path, entry)| FolderFile {
+                path,
+                size: entry.size,
+                content_hash: entry.content_hash.to_vec(),
+                share_id: entry.share_id.map(|id| id.to_vec()),
+                modified: entry.modified,
+            })
+            .collect())
+    }
+
+    /// Add or replace files in a synced folder, as one edit.
+    pub fn put_folder_files(
+        &self,
+        doc_id: Vec<u8>,
+        files: Vec<FolderFile>,
+    ) -> Result<(), SharelyError> {
+        let entries = files
+            .into_iter()
+            .map(|file| {
+                let content_hash: [u8; 32] = file.content_hash.try_into().map_err(|_| {
+                    SharelyError::Operation("content hash must be exactly 32 bytes".into())
+                })?;
+                let share_id = file.share_id.map(|id| id16(id, "share id")).transpose()?;
+                Ok((
+                    file.path,
+                    sharely_core::documents::FileEntry {
+                        size: file.size,
+                        content_hash,
+                        share_id,
+                        modified: file.modified,
+                    },
+                ))
+            })
+            .collect::<Result<Vec<_>, SharelyError>>()?;
+        self.edit_document(doc_id, |doc| {
+            for (path, entry) in &entries {
+                doc.put_file(path, entry)?;
+            }
+            Ok(())
+        })
+    }
+
+    /// Remove files from a synced folder, as one edit. Returns how many existed.
+    pub fn remove_folder_files(
+        &self,
+        doc_id: Vec<u8>,
+        paths: Vec<String>,
+    ) -> Result<u32, SharelyError> {
+        self.edit_document(doc_id, |doc| {
+            let mut removed = 0;
+            for path in &paths {
+                removed += u32::from(doc.remove_file(path)?);
+            }
+            Ok(removed)
+        })
+    }
+
+    /// Document ops waiting to be posted, oldest first. Post each, then call
+    /// `mark_sync_op_posted` with its id.
+    pub fn pending_sync_ops(&self) -> Result<Vec<SyncOpUpload>, SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        Ok(engine
+            .pending_sync_ops()
+            .map_err(operation_error)?
+            .into_iter()
+            .map(|op| SyncOpUpload {
+                id: op.id,
+                doc_id: op.doc_id.to_vec(),
+                item: op.item,
+                snapshot_through: op.snapshot_through,
+            })
+            .collect())
+    }
+
+    pub fn mark_sync_op_posted(&self, id: i64) -> Result<bool, SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine.mark_sync_op_posted(id).map_err(operation_error)
+    }
+
+    /// Apply an op from `GET /v1/sync/docs/{doc_id}/ops` (its `seq` and hex-decoded
+    /// `op`). Fails with `StaleAccountChain` when the sender is not in the cached chain.
+    pub fn accept_sync_op(
+        &self,
+        doc_id: Vec<u8>,
+        seq: u64,
+        item: Vec<u8>,
+    ) -> Result<SyncOpResult, SharelyError> {
+        let doc_id = id16(doc_id, "document id")?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        let outcome = engine
+            .accept_sync_op(&self.device.keys, &doc_id, seq, &item)
+            .map_err(chain_error)?;
+        Ok(match outcome {
+            sharely_core::documents::OpOutcome::Applied => SyncOpResult::Applied,
+            sharely_core::documents::OpOutcome::AlreadyApplied => SyncOpResult::AlreadyApplied,
+            sharely_core::documents::OpOutcome::Skipped(reason) => SyncOpResult::Skipped { reason },
+        })
+    }
+
+    pub fn document_last_seq(&self, doc_id: Vec<u8>) -> Result<u64, SharelyError> {
+        let doc_id = id16(doc_id, "document id")?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine.document_last_seq(&doc_id).map_err(operation_error)
+    }
+
+    /// The `after` for `GET /v1/sync/changes`.
+    pub fn sync_cursor(&self) -> Result<u64, SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine.sync_cursor().map_err(operation_error)
+    }
+
+    /// Store the `cursor` from `GET /v1/sync/changes` once its documents are fetched.
+    pub fn set_sync_cursor(&self, cursor: u64) -> Result<(), SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine.set_sync_cursor(cursor).map_err(operation_error)
+    }
+
+    /// Chunk count and ciphertext size of a file for a share link.
+    pub fn link_layout(
+        &self,
+        source_path: String,
+        chunk_size: u32,
+    ) -> Result<LinkLayout, SharelyError> {
+        let len = std::fs::metadata(&source_path)
+            .map_err(operation_error)?
+            .len();
+        let (chunk_count, size_bytes) =
+            sharely_core::link::link_layout(len, chunk_size).map_err(operation_error)?;
+        Ok(LinkLayout {
+            chunk_count,
+            size_bytes,
+            cipher: sharely_core::link::LINK_CIPHER.id(),
+        })
+    }
+
+    /// Encrypt a file for the link id the server reserved, writing one chunk file per
+    /// chunk into `output_directory`, and build the link for `base_url` (the server's
+    /// origin). The key exists only inside the returned link.
+    pub fn prepare_link(
+        &self,
+        source_path: String,
+        chunk_size: u32,
+        link_id: Vec<u8>,
+        output_directory: String,
+        base_url: String,
+    ) -> Result<LinkPackage, SharelyError> {
+        let link_id = id16(link_id, "link id")?;
+        let source = Path::new(&source_path);
+        let upload = sharely_core::link::prepare_link_upload(
+            source,
+            chunk_size,
+            &link_id,
+            Path::new(&output_directory),
+        )
+        .map_err(operation_error)?;
+        let name = source
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        Ok(LinkPackage {
+            chunk_paths: upload
+                .chunk_paths
+                .iter()
+                .map(|path| path.to_string_lossy().into_owned())
+                .collect(),
+            chunk_count: upload.chunk_count,
+            size_bytes: upload.size_bytes,
+            url: sharely_core::link::link_url(&base_url, &link_id, &upload.key, &name),
+        })
+    }
+
+    /// Delivery state of a sent share for each device it was sent to.
+    pub fn recipient_statuses(
+        &self,
+        share_id: Vec<u8>,
+    ) -> Result<Vec<RecipientStatusInfo>, SharelyError> {
+        let share_id = id16(share_id, "share id")?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        Ok(engine
+            .recipient_statuses(&share_id)
+            .map_err(operation_error)?
+            .into_iter()
+            .map(|view| RecipientStatusInfo {
+                device_id: view.status.recipient.to_vec(),
+                contact_name: view.contact.map(|contact| contact.name),
+                state: view.status.state.as_str().into(),
+                reason: view.status.reason,
+                updated_at: view.status.updated_at,
+            })
+            .collect())
     }
 
     pub fn create_recipient_group(
@@ -303,211 +975,226 @@ fn entitlement_info(entitlement: proto::Entitlement) -> EntitlementInfo {
     }
 }
 
+impl SharelyClient {
+    fn send_with_trust(
+        &self,
+        source_path: String,
+        chunk_size: u32,
+        share_id: [u8; 16],
+        peer_address: String,
+        trust: impl FnOnce(&ShareEngine) -> anyhow::Result<TrustPolicy>,
+    ) -> Result<ShareSummary, SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        let trust = trust(&engine).map_err(operation_error)?;
+        let (summary, peer) = send_file(
+            &engine,
+            &self.device,
+            Path::new(&source_path),
+            chunk_size,
+            share_id,
+            &peer_address,
+            &trust,
+        )
+        .map_err(operation_error)?;
+        self.remember(peer)?;
+        Ok(summary)
+    }
+
+    fn receive_with_trust(
+        &self,
+        output_directory: String,
+        device_id: Vec<u8>,
+        trust: impl FnOnce(&ShareEngine) -> anyhow::Result<TrustPolicy>,
+    ) -> Result<ShareSummary, SharelyError> {
+        let device_id = id16(device_id, "device id")?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        let trust = trust(&engine).map_err(operation_error)?;
+        let (summary, peer) = receive_file(
+            &engine,
+            &self.device,
+            PathBuf::from(output_directory),
+            device_id,
+            &trust,
+        )
+        .map_err(operation_error)?;
+        self.remember(peer)?;
+        Ok(summary)
+    }
+
+    fn remember(&self, peer: proto::DeviceRecord) -> Result<(), SharelyError> {
+        self.recent_peers
+            .lock()
+            .map_err(operation_error)?
+            .insert(peer.device_id, peer);
+        Ok(())
+    }
+}
+
+fn verification(verified: bool) -> Verification {
+    if verified {
+        Verification::Fingerprint
+    } else {
+        Verification::FirstUse
+    }
+}
+
+fn id16(bytes: Vec<u8>, what: &str) -> Result<[u8; 16], SharelyError> {
+    bytes
+        .try_into()
+        .map_err(|_| SharelyError::Operation(format!("{what} must be exactly 16 bytes")))
+}
+
+fn contact_info(contact: &Contact) -> Result<ContactInfo, SharelyError> {
+    Ok(ContactInfo {
+        contact_id: contact.id.to_vec(),
+        name: contact.name.clone(),
+        verification: contact.verification.as_str().into(),
+        user_id: contact.user_id.map(|id| id.to_vec()),
+        devices: contact
+            .devices
+            .iter()
+            .map(|device| {
+                Ok(ContactDeviceInfo {
+                    device_id: device.record.device_id.to_vec(),
+                    name: device.record.name.clone(),
+                    fingerprint: fingerprint(
+                        &public_keys(&device.record).map_err(operation_error)?,
+                    ),
+                    revoked: device.revoked,
+                })
+            })
+            .collect::<Result<_, SharelyError>>()?,
+    })
+}
+
+fn summary(
+    engine: &ShareEngine,
+    header: &proto::ShareHeader,
+    peer: &proto::DeviceRecord,
+) -> anyhow::Result<ShareSummary> {
+    Ok(ShareSummary {
+        share_id: header.id.to_vec(),
+        chunk_count: header.chunk_count,
+        peer_fingerprint: fingerprint(&public_keys(peer)?),
+        peer_device_id: peer.device_id.to_vec(),
+        peer_contact_name: engine
+            .contact_for_device(&peer.device_id)?
+            .map(|contact| contact.name),
+    })
+}
+
 fn send_file(
     engine: &ShareEngine,
+    device: &LocalDevice,
     source_path: &Path,
     chunk_size: u32,
     share_id: [u8; 16],
     peer_address: &str,
-) -> anyhow::Result<ShareSummary> {
-    let (mut header, hashes, key) = engine.create_file_header(source_path, chunk_size, share_id)?;
-    let key = Zeroizing::new(key);
-    header.recipients = vec![RecipientKey {
-        device_id: [0; 16],
-        wrapped_key: key.to_vec(),
-    }];
-
-    let mut connection = TcpConnection::connect(peer_address)?;
-    connection.send(&WireMessage::Offer {
-        header: header.clone(),
-    })?;
-    let have = match connection.receive()? {
-        Some(WireMessage::Accept { share_id, have }) if share_id == header.id => have,
-        message => anyhow::bail!("expected Accept, received {message:?}"),
-    };
-    let ranges = have.missing_ranges(header.chunk_count);
-    connection.send(&WireMessage::Want {
-        share_id: header.id,
-        ranges: ranges.clone(),
-    })?;
-
-    let data = std::fs::read(source_path)?;
-    for (start, end) in ranges {
-        ensure!(
-            start <= end && end <= header.chunk_count,
-            "invalid chunk range"
-        );
-        for index in start..end {
-            let offset = usize::try_from(u64::from(index) * u64::from(chunk_size))?;
-            let chunk_end = offset.saturating_add(chunk_size as usize).min(data.len());
-            let chunk = data
-                .get(offset..chunk_end)
-                .context("requested chunk is outside the source file")?;
-            let is_last = index + 1 == header.chunk_count;
-            let (ciphertext, hash) = encrypt_chunk(&key, &header.id, index, is_last, chunk)
-                .map_err(anyhow::Error::msg)?;
-            ensure!(
-                hashes.get(index as usize) == Some(&hash),
-                "source changed while preparing share"
-            );
-            connection.send(&WireMessage::ChunkData {
-                share_id: header.id,
-                index,
-                ciphertext,
-            })?;
-        }
-    }
-
-    connection.send(&WireMessage::Index {
-        index: ChunkIndex {
-            share_id: header.id,
-            chunk_hashes: hashes.clone(),
-            root_hash: merkle_root(&hashes),
-            signature: Vec::new(),
-        },
-    })?;
-    match connection.receive()? {
-        Some(WireMessage::Receipt { share_id, .. }) if share_id == header.id => {}
-        message => anyhow::bail!("expected Receipt, received {message:?}"),
-    }
-    Ok(ShareSummary {
-        share_id: header.id.to_vec(),
-        chunk_count: header.chunk_count,
-    })
+    trust: &TrustPolicy,
+) -> anyhow::Result<(ShareSummary, proto::DeviceRecord)> {
+    let prepared = engine.create_file_header(source_path, chunk_size, share_id, device)?;
+    let connection = TcpConnection::connect(peer_address)?;
+    let receiver = block_on(engine.send_file(
+        &mut Blocking(connection),
+        source_path,
+        &prepared,
+        device,
+        trust,
+    ))?;
+    Ok((summary(engine, &prepared.header, &receiver)?, receiver))
 }
 
 fn receive_file(
     engine: &ShareEngine,
+    device: &LocalDevice,
     output_directory: PathBuf,
     device_id: [u8; 16],
-) -> anyhow::Result<ShareSummary> {
+    trust: &TrustPolicy,
+) -> anyhow::Result<(ShareSummary, proto::DeviceRecord)> {
     let server = TcpTransport::listen("0.0.0.0:0")?;
     let address = server.local_addr()?;
     let _advertiser = LanAdvertiser::start(device_id, address.port())?;
-    receive_file_from_server(engine, output_directory, &server)
+    receive_file_from_server(engine, device, output_directory, &server, trust)
 }
 
 fn receive_file_from_server(
     engine: &ShareEngine,
+    device: &LocalDevice,
     output_directory: PathBuf,
     server: &TcpServer,
-) -> anyhow::Result<ShareSummary> {
-    let mut connection = server.accept()?;
-
-    let header = match connection.receive()? {
-        Some(WireMessage::Offer { header }) => header,
-        message => anyhow::bail!("expected Offer, received {message:?}"),
-    };
-    ensure!(header.chunk_size > 0, "invalid chunk size");
-    ensure!(header.chunk_count <= 1_000_000, "too many chunks");
-    ensure!(
-        header.chunk_size <= 16 * 1024 * 1024 - 64,
-        "chunk size exceeds the transport frame limit"
-    );
-    let wrapped_key = header
-        .recipients
-        .first()
-        .map(|recipient| recipient.wrapped_key.as_slice())
-        .context("share has no recipient key")?;
-    ensure!(wrapped_key.len() == 32, "invalid content key length");
-    let mut key = [0u8; 32];
-    key.copy_from_slice(wrapped_key);
-    let key = Zeroizing::new(key);
-
+    trust: &TrustPolicy,
+) -> anyhow::Result<(ShareSummary, proto::DeviceRecord)> {
+    let connection = server.accept()?;
     std::fs::create_dir_all(&output_directory)?;
-    let output_path = output_directory.join(format!("share-{}", hex(&header.id)));
-    engine.save_received_header(&header, wrapped_key, output_path.to_string_lossy().as_ref())?;
-    let mut bitmap = engine.resume_bitmap_for(&header.id, header.chunk_count)?;
-    let missing_ranges = bitmap.missing_ranges(header.chunk_count);
-    connection.send(&WireMessage::Accept {
-        share_id: header.id,
-        have: bitmap.clone(),
-    })?;
-    match connection.receive()? {
-        Some(WireMessage::Want { share_id, ranges })
-            if share_id == header.id && ranges == missing_ranges => {}
-        message => anyhow::bail!("expected matching Want, received {message:?}"),
-    }
-
-    let mut output = OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .read(true)
-        .write(true)
-        .open(&output_path)?;
-    if header.chunk_count == 0 || missing_ranges == [(0, header.chunk_count)] {
-        output.set_len(0)?;
-    }
-    let mut received_hashes = vec![None; header.chunk_count as usize];
-
-    loop {
-        match connection.receive()? {
-            Some(WireMessage::ChunkData {
-                share_id,
-                index,
-                ciphertext,
-            }) if share_id == header.id => {
-                ensure!(index < header.chunk_count, "chunk index out of range");
-                ensure!(!bitmap.is_set(index), "duplicate chunk received");
-                let is_last = index + 1 == header.chunk_count;
-                let plaintext = decrypt_chunk(&key, &header.id, index, is_last, &ciphertext)
-                    .map_err(anyhow::Error::msg)?;
-                ensure!(
-                    plaintext.len() <= header.chunk_size as usize,
-                    "chunk exceeds declared chunk size"
-                );
-                if !is_last {
-                    ensure!(
-                        plaintext.len() == header.chunk_size as usize,
-                        "non-final chunk has an invalid size"
-                    );
-                }
-                output.seek(SeekFrom::Start(
-                    u64::from(index) * u64::from(header.chunk_size),
-                ))?;
-                output.write_all(&plaintext)?;
-                received_hashes[index as usize] = Some(chunk_hash(&ciphertext));
-                bitmap.set(index);
-                engine.mark_chunk_received(&header.id, index, header.chunk_count)?;
-            }
-            Some(WireMessage::Index { index }) => {
-                ensure!(index.share_id == header.id, "index share id mismatch");
-                ensure!(
-                    index.chunk_hashes.len() == header.chunk_count as usize,
-                    "chunk index count mismatch"
-                );
-                ensure!(
-                    merkle_root(&index.chunk_hashes) == index.root_hash,
-                    "chunk index root mismatch"
-                );
-                ensure!(
-                    bitmap.missing_ranges(header.chunk_count).is_empty(),
-                    "transfer ended with missing chunks"
-                );
-                for (chunk_index, received_hash) in received_hashes.iter().enumerate() {
-                    if let Some(hash) = received_hash {
-                        ensure!(
-                            index.chunk_hashes[chunk_index] == *hash,
-                            "chunk hash does not match index"
-                        );
-                    }
-                }
-                output.flush()?;
-                connection.send(&WireMessage::Receipt {
-                    share_id: header.id,
-                    signed: Vec::new(),
-                })?;
-                break;
-            }
-            Some(message) => anyhow::bail!("unexpected message: {message:?}"),
-            None => anyhow::bail!("connection closed before transfer completed"),
+    // The file name is fixed before the offer arrives; the share id is not known
+    // yet, so receive into a staging name and rename once the header is verified.
+    let staging = output_directory.join(format!(".incoming-{}", std::process::id()));
+    let received =
+        block_on(engine.receive_file(&mut Blocking(connection), &staging, device, trust));
+    let received = match received {
+        Ok(received) => received,
+        Err(error) => {
+            let _ = std::fs::remove_file(&staging);
+            return Err(error);
         }
+    };
+    let output_path = output_directory.join(format!("share-{}", hex(&received.header.id)));
+    std::fs::rename(&staging, &output_path)?;
+    Ok((
+        summary(engine, &received.header, &received.sender)?,
+        received.sender,
+    ))
+}
+
+fn account_info(set: &crypto::chain::DeviceSet, me: &LocalDevice) -> AccountInfo {
+    let my_id = me.keys.public().device_id();
+    AccountInfo {
+        user_id: set.user_id.to_vec(),
+        devices: set
+            .active
+            .values()
+            .map(|device| AccountDeviceInfo {
+                device_id: device.device_id.to_vec(),
+                name: device.name.clone(),
+                is_this_device: device.device_id == my_id,
+            })
+            .collect(),
+    }
+}
+
+impl SharelyClient {
+    fn create_document(
+        &self,
+        kind: sharely_core::documents::DocKind,
+        title: &str,
+    ) -> Result<Vec<u8>, SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine
+            .create_document(&self.device.keys, kind, title)
+            .map(|doc_id| doc_id.to_vec())
+            .map_err(operation_error)
     }
 
-    Ok(ShareSummary {
-        share_id: header.id.to_vec(),
-        chunk_count: header.chunk_count,
-    })
+    fn edit_document<T>(
+        &self,
+        doc_id: Vec<u8>,
+        edit: impl FnOnce(&mut sharely_core::documents::Document) -> anyhow::Result<T>,
+    ) -> Result<T, SharelyError> {
+        let doc_id = id16(doc_id, "document id")?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine
+            .edit_document(&self.device.keys, &doc_id, edit)
+            .map_err(operation_error)
+    }
+}
+
+/// `StaleAccountChain` for items from devices missing from the cached chain.
+fn chain_error(error: anyhow::Error) -> SharelyError {
+    if error.is::<sharely_core::account::UnknownSender>() {
+        SharelyError::StaleAccountChain(error.to_string())
+    } else {
+        operation_error(error)
+    }
 }
 
 fn operation_error(error: impl std::fmt::Display) -> SharelyError {
@@ -630,19 +1317,405 @@ mod tests {
         let receiver_output = output.clone();
         let receiver_directory = output_directory.clone();
         let receiver = std::thread::spawn(move || {
-            let engine = ShareEngine::open(receiver_database).unwrap();
-            receive_file_from_server(&engine, receiver_directory, &server).unwrap();
-            receiver_output
+            let client =
+                SharelyClient::new(receiver_database.to_string_lossy().into_owned()).unwrap();
+            let engine = client.engine.lock().unwrap();
+            let (summary, _) = receive_file_from_server(
+                &engine,
+                &client.device,
+                receiver_directory,
+                &server,
+                &TrustPolicy::FirstUse,
+            )
+            .unwrap();
+            (receiver_output, summary, client.device_info().fingerprint)
         });
 
-        let sender_engine = ShareEngine::open(sender_database).unwrap();
-        let summary = send_file(&sender_engine, &source, 8, [11; 16], &address).unwrap();
-        let received_path = receiver.join().unwrap();
+        let sender = SharelyClient::new(sender_database.to_string_lossy().into_owned()).unwrap();
+        let summary = {
+            let engine = sender.engine.lock().unwrap();
+            send_file(
+                &engine,
+                &sender.device,
+                &source,
+                8,
+                [11; 16],
+                &address,
+                &TrustPolicy::FirstUse,
+            )
+            .unwrap()
+            .0
+        };
+        let (received_path, received, receiver_fingerprint) = receiver.join().unwrap();
 
         assert_eq!(summary.chunk_count, 4);
+        // Each side sees the other's fingerprint, which users compare on screen.
+        assert_eq!(summary.peer_fingerprint, receiver_fingerprint);
+        assert_eq!(received.peer_fingerprint, sender.device_info().fingerprint);
         assert_eq!(std::fs::read(received_path).unwrap(), payload);
-        drop(sender_engine);
+        drop(sender);
         std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn contacts_gate_transfers_and_status_is_tracked_per_recipient() {
+        let directory =
+            std::env::temp_dir().join(format!("sharely-ffi-contacts-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let source = directory.join("source.bin");
+        std::fs::write(&source, b"to a contact").unwrap();
+        let path = |name: &str| directory.join(name).to_string_lossy().into_owned();
+        let alice = SharelyClient::new(path("alice.sqlite")).unwrap();
+        let bob = SharelyClient::new(path("bob.sqlite")).unwrap();
+        let carol = SharelyClient::new(path("carol.sqlite")).unwrap();
+
+        // Alice adds Bob from his public key; Bob has no contacts yet.
+        let bob_contact = alice
+            .add_contact("Bob".into(), bob.device_info().public_key, true)
+            .unwrap();
+        assert_eq!(bob_contact.verification, "fingerprint");
+        assert_eq!(
+            bob_contact.devices[0].fingerprint,
+            bob.device_info().fingerprint
+        );
+        assert!(alice.add_contact("Bad".into(), vec![1; 63], false).is_err());
+
+        let run = |receiver: &SharelyClient,
+                   only_contacts: bool,
+                   sender: &SharelyClient,
+                   to: Option<Vec<u8>>,
+                   share: u8| {
+            let server = TcpTransport::listen("127.0.0.1:0").unwrap();
+            let address = server.local_addr().unwrap().to_string();
+            std::thread::scope(|scope| {
+                let receiving = scope.spawn(|| {
+                    let trust = {
+                        let engine = receiver.engine.lock().unwrap();
+                        if only_contacts {
+                            engine.trust_for_all_contacts().unwrap()
+                        } else {
+                            TrustPolicy::FirstUse
+                        }
+                    };
+                    let engine = receiver.engine.lock().unwrap();
+                    let result = receive_file_from_server(
+                        &engine,
+                        &receiver.device,
+                        directory.join(format!("in-{share}")),
+                        &server,
+                        &trust,
+                    );
+                    drop(engine);
+                    result.map(|(summary, peer)| {
+                        receiver.remember(peer).unwrap();
+                        summary
+                    })
+                });
+                let sent = match to {
+                    Some(contact) => sender.send_file_to_contact(
+                        source.to_string_lossy().into_owned(),
+                        64,
+                        vec![share; 16],
+                        address,
+                        contact,
+                    ),
+                    None => sender.send_file(
+                        source.to_string_lossy().into_owned(),
+                        64,
+                        vec![share; 16],
+                        address,
+                    ),
+                };
+                (sent, receiving.join().unwrap())
+            })
+        };
+
+        // 1. Alice sends to contact Bob; Bob accepts anyone and then saves Alice.
+        let (sent, received) = run(&bob, false, &alice, Some(bob_contact.contact_id.clone()), 1);
+        let sent = sent.unwrap();
+        assert_eq!(sent.peer_contact_name.as_deref(), Some("Bob"));
+        let received = received.unwrap();
+        assert_eq!(received.peer_contact_name, None);
+        let saved = bob
+            .save_peer_as_contact(received.peer_device_id.clone(), "Alice".into(), false)
+            .unwrap();
+        assert_eq!(saved.verification, "first_use");
+        assert_eq!(
+            bob.verify_contact(saved.contact_id.clone())
+                .unwrap()
+                .verification,
+            "fingerprint"
+        );
+
+        let statuses = alice.recipient_statuses(vec![1; 16]).unwrap();
+        assert_eq!(statuses.len(), 1);
+        assert_eq!(statuses[0].state, "done");
+        assert_eq!(statuses[0].contact_name.as_deref(), Some("Bob"));
+
+        // 2. Bob now accepts only contacts: Carol is refused, Alice gets through.
+        let (sent, received) = run(&bob, true, &carol, None, 2);
+        assert!(sent.is_err() && received.is_err());
+        assert!(
+            !directory
+                .join("in-2")
+                .join(format!("share-{}", hex(&[2; 16])))
+                .exists()
+        );
+        assert!(
+            std::fs::read_dir(directory.join("in-2"))
+                .unwrap()
+                .next()
+                .is_none(),
+            "no staging file left behind"
+        );
+        let (sent, received) = run(&bob, true, &alice, Some(bob_contact.contact_id.clone()), 3);
+        sent.unwrap();
+        assert_eq!(
+            received.unwrap().peer_contact_name.as_deref(),
+            Some("Alice")
+        );
+
+        // 3. Sending "to Bob" refuses a device that is not Bob's.
+        let (sent, _) = run(
+            &carol,
+            false,
+            &alice,
+            Some(bob_contact.contact_id.clone()),
+            4,
+        );
+        assert!(sent.unwrap_err().to_string().contains("not trusted"));
+
+        assert_eq!(alice.list_contacts().unwrap().len(), 1);
+        assert!(alice.remove_contact(bob_contact.contact_id).unwrap());
+        assert!(alice.list_contacts().unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn prepares_a_link_whose_url_decrypts_the_chunks() {
+        let directory =
+            std::env::temp_dir().join(format!("sharely-ffi-link-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let source = directory.join("notes.txt");
+        std::fs::write(&source, vec![b'x'; 2500]).unwrap();
+        let client =
+            SharelyClient::new(directory.join("c.sqlite").to_string_lossy().into_owned()).unwrap();
+        let source_path = source.to_string_lossy().into_owned();
+        let layout = client.link_layout(source_path.clone(), 1000).unwrap();
+        assert_eq!(
+            (layout.chunk_count, layout.size_bytes, layout.cipher),
+            (3, 2548, 1)
+        );
+        let package = client
+            .prepare_link(
+                source_path,
+                1000,
+                vec![7; 16],
+                directory.join("chunks").to_string_lossy().into_owned(),
+                "https://share.example".into(),
+            )
+            .unwrap();
+        assert_eq!(package.chunk_paths.len(), 3);
+        assert!(
+            package
+                .url
+                .starts_with(&format!("https://share.example/l/{}#k=", "07".repeat(16)))
+        );
+        let parsed = sharely_core::link::parse_link_url(&package.url).unwrap();
+        assert_eq!(parsed.file_name, "notes.txt");
+        let last = std::fs::read(&package.chunk_paths[2]).unwrap();
+        let plain = crypto::decrypt_chunk(&parsed.key, &[7; 16], 2, true, &last).unwrap();
+        assert_eq!(plain.as_slice(), vec![b'x'; 500].as_slice());
+        assert!(
+            client
+                .prepare_link(
+                    String::new(),
+                    1000,
+                    vec![1; 15],
+                    String::new(),
+                    String::new()
+                )
+                .is_err()
+        );
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn clipboard_items_move_between_two_devices_of_one_account() {
+        let directory =
+            std::env::temp_dir().join(format!("sharely-ffi-clip-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let open = |name: &str| {
+            SharelyClient::new(directory.join(name).to_string_lossy().into_owned()).unwrap()
+        };
+        let (laptop, phone) = (open("laptop.sqlite"), open("phone.sqlite"));
+        assert!(laptop.own_account().unwrap().is_none());
+
+        let mut chain = vec![crypto::chain::genesis(&laptop.device.keys, "laptop", 1).unwrap()];
+        let user_id = crypto::chain::verify_chain(&chain).unwrap().user_id;
+        let record = crypto::chain::device_record(&phone.device.keys, "phone");
+        let possession =
+            crypto::chain::possession_proof(&phone.device.keys, &user_id, &record).unwrap();
+        let op = proto::ChainOp::Add {
+            device: record,
+            possession,
+        };
+        chain.push(crypto::chain::append(&chain, &laptop.device.keys, op, 2).unwrap());
+        let encoded: Vec<Vec<u8>> = chain.iter().map(|e| proto::encode(e).unwrap()).collect();
+        for client in [&laptop, &phone] {
+            let account = client.set_own_chain(encoded.clone()).unwrap();
+            assert_eq!(account.devices.len(), 2);
+            assert_eq!(
+                account.devices.iter().filter(|d| d.is_this_device).count(),
+                1
+            );
+            client.set_clipboard_sync(true).unwrap();
+        }
+        assert!(laptop.set_own_chain(vec![vec![1, 2]]).is_err());
+
+        let item = laptop
+            .seal_clipboard("text/plain".into(), b"copied".to_vec())
+            .unwrap();
+        let clip = phone.accept_clipboard(4, item.clone()).unwrap().unwrap();
+        assert_eq!(
+            (clip.mime.as_str(), clip.data.as_slice()),
+            ("text/plain", &b"copied"[..])
+        );
+        assert_eq!(clip.sender_device_id, laptop.device_info().device_id);
+        assert_eq!(phone.clipboard_last_seq().unwrap(), 4);
+        assert!(phone.accept_clipboard(4, item).unwrap().is_none());
+
+        // An item from a device the phone does not know asks for a chain refresh.
+        let other = open("other.sqlite");
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let mut header = proto::ShareHeader {
+            id: [9; 16],
+            kind: proto::ShareKind::Clipboard,
+            manifest: String::new(),
+            cipher: proto::CipherId::ChaCha20Poly1305,
+            chunk_size: 1,
+            chunk_count: 1,
+            sender: [0; 16],
+            recipients: Vec::new(),
+            created_at: now,
+            expires_at: now + 600,
+            signature: Vec::new(),
+        };
+        sharely_core::envelope::seal_header(
+            &mut header,
+            &other.device.keys,
+            &[phone.device.keys.public()],
+            &[0; 32],
+        )
+        .unwrap();
+        let forged = proto::encode(&proto::ClipboardItem {
+            header,
+            ciphertext: vec![0; 17],
+        })
+        .unwrap();
+        assert!(matches!(
+            phone.accept_clipboard(5, forged),
+            Err(SharelyError::StaleAccountChain(_))
+        ));
+        assert_eq!(phone.clipboard_last_seq().unwrap(), 4);
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn notes_and_folders_sync_between_two_devices() {
+        let directory =
+            std::env::temp_dir().join(format!("sharely-ffi-docs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let open = |name: &str| {
+            SharelyClient::new(directory.join(name).to_string_lossy().into_owned()).unwrap()
+        };
+        let (laptop, phone) = (open("laptop.sqlite"), open("phone.sqlite"));
+        assert!(laptop.create_note("x".into()).is_err(), "needs an account");
+        let mut chain = vec![crypto::chain::genesis(&laptop.device.keys, "laptop", 1).unwrap()];
+        let user_id = crypto::chain::verify_chain(&chain).unwrap().user_id;
+        let record = crypto::chain::device_record(&phone.device.keys, "phone");
+        let possession =
+            crypto::chain::possession_proof(&phone.device.keys, &user_id, &record).unwrap();
+        let op = proto::ChainOp::Add {
+            device: record,
+            possession,
+        };
+        chain.push(crypto::chain::append(&chain, &laptop.device.keys, op, 2).unwrap());
+        let encoded: Vec<Vec<u8>> = chain.iter().map(|e| proto::encode(e).unwrap()).collect();
+        laptop.set_own_chain(encoded.clone()).unwrap();
+        phone.set_own_chain(encoded).unwrap();
+
+        let note = laptop.create_note("Groceries".into()).unwrap();
+        laptop.set_note_text(note.clone(), "milk".into()).unwrap();
+        laptop
+            .splice_note(note.clone(), 4, 0, ", eggs".into())
+            .unwrap();
+        let folder = laptop.create_folder("Photos".into()).unwrap();
+        let file = FolderFile {
+            path: "a/b.jpg".into(),
+            size: 3,
+            content_hash: vec![1; 32],
+            share_id: Some(vec![2; 16]),
+            modified: 5,
+        };
+        laptop
+            .put_folder_files(folder.clone(), vec![file.clone()])
+            .unwrap();
+        assert!(
+            laptop
+                .put_folder_files(
+                    folder.clone(),
+                    vec![FolderFile {
+                        content_hash: vec![1],
+                        ..file.clone()
+                    }]
+                )
+                .is_err()
+        );
+
+        // The app's upload and download loop, with the server's numbering.
+        let mut seq = 0;
+        for op in laptop.pending_sync_ops().unwrap() {
+            seq += 1;
+            let result = phone.accept_sync_op(op.doc_id, seq, op.item).unwrap();
+            assert_eq!(result, SyncOpResult::Applied);
+            assert!(laptop.mark_sync_op_posted(op.id).unwrap());
+        }
+        assert!(laptop.pending_sync_ops().unwrap().is_empty());
+        assert_eq!(phone.note_text(note.clone()).unwrap(), "milk, eggs");
+        assert_eq!(phone.folder_files(folder.clone()).unwrap(), vec![file]);
+        let documents = phone.list_documents().unwrap();
+        assert_eq!(documents.len(), 2);
+        assert!(
+            documents
+                .iter()
+                .any(|d| d.kind == DocumentKind::Folder && d.title == "Photos")
+        );
+        assert_eq!(phone.document_last_seq(folder.clone()).unwrap(), seq);
+        assert_eq!(
+            phone
+                .remove_folder_files(folder.clone(), vec!["a/b.jpg".into(), "zz".into()])
+                .unwrap(),
+            1
+        );
+        phone
+            .rename_document(note.clone(), "Shopping".into())
+            .unwrap();
+        phone.compact_document(note.clone()).unwrap();
+        assert_eq!(phone.pending_sync_ops().unwrap().len(), 3);
+        phone.set_sync_cursor(42).unwrap();
+        assert_eq!(phone.sync_cursor().unwrap(), 42);
+        phone.delete_document(note.clone()).unwrap();
+        assert_eq!(phone.list_documents().unwrap().len(), 1);
+        assert!(phone.note_text(vec![1; 3]).is_err());
+        let _ = std::fs::remove_dir_all(directory);
     }
 
     #[test]
@@ -651,6 +1724,40 @@ mod tests {
         let client = SharelyClient::new(path.to_string_lossy().into_owned()).unwrap();
         assert!(client.missing_ranges(vec![0; 15], 3).is_err());
         drop(client);
+        let _ = std::fs::remove_file(path);
+    }
+
+    struct XorKeyStore;
+
+    impl KeyStore for XorKeyStore {
+        fn seal(&self, plaintext: Vec<u8>) -> Result<Vec<u8>, SharelyError> {
+            Ok(plaintext.into_iter().map(|byte| byte ^ 0x5a).collect())
+        }
+
+        fn unseal(&self, sealed: Vec<u8>) -> Result<Vec<u8>, SharelyError> {
+            self.seal(sealed)
+        }
+    }
+
+    #[test]
+    fn keystore_seals_the_device_seed_and_identity_persists() {
+        let path =
+            std::env::temp_dir().join(format!("sharely-ffi-ks-{}.sqlite", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let database = path.to_string_lossy().into_owned();
+        let first =
+            SharelyClient::with_keystore(database.clone(), "pixel".into(), Arc::new(XorKeyStore))
+                .unwrap();
+        let info = first.device_info();
+        assert_eq!(info.public_key.len(), 64);
+        assert_eq!(info.name, "pixel");
+        drop(first);
+
+        let second =
+            SharelyClient::with_keystore(database, "ignored".into(), Arc::new(XorKeyStore))
+                .unwrap();
+        assert_eq!(second.device_info().device_id, info.device_id);
+        drop(second);
         let _ = std::fs::remove_file(path);
     }
 
