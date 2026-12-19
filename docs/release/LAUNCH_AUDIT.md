@@ -2,7 +2,8 @@
 
 Audit date: 2026-12-19
 Repository: `Suresh5432/fileshare`
-Audit commit: `19df13a`
+Audit commit: `1a70b9d`
+Verification date: 2026-12-19
 
 ## Decision
 
@@ -19,7 +20,7 @@ No public launch should be approved from the current evidence alone.
 | Rust formatting | Pass | CI runs `cargo fmt --all -- --check` |
 | Strict Clippy | Pass | CI runs workspace Clippy with `-D warnings` |
 | Workspace tests | Pass | CI runs `cargo test --workspace` |
-| 1 GiB benchmark | Pass | Release benchmark passed at 248 MiB/s |
+| 1 GiB benchmark | Pass | Release benchmark passed at 807.89 MiB/s |
 | 1 GiB restart simulation | Pass | `one_gib_transfer_resumes_from_restart` test passes |
 | Simulator replay key | Pass | Deterministic replay test passes |
 | Android debug build | Configured | `assembleDebug` in Android CI |
