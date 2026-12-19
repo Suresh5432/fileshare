@@ -509,7 +509,21 @@ pub async fn mark_downloaded(
     Path(share_id): Path<String>,
 ) -> ApiResult<Json<DownloadedRecord>> {
     let share_id = share_path_id(&share_id)?;
-    if access(&state, &auth, &share_id).await? != Access::Recipient {
+    // A device of the sending account can be a recipient too (a send to the
+    // account's other devices), so ask about this device, not the account.
+    access(&state, &auth, &share_id).await?;
+    let is_recipient: bool = sqlx::query_scalar(
+        r#"SELECT EXISTS(SELECT 1 FROM mailbox_recipients r
+                         JOIN mailbox_shares s ON s.share_id = r.share_id
+                         WHERE r.share_id = $1 AND r.device_id = $2
+                           AND s.completed_at IS NOT NULL)"#,
+    )
+    .bind(&share_id)
+    .bind(device_bytes(&auth))
+    .fetch_one(&state.pool)
+    .await
+    .map_err(database_error)?;
+    if !is_recipient {
         return Err(error(
             StatusCode::FORBIDDEN,
             "only a recipient reports a download",

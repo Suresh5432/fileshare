@@ -927,6 +927,15 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func addContact(name: String, publicKey: Data, verified: Bool) throws  -> ContactInfo
     
     /**
+     * Add a file to a synced folder at `path` (relative, `/`-separated), or
+     * replace the file there. A copy of the body is kept in `body_directory`
+     * (an app folder, the same for every call), and the body is uploaded through
+     * the mailbox for this account's other devices. With no other device yet the
+     * entry has no share: call `resend_folder_file` once there is one.
+     */
+    func addFolderFile(docId: Data, sourcePath: String, path: String, bodyDirectory: String, chunkSize: UInt32) throws  -> FolderFile
+    
+    /**
      * Step 2, on a device already in the account: add the requesting device to
      * the account's chain and upload it. Approve only after the user compared
      * fingerprints. Documents are re-sent as snapshots the new device can read.
@@ -1024,6 +1033,13 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * the cached copy offline with `get_entitlement` and the hex user id.
      */
     func fetchEntitlement() throws  -> EntitlementInfo
+    
+    /**
+     * The local path of a folder file's body, downloading it from the mailbox
+     * into `body_directory` first if this device does not have it. The download
+     * is checked against the content hash in the folder.
+     */
+    func fetchFolderFile(docId: Data, path: String, bodyDirectory: String) throws  -> String
     
     func folderFiles(docId: Data) throws  -> [FolderFile]
     
@@ -1154,6 +1170,13 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func renameContact(contactId: Data, name: String) throws  -> ContactInfo
     
     func renameDocument(docId: Data, title: String) throws 
+    
+    /**
+     * Upload a folder file's body again for this account's other devices, for
+     * devices added since, or after the mailbox copy expired. This device must
+     * hold the body (see `fetch_folder_file`).
+     */
+    func resendFolderFile(docId: Data, path: String, bodyDirectory: String, chunkSize: UInt32) throws  -> FolderFile
     
     /**
      * Remove another device from the account, for example a lost phone. It can
@@ -1402,6 +1425,27 @@ open func addContact(name: String, publicKey: Data, verified: Bool)throws  -> Co
         FfiConverterString.lower(name),
         FfiConverterData.lower(publicKey),
         FfiConverterBool.lower(verified),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Add a file to a synced folder at `path` (relative, `/`-separated), or
+     * replace the file there. A copy of the body is kept in `body_directory`
+     * (an app folder, the same for every call), and the body is uploaded through
+     * the mailbox for this account's other devices. With no other device yet the
+     * entry has no share: call `resend_folder_file` once there is one.
+     */
+open func addFolderFile(docId: Data, sourcePath: String, path: String, bodyDirectory: String, chunkSize: UInt32)throws  -> FolderFile  {
+    return try  FfiConverterTypeFolderFile_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_add_folder_file(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(docId),
+        FfiConverterString.lower(sourcePath),
+        FfiConverterString.lower(path),
+        FfiConverterString.lower(bodyDirectory),
+        FfiConverterUInt32.lower(chunkSize),uniffiCallStatus
     )
 })
 }
@@ -1673,6 +1717,23 @@ open func fetchEntitlement()throws  -> EntitlementInfo  {
         uniffiCallStatus in
     uniffi_sharely_ffi_fn_method_sharelyclient_fetch_entitlement(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The local path of a folder file's body, downloading it from the mailbox
+     * into `body_directory` first if this device does not have it. The download
+     * is checked against the content hash in the folder.
+     */
+open func fetchFolderFile(docId: Data, path: String, bodyDirectory: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_fetch_folder_file(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(docId),
+        FfiConverterString.lower(path),
+        FfiConverterString.lower(bodyDirectory),uniffiCallStatus
     )
 })
 }
@@ -2049,6 +2110,24 @@ open func renameDocument(docId: Data, title: String)throws   {try rustCallWithEr
         FfiConverterString.lower(title),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Upload a folder file's body again for this account's other devices, for
+     * devices added since, or after the mailbox copy expired. This device must
+     * hold the body (see `fetch_folder_file`).
+     */
+open func resendFolderFile(docId: Data, path: String, bodyDirectory: String, chunkSize: UInt32)throws  -> FolderFile  {
+    return try  FfiConverterTypeFolderFile_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_resend_folder_file(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(docId),
+        FfiConverterString.lower(path),
+        FfiConverterString.lower(bodyDirectory),
+        FfiConverterUInt32.lower(chunkSize),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -3394,6 +3473,11 @@ public struct MailboxEntry: Equatable, Hashable {
     public var senderName: String?
     public var sizeBytes: UInt64
     public var chunkCount: UInt32
+    /**
+     * Set when the share carries a file of a synced folder: that folder's title.
+     * Apps open such files from the folder, not the inbox.
+     */
+    public var folderTitle: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -3402,12 +3486,17 @@ public struct MailboxEntry: Equatable, Hashable {
          * Who sent it: the contact's name, or the device's name when it is one of
          * this account's own devices. `None` when it is neither: such a share cannot
          * be received until the sender is added as a contact.
-         */senderName: String?, sizeBytes: UInt64, chunkCount: UInt32) {
+         */senderName: String?, sizeBytes: UInt64, chunkCount: UInt32, 
+        /**
+         * Set when the share carries a file of a synced folder: that folder's title.
+         * Apps open such files from the folder, not the inbox.
+         */folderTitle: String?) {
         self.shareId = shareId
         self.senderDeviceId = senderDeviceId
         self.senderName = senderName
         self.sizeBytes = sizeBytes
         self.chunkCount = chunkCount
+        self.folderTitle = folderTitle
     }
 
     
@@ -3430,7 +3519,8 @@ public struct FfiConverterTypeMailboxEntry: FfiConverterRustBuffer {
                 senderDeviceId: FfiConverterData.read(from: &buf), 
                 senderName: FfiConverterOptionString.read(from: &buf), 
                 sizeBytes: FfiConverterUInt64.read(from: &buf), 
-                chunkCount: FfiConverterUInt32.read(from: &buf)
+                chunkCount: FfiConverterUInt32.read(from: &buf), 
+                folderTitle: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -3440,6 +3530,7 @@ public struct FfiConverterTypeMailboxEntry: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.senderName, into: &buf)
         FfiConverterUInt64.write(value.sizeBytes, into: &buf)
         FfiConverterUInt32.write(value.chunkCount, into: &buf)
+        FfiConverterOptionString.write(value.folderTitle, into: &buf)
     }
 }
 
@@ -4952,6 +5043,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_add_contact() != 3212) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_add_folder_file() != 31469) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_approve_device() != 30106) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5016,6 +5110,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_entitlement() != 44514) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_folder_file() != 23988) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_folder_files() != 44137) {
@@ -5106,6 +5203,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_rename_document() != 62936) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_resend_folder_file() != 17166) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_revoke_device() != 7643) {

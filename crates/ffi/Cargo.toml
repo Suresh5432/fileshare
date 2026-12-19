@@ -12,6 +12,7 @@ path = "src/bin/uniffi-bindgen.rs"
 
 [dependencies]
 anyhow = { workspace = true }
+blake3 = { workspace = true }
 crypto = { path = "../crypto" }
 proto = { path = "../proto" }
 sharely-core = { path = "../core" }

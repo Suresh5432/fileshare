@@ -773,6 +773,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_add_contact(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_add_folder_file(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_approve_device(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_cache_entitlement(
@@ -816,6 +818,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_document_last_seq(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_entitlement(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_folder_file(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_folder_files(
     ): Int
@@ -876,6 +880,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_rename_contact(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_rename_document(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_resend_folder_file(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_revoke_device(
     ): Int
@@ -967,6 +973,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_add_contact(`ptr`: Long,`name`: RustBuffer.ByValue,`publicKey`: RustBuffer.ByValue,`verified`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_add_folder_file(`ptr`: Long,`docId`: RustBuffer.ByValue,`sourcePath`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,`bodyDirectory`: RustBuffer.ByValue,`chunkSize`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_approve_device(`ptr`: Long,`request`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_cache_entitlement(`ptr`: Long,`accountId`: RustBuffer.ByValue,`entitlement`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1010,6 +1018,8 @@ internal object UniffiLib {
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_document_last_seq(`ptr`: Long,`docId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_fetch_entitlement(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_fetch_folder_file(`ptr`: Long,`docId`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,`bodyDirectory`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_folder_files(`ptr`: Long,`docId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1071,6 +1081,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_rename_document(`ptr`: Long,`docId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_resend_folder_file(`ptr`: Long,`docId`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,`bodyDirectory`: RustBuffer.ByValue,`chunkSize`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_revoke_device(`ptr`: Long,`deviceId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_save_peer_as_contact(`ptr`: Long,`deviceId`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`verified`: Byte,uniffi_out_err: Pointer, 
@@ -1246,6 +1258,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_add_contact() and 0xFFFF) != 3212) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_add_folder_file() and 0xFFFF) != 31469) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_approve_device() and 0xFFFF) != 30106) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1310,6 +1325,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_entitlement() and 0xFFFF) != 44514) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_folder_file() and 0xFFFF) != 23988) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_folder_files() and 0xFFFF) != 44137) {
@@ -1400,6 +1418,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_rename_document() and 0xFFFF) != 62936) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_resend_folder_file() and 0xFFFF) != 17166) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_revoke_device() and 0xFFFF) != 7643) {
@@ -2343,6 +2364,15 @@ public interface SharelyClientInterface {
     fun `addContact`(`name`: kotlin.String, `publicKey`: kotlin.ByteArray, `verified`: kotlin.Boolean): ContactInfo
     
     /**
+     * Add a file to a synced folder at `path` (relative, `/`-separated), or
+     * replace the file there. A copy of the body is kept in `body_directory`
+     * (an app folder, the same for every call), and the body is uploaded through
+     * the mailbox for this account's other devices. With no other device yet the
+     * entry has no share: call `resend_folder_file` once there is one.
+     */
+    fun `addFolderFile`(`docId`: kotlin.ByteArray, `sourcePath`: kotlin.String, `path`: kotlin.String, `bodyDirectory`: kotlin.String, `chunkSize`: kotlin.UInt): FolderFile
+    
+    /**
      * Step 2, on a device already in the account: add the requesting device to
      * the account's chain and upload it. Approve only after the user compared
      * fingerprints. Documents are re-sent as snapshots the new device can read.
@@ -2440,6 +2470,13 @@ public interface SharelyClientInterface {
      * the cached copy offline with `get_entitlement` and the hex user id.
      */
     fun `fetchEntitlement`(): EntitlementInfo
+    
+    /**
+     * The local path of a folder file's body, downloading it from the mailbox
+     * into `body_directory` first if this device does not have it. The download
+     * is checked against the content hash in the folder.
+     */
+    fun `fetchFolderFile`(`docId`: kotlin.ByteArray, `path`: kotlin.String, `bodyDirectory`: kotlin.String): kotlin.String
     
     fun `folderFiles`(`docId`: kotlin.ByteArray): List<FolderFile>
     
@@ -2570,6 +2607,13 @@ public interface SharelyClientInterface {
     fun `renameContact`(`contactId`: kotlin.ByteArray, `name`: kotlin.String): ContactInfo
     
     fun `renameDocument`(`docId`: kotlin.ByteArray, `title`: kotlin.String)
+    
+    /**
+     * Upload a folder file's body again for this account's other devices, for
+     * devices added since, or after the mailbox copy expired. This device must
+     * hold the body (see `fetch_folder_file`).
+     */
+    fun `resendFolderFile`(`docId`: kotlin.ByteArray, `path`: kotlin.String, `bodyDirectory`: kotlin.String, `chunkSize`: kotlin.UInt): FolderFile
     
     /**
      * Remove another device from the account, for example a lost phone. It can
@@ -2877,6 +2921,32 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         FfiConverterString.lower(`name`),
         FfiConverterByteArray.lower(`publicKey`),
         FfiConverterBoolean.lower(`verified`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Add a file to a synced folder at `path` (relative, `/`-separated), or
+     * replace the file there. A copy of the body is kept in `body_directory`
+     * (an app folder, the same for every call), and the body is uploaded through
+     * the mailbox for this account's other devices. With no other device yet the
+     * entry has no share: call `resend_folder_file` once there is one.
+     */
+    @Throws(SharelyException::class)override fun `addFolderFile`(`docId`: kotlin.ByteArray, `sourcePath`: kotlin.String, `path`: kotlin.String, `bodyDirectory`: kotlin.String, `chunkSize`: kotlin.UInt): FolderFile {
+            return FfiConverterTypeFolderFile.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_add_folder_file(
+        it,
+        
+        FfiConverterByteArray.lower(`docId`),
+        FfiConverterString.lower(`sourcePath`),
+        FfiConverterString.lower(`path`),
+        FfiConverterString.lower(`bodyDirectory`),
+        FfiConverterUInt.lower(`chunkSize`),_status)
 }
     }
     )
@@ -3257,6 +3327,28 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_fetch_entitlement(
         it,
         _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The local path of a folder file's body, downloading it from the mailbox
+     * into `body_directory` first if this device does not have it. The download
+     * is checked against the content hash in the folder.
+     */
+    @Throws(SharelyException::class)override fun `fetchFolderFile`(`docId`: kotlin.ByteArray, `path`: kotlin.String, `bodyDirectory`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_fetch_folder_file(
+        it,
+        
+        FfiConverterByteArray.lower(`docId`),
+        FfiConverterString.lower(`path`),
+        FfiConverterString.lower(`bodyDirectory`),_status)
 }
     }
     )
@@ -3785,6 +3877,29 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
 }
     }
     
+    
+
+    
+    /**
+     * Upload a folder file's body again for this account's other devices, for
+     * devices added since, or after the mailbox copy expired. This device must
+     * hold the body (see `fetch_folder_file`).
+     */
+    @Throws(SharelyException::class)override fun `resendFolderFile`(`docId`: kotlin.ByteArray, `path`: kotlin.String, `bodyDirectory`: kotlin.String, `chunkSize`: kotlin.UInt): FolderFile {
+            return FfiConverterTypeFolderFile.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_resend_folder_file(
+        it,
+        
+        FfiConverterByteArray.lower(`docId`),
+        FfiConverterString.lower(`path`),
+        FfiConverterString.lower(`bodyDirectory`),
+        FfiConverterUInt.lower(`chunkSize`),_status)
+}
+    }
+    )
+    }
     
 
     
@@ -4984,6 +5099,12 @@ data class MailboxEntry (
     var `sizeBytes`: kotlin.ULong
     , 
     var `chunkCount`: kotlin.UInt
+    , 
+    /**
+     * Set when the share carries a file of a synced folder: that folder's title.
+     * Apps open such files from the folder, not the inbox.
+     */
+    var `folderTitle`: kotlin.String?
     
 ){
     
@@ -5005,6 +5126,7 @@ public object FfiConverterTypeMailboxEntry: FfiConverterRustBuffer<MailboxEntry>
             FfiConverterOptionalString.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterUInt.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
@@ -5013,7 +5135,8 @@ public object FfiConverterTypeMailboxEntry: FfiConverterRustBuffer<MailboxEntry>
             FfiConverterByteArray.allocationSize(value.`senderDeviceId`) +
             FfiConverterOptionalString.allocationSize(value.`senderName`) +
             FfiConverterULong.allocationSize(value.`sizeBytes`) +
-            FfiConverterUInt.allocationSize(value.`chunkCount`)
+            FfiConverterUInt.allocationSize(value.`chunkCount`) +
+            FfiConverterOptionalString.allocationSize(value.`folderTitle`)
     )
 
     override fun write(value: MailboxEntry, buf: ByteBuffer) {
@@ -5022,6 +5145,7 @@ public object FfiConverterTypeMailboxEntry: FfiConverterRustBuffer<MailboxEntry>
             FfiConverterOptionalString.write(value.`senderName`, buf)
             FfiConverterULong.write(value.`sizeBytes`, buf)
             FfiConverterUInt.write(value.`chunkCount`, buf)
+            FfiConverterOptionalString.write(value.`folderTitle`, buf)
     }
 }
 

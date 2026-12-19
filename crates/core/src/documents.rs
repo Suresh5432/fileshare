@@ -18,7 +18,7 @@ use crypto::keys::{DeviceKeys, DevicePublicKeys};
 use crypto::{decrypt_chunk, encrypt_chunk, random_key};
 use proto::{CipherId, DocId, ShareHeader, ShareKind, SyncOpItem};
 pub use store::PendingSyncOp;
-pub use sync::{DocKind, Document, FileEntry};
+pub use sync::{DocKind, Document, FileEntry, check_path};
 use zeroize::Zeroizing;
 
 use crate::account::UnknownSender;
