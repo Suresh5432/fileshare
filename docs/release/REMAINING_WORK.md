@@ -12,7 +12,7 @@ were not run as part of the audit.
 
 | Target | What exists | State |
 |---|---|---|
-| Android (Play Store) | One-screen Compose app: pick file, discover peers, send and receive over LAN | Prototype |
+| Android (Play Store) | Compose app with tabs for nearby transfer, mailbox inbox, share links, clipboard, notes and account/devices | Prototype |
 | Web | Share-link download page at `/l/<link_id>` (`apps/web-link`) | Download only; no web app |
 | macOS | Nothing; `apps/apple/Sharely.xcodeproj` targets iPhone only | Not started |
 | Windows | `apps/windows/README.md`; the Rust workspace builds on Windows in CI | Not started |
@@ -61,7 +61,8 @@ screen calls any of it.
       bindings are regenerated for the methods above.
 - [ ] Confirm `sharely-net` (ureq, rustls, ring) cross-compiles for the Android and
       Apple targets; only the Linux build has been run.
-- [ ] Call the account methods from the Android and iOS apps.
+- [x] Call the server features from the Android and iOS apps: account, pairing,
+      device removal, mailbox, share links, clipboard and notes screens.
 
 ### 1.2 Internet transfers
 
@@ -77,8 +78,9 @@ screen calls any of it.
       apps currently store the device key seed unsealed (ADR 0003).
 - [ ] Contact, verification and contact-only transfer screens; `send_file` and
       `receive_file` trust whichever device answers (ADR 0009).
-- [ ] Device pairing screens in the apps (QR code for the join request; the facade
-      calls exist).
+- [x] Device pairing screens in the apps: the join request is copied or shared as
+      text, and approval shows the fingerprint to compare.
+- [ ] Show and scan the join request as a QR code.
 
 ### 1.4 Payments
 
@@ -129,13 +131,15 @@ provider sandbox evidence and release-signing evidence.
 - [ ] Foreground service for transfers, with notification and progress; today the
       receiver must stay open and there is no progress display.
 - [ ] Cancel, retry and resume controls; more than one transfer at a time.
-- [ ] Open, export and share received files; they are saved in app-private storage
-      with no way out.
+- [x] Save received and downloaded files where the user chooses ("Save as").
 - [ ] Original file names and types instead of `share-<id>`.
 - [ ] Share-sheet target (`ACTION_SEND`) so other apps can send to Sharely.
 - [ ] Transfer history, settings and onboarding screens.
-- [ ] Screens for features already in the core: contacts, recipient groups, share
-      links, clipboard sync, notes and folders, device list.
+- [x] Screens for share links, clipboard sync, notes, the mailbox inbox and the
+      device list.
+- [ ] Screens for contacts, recipient groups and synced folders.
+- [ ] Clipboard and notes sync only while their tab is open; background sync needs
+      push notifications (FCM) and a worker.
 - [ ] Runtime permissions as needed (notifications on API 33+, nearby devices).
 - [ ] Play Billing integration, unless launching free-only.
 - [ ] Crash reporting, with the choice disclosed in the privacy materials.
