@@ -17,14 +17,6 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
-      - run: scripts/check-security-review-manifest.sh
-      - run: scripts/check-real-device-evidence.sh
-      - run: scripts/check-provider-sandbox-evidence.sh
-      - run: scripts/check-android-signing-evidence.sh
-      - run: scripts/check-operations-package.sh
-      - run: scripts/check-maintenance-package.sh
-      - run: scripts/check-external-evidence-packet.sh
-      - run: scripts/check-external-review-package.sh
       - run: cargo run --release -p sharely -- bench --bytes 1073741824 --chunk-size 1048576 --min-mib-per-sec 50
         if: runner.os == 'Linux'
       - run: cargo test -p transport --features iroh-transport
@@ -51,3 +43,19 @@ jobs:
         if: runner.os == 'Linux'
       - run: cargo check -p crypto --target wasm32-unknown-unknown
         if: runner.os == 'Linux'
+
+  repository-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: sudo apt-get update && sudo apt-get install -y ripgrep
+      - run: scripts/check-security-review-manifest.sh
+      - run: scripts/check-real-device-evidence.sh
+      - run: scripts/check-provider-sandbox-evidence.sh
+      - run: scripts/check-android-signing-evidence.sh
+      - run: scripts/check-operations-package.sh
+      - run: scripts/check-maintenance-package.sh
+      - run: scripts/check-external-evidence-packet.sh
+      - run: scripts/check-external-review-package.sh

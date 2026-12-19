@@ -10,6 +10,9 @@ updates:
       rust-workspace:
         patterns:
           - "*"
+    ignore:
+      - dependency-name: rand
+        versions: [">= 0.10.0"]
 
   - package-ecosystem: github-actions
     directory: "/"
