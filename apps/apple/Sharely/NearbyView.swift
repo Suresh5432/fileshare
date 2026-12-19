@@ -1,5 +1,12 @@
 import SwiftUI
 
+/// Who a nearby send may go to; the other device must prove it is one of them.
+private enum Target: Hashable {
+    case own
+    case contact(Data)
+    case anyone
+}
+
 /// Direct transfer to a device on the same network, without the server.
 struct NearbyView: View {
     private let sharely = Sharely.shared
@@ -9,12 +16,31 @@ struct NearbyView: View {
     @State private var peers: [PeerInfo] = []
     @State private var selectedPeer: String?
     @State private var received: URL?
+    @State private var hasAccount = false
+    @State private var contacts: [ContactInfo] = []
+    @State private var target: Target = .anyone
+    @State private var knownOnly = true
+    /// A device met in an unchecked transfer, which can be saved as a contact.
+    @State private var unknownPeer: ShareSummary?
+    @State private var peerName = ""
 
     var body: some View {
         Form {
             Section("Send to a nearby device") {
                 Button("Choose file") { picking = true }.disabled(state.busy)
                 if let picked { Text(picked.lastPathComponent).font(.footnote) }
+                Picker("Send to", selection: $target) {
+                    if hasAccount { Text("My other devices").tag(Target.own) }
+                    ForEach(contacts, id: \.contactId) { contact in
+                        Text(contact.name).tag(Target.contact(contact.contactId))
+                    }
+                    Text("Anyone (not checked)").tag(Target.anyone)
+                }
+                if target == .anyone {
+                    Text("The file goes to whichever device answers at that address. Compare the fingerprint afterwards, or add the person as a contact first.")
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                }
                 Button("Find devices") { findDevices() }.disabled(state.busy)
                 ForEach(peers, id: \.address) { peer in
                     Button(selectedPeer == peer.address ? "Selected: \(peer.address)" : peer.address) {
@@ -25,15 +51,47 @@ struct NearbyView: View {
                 Button("Send") { send() }.disabled(state.busy || picked == nil || selectedPeer == nil)
             }
             Section("Receive") {
+                Toggle("Only from my devices and contacts", isOn: $knownOnly)
+                if !knownOnly {
+                    Text("Any device on this network can send you a file. Compare the fingerprint afterwards.")
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                }
                 Button("Receive from a nearby device") { receive() }.disabled(state.busy)
                 if let received {
                     ShareLink(item: received) { Label("Save or share the received file", systemImage: "square.and.arrow.up") }
+                }
+            }
+            if let peer = unknownPeer {
+                Section("Save this device as a contact?") {
+                    Text("Fingerprint: \(peer.peerFingerprint)").font(.footnote)
+                    Text("Check it matches the fingerprint on the other device's People tab.").font(.footnote)
+                    TextField("Name", text: $peerName).textInputAutocapitalization(.words)
+                    Button("Fingerprints match — save") { savePeer(peer) }
+                        .disabled(state.busy || peerName.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Button("Not now") { unknownPeer = nil }
                 }
             }
             Section { StatusLine(state: state) }
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.item]) { result in
             if case .success(let url) = result { picked = url }
+        }
+        .task {
+            do {
+                let (account, loaded) = try await sharely.call { client -> (Bool, [ContactInfo]) in
+                    (try client.ownAccount() != nil, try client.listContacts())
+                }
+                hasAccount = account
+                contacts = loaded
+                if account {
+                    target = .own
+                } else if let first = loaded.first {
+                    target = .contact(first.contactId)
+                }
+            } catch {
+                state.show(describe(error), error: true)
+            }
         }
     }
 
@@ -47,31 +105,67 @@ struct NearbyView: View {
         }
     }
 
+    private func outcome(_ summary: ShareSummary, _ verb: String, checked: Bool) -> String {
+        if !checked && summary.peerContactName == nil {
+            unknownPeer = summary
+            peerName = ""
+        }
+        let who = summary.peerContactName ?? "the other device"
+        return "\(verb) \(summary.chunkCount) chunks (\(who)).\nFingerprint: \(summary.peerFingerprint)"
+    }
+
     private func send() {
         guard let url = picked, let address = selectedPeer else { return }
+        let to = target
         state.perform("Sending to \(address)…") {
             let summary = try await sharely.call { client -> ShareSummary in
                 let source = try Sharely.copyPicked(url)
                 defer { try? FileManager.default.removeItem(at: source.deletingLastPathComponent()) }
-                return try client.sendFile(
-                    sourcePath: source.path,
-                    chunkSize: chunkSize,
-                    shareId: randomBytes(16),
-                    peerAddress: address
-                )
+                let shareId = randomBytes(16)
+                switch to {
+                case .own:
+                    return try client.sendFileToOwnDevice(
+                        sourcePath: source.path, chunkSize: chunkSize, shareId: shareId, peerAddress: address
+                    )
+                case .contact(let contactId):
+                    return try client.sendFileToContact(
+                        sourcePath: source.path, chunkSize: chunkSize, shareId: shareId, peerAddress: address,
+                        contactId: contactId
+                    )
+                case .anyone:
+                    return try client.sendFile(
+                        sourcePath: source.path, chunkSize: chunkSize, shareId: shareId, peerAddress: address
+                    )
+                }
             }
-            return "Sent \(summary.chunkCount) chunks.\nReceiver fingerprint: \(summary.peerFingerprint)"
+            return outcome(summary, "Sent", checked: to != .anyone)
         }
     }
 
     private func receive() {
+        let checked = knownOnly
         state.perform("Waiting for a sender on the local network…") {
             let directory = Sharely.directory("received")
-            let summary = try await sharely.call {
-                try $0.receiveFile(outputDirectory: directory.path, deviceId: randomBytes(16))
+            let summary = try await sharely.call { client -> ShareSummary in
+                if checked {
+                    return try client.receiveFileFromKnownDevices(outputDirectory: directory.path, deviceId: randomBytes(16))
+                }
+                return try client.receiveFile(outputDirectory: directory.path, deviceId: randomBytes(16))
             }
             received = directory.appendingPathComponent("share-\(summary.shareId.hex)")
-            return "Received \(summary.chunkCount) chunks.\nSender fingerprint: \(summary.peerFingerprint)"
+            return outcome(summary, "Received", checked: checked)
+        }
+    }
+
+    private func savePeer(_ peer: ShareSummary) {
+        let name = peerName.trimmingCharacters(in: .whitespacesAndNewlines)
+        state.perform("Saving…") {
+            let contact = try await sharely.call {
+                try $0.savePeerAsContact(deviceId: peer.peerDeviceId, name: name, verified: true)
+            }
+            contacts = try await sharely.call { try $0.listContacts() }
+            unknownPeer = nil
+            return "Saved \(contact.name) as a verified contact."
         }
     }
 }
