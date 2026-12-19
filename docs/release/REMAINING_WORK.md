@@ -76,8 +76,13 @@ screen calls any of it.
 
 - [ ] Keystore adapter per platform and a switch to `SharelyClient.withKeystore`; the
       apps currently store the device key seed unsealed (ADR 0003).
-- [ ] Contact, verification and contact-only transfer screens; `send_file` and
-      `receive_file` trust whichever device answers (ADR 0009).
+- [x] Contact and verification screens in the apps (People tab): add a contact by
+      account ID (`add_account_contact`, whose chain must hash to that ID) or by
+      device key, mark it verified, refresh an account contact's devices
+      (`refresh_contact`), rename and remove.
+- [ ] Contact-only nearby transfers in the apps (`send_file_to_contact`,
+      `receive_file_from_contacts`); the Nearby tab's `send_file` and
+      `receive_file` still trust whichever device answers (ADR 0009).
 - [x] Device pairing screens in the apps: the join request is copied or shared as
       text, and approval shows the fingerprint to compare.
 - [ ] Show and scan the join request as a QR code.
@@ -137,7 +142,11 @@ provider sandbox evidence and release-signing evidence.
 - [ ] Transfer history, settings and onboarding screens.
 - [x] Screens for share links, clipboard sync, notes, the mailbox inbox and the
       device list.
-- [ ] Screens for contacts, recipient groups and synced folders.
+- [x] Screens for contacts and recipient groups; the Inbox sends to a group
+      (`send_to_group_via_mailbox`).
+- [ ] A group stores device IDs, so it misses devices a contact adds later; store
+      contacts in groups instead, or update groups when a contact is refreshed.
+- [ ] Screens for synced folders.
 - [ ] Clipboard and notes sync only while their tab is open; background sync needs
       push notifications (FCM) and a worker.
 - [ ] Runtime permissions as needed (notifications on API 33+, nearby devices).

@@ -5,6 +5,7 @@ struct ContentView: View {
         TabView {
             tab(NearbyView(), "Nearby", "wifi")
             tab(InboxView(), "Inbox", "tray")
+            tab(PeopleView(), "People", "person.2")
             tab(LinksView(), "Links", "link")
             tab(ClipboardView(), "Clipboard", "doc.on.clipboard")
             tab(NotesView(), "Notes", "note.text")
