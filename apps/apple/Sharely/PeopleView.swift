@@ -21,10 +21,15 @@ struct PeopleView: View {
     @State private var renameText = ""
     @State private var removing: ContactInfo?
     @State private var deletingGroup: RecipientGroupInfo?
+    @State private var scanningNew = false
+    @State private var verifying: ContactInfo?
+    @State private var scanningVerify = false
 
     var body: some View {
         Form {
             Section {
+                Text("Let the other person scan this on their People tab:")
+                QrImage(text: accountId ?? deviceKey)
                 if let accountId {
                     Text("Account ID — give this to people who want to send to all your devices:")
                     Text(accountId).font(.footnote.monospaced()).textSelection(.enabled)
@@ -43,6 +48,11 @@ struct PeopleView: View {
 
             Section("Add a contact") {
                 TextField("Name", text: $newName).textInputAutocapitalization(.words)
+                if canScanQrCodes {
+                    Button("Scan their QR code") { scanningNew = true }
+                        .disabled(state.busy || newName.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Text("Or paste their code:").font(.footnote)
+                }
                 TextField("Their account ID or device key", text: $newCode, axis: .vertical)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -68,6 +78,12 @@ struct PeopleView: View {
                             }
                             if contact.userId != nil {
                                 Button("Refresh") { refresh(contact) }
+                            }
+                            if contact.verification != "qr" && canScanQrCodes {
+                                Button("Verify by QR") {
+                                    verifying = contact
+                                    scanningVerify = true
+                                }
                             }
                             Button("Rename") {
                                 renameText = contact.name
@@ -115,6 +131,11 @@ struct PeopleView: View {
             Section { StatusLine(state: state) }
         }
         .task { await load() }
+        .qrScanner(isPresented: $scanningNew) { scanned in addFromQr(scanned) }
+        .qrScanner(isPresented: $scanningVerify) { scanned in
+            if let contact = verifying { verifyByQr(contact, scanned) }
+            verifying = nil
+        }
         .alert("Rename contact", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $renameText)
             Button("Rename") {
@@ -183,6 +204,24 @@ struct PeopleView: View {
             newVerified = false
             try await reload()
             return "Added \(contact.name) (\(contact.devices.count) device(s))."
+        }
+    }
+
+    private func addFromQr(_ code: String) {
+        let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        state.perform("Adding…") {
+            let contact = try await sharely.call { try $0.addContactFromQr(name: name, code: code) }
+            newName = ""
+            try await reload()
+            return "Added \(contact.name) (\(contact.devices.count) device(s)), verified by QR."
+        }
+    }
+
+    private func verifyByQr(_ contact: ContactInfo, _ code: String) {
+        state.perform("Checking…") {
+            _ = try await sharely.call { try $0.verifyContactByQr(contactId: contact.contactId, code: code) }
+            try await reload()
+            return "\(contact.name) is verified by QR."
         }
     }
 

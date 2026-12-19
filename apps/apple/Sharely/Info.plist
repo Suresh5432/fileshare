@@ -18,6 +18,8 @@
 	<string>1</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Sharely scans QR codes to add your devices and contacts.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Sharely discovers nearby devices for direct file transfers.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>

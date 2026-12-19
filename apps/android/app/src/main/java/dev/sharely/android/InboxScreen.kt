@@ -65,8 +65,15 @@ fun InboxScreen(sharely: Sharely) {
 
     fun refresh() {
         scope.perform(state, "Checking the inbox…") {
-            inbox = io { sharely.client.mailboxInbox() }
-            if (inbox.isEmpty()) "Nothing waiting." else null
+            // Synced-folder files are fetched from the Folders tab.
+            val all = io { sharely.client.mailboxInbox() }
+            inbox = all.filter { it.folderTitle == null }
+            val forFolders = all.size - inbox.size
+            when {
+                inbox.isNotEmpty() -> null
+                forFolders > 0 -> "Nothing waiting here. $forFolders folder file(s) can be opened from Folders."
+                else -> "Nothing waiting."
+            }
         }
     }
 

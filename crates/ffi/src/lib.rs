@@ -9,7 +9,10 @@ use std::{
     time::Duration,
 };
 use thiserror::Error;
-use transport::{LanAdvertiser, TcpConnection, TcpServer, TcpTransport, discover_lan_peers};
+use transport::{
+    LanAdvertiser, TcpConnection, TcpServer, TcpTransport, discover_lan_peers_with_challenge,
+    lan_presence_message,
+};
 use zeroize::Zeroizing;
 
 uniffi::setup_scaffolding!();
@@ -215,6 +218,9 @@ pub struct MailboxEntry {
     pub sender_name: Option<String>,
     pub size_bytes: u64,
     pub chunk_count: u32,
+    /// Set when the share carries a file of a synced folder: that folder's title.
+    /// Apps open such files from the folder, not the inbox.
+    pub folder_title: Option<String>,
 }
 
 /// How a file splits for a share link, so the app can reserve the link
@@ -280,8 +286,16 @@ pub struct ChunkRange {
 
 #[derive(Debug, uniffi::Record)]
 pub struct PeerInfo {
+    /// A random id the receiver picked for this session; it names no device.
     pub device_id: Vec<u8>,
     pub address: String,
+    /// Who it is, when it proved to be one of this account's other devices or a
+    /// contact's device: the device name, or the contact's name. A hint for
+    /// choosing; the transfer itself checks the device again.
+    pub name: Option<String>,
+    pub is_own_device: bool,
+    /// The contact it belongs to, for a contact's device.
+    pub contact_id: Option<Vec<u8>>,
 }
 
 #[derive(Debug, uniffi::Record)]
@@ -301,6 +315,29 @@ pub struct EntitlementInfo {
     pub active_share_links: Option<u32>,
     pub link_share_bytes: u64,
     pub valid_until: Option<u64>,
+}
+
+/// A QR code to draw: `size` by `size` modules, row by row, `true` for dark.
+/// Leave a light margin of four modules around it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct QrCode {
+    pub size: u32,
+    pub modules: Vec<bool>,
+}
+
+/// Encode text, such as a join request or an account id, as a QR code
+/// (error correction level M).
+#[uniffi::export]
+pub fn qr_code(text: String) -> Result<QrCode, SharelyError> {
+    let code = qrcode::QrCode::with_error_correction_level(text.as_bytes(), qrcode::EcLevel::M)
+        .map_err(|error| SharelyError::Operation(format!("cannot make a QR code: {error}")))?;
+    let size = code.width() as u32;
+    let modules = code
+        .to_colors()
+        .into_iter()
+        .map(|color| color == qrcode::Color::Dark)
+        .collect();
+    Ok(QrCode { size, modules })
 }
 
 #[derive(uniffi::Object)]
@@ -581,10 +618,12 @@ impl SharelyClient {
             .mailbox_inbox(&self.device.keys)
             .map_err(network_error)?;
         let engine = self.engine.lock().map_err(operation_error)?;
+        let folder_shares = folder_shares(&engine)?;
         entries
             .into_iter()
             .map(|entry| {
                 Ok(MailboxEntry {
+                    folder_title: folder_shares.get(&entry.share_id).cloned(),
                     share_id: entry.share_id.to_vec(),
                     sender_device_id: entry.sender_device.to_vec(),
                     sender_name: sender_name(&engine, &entry.sender_device)?,
@@ -829,19 +868,29 @@ impl SharelyClient {
             .collect())
     }
 
+    /// Find receivers on the local network. Each search sends a fresh challenge;
+    /// receivers sign it, and those that are this account's devices or contacts'
+    /// devices come back named. Others show only their address.
     pub fn discover_peers(&self, timeout_ms: u32) -> Result<Vec<PeerInfo>, SharelyError> {
         let timeout = Duration::from_millis(u64::from(timeout_ms.min(10_000)));
-        discover_lan_peers(timeout)
-            .map(|peers| {
-                peers
-                    .into_iter()
-                    .map(|peer| PeerInfo {
-                        device_id: peer.device_id.to_vec(),
-                        address: peer.address.to_string(),
-                    })
-                    .collect()
+        let mut challenge = [0u8; 16];
+        challenge.copy_from_slice(&crypto::random_key()[..16]);
+        let peers =
+            discover_lan_peers_with_challenge(timeout, challenge).map_err(operation_error)?;
+        let known = self.known_nearby_devices()?;
+        Ok(peers
+            .into_iter()
+            .map(|peer| {
+                let found = recognise(&challenge, &peer, &known);
+                PeerInfo {
+                    device_id: peer.device_id.to_vec(),
+                    address: peer.address.to_string(),
+                    name: found.map(|device| device.name.clone()),
+                    is_own_device: found.is_some_and(|device| device.contact_id.is_none()),
+                    contact_id: found.and_then(|device| device.contact_id.map(|id| id.to_vec())),
+                }
             })
-            .map_err(operation_error)
+            .collect())
     }
 
     pub fn send_file(
@@ -872,6 +921,35 @@ impl SharelyClient {
         let share_id: [u8; 16] = id16(share_id, "share id")?;
         self.send_with_trust(source_path, chunk_size, share_id, peer_address, |engine| {
             engine.trust_for_contact(&contact_id)
+        })
+    }
+
+    /// Send only if the device at `peer_address` is another active device of
+    /// this account.
+    pub fn send_file_to_own_device(
+        &self,
+        source_path: String,
+        chunk_size: u32,
+        share_id: Vec<u8>,
+        peer_address: String,
+    ) -> Result<ShareSummary, SharelyError> {
+        let share_id: [u8; 16] = id16(share_id, "share id")?;
+        let device = &self.device;
+        self.send_with_trust(source_path, chunk_size, share_id, peer_address, |engine| {
+            engine.trust_for_own_devices(device)
+        })
+    }
+
+    /// Receive one share, accepting it only from another device of this account
+    /// or a device of a saved contact.
+    pub fn receive_file_from_known_devices(
+        &self,
+        output_directory: String,
+        device_id: Vec<u8>,
+    ) -> Result<ShareSummary, SharelyError> {
+        let device = &self.device;
+        self.receive_with_trust(output_directory, device_id, |engine| {
+            engine.trust_for_known_devices(device)
         })
     }
 
@@ -989,6 +1067,62 @@ impl SharelyClient {
         engine.remove_contact(&contact_id).map_err(operation_error)
     }
 
+    /// Add a contact from a code scanned off their screen: an account id (hex,
+    /// as the People and Account screens show it) or a device key. Recorded as
+    /// verified by QR. For someone who is already a contact, use
+    /// `verify_contact_by_qr` instead.
+    pub fn add_contact_from_qr(
+        &self,
+        name: String,
+        code: String,
+    ) -> Result<ContactInfo, SharelyError> {
+        match parse_contact_code(&code)? {
+            ContactCode::Account(user_id) => {
+                self.add_account_contact_with(name, user_id, Verification::Qr)
+            }
+            ContactCode::Device(mut record) => {
+                record.name = name.clone();
+                let engine = self.engine.lock().map_err(operation_error)?;
+                engine
+                    .add_device_contact(&name, record, Verification::Qr)
+                    .map_err(operation_error)
+                    .and_then(|contact| contact_info(&contact))
+            }
+        }
+    }
+
+    /// Mark a contact verified by QR after scanning a code off their screen. The
+    /// code must be this contact's account id, or the key of one of its current
+    /// devices; anything else is refused, so a wrong scan verifies nothing.
+    pub fn verify_contact_by_qr(
+        &self,
+        contact_id: Vec<u8>,
+        code: String,
+    ) -> Result<ContactInfo, SharelyError> {
+        let contact_id = id16(contact_id, "contact id")?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        let contact = engine.contact(&contact_id).map_err(operation_error)?;
+        let matches = match parse_contact_code(&code)? {
+            ContactCode::Account(user_id) => contact.user_id == Some(user_id),
+            ContactCode::Device(record) => contact.devices.iter().any(|device| {
+                !device.revoked
+                    && device.record.device_id == record.device_id
+                    && device.record.signing_public == record.signing_public
+                    && device.record.encryption_public == record.encryption_public
+            }),
+        };
+        if !matches {
+            return Err(SharelyError::Operation(format!(
+                "that code does not belong to {}",
+                contact.name
+            )));
+        }
+        engine
+            .mark_contact_verified(&contact_id, Verification::Qr)
+            .map_err(operation_error)
+            .and_then(|contact| contact_info(&contact))
+    }
+
     /// Add another person's account as a contact, from the account id their
     /// Account screen shows. The server sends the account's device chain, which
     /// must hash to that id, so it cannot hand over someone else's devices. Set
@@ -1003,18 +1137,7 @@ impl SharelyClient {
         let user_id: [u8; 32] = user_id
             .try_into()
             .map_err(|_| SharelyError::Operation("account id must be 32 bytes".into()))?;
-        if self.own_user_id().ok() == Some(user_id) {
-            return Err(SharelyError::Operation(
-                "that is this device's own account".into(),
-            ));
-        }
-        let server = self.server()?;
-        let (chain, _) = server.fetch_chain(&user_id).map_err(network_error)?;
-        let engine = self.engine.lock().map_err(operation_error)?;
-        engine
-            .add_account_contact(&name, &chain, verification(verified))
-            .map_err(operation_error)
-            .and_then(|contact| contact_info(&contact))
+        self.add_account_contact_with(name, user_id, verification(verified))
     }
 
     /// Fetch an account contact's device chain again, picking up devices they
@@ -1341,6 +1464,122 @@ impl SharelyClient {
         })
     }
 
+    /// Add a file to a synced folder at `path` (relative, `/`-separated), or
+    /// replace the file there. A copy of the body is kept in `body_directory`
+    /// (an app folder, the same for every call), and the body is uploaded through
+    /// the mailbox for this account's other devices. With no other device yet the
+    /// entry has no share: call `resend_folder_file` once there is one.
+    pub fn add_folder_file(
+        &self,
+        doc_id: Vec<u8>,
+        source_path: String,
+        path: String,
+        body_directory: String,
+        chunk_size: u32,
+    ) -> Result<FolderFile, SharelyError> {
+        sharely_core::documents::check_path(&path).map_err(operation_error)?;
+        {
+            // Fail before uploading if this is not a folder.
+            let engine = self.engine.lock().map_err(operation_error)?;
+            let doc_id = id16(doc_id.clone(), "document id")?;
+            engine
+                .document(&doc_id)
+                .and_then(|doc| doc.files())
+                .map_err(operation_error)?;
+        }
+        let (content_hash, size) = hash_file(Path::new(&source_path))?;
+        let body = body_path(&body_directory, &content_hash)?;
+        if !body.exists() {
+            let partial = body.with_extension("partial");
+            std::fs::copy(&source_path, &partial).map_err(operation_error)?;
+            std::fs::rename(&partial, &body).map_err(operation_error)?;
+        }
+        let file = FolderFile {
+            path,
+            size,
+            content_hash: content_hash.to_vec(),
+            share_id: self.send_folder_body(&body, chunk_size)?,
+            modified: unix_now(),
+        };
+        self.put_folder_files(doc_id, vec![file.clone()])?;
+        Ok(file)
+    }
+
+    /// The local path of a folder file's body, downloading it from the mailbox
+    /// into `body_directory` first if this device does not have it. The download
+    /// is checked against the content hash in the folder.
+    pub fn fetch_folder_file(
+        &self,
+        doc_id: Vec<u8>,
+        path: String,
+        body_directory: String,
+    ) -> Result<String, SharelyError> {
+        let file = self.folder_file(doc_id, &path)?;
+        let content_hash: [u8; 32] = file
+            .content_hash
+            .as_slice()
+            .try_into()
+            .map_err(operation_error)?;
+        let body = body_path(&body_directory, &content_hash)?;
+        if body.exists() && hash_file(&body)?.0 == content_hash {
+            return Ok(body.to_string_lossy().into_owned());
+        }
+        let share_id = file.share_id.ok_or_else(|| {
+            SharelyError::Operation(
+                "this file was added before this device joined; resend it from a device that has it"
+                    .into(),
+            )
+        })?;
+        let incoming = PathBuf::from(&body_directory).join("incoming");
+        let summary = self
+            .receive_from_mailbox(share_id, incoming.to_string_lossy().into_owned())
+            .map_err(|error| match error {
+                SharelyError::Network(message) => SharelyError::Network(format!(
+                    "{message} (if this device already downloaded it, or it expired, resend it from a device that has it)"
+                )),
+                other => other,
+            })?;
+        let received = incoming.join(format!("share-{}", hex(&summary.share_id)));
+        if hash_file(&received)?.0 != content_hash {
+            let _ = std::fs::remove_file(&received);
+            return Err(SharelyError::Operation(
+                "the downloaded file does not match the folder entry".into(),
+            ));
+        }
+        std::fs::rename(&received, &body).map_err(operation_error)?;
+        Ok(body.to_string_lossy().into_owned())
+    }
+
+    /// Upload a folder file's body again for this account's other devices, for
+    /// devices added since, or after the mailbox copy expired. This device must
+    /// hold the body (see `fetch_folder_file`).
+    pub fn resend_folder_file(
+        &self,
+        doc_id: Vec<u8>,
+        path: String,
+        body_directory: String,
+        chunk_size: u32,
+    ) -> Result<FolderFile, SharelyError> {
+        let mut file = self.folder_file(doc_id.clone(), &path)?;
+        let content_hash: [u8; 32] = file
+            .content_hash
+            .as_slice()
+            .try_into()
+            .map_err(operation_error)?;
+        let body = body_path(&body_directory, &content_hash)?;
+        if !body.exists() || hash_file(&body)?.0 != content_hash {
+            return Err(SharelyError::Operation(
+                "this device does not have the file; open it first".into(),
+            ));
+        }
+        file.share_id =
+            Some(self.send_folder_body(&body, chunk_size)?.ok_or_else(|| {
+                SharelyError::Operation("this account has no other devices".into())
+            })?);
+        self.put_folder_files(doc_id, vec![file.clone()])?;
+        Ok(file)
+    }
+
     /// Document ops waiting to be posted, oldest first. Post each, then call
     /// `mark_sync_op_posted` with its id.
     pub fn pending_sync_ops(&self) -> Result<Vec<SyncOpUpload>, SharelyError> {
@@ -1663,6 +1902,47 @@ impl SharelyClient {
         Ok(summary)
     }
 
+    /// Devices discovery can name: this account's other active devices and
+    /// contacts' active devices.
+    fn known_nearby_devices(&self) -> Result<Vec<NearbyDevice>, SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        let my_id = self.device.keys.public().device_id();
+        let mut known = Vec::new();
+        if let Some(set) = engine.own_devices().map_err(operation_error)? {
+            for record in set
+                .active
+                .values()
+                .filter(|record| record.device_id != my_id)
+            {
+                known.push(NearbyDevice {
+                    signing: record.signing_public,
+                    name: record.name.clone(),
+                    contact_id: None,
+                });
+            }
+        }
+        for contact in engine.contacts().map_err(operation_error)? {
+            let several = contact
+                .devices
+                .iter()
+                .filter(|device| !device.revoked)
+                .count()
+                > 1;
+            for device in contact.devices.iter().filter(|device| !device.revoked) {
+                known.push(NearbyDevice {
+                    signing: device.record.signing_public,
+                    name: if several {
+                        format!("{} ({})", contact.name, device.record.name)
+                    } else {
+                        contact.name.clone()
+                    },
+                    contact_id: Some(contact.id),
+                });
+            }
+        }
+        Ok(known)
+    }
+
     fn remember(&self, peer: proto::DeviceRecord) -> Result<(), SharelyError> {
         self.recent_peers
             .lock()
@@ -1684,6 +1964,103 @@ fn sender_name(engine: &ShareEngine, device_id: &[u8; 16]) -> Result<Option<Stri
             .map_err(operation_error)?
             .map_or(device.name, |contact| contact.name),
     ))
+}
+
+/// The known device whose key signed this peer's answer to `challenge`, if any.
+fn recognise<'a>(
+    challenge: &[u8; 16],
+    peer: &transport::LanPeer,
+    known: &'a [NearbyDevice],
+) -> Option<&'a NearbyDevice> {
+    let signature = peer.presence?;
+    let message = lan_presence_message(challenge, &peer.device_id, peer.address.port());
+    known.iter().find(|device| {
+        crypto::keys::verify(
+            &device.signing,
+            crypto::keys::SignContext::LanPresence,
+            &message,
+            &signature,
+        )
+        .is_ok()
+    })
+}
+
+struct NearbyDevice {
+    signing: [u8; 32],
+    name: String,
+    /// `None` for this account's own devices.
+    contact_id: Option<sharely_core::ContactId>,
+}
+
+enum ContactCode {
+    Account([u8; 32]),
+    Device(proto::DeviceRecord),
+}
+
+/// A scanned contact code: an account id (32 bytes) or a device key (64 bytes),
+/// in hex.
+fn parse_contact_code(code: &str) -> Result<ContactCode, SharelyError> {
+    let not_a_code = || SharelyError::Operation("that is not a Sharely contact code".into());
+    let code = code.trim();
+    if !code.len().is_multiple_of(2) || !code.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(not_a_code());
+    }
+    let bytes: Vec<u8> = (0..code.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&code[i..i + 2], 16).map_err(|_| not_a_code()))
+        .collect::<Result<_, _>>()?;
+    match bytes.len() {
+        32 => Ok(ContactCode::Account(bytes.try_into().expect("32 bytes"))),
+        64 => {
+            let mut signing = [0u8; 32];
+            let mut encryption = [0u8; 32];
+            signing.copy_from_slice(&bytes[..32]);
+            encryption.copy_from_slice(&bytes[32..]);
+            let keys = crypto::keys::DevicePublicKeys {
+                signing,
+                encryption,
+            };
+            Ok(ContactCode::Device(proto::DeviceRecord {
+                device_id: keys.device_id(),
+                signing_public: signing,
+                encryption_public: encryption,
+                name: String::new(),
+            }))
+        }
+        _ => Err(not_a_code()),
+    }
+}
+
+/// Which mailbox shares carry synced-folder files, with the folder's title.
+fn folder_shares(engine: &ShareEngine) -> Result<HashMap<[u8; 16], String>, SharelyError> {
+    let mut shares = HashMap::new();
+    for info in engine.documents().map_err(operation_error)? {
+        if info.kind != Some(sharely_core::documents::DocKind::Folder) {
+            continue;
+        }
+        let doc = engine.document(&info.doc_id).map_err(operation_error)?;
+        for (_, entry) in doc.files().map_err(operation_error)? {
+            if let Some(share_id) = entry.share_id {
+                shares.insert(share_id, info.title.clone());
+            }
+        }
+    }
+    Ok(shares)
+}
+
+/// BLAKE3 and length of a file, read in pieces.
+fn hash_file(path: &Path) -> Result<([u8; 32], u64), SharelyError> {
+    let mut file = std::fs::File::open(path).map_err(operation_error)?;
+    let mut hasher = blake3::Hasher::new();
+    let size = std::io::copy(&mut file, &mut hasher).map_err(operation_error)?;
+    Ok((hasher.finalize().into(), size))
+}
+
+/// Where a folder body is kept: named by its content hash.
+fn body_path(body_directory: &str, content_hash: &[u8; 32]) -> Result<PathBuf, SharelyError> {
+    let directory = PathBuf::from(body_directory);
+    std::fs::create_dir_all(&directory).map_err(operation_error)?;
+    Ok(directory.join(hex(content_hash)))
 }
 
 fn verification(verified: bool) -> Verification {
@@ -1769,7 +2146,13 @@ fn receive_file(
 ) -> anyhow::Result<(ShareSummary, proto::DeviceRecord)> {
     let server = TcpTransport::listen("0.0.0.0:0")?;
     let address = server.local_addr()?;
-    let _advertiser = LanAdvertiser::start(device_id, address.port())?;
+    // A copy of the keys for the advertiser's thread, to sign presence answers.
+    let keys = crypto::keys::DeviceKeys::from_seed(&device.keys.to_seed()[..])?;
+    let _advertiser = LanAdvertiser::start_with_presence(
+        device_id,
+        address.port(),
+        Box::new(move |message| keys.sign(crypto::keys::SignContext::LanPresence, message)),
+    )?;
     receive_file_from_server(engine, device, output_directory, &server, trust)
 }
 
@@ -1829,6 +2212,54 @@ impl SharelyClient {
             .create_document(&self.device.keys, kind, title)
             .map(|doc_id| doc_id.to_vec())
             .map_err(operation_error)
+    }
+
+    fn add_account_contact_with(
+        &self,
+        name: String,
+        user_id: [u8; 32],
+        verification: Verification,
+    ) -> Result<ContactInfo, SharelyError> {
+        if self.own_user_id().ok() == Some(user_id) {
+            return Err(SharelyError::Operation(
+                "that is this device's own account".into(),
+            ));
+        }
+        let server = self.server()?;
+        let (chain, _) = server.fetch_chain(&user_id).map_err(network_error)?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine
+            .add_account_contact(&name, &chain, verification)
+            .map_err(operation_error)
+            .and_then(|contact| contact_info(&contact))
+    }
+
+    fn folder_file(&self, doc_id: Vec<u8>, path: &str) -> Result<FolderFile, SharelyError> {
+        self.folder_files(doc_id)?
+            .into_iter()
+            .find(|file| file.path == path)
+            .ok_or_else(|| SharelyError::Operation(format!("no file {path:?} in this folder")))
+    }
+
+    /// Upload a folder body for this account's other devices; `None` if there are none.
+    fn send_folder_body(
+        &self,
+        body: &Path,
+        chunk_size: u32,
+    ) -> Result<Option<Vec<u8>>, SharelyError> {
+        let others = {
+            let engine = self.engine.lock().map_err(operation_error)?;
+            engine
+                .own_other_devices(&self.device)
+                .map_err(operation_error)?
+                .len()
+        };
+        if others == 0 {
+            return Ok(None);
+        }
+        let sent =
+            self.send_to_own_devices_via_mailbox(body.to_string_lossy().into_owned(), chunk_size)?;
+        Ok(Some(sent.share_id))
     }
 
     fn edit_document<T>(
@@ -2176,6 +2607,147 @@ mod tests {
         assert_eq!(std::fs::read(received_path).unwrap(), payload);
         drop(sender);
         std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn discovery_names_only_known_devices_that_answered_this_challenge() {
+        use crypto::keys::{DeviceKeys, SignContext};
+        let laptop = DeviceKeys::generate();
+        let stranger = DeviceKeys::generate();
+        let known = vec![NearbyDevice {
+            signing: laptop.public().signing,
+            name: "laptop".into(),
+            contact_id: None,
+        }];
+        let challenge = [4u8; 16];
+        let answer = |keys: &DeviceKeys, challenge: &[u8; 16], port: u16| transport::LanPeer {
+            device_id: [9; 16],
+            address: format!("192.168.1.20:{port}").parse().unwrap(),
+            presence: Some(keys.sign(
+                SignContext::LanPresence,
+                &lan_presence_message(challenge, &[9; 16], port),
+            )),
+        };
+        let found = recognise(&challenge, &answer(&laptop, &challenge, 4000), &known);
+        assert_eq!(found.map(|device| device.name.as_str()), Some("laptop"));
+        // A stranger's answer, a replayed answer to an older challenge, an answer
+        // moved to another port, and no answer at all are not named.
+        assert!(recognise(&challenge, &answer(&stranger, &challenge, 4000), &known).is_none());
+        assert!(recognise(&challenge, &answer(&laptop, &[3; 16], 4000), &known).is_none());
+        let mut moved = answer(&laptop, &challenge, 4000);
+        moved.address.set_port(4001);
+        assert!(recognise(&challenge, &moved, &known).is_none());
+        moved.presence = None;
+        assert!(recognise(&challenge, &moved, &known).is_none());
+        // A signature for another purpose does not pass as presence.
+        let mut other = answer(&laptop, &challenge, 4000);
+        other.presence = Some(laptop.sign(
+            SignContext::Pairing,
+            &lan_presence_message(&challenge, &[9; 16], 4000),
+        ));
+        assert!(recognise(&challenge, &other, &known).is_none());
+    }
+
+    #[test]
+    fn nearby_transfers_reach_own_devices_and_contacts_only() {
+        use crypto::chain::{append, device_record, genesis, possession_proof, verify_chain};
+        let directory =
+            std::env::temp_dir().join(format!("sharely-ffi-own-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let source = directory.join("source.bin");
+        std::fs::write(&source, b"to my laptop").unwrap();
+        let path = |name: &str| directory.join(name).to_string_lossy().into_owned();
+        let phone = SharelyClient::new(path("phone.sqlite")).unwrap();
+        let laptop = SharelyClient::new(path("laptop.sqlite")).unwrap();
+        let stranger = SharelyClient::new(path("stranger.sqlite")).unwrap();
+
+        // One account with the phone and the laptop.
+        let mut chain = vec![genesis(&phone.device.keys, "phone", 1).unwrap()];
+        let user_id = verify_chain(&chain).unwrap().user_id;
+        let record = device_record(&laptop.device.keys, "laptop");
+        let possession = possession_proof(&laptop.device.keys, &user_id, &record).unwrap();
+        let add = proto::ChainOp::Add {
+            device: record,
+            possession,
+        };
+        let entry = append(&chain, &phone.device.keys, add, 2).unwrap();
+        chain.push(entry);
+        for client in [&phone, &laptop] {
+            client
+                .engine
+                .lock()
+                .unwrap()
+                .set_own_chain(&client.device.keys, &chain)
+                .unwrap();
+        }
+
+        // Without an account there is nobody to send to, before any connection.
+        assert!(
+            stranger
+                .send_file_to_own_device(
+                    source.to_string_lossy().into_owned(),
+                    64,
+                    vec![9; 16],
+                    "127.0.0.1:9".into(),
+                )
+                .is_err()
+        );
+
+        let run = |receiver: &SharelyClient,
+                   known_only: bool,
+                   sender: &SharelyClient,
+                   own: bool,
+                   share: u8| {
+            let server = TcpTransport::listen("127.0.0.1:0").unwrap();
+            let address = server.local_addr().unwrap().to_string();
+            std::thread::scope(|scope| {
+                let receiving = scope.spawn(|| {
+                    let engine = receiver.engine.lock().unwrap();
+                    let trust = if known_only {
+                        engine.trust_for_known_devices(&receiver.device).unwrap()
+                    } else {
+                        TrustPolicy::FirstUse
+                    };
+                    receive_file_from_server(
+                        &engine,
+                        &receiver.device,
+                        directory.join(format!("in-{share}")),
+                        &server,
+                        &trust,
+                    )
+                    .map(|(summary, _)| summary)
+                });
+                let file = source.to_string_lossy().into_owned();
+                let sent = if own {
+                    sender.send_file_to_own_device(file, 64, vec![share; 16], address)
+                } else {
+                    sender.send_file(file, 64, vec![share; 16], address)
+                };
+                (sent, receiving.join().unwrap())
+            })
+        };
+
+        // 1. Phone to laptop, both trusting only known devices.
+        let (sent, received) = run(&laptop, true, &phone, true, 1);
+        sent.unwrap();
+        received.unwrap();
+        // 2. "To my devices" refuses a device outside the account.
+        let (sent, _) = run(&stranger, false, &phone, true, 2);
+        assert!(sent.unwrap_err().to_string().contains("not trusted"));
+        // 3. Receiving from known devices refuses a stranger...
+        let (sent, received) = run(&laptop, true, &stranger, false, 3);
+        assert!(sent.is_err() && received.is_err());
+        // 4. ...until the stranger is a contact.
+        laptop
+            .add_contact("Sam".into(), stranger.device_info().public_key, true)
+            .unwrap();
+        let (sent, received) = run(&laptop, true, &stranger, false, 4);
+        sent.unwrap();
+        assert_eq!(received.unwrap().peer_contact_name.as_deref(), Some("Sam"));
+        // Close the databases first: Windows will not delete open files.
+        drop((phone, laptop, stranger));
+        let _ = std::fs::remove_dir_all(directory);
     }
 
     #[test]
@@ -2600,5 +3172,36 @@ mod tests {
 
         drop(client);
         let _ = std::fs::remove_dir_all(directory);
+    }
+}
+
+#[cfg(test)]
+mod qr_tests {
+    use super::*;
+
+    #[test]
+    fn a_join_request_fits_in_a_qr_code() {
+        let client = SharelyClient::new(
+            std::env::temp_dir()
+                .join(format!("sharely-qr-{}.sqlite", std::process::id()))
+                .to_string_lossy()
+                .into_owned(),
+        )
+        .unwrap();
+        let request = client.join_request(vec![7; 32]).unwrap();
+        let code = qr_code(request).unwrap();
+        assert_eq!(code.modules.len(), (code.size * code.size) as usize);
+        // Small enough to scan from a phone screen.
+        assert!(
+            code.size <= 77,
+            "version {} is too dense",
+            (code.size - 17) / 4
+        );
+        // The three finder patterns: dark corners.
+        let at = |x: u32, y: u32| code.modules[(y * code.size + x) as usize];
+        let last = code.size - 1;
+        assert!(at(0, 0) && at(last, 0) && at(0, last));
+        assert!(qr_code(String::new()).is_ok());
+        assert!(qr_code("x".repeat(10_000)).is_err());
     }
 }

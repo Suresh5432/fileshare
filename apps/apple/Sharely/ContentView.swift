@@ -9,6 +9,7 @@ struct ContentView: View {
             tab(LinksView(), "Links", "link")
             tab(ClipboardView(), "Clipboard", "doc.on.clipboard")
             tab(NotesView(), "Notes", "note.text")
+            tab(FoldersView(), "Folders", "folder")
             tab(AccountView(), "Account", "person.crop.circle")
         }
     }
