@@ -11,6 +11,13 @@ This directory holds external cryptographic review evidence.
 5. Merge fixes and add regression tests.
 6. Record residual-risk acceptance in `SIGNOFF.md`.
 
+Use `INTAKE.md` to establish reviewer identity, scope and deliverables before review
+starts. Build a reproducible handoff archive with:
+
+```sh
+scripts/build-external-review-package.sh /protected/review
+```
+
 ## Artifact rules
 
 - Do not fabricate reviewer status or conclusions.
