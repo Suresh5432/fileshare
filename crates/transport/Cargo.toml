@@ -15,6 +15,7 @@ iroh = {
     optional = true,
 }
 proto = { path = "../proto" }
+snow = "0.9"
 
 [dev-dependencies]
 tokio = { workspace = true }
