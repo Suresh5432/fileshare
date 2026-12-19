@@ -18,6 +18,10 @@ uniffi::setup_scaffolding!();
 pub enum SharelyError {
     #[error("{0}")]
     Operation(String),
+    /// A clipboard item came from a device this one does not know as the account's.
+    /// Fetch the account's chain, pass it to `set_own_chain`, and offer the item again.
+    #[error("{0}")]
+    StaleAccountChain(String),
 }
 
 #[derive(Debug, uniffi::Record)]
@@ -51,6 +55,33 @@ pub struct ContactDeviceInfo {
     pub name: String,
     pub fingerprint: String,
     pub revoked: bool,
+}
+
+/// The account this device belongs to, from its verified device chain.
+#[derive(Debug, uniffi::Record)]
+pub struct AccountInfo {
+    pub user_id: Vec<u8>,
+    pub devices: Vec<AccountDeviceInfo>,
+}
+
+#[derive(Debug, uniffi::Record)]
+pub struct AccountDeviceInfo {
+    pub device_id: Vec<u8>,
+    pub name: String,
+    pub is_this_device: bool,
+}
+
+/// A clipboard item from another of the user's devices.
+#[derive(Debug, uniffi::Record)]
+pub struct ClipboardClip {
+    /// For example `text/plain` or `image/png`.
+    pub mime: String,
+    pub data: Vec<u8>,
+    pub sender_device_id: Vec<u8>,
+    /// Sender's clock; for display only.
+    pub created_at: u64,
+    /// Server sequence; poll `GET /v1/clipboard?after=` with `clipboard_last_seq`.
+    pub seq: u64,
 }
 
 /// How a file splits for a share link, so the app can reserve the link
@@ -399,6 +430,84 @@ impl SharelyClient {
         let contact_id = id16(contact_id, "contact id")?;
         let engine = self.engine.lock().map_err(operation_error)?;
         engine.remove_contact(&contact_id).map_err(operation_error)
+    }
+
+    /// Record the device chain of the account this device belongs to (entries as
+    /// `GET /v1/accounts/{user_id}/chain` returns them, hex-decoded). Later chains must
+    /// extend the stored one, so revoked devices stay revoked.
+    pub fn set_own_chain(&self, chain: Vec<Vec<u8>>) -> Result<AccountInfo, SharelyError> {
+        let chain = chain
+            .iter()
+            .map(|entry| proto::decode(entry))
+            .collect::<Result<Vec<proto::ChainEntry>, _>>()
+            .map_err(|_| SharelyError::Operation("invalid chain entry".into()))?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        let set = engine
+            .set_own_chain(&self.device.keys, &chain)
+            .map_err(operation_error)?;
+        Ok(account_info(&set, &self.device))
+    }
+
+    /// The account this device belongs to, if it has joined one.
+    pub fn own_account(&self) -> Result<Option<AccountInfo>, SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        Ok(engine
+            .own_devices()
+            .map_err(operation_error)?
+            .map(|set| account_info(&set, &self.device)))
+    }
+
+    /// The clipboard sync setting; off until the user turns it on.
+    pub fn clipboard_sync_enabled(&self) -> Result<bool, SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine.clipboard_sync_enabled().map_err(operation_error)
+    }
+
+    pub fn set_clipboard_sync(&self, enabled: bool) -> Result<(), SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine.set_clipboard_sync(enabled).map_err(operation_error)
+    }
+
+    /// Newest clipboard sequence applied: the `after` for `GET /v1/clipboard`.
+    pub fn clipboard_last_seq(&self) -> Result<u64, SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine.clipboard_last_seq().map_err(operation_error)
+    }
+
+    /// Encrypt a copied item (up to 1 MB) for the account's other devices. Post the
+    /// result as the body of `POST /v1/clipboard`.
+    pub fn seal_clipboard(&self, mime: String, data: Vec<u8>) -> Result<Vec<u8>, SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine
+            .seal_clip(&self.device.keys, &mime, &data)
+            .map_err(operation_error)
+    }
+
+    /// Apply an item from `GET /v1/clipboard` (its body, and its
+    /// `sharely-clipboard-seq` header). `None` when sync is off or the item is not
+    /// newer than the last one applied.
+    pub fn accept_clipboard(
+        &self,
+        seq: u64,
+        item: Vec<u8>,
+    ) -> Result<Option<ClipboardClip>, SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        let clip = engine
+            .accept_clip(&self.device.keys, seq, &item)
+            .map_err(|error| {
+                if error.is::<sharely_core::clipboard::UnknownSender>() {
+                    SharelyError::StaleAccountChain(error.to_string())
+                } else {
+                    operation_error(error)
+                }
+            })?;
+        Ok(clip.map(|clip| ClipboardClip {
+            mime: clip.mime,
+            data: clip.data.to_vec(),
+            sender_device_id: clip.sender.to_vec(),
+            created_at: clip.created_at,
+            seq: clip.seq,
+        }))
     }
 
     /// Chunk count and ciphertext size of a file for a share link.
@@ -788,6 +897,22 @@ fn receive_file_from_server(
     ))
 }
 
+fn account_info(set: &crypto::chain::DeviceSet, me: &LocalDevice) -> AccountInfo {
+    let my_id = me.keys.public().device_id();
+    AccountInfo {
+        user_id: set.user_id.to_vec(),
+        devices: set
+            .active
+            .values()
+            .map(|device| AccountDeviceInfo {
+                device_id: device.device_id.to_vec(),
+                name: device.name.clone(),
+                is_this_device: device.device_id == my_id,
+            })
+            .collect(),
+    }
+}
+
 fn operation_error(error: impl std::fmt::Display) -> SharelyError {
     SharelyError::Operation(error.to_string())
 }
@@ -1129,6 +1254,91 @@ mod tests {
                 )
                 .is_err()
         );
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn clipboard_items_move_between_two_devices_of_one_account() {
+        let directory =
+            std::env::temp_dir().join(format!("sharely-ffi-clip-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let open = |name: &str| {
+            SharelyClient::new(directory.join(name).to_string_lossy().into_owned()).unwrap()
+        };
+        let (laptop, phone) = (open("laptop.sqlite"), open("phone.sqlite"));
+        assert!(laptop.own_account().unwrap().is_none());
+
+        let mut chain = vec![crypto::chain::genesis(&laptop.device.keys, "laptop", 1).unwrap()];
+        let user_id = crypto::chain::verify_chain(&chain).unwrap().user_id;
+        let record = crypto::chain::device_record(&phone.device.keys, "phone");
+        let possession =
+            crypto::chain::possession_proof(&phone.device.keys, &user_id, &record).unwrap();
+        let op = proto::ChainOp::Add {
+            device: record,
+            possession,
+        };
+        chain.push(crypto::chain::append(&chain, &laptop.device.keys, op, 2).unwrap());
+        let encoded: Vec<Vec<u8>> = chain.iter().map(|e| proto::encode(e).unwrap()).collect();
+        for client in [&laptop, &phone] {
+            let account = client.set_own_chain(encoded.clone()).unwrap();
+            assert_eq!(account.devices.len(), 2);
+            assert_eq!(
+                account.devices.iter().filter(|d| d.is_this_device).count(),
+                1
+            );
+            client.set_clipboard_sync(true).unwrap();
+        }
+        assert!(laptop.set_own_chain(vec![vec![1, 2]]).is_err());
+
+        let item = laptop
+            .seal_clipboard("text/plain".into(), b"copied".to_vec())
+            .unwrap();
+        let clip = phone.accept_clipboard(4, item.clone()).unwrap().unwrap();
+        assert_eq!(
+            (clip.mime.as_str(), clip.data.as_slice()),
+            ("text/plain", &b"copied"[..])
+        );
+        assert_eq!(clip.sender_device_id, laptop.device_info().device_id);
+        assert_eq!(phone.clipboard_last_seq().unwrap(), 4);
+        assert!(phone.accept_clipboard(4, item).unwrap().is_none());
+
+        // An item from a device the phone does not know asks for a chain refresh.
+        let other = open("other.sqlite");
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let mut header = proto::ShareHeader {
+            id: [9; 16],
+            kind: proto::ShareKind::Clipboard,
+            manifest: String::new(),
+            cipher: proto::CipherId::ChaCha20Poly1305,
+            chunk_size: 1,
+            chunk_count: 1,
+            sender: [0; 16],
+            recipients: Vec::new(),
+            created_at: now,
+            expires_at: now + 600,
+            signature: Vec::new(),
+        };
+        sharely_core::envelope::seal_header(
+            &mut header,
+            &other.device.keys,
+            &[phone.device.keys.public()],
+            &[0; 32],
+        )
+        .unwrap();
+        let forged = proto::encode(&proto::ClipboardItem {
+            header,
+            ciphertext: vec![0; 17],
+        })
+        .unwrap();
+        assert!(matches!(
+            phone.accept_clipboard(5, forged),
+            Err(SharelyError::StaleAccountChain(_))
+        ));
+        assert_eq!(phone.clipboard_last_seq().unwrap(), 4);
         let _ = std::fs::remove_dir_all(directory);
     }
 

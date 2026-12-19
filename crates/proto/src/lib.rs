@@ -80,6 +80,24 @@ pub enum CipherId {
 pub enum ShareKind {
     Text,
     File,
+    /// One clipboard item between a user's own devices. Appended last, so existing
+    /// encodings keep their meaning.
+    Clipboard,
+}
+
+/// A clipboard item as it travels: a signed header (kind `Clipboard`, one chunk,
+/// key wrapped to each of the user's other devices) and that one encrypted chunk.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClipboardItem {
+    pub header: ShareHeader,
+    pub ciphertext: Vec<u8>,
+}
+
+/// The plaintext of a clipboard item's chunk.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClipboardPayload {
+    pub mime: String,
+    pub data: Vec<u8>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

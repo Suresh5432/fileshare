@@ -14,6 +14,7 @@ use store::{OutboxEvent, Store};
 use transport::AsyncConnection;
 use zeroize::Zeroizing;
 
+pub mod clipboard;
 pub mod contacts;
 pub mod envelope;
 pub mod link;
@@ -638,7 +639,7 @@ pub fn block_on<F: std::future::Future>(future: F) -> F::Output {
     }
 }
 
-fn now() -> u64 {
+pub(crate) fn now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|elapsed| elapsed.as_secs())
