@@ -93,6 +93,13 @@ DATABASE_URL=postgres://sharely:sharely@localhost/sharely \
 
 `GET /healthz` is a liveness check; `GET /readyz` also checks the database connection.
 
+For a local container deployment with PostgreSQL:
+
+```sh
+docker compose up --build
+curl http://localhost:8080/healthz
+```
+
 The relay signaling API uses 16-byte device IDs encoded as lowercase 32-character hex:
 
 - `PUT /v1/presence/{device_id}` registers relay and direct endpoints.
