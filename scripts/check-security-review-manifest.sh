@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Verifies that docs/security/HANDOFF.md describes the code at its handoff commit.
+# Hashes are taken from that commit, not the working tree, so development can
+# continue while the reviewer works on the frozen commit. Moving the review to new
+# code means updating both the handoff commit and the manifest in HANDOFF.md.
+
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
 

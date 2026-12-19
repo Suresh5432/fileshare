@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, bail};
-use sharely_server::{AppState, migrate, router};
+use sharely_server::{AppState, mailbox, migrate, payments::PaymentConfig, router, workers};
 use sqlx::postgres::PgPoolOptions;
 use std::{env, net::SocketAddr, time::Duration};
 use tokio::net::TcpListener;
@@ -50,39 +50,47 @@ async fn main() -> Result<()> {
         interval.tick().await;
         loop {
             interval.tick().await;
-            let relay_presence =
-                sqlx::query("DELETE FROM relay_presence WHERE expires_at <= now()")
-                    .execute(&retention_pool)
-                    .await;
-            let relay_signals = sqlx::query("DELETE FROM relay_signals WHERE expires_at <= now()")
-                .execute(&retention_pool)
-                .await;
-            let mailbox = sqlx::query("DELETE FROM mailbox_shares WHERE expires_at <= now()")
-                .execute(&retention_pool)
-                .await;
-
-            match (relay_presence, relay_signals, mailbox) {
-                (Ok(p), Ok(s), Ok(m)) => tracing::info!(
-                    relay_presence_deleted = p.rows_affected(),
-                    relay_signals_deleted = s.rows_affected(),
-                    mailbox_shares_deleted = m.rows_affected(),
-                    "retention cleanup completed"
-                ),
-                (p, s, m) => tracing::warn!(
-                    relay_presence_error = p.err().map(|error| error.to_string()).as_deref(),
-                    relay_signals_error = s.err().map(|error| error.to_string()).as_deref(),
-                    mailbox_error = m.err().map(|error| error.to_string()).as_deref(),
-                    "retention cleanup encountered errors"
-                ),
+            match workers::run_retention(&retention_pool).await {
+                Ok(report) => tracing::info!(?report, "retention cleanup completed"),
+                Err(error) => tracing::warn!(%error, "retention cleanup failed"),
             }
         }
     });
+    // No APNs or FCM sender is configured yet, so push notifications stay queued
+    // and devices find mailbox shares by polling /v1/mailbox/inbox.
+    tracing::info!("push delivery is not configured; devices poll the mailbox inbox");
 
     let listener = TcpListener::bind(config.listen)
         .await
         .with_context(|| format!("bind to {}", config.listen))?;
     tracing::info!(address = %config.listen, "Sharely server listening");
-    axum::serve(listener, router(AppState::new(pool)))
+    let payments = PaymentConfig::from_env();
+    if payments.sandbox {
+        tracing::warn!(
+            "SHARELY_PAYMENTS_SANDBOX=1: unverified purchases and store webhooks are accepted; never use this in production"
+        );
+    }
+    if payments.checkout_webhook_secret.is_none() {
+        tracing::warn!(
+            "SHARELY_CHECKOUT_WEBHOOK_SECRET is unset or shorter than 32 bytes; checkout webhooks will be refused"
+        );
+    }
+    let mut state = AppState::new(pool)
+        .with_payments(payments)
+        .with_url_key(mailbox::url_key_from_env());
+    let web_link_dir = env::var("SHARELY_WEB_LINK_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| "apps/web-link/dist".into());
+    if web_link_dir.join("index.html").is_file() {
+        tracing::info!(dir = %web_link_dir.display(), "serving the share-link page at /l/");
+        state = state.with_web_link_dir(web_link_dir);
+    } else {
+        tracing::warn!(
+            dir = %web_link_dir.display(),
+            "share-link page not found; run scripts/build-web-link.sh or set SHARELY_WEB_LINK_DIR"
+        );
+    }
+    axum::serve(listener, router(state))
         .await
         .context("serve HTTP requests")
 }

@@ -1,12 +1,21 @@
 use axum::{
     Json, Router,
     body::{Body, Bytes},
-    extract::{Path, Query, State},
+    extract::{Path, State},
     http::{Request, StatusCode},
     middleware::{Next, from_fn_with_state},
     response::Response,
     routing::{delete, get, post, put},
 };
+pub mod accounts;
+pub mod clipboard;
+pub mod documents;
+pub mod links;
+pub mod mailbox;
+pub mod payments;
+pub mod workers;
+
+use accounts::AuthDevice;
 use serde::Deserialize;
 use serde::Serialize;
 use sqlx::PgPool;
@@ -80,6 +89,15 @@ async fn observe_request(
 pub struct AppState {
     pool: PgPool,
     metrics: Arc<ServerMetrics>,
+    payments: payments::PaymentConfig,
+    /// Signs mailbox chunk URLs.
+    url_key: Arc<[u8; 32]>,
+    /// Built share-link page (`scripts/build-web-link.sh`), if installed.
+    web_link_dir: Option<Arc<std::path::PathBuf>>,
+    /// Wakes clipboard long polls when an item is posted.
+    clipboard: Arc<tokio::sync::Notify>,
+    /// Wakes `GET /v1/sync/changes` long polls when an op is posted.
+    documents: Arc<tokio::sync::Notify>,
 }
 
 impl AppState {
@@ -87,7 +105,32 @@ impl AppState {
         Self {
             pool,
             metrics: Arc::new(ServerMetrics::default()),
+            payments: payments::PaymentConfig::default(),
+            url_key: Arc::new(crypto::random_key()),
+            web_link_dir: None,
+            clipboard: Arc::new(tokio::sync::Notify::new()),
+            documents: Arc::new(tokio::sync::Notify::new()),
         }
+    }
+
+    /// The key mailbox chunk URLs are signed with. Instances behind one address must
+    /// share it; by default each process picks a random one.
+    pub fn with_url_key(mut self, key: [u8; 32]) -> Self {
+        self.url_key = Arc::new(key);
+        self
+    }
+
+    /// Serve the share-link page from this directory (the output of
+    /// `scripts/build-web-link.sh`).
+    pub fn with_web_link_dir(mut self, dir: impl Into<std::path::PathBuf>) -> Self {
+        self.web_link_dir = Some(Arc::new(dir.into()));
+        self
+    }
+
+    /// Payment verification settings. Without them purchases and webhooks are refused.
+    pub fn with_payments(mut self, payments: payments::PaymentConfig) -> Self {
+        self.payments = payments;
+        self
     }
 }
 
@@ -102,6 +145,13 @@ pub fn router(state: AppState) -> Router {
         .route("/healthz", get(liveness))
         .route("/readyz", get(readiness))
         .route("/metrics", get(metrics_handler))
+        .route("/v1/accounts", post(accounts::create_account))
+        .route(
+            "/v1/accounts/{user_id}/chain",
+            get(accounts::get_chain).put(accounts::update_chain),
+        )
+        .route("/v1/auth/challenge", post(accounts::create_challenge))
+        .route("/v1/auth/token", post(accounts::issue_token))
         .route("/billing/plans", get(list_plans))
         .route("/billing/entitlement", get(get_entitlement))
         .route("/billing/purchases", post(submit_purchase))
@@ -110,13 +160,60 @@ pub fn router(state: AppState) -> Router {
         .route("/webhooks/{provider}", post(receive_provider_webhook))
         .route(
             "/v1/mailbox/shares/{share_id}",
-            put(create_mailbox_share)
-                .get(get_mailbox_share)
-                .delete(delete_mailbox_share),
+            put(mailbox::create_share)
+                .get(mailbox::get_share)
+                .delete(mailbox::delete_share),
         )
         .route(
             "/v1/mailbox/shares/{share_id}/chunks/{chunk_index}",
-            put(upload_mailbox_chunk).get(download_mailbox_chunk),
+            put(mailbox::upload_chunk).get(mailbox::download_chunk),
+        )
+        .route(
+            "/v1/mailbox/shares/{share_id}/complete",
+            post(mailbox::complete_share),
+        )
+        .route(
+            "/v1/mailbox/shares/{share_id}/downloaded",
+            post(mailbox::mark_downloaded),
+        )
+        .route(
+            "/v1/mailbox/shares/{share_id}/chunk-urls",
+            post(mailbox::chunk_urls),
+        )
+        .route(
+            "/v1/mailbox/blobs/{share_id}/{chunk_index}",
+            put(mailbox::put_blob).get(mailbox::get_blob),
+        )
+        .route("/v1/mailbox/inbox", get(mailbox::inbox))
+        .route(
+            "/v1/clipboard",
+            post(clipboard::post_item)
+                .get(clipboard::poll_item)
+                .delete(clipboard::clear),
+        )
+        .route("/v1/sync/changes", get(documents::changes))
+        .route("/v1/sync/docs/{doc_id}", delete(documents::delete_doc))
+        .route(
+            "/v1/sync/docs/{doc_id}/ops",
+            post(documents::post_op).get(documents::list_ops),
+        )
+        .route("/v1/links", post(links::create_link).get(links::list_links))
+        .route("/v1/links/{link_id}", delete(links::delete_link))
+        .route(
+            "/v1/links/{link_id}/chunks/{chunk_index}",
+            put(links::upload_chunk),
+        )
+        .route("/v1/links/{link_id}/complete", post(links::complete_link))
+        .route("/v1/public/links/{link_id}", get(links::public_link))
+        .route(
+            "/v1/public/links/{link_id}/chunks/{chunk_index}",
+            get(links::public_chunk),
+        )
+        .route("/l/{link_id}", get(links::page))
+        .route("/l/assets/{file}", get(links::asset))
+        .route(
+            "/v1/push/registration",
+            put(mailbox::register_push).delete(mailbox::unregister_push),
         )
         .route(
             "/v1/presence/{device_id}",
@@ -209,7 +306,6 @@ impl PaymentProvider for ConfiguredPaymentProvider {
 pub struct PurchaseRequest {
     pub provider: String,
     pub token: String,
-    pub user_id: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -259,23 +355,77 @@ fn required_provider_event_string(payload: &serde_json::Value, field: &str) -> O
         .map(str::to_owned)
 }
 
-#[derive(Debug, Deserialize)]
-pub struct MailboxShareRequest {
-    pub owner_id: String,
-    pub size_bytes: u64,
-    pub expires_days: Option<u32>,
-}
-
-#[derive(Debug, Serialize)]
-pub struct MailboxShareRecord {
-    pub share_id: String,
-    pub owner_id: String,
-    pub size_bytes: i64,
-    pub expires_at: String,
-}
-
 pub trait EntitlementService {
     fn limits_for(&self, plan_id: &str) -> Option<serde_json::Value>;
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct MailboxLimits {
+    pub mailbox_share_bytes: u64,
+    pub mailbox_quota_bytes: u64,
+    pub share_expiry_days: u32,
+    pub recipients_per_share: u32,
+    pub link_share_bytes: u64,
+    /// `None` means unlimited.
+    pub active_share_links: Option<u32>,
+}
+
+pub(crate) async fn mailbox_limits_for_owner(
+    pool: &PgPool,
+    owner_id: &str,
+) -> Result<MailboxLimits, sqlx::Error> {
+    let limits = sqlx::query_scalar::<_, serde_json::Value>(
+        r#"SELECT p.limits_json
+           FROM billing_entitlements e
+           JOIN billing_plans p ON p.id = e.plan_id
+           WHERE e.user_id = $1
+             AND p.active = TRUE
+             AND (e.valid_until IS NULL OR e.valid_until > now())"#,
+    )
+    .bind(owner_id)
+    .fetch_optional(pool)
+    .await?
+    .unwrap_or_else(|| {
+        // The database migration seeds this plan; a missing row is handled as
+        // the conservative 2 GB / 5 GB / 7-day free limits below.
+        serde_json::json!({})
+    });
+
+    Ok(MailboxLimits {
+        mailbox_share_bytes: limits
+            .get("mailbox_share_bytes")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(2 * 1024 * 1024 * 1024),
+        mailbox_quota_bytes: limits
+            .get("mailbox_quota_bytes")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(5 * 1024 * 1024 * 1024),
+        share_expiry_days: limits
+            .get("share_expiry_days")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|days| u32::try_from(days).ok())
+            .unwrap_or(7),
+        recipients_per_share: limits
+            .get("recipients_per_share")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|count| u32::try_from(count).ok())
+            .unwrap_or(10),
+        link_share_bytes: limits
+            .get("link_share_bytes")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(2 * 1024 * 1024 * 1024),
+        // A plan without the key gets the free plan's 3; an explicit null is unlimited.
+        active_share_links: match limits.get("active_share_links") {
+            Some(serde_json::Value::Null) => None,
+            Some(value) => Some(
+                value
+                    .as_u64()
+                    .and_then(|n| u32::try_from(n).ok())
+                    .unwrap_or(3),
+            ),
+            None => Some(3),
+        },
+    })
 }
 
 #[derive(Debug, Serialize)]
@@ -287,7 +437,6 @@ struct PresenceRecord {
 
 #[derive(Debug, Deserialize)]
 pub struct SignalRequest {
-    sender_device_id: String,
     kind: String,
     payload: serde_json::Value,
 }
@@ -302,8 +451,8 @@ struct SignalRecord {
 }
 
 #[derive(Debug, Serialize)]
-struct ApiError {
-    error: &'static str,
+pub struct ApiError {
+    pub error: &'static str,
 }
 
 fn valid_device_id(device_id: &str) -> bool {
@@ -340,6 +489,7 @@ fn valid_endpoints(endpoints: &[String]) -> bool {
 }
 
 async fn register_presence(
+    auth: AuthDevice,
     State(state): State<AppState>,
     Path(device_id): Path<String>,
     Json(request): Json<PresenceRequest>,
@@ -349,6 +499,14 @@ async fn register_presence(
             StatusCode::BAD_REQUEST,
             Json(ApiError {
                 error: "invalid device_id",
+            }),
+        ));
+    }
+    if device_id != auth.device_id {
+        return Err((
+            StatusCode::FORBIDDEN,
+            Json(ApiError {
+                error: "device may only act as itself",
             }),
         ));
     }
@@ -432,6 +590,7 @@ async fn register_presence(
 }
 
 async fn get_presence(
+    _auth: AuthDevice,
     State(state): State<AppState>,
     Path(device_id): Path<String>,
 ) -> Result<Json<PresenceRecord>, (StatusCode, Json<ApiError>)> {
@@ -482,6 +641,7 @@ async fn get_presence(
 }
 
 async fn remove_presence(
+    auth: AuthDevice,
     State(state): State<AppState>,
     Path(device_id): Path<String>,
 ) -> Result<StatusCode, (StatusCode, Json<ApiError>)> {
@@ -490,6 +650,14 @@ async fn remove_presence(
             StatusCode::BAD_REQUEST,
             Json(ApiError {
                 error: "invalid device_id",
+            }),
+        ));
+    }
+    if device_id != auth.device_id {
+        return Err((
+            StatusCode::FORBIDDEN,
+            Json(ApiError {
+                error: "device may only act as itself",
             }),
         ));
     }
@@ -509,11 +677,12 @@ async fn remove_presence(
 }
 
 async fn send_signal(
+    auth: AuthDevice,
     State(state): State<AppState>,
     Path(recipient_device_id): Path<String>,
     Json(request): Json<SignalRequest>,
 ) -> Result<(StatusCode, Json<serde_json::Value>), (StatusCode, Json<ApiError>)> {
-    if !valid_device_id(&recipient_device_id) || !valid_device_id(&request.sender_device_id) {
+    if !valid_device_id(&recipient_device_id) {
         return Err((
             StatusCode::BAD_REQUEST,
             Json(ApiError {
@@ -582,7 +751,7 @@ async fn send_signal(
            RETURNING signal_id"#,
     )
     .bind(&recipient_device_id)
-    .bind(&request.sender_device_id)
+    .bind(&auth.device_id)
     .bind(&request.kind)
     .bind(&request.payload)
     .fetch_one(&state.pool)
@@ -605,6 +774,7 @@ async fn send_signal(
 }
 
 async fn list_signals(
+    auth: AuthDevice,
     State(state): State<AppState>,
     Path(recipient_device_id): Path<String>,
 ) -> Result<Json<Vec<SignalRecord>>, (StatusCode, Json<ApiError>)> {
@@ -613,6 +783,14 @@ async fn list_signals(
             StatusCode::BAD_REQUEST,
             Json(ApiError {
                 error: "invalid device_id",
+            }),
+        ));
+    }
+    if recipient_device_id != auth.device_id {
+        return Err((
+            StatusCode::FORBIDDEN,
+            Json(ApiError {
+                error: "device may only act as itself",
             }),
         ));
     }
@@ -663,6 +841,7 @@ async fn list_signals(
 }
 
 async fn acknowledge_signal(
+    auth: AuthDevice,
     State(state): State<AppState>,
     Path((recipient_device_id, signal_id)): Path<(String, i64)>,
 ) -> Result<StatusCode, (StatusCode, Json<ApiError>)> {
@@ -671,6 +850,14 @@ async fn acknowledge_signal(
             StatusCode::BAD_REQUEST,
             Json(ApiError {
                 error: "invalid device_id",
+            }),
+        ));
+    }
+    if recipient_device_id != auth.device_id {
+        return Err((
+            StatusCode::FORBIDDEN,
+            Json(ApiError {
+                error: "device may only act as itself",
             }),
         ));
     }
@@ -697,11 +884,6 @@ async fn acknowledge_signal(
         ));
     }
     Ok(StatusCode::NO_CONTENT)
-}
-
-#[derive(Debug, Deserialize)]
-struct EntitlementQuery {
-    user_id: Option<String>,
 }
 
 async fn list_plans(
@@ -739,9 +921,9 @@ async fn list_plans(
 
 async fn get_entitlement(
     State(state): State<AppState>,
-    Query(query): Query<EntitlementQuery>,
+    auth: AuthDevice,
 ) -> Result<Json<EntitlementRecord>, (StatusCode, Json<ApiError>)> {
-    let plan_id = match query.user_id {
+    let plan_id = match Some(auth.user_id.clone()) {
         Some(user_id) if !user_id.is_empty() => {
             let row = sqlx::query(
                 r#"SELECT e.plan_id, p.limits_json, e.valid_until::text AS valid_until
@@ -804,7 +986,7 @@ async fn get_entitlement(
     }))
 }
 
-fn decode_share_id(share_id: &str) -> Option<Vec<u8>> {
+pub(crate) fn decode_share_id(share_id: &str) -> Option<Vec<u8>> {
     if share_id.len() != 32
         || !share_id
             .bytes()
@@ -818,299 +1000,12 @@ fn decode_share_id(share_id: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
-async fn create_mailbox_share(
-    State(state): State<AppState>,
-    Path(share_id): Path<String>,
-    Json(request): Json<MailboxShareRequest>,
-) -> Result<(StatusCode, Json<MailboxShareRecord>), (StatusCode, Json<ApiError>)> {
-    let share_id_bytes = decode_share_id(&share_id).ok_or({
-        (
-            StatusCode::BAD_REQUEST,
-            Json(ApiError {
-                error: "invalid share_id",
-            }),
-        )
-    })?;
-    if request.owner_id.is_empty() || request.owner_id.len() > 128 {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            Json(ApiError {
-                error: "invalid owner_id",
-            }),
-        ));
-    }
-    if request.size_bytes > 2 * 1024 * 1024 * 1024 {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            Json(ApiError {
-                error: "mailbox share is too large",
-            }),
-        ));
-    }
-    let size_bytes = i64::try_from(request.size_bytes).map_err(|_| {
-        (
-            StatusCode::BAD_REQUEST,
-            Json(ApiError {
-                error: "invalid size_bytes",
-            }),
-        )
-    })?;
-    let expires_days = request.expires_days.unwrap_or(7).clamp(1, 30);
-
-    sqlx::query("DELETE FROM mailbox_shares WHERE expires_at <= now()")
-        .execute(&state.pool)
-        .await
-        .map_err(|_| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(ApiError {
-                    error: "database unavailable",
-                }),
-            )
-        })?;
-
-    let quota_used: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(SUM(size_bytes), 0) FROM mailbox_shares WHERE owner_id = $1",
-    )
-    .bind(&request.owner_id)
-    .fetch_one(&state.pool)
-    .await
-    .map_err(|_| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(ApiError {
-                error: "database unavailable",
-            }),
-        )
-    })?;
-    if quota_used.saturating_add(size_bytes) > 5 * 1024 * 1024 * 1024 {
-        return Err((
-            StatusCode::PAYMENT_REQUIRED,
-            Json(ApiError {
-                error: "mailbox quota exceeded",
-            }),
-        ));
-    }
-
-    let row = sqlx::query(
-        r#"INSERT INTO mailbox_shares (share_id, owner_id, size_bytes, expires_at)
-           VALUES ($1, $2, $3, now() + ($4 * interval '1 day'))
-           RETURNING expires_at::text AS expires_at"#,
-    )
-    .bind(&share_id_bytes)
-    .bind(&request.owner_id)
-    .bind(size_bytes)
-    .bind(i64::from(expires_days))
-    .fetch_one(&state.pool)
-    .await
-    .map_err(|_| {
-        (
-            StatusCode::CONFLICT,
-            Json(ApiError {
-                error: "share already exists",
-            }),
-        )
-    })?;
-    use sqlx::Row;
-    let expires_at = row.try_get("expires_at").unwrap_or_default();
-    Ok((
-        StatusCode::CREATED,
-        Json(MailboxShareRecord {
-            share_id,
-            owner_id: request.owner_id,
-            size_bytes,
-            expires_at,
-        }),
-    ))
-}
-
-async fn get_mailbox_share(
-    State(state): State<AppState>,
-    Path(share_id): Path<String>,
-) -> Result<Json<MailboxShareRecord>, (StatusCode, Json<ApiError>)> {
-    let share_id_bytes = decode_share_id(&share_id).ok_or({
-        (
-            StatusCode::BAD_REQUEST,
-            Json(ApiError {
-                error: "invalid share_id",
-            }),
-        )
-    })?;
-    let row = sqlx::query(
-        r#"SELECT owner_id, size_bytes, expires_at::text AS expires_at
-           FROM mailbox_shares
-           WHERE share_id = $1 AND expires_at > now()"#,
-    )
-    .bind(&share_id_bytes)
-    .fetch_optional(&state.pool)
-    .await
-    .map_err(|_| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(ApiError {
-                error: "database unavailable",
-            }),
-        )
-    })?;
-    use sqlx::Row;
-    match row {
-        Some(row) => Ok(Json(MailboxShareRecord {
-            share_id,
-            owner_id: row.try_get("owner_id").unwrap_or_default(),
-            size_bytes: row.try_get("size_bytes").unwrap_or_default(),
-            expires_at: row.try_get("expires_at").unwrap_or_default(),
-        })),
-        None => Err((
-            StatusCode::NOT_FOUND,
-            Json(ApiError {
-                error: "share not found",
-            }),
-        )),
-    }
-}
-
-async fn delete_mailbox_share(
-    State(state): State<AppState>,
-    Path(share_id): Path<String>,
-) -> Result<StatusCode, (StatusCode, Json<ApiError>)> {
-    let share_id_bytes = decode_share_id(&share_id).ok_or({
-        (
-            StatusCode::BAD_REQUEST,
-            Json(ApiError {
-                error: "invalid share_id",
-            }),
-        )
-    })?;
-    let result = sqlx::query("DELETE FROM mailbox_shares WHERE share_id = $1")
-        .bind(&share_id_bytes)
-        .execute(&state.pool)
-        .await
-        .map_err(|_| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(ApiError {
-                    error: "database unavailable",
-                }),
-            )
-        })?;
-    if result.rows_affected() == 0 {
-        return Err((
-            StatusCode::NOT_FOUND,
-            Json(ApiError {
-                error: "share not found",
-            }),
-        ));
-    }
-    Ok(StatusCode::NO_CONTENT)
-}
-
-async fn upload_mailbox_chunk(
-    State(state): State<AppState>,
-    Path((share_id, chunk_index)): Path<(String, u32)>,
-    bytes: Bytes,
-) -> Result<StatusCode, (StatusCode, Json<ApiError>)> {
-    let share_id_bytes = decode_share_id(&share_id).ok_or({
-        (
-            StatusCode::BAD_REQUEST,
-            Json(ApiError {
-                error: "invalid share_id",
-            }),
-        )
-    })?;
-    if bytes.len() > 16 * 1024 * 1024 {
-        return Err((
-            StatusCode::PAYLOAD_TOO_LARGE,
-            Json(ApiError {
-                error: "chunk is too large",
-            }),
-        ));
-    }
-    let exists: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM mailbox_shares WHERE share_id = $1 AND expires_at > now())",
-    )
-    .bind(&share_id_bytes)
-    .fetch_one(&state.pool)
-    .await
-    .map_err(|_| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(ApiError {
-                error: "database unavailable",
-            }),
-        )
-    })?;
-    if !exists {
-        return Err((
-            StatusCode::NOT_FOUND,
-            Json(ApiError {
-                error: "share not found",
-            }),
-        ));
-    }
-    sqlx::query(
-        r#"INSERT INTO mailbox_chunks (share_id, chunk_index, ciphertext)
-           VALUES ($1, $2, $3)
-           ON CONFLICT (share_id, chunk_index) DO UPDATE SET ciphertext = EXCLUDED.ciphertext"#,
-    )
-    .bind(&share_id_bytes)
-    .bind(i64::from(chunk_index))
-    .bind(bytes.as_ref())
-    .execute(&state.pool)
-    .await
-    .map_err(|_| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(ApiError {
-                error: "database unavailable",
-            }),
-        )
-    })?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-async fn download_mailbox_chunk(
-    State(state): State<AppState>,
-    Path((share_id, chunk_index)): Path<(String, u32)>,
-) -> Result<Bytes, (StatusCode, Json<ApiError>)> {
-    let share_id_bytes = decode_share_id(&share_id).ok_or({
-        (
-            StatusCode::BAD_REQUEST,
-            Json(ApiError {
-                error: "invalid share_id",
-            }),
-        )
-    })?;
-    let ciphertext: Option<Vec<u8>> = sqlx::query_scalar(
-        r#"SELECT c.ciphertext
-           FROM mailbox_chunks c
-           JOIN mailbox_shares s ON s.share_id = c.share_id
-           WHERE c.share_id = $1 AND c.chunk_index = $2 AND s.expires_at > now()"#,
-    )
-    .bind(&share_id_bytes)
-    .bind(i64::from(chunk_index))
-    .fetch_optional(&state.pool)
-    .await
-    .map_err(|_| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(ApiError {
-                error: "database unavailable",
-            }),
-        )
-    })?;
-    ciphertext.map(Bytes::from).ok_or((
-        StatusCode::NOT_FOUND,
-        Json(ApiError {
-            error: "chunk not found",
-        }),
-    ))
-}
-
 fn valid_payment_provider(provider: &str) -> bool {
     matches!(provider, "storekit" | "play" | "checkout")
 }
 
 async fn submit_purchase(
+    auth: AuthDevice,
     State(state): State<AppState>,
     Json(request): Json<PurchaseRequest>,
 ) -> Result<(StatusCode, Json<EntitlementRecord>), (StatusCode, Json<ApiError>)> {
@@ -1122,11 +1017,19 @@ async fn submit_purchase(
             }),
         ));
     }
-    if request.user_id.is_empty() || request.token.len() < 8 || request.token.len() > 4096 {
+    if request.token.len() < 8 || request.token.len() > 4096 {
         return Err((
             StatusCode::BAD_REQUEST,
             Json(ApiError {
                 error: "invalid purchase request",
+            }),
+        ));
+    }
+    if !payments::purchases_allowed(&state.payments) {
+        return Err((
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(ApiError {
+                error: "purchase verification is not configured",
             }),
         ));
     }
@@ -1152,7 +1055,7 @@ async fn submit_purchase(
                state = 'active',
                period_end = now() + interval '30 days'"#,
     )
-    .bind(&request.user_id)
+    .bind(&auth.user_id)
     .bind(&request.provider)
     .bind(&request.token)
     .execute(&state.pool)
@@ -1175,7 +1078,7 @@ async fn submit_purchase(
                source_subscription = EXCLUDED.source_subscription,
                updated_at = now()"#,
     )
-    .bind(&request.user_id)
+    .bind(&auth.user_id)
     .bind(&plan_id)
     .bind(&request.token)
     .execute(&state.pool)
@@ -1210,10 +1113,10 @@ async fn submit_purchase(
 }
 
 async fn create_checkout_session(
-    Json(request): Json<CheckoutRequest>,
+    auth: AuthDevice,
 ) -> Result<Json<PaymentUrlRecord>, (StatusCode, Json<ApiError>)> {
     let url = ConfiguredPaymentProvider
-        .checkout_url(&request.user_id)
+        .checkout_url(&auth.user_id)
         .map_err(|_| {
             (
                 StatusCode::BAD_REQUEST,
@@ -1226,10 +1129,10 @@ async fn create_checkout_session(
 }
 
 async fn create_portal_session(
-    Json(request): Json<CheckoutRequest>,
+    auth: AuthDevice,
 ) -> Result<Json<PaymentUrlRecord>, (StatusCode, Json<ApiError>)> {
     let url = ConfiguredPaymentProvider
-        .portal_url(&request.user_id)
+        .portal_url(&auth.user_id)
         .map_err(|_| {
             (
                 StatusCode::BAD_REQUEST,
@@ -1244,7 +1147,8 @@ async fn create_portal_session(
 async fn receive_provider_webhook(
     State(state): State<AppState>,
     Path(provider): Path<String>,
-    Json(payload): Json<serde_json::Value>,
+    headers: axum::http::HeaderMap,
+    body: Bytes,
 ) -> Result<StatusCode, (StatusCode, Json<ApiError>)> {
     if !valid_payment_provider(&provider) {
         return Err((
@@ -1254,6 +1158,40 @@ async fn receive_provider_webhook(
             }),
         ));
     }
+    let signature = headers
+        .get(payments::SIGNATURE_HEADER)
+        .and_then(|value| value.to_str().ok());
+    let now_unix = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs() as i64)
+        .unwrap_or_default();
+    match payments::check_webhook(&state.payments, &provider, signature, &body, now_unix) {
+        payments::WebhookCheck::Verified | payments::WebhookCheck::Sandbox => {}
+        payments::WebhookCheck::BadSignature => {
+            return Err((
+                StatusCode::UNAUTHORIZED,
+                Json(ApiError {
+                    error: "invalid webhook signature",
+                }),
+            ));
+        }
+        payments::WebhookCheck::NotConfigured => {
+            return Err((
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(ApiError {
+                    error: "webhook verification is not configured",
+                }),
+            ));
+        }
+    }
+    let payload: serde_json::Value = serde_json::from_slice(&body).map_err(|_| {
+        (
+            StatusCode::BAD_REQUEST,
+            Json(ApiError {
+                error: "webhook body must be JSON",
+            }),
+        )
+    })?;
     let event_id = payload
         .get("event_id")
         .and_then(serde_json::Value::as_str)

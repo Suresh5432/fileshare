@@ -1,5 +1,8 @@
 use anyhow::{Context, Result};
-use proto::{Bitmap, Entitlement, GroupId, RecipientGroup, ShareHeader, ShareState};
+use proto::{
+    Bitmap, ChainEntry, DeviceId, DeviceRecord, Entitlement, GroupId, RecipientGroup, ShareHeader,
+    ShareState, SignedReceipt, UserId,
+};
 use rusqlite::{Connection, params};
 use std::path::Path;
 
@@ -95,8 +98,37 @@ impl Store {
                  account_id TEXT PRIMARY KEY,
                  entitlement_blob BLOB NOT NULL,
                  updated_at INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS identity (
+                 singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+                 device_id BLOB NOT NULL,
+                 sealed_seed BLOB NOT NULL,
+                 user_id BLOB,
+                 device_name TEXT NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS device_chains (
+                 user_id BLOB NOT NULL,
+                 seq INTEGER NOT NULL,
+                 entry_blob BLOB NOT NULL,
+                 PRIMARY KEY (user_id, seq)
+             );
+             CREATE TABLE IF NOT EXISTS contacts (
+                 contact_id BLOB PRIMARY KEY,
+                 name TEXT NOT NULL,
+                 user_id BLOB,
+                 verification TEXT NOT NULL,
+                 added_at INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS contact_devices (
+                 contact_id BLOB NOT NULL,
+                 device_id BLOB NOT NULL UNIQUE,
+                 record_blob BLOB NOT NULL,
+                 revoked INTEGER NOT NULL DEFAULT 0,
+                 PRIMARY KEY (contact_id, device_id),
+                 FOREIGN KEY (contact_id) REFERENCES contacts(contact_id) ON DELETE CASCADE
              );",
         )?;
+        migrate(&connection)?;
         Ok(Self { connection })
     }
 
@@ -288,6 +320,630 @@ impl Store {
         blob.map(|bytes| postcard::from_bytes(&bytes).map_err(Into::into))
             .transpose()
     }
+
+    /// This device's identity. `sealed_seed` is the 64-byte key seed after the
+    /// platform keystore sealed it; the store never sees it unsealed (ADR 0003).
+    pub fn save_identity(&self, identity: &Identity) -> Result<()> {
+        self.connection.execute(
+            "INSERT INTO identity (singleton, device_id, sealed_seed, user_id, device_name)
+             VALUES (1, ?1, ?2, ?3, ?4)
+             ON CONFLICT(singleton) DO UPDATE SET
+               device_id=excluded.device_id,
+               sealed_seed=excluded.sealed_seed,
+               user_id=excluded.user_id,
+               device_name=excluded.device_name",
+            params!(
+                identity.device_id.as_slice(),
+                identity.sealed_seed,
+                identity.user_id.as_ref().map(|id| id.to_vec()),
+                identity.device_name
+            ),
+        )?;
+        Ok(())
+    }
+
+    pub fn load_identity(&self) -> Result<Option<Identity>> {
+        self.connection
+            .query_row(
+                "SELECT device_id, sealed_seed, user_id, device_name FROM identity",
+                [],
+                |row| {
+                    Ok((
+                        row.get::<_, Vec<u8>>(0)?,
+                        row.get::<_, Vec<u8>>(1)?,
+                        row.get::<_, Option<Vec<u8>>>(2)?,
+                        row.get::<_, String>(3)?,
+                    ))
+                },
+            )
+            .optional()?
+            .map(|(device_id, sealed_seed, user_id, device_name)| {
+                Ok(Identity {
+                    device_id: device_id
+                        .try_into()
+                        .map_err(|_| anyhow::anyhow!("stored device id has the wrong length"))?,
+                    sealed_seed,
+                    user_id: user_id
+                        .map(|id| {
+                            id.try_into()
+                                .map_err(|_| anyhow::anyhow!("stored user id has the wrong length"))
+                        })
+                        .transpose()?,
+                    device_name,
+                })
+            })
+            .transpose()
+    }
+
+    /// Replace the cached chain for `user_id`. Callers store only chains they have
+    /// verified, and check new ones with `crypto::chain::verify_extension` against
+    /// what `load_device_chain` returns, so the cache is the rollback reference.
+    pub fn save_device_chain(&self, user_id: &UserId, chain: &[ChainEntry]) -> Result<()> {
+        let transaction = self.connection.unchecked_transaction()?;
+        transaction.execute(
+            "DELETE FROM device_chains WHERE user_id=?1",
+            params!(user_id.as_slice()),
+        )?;
+        for entry in chain {
+            transaction.execute(
+                "INSERT INTO device_chains (user_id, seq, entry_blob) VALUES (?1, ?2, ?3)",
+                params!(
+                    user_id.as_slice(),
+                    i64::try_from(entry.seq).context("chain too long")?,
+                    postcard::to_allocvec(entry).context("encode chain entry")?
+                ),
+            )?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    /// Record the account this device belongs to.
+    pub fn set_identity_user_id(&self, user_id: &UserId) -> Result<()> {
+        let changed = self.connection.execute(
+            "UPDATE identity SET user_id=?1",
+            params!(user_id.as_slice()),
+        )?;
+        anyhow::ensure!(changed == 1, "this device has no identity yet");
+        Ok(())
+    }
+
+    /// A synced document's saved state and the newest server sequence applied.
+    pub fn load_sync_doc(&self, doc_id: &[u8; 16]) -> Result<Option<(Vec<u8>, u64)>> {
+        self.connection
+            .query_row(
+                "SELECT crdt_state, last_op_seq FROM sync_docs WHERE doc_id=?1",
+                params!(doc_id.as_slice()),
+                |row| Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, i64>(1)?)),
+            )
+            .optional()?
+            .map(|(state, seq)| Ok((state, u64::try_from(seq)?)))
+            .transpose()
+    }
+
+    pub fn save_sync_doc(&self, doc_id: &[u8; 16], state: &[u8], last_op_seq: u64) -> Result<()> {
+        self.connection.execute(
+            "INSERT INTO sync_docs (doc_id, crdt_state, last_op_seq) VALUES (?1, ?2, ?3)
+             ON CONFLICT(doc_id) DO UPDATE SET
+               crdt_state=excluded.crdt_state, last_op_seq=excluded.last_op_seq",
+            params!(doc_id.as_slice(), state, i64::try_from(last_op_seq)?),
+        )?;
+        Ok(())
+    }
+
+    /// Record that an op of this document could not be used here, so this device's
+    /// copy may lack changes and must never compact the server's history.
+    pub fn mark_sync_doc_skipped(&self, doc_id: &[u8; 16]) -> Result<()> {
+        self.connection.execute(
+            "UPDATE sync_docs SET skipped_ops = 1 WHERE doc_id=?1",
+            params!(doc_id.as_slice()),
+        )?;
+        Ok(())
+    }
+
+    pub fn sync_doc_skipped(&self, doc_id: &[u8; 16]) -> Result<bool> {
+        Ok(self
+            .connection
+            .query_row(
+                "SELECT skipped_ops FROM sync_docs WHERE doc_id=?1",
+                params!(doc_id.as_slice()),
+                |row| row.get::<_, i64>(0),
+            )
+            .optional()?
+            .is_some_and(|skipped| skipped != 0))
+    }
+
+    pub fn sync_doc_ids(&self) -> Result<Vec<[u8; 16]>> {
+        let mut statement = self
+            .connection
+            .prepare("SELECT doc_id FROM sync_docs ORDER BY doc_id")?;
+        let rows = statement.query_map([], |row| row.get::<_, Vec<u8>>(0))?;
+        rows.map(|id| {
+            id?.try_into()
+                .map_err(|_| anyhow::anyhow!("stored document id has the wrong length"))
+        })
+        .collect()
+    }
+
+    pub fn delete_sync_doc(&self, doc_id: &[u8; 16]) -> Result<()> {
+        let transaction = self.connection.unchecked_transaction()?;
+        transaction.execute(
+            "DELETE FROM sync_docs WHERE doc_id=?1",
+            params!(doc_id.as_slice()),
+        )?;
+        transaction.execute(
+            "DELETE FROM sync_outbox WHERE doc_id=?1",
+            params!(doc_id.as_slice()),
+        )?;
+        transaction.commit()?;
+        Ok(())
+    }
+
+    /// Queue a sealed op for upload; returns its outbox id.
+    pub fn queue_sync_op(
+        &self,
+        doc_id: &[u8; 16],
+        item: &[u8],
+        snapshot_through: Option<u64>,
+    ) -> Result<i64> {
+        self.connection.execute(
+            "INSERT INTO sync_outbox (doc_id, item, snapshot_through) VALUES (?1, ?2, ?3)",
+            params!(
+                doc_id.as_slice(),
+                item,
+                snapshot_through.map(i64::try_from).transpose()?
+            ),
+        )?;
+        Ok(self.connection.last_insert_rowid())
+    }
+
+    /// Ops waiting for upload, oldest first.
+    pub fn pending_sync_ops(&self) -> Result<Vec<PendingSyncOp>> {
+        let mut statement = self
+            .connection
+            .prepare("SELECT id, doc_id, item, snapshot_through FROM sync_outbox ORDER BY id")?;
+        let rows = statement.query_map([], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, Vec<u8>>(1)?,
+                row.get::<_, Vec<u8>>(2)?,
+                row.get::<_, Option<i64>>(3)?,
+            ))
+        })?;
+        rows.map(|row| {
+            let (id, doc_id, item, through) = row?;
+            Ok(PendingSyncOp {
+                id,
+                doc_id: doc_id
+                    .try_into()
+                    .map_err(|_| anyhow::anyhow!("stored document id has the wrong length"))?,
+                item,
+                snapshot_through: through.map(u64::try_from).transpose()?,
+            })
+        })
+        .collect()
+    }
+
+    pub fn remove_sync_op(&self, id: i64) -> Result<bool> {
+        Ok(self
+            .connection
+            .execute("DELETE FROM sync_outbox WHERE id=?1", params!(id))?
+            == 1)
+    }
+
+    pub fn setting(&self, key: &str) -> Result<Option<String>> {
+        Ok(self
+            .connection
+            .query_row(
+                "SELECT value FROM settings WHERE key=?1",
+                params!(key),
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
+    pub fn set_setting(&self, key: &str, value: &str) -> Result<()> {
+        self.connection.execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            params!(key, value),
+        )?;
+        Ok(())
+    }
+
+    pub fn load_device_chain(&self, user_id: &UserId) -> Result<Vec<ChainEntry>> {
+        let mut statement = self
+            .connection
+            .prepare("SELECT entry_blob FROM device_chains WHERE user_id=?1 ORDER BY seq")?;
+        let rows =
+            statement.query_map(params!(user_id.as_slice()), |row| row.get::<_, Vec<u8>>(0))?;
+        rows.map(|blob| postcard::from_bytes(&blob?).context("decode chain entry"))
+            .collect()
+    }
+
+    /// Insert or replace a contact and its full device list.
+    pub fn save_contact(&self, contact: &Contact) -> Result<()> {
+        let transaction = self.connection.unchecked_transaction()?;
+        transaction.execute(
+            "INSERT INTO contacts (contact_id, name, user_id, verification, added_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(contact_id) DO UPDATE SET
+               name=excluded.name,
+               user_id=excluded.user_id,
+               verification=excluded.verification",
+            params!(
+                contact.id.as_slice(),
+                contact.name,
+                contact.user_id.as_ref().map(|id| id.to_vec()),
+                contact.verification.as_str(),
+                i64::try_from(contact.added_at).unwrap_or(i64::MAX)
+            ),
+        )?;
+        transaction.execute(
+            "DELETE FROM contact_devices WHERE contact_id=?1",
+            params!(contact.id.as_slice()),
+        )?;
+        for device in &contact.devices {
+            transaction
+                .execute(
+                    "INSERT INTO contact_devices (contact_id, device_id, record_blob, revoked)
+                     VALUES (?1, ?2, ?3, ?4)",
+                    params!(
+                        contact.id.as_slice(),
+                        device.record.device_id.as_slice(),
+                        postcard::to_allocvec(&device.record).context("encode device record")?,
+                        device.revoked
+                    ),
+                )
+                .context("a device can belong to only one contact")?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    pub fn load_contact(&self, contact_id: &ContactId) -> Result<Option<Contact>> {
+        let row = self
+            .connection
+            .query_row(
+                "SELECT name, user_id, verification, added_at FROM contacts WHERE contact_id=?1",
+                params!(contact_id.as_slice()),
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, Option<Vec<u8>>>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, i64>(3)?,
+                    ))
+                },
+            )
+            .optional()?;
+        let Some((name, user_id, verification, added_at)) = row else {
+            return Ok(None);
+        };
+        let mut statement = self.connection.prepare(
+            "SELECT record_blob, revoked FROM contact_devices WHERE contact_id=?1 ORDER BY rowid",
+        )?;
+        let devices = statement
+            .query_map(params!(contact_id.as_slice()), |row| {
+                Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, bool>(1)?))
+            })?
+            .map(|row| {
+                let (blob, revoked) = row?;
+                Ok(ContactDevice {
+                    record: postcard::from_bytes(&blob).context("decode device record")?,
+                    revoked,
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
+        Ok(Some(Contact {
+            id: *contact_id,
+            name,
+            user_id: user_id
+                .map(|id| {
+                    id.try_into()
+                        .map_err(|_| anyhow::anyhow!("stored user id has the wrong length"))
+                })
+                .transpose()?,
+            verification: Verification::parse(&verification)?,
+            added_at: u64::try_from(added_at).unwrap_or_default(),
+            devices,
+        }))
+    }
+
+    pub fn list_contacts(&self) -> Result<Vec<Contact>> {
+        let ids = {
+            let mut statement = self.connection.prepare(
+                "SELECT contact_id FROM contacts ORDER BY name COLLATE NOCASE, added_at",
+            )?;
+            statement
+                .query_map([], |row| row.get::<_, Vec<u8>>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        ids.into_iter()
+            .filter_map(|id| <ContactId>::try_from(id).ok())
+            .filter_map(|id| self.load_contact(&id).transpose())
+            .collect()
+    }
+
+    pub fn delete_contact(&self, contact_id: &ContactId) -> Result<bool> {
+        Ok(self.connection.execute(
+            "DELETE FROM contacts WHERE contact_id=?1",
+            params!(contact_id.as_slice()),
+        )? > 0)
+    }
+
+    /// The contact a device belongs to, if any (revoked devices included).
+    pub fn contact_for_device(&self, device_id: &DeviceId) -> Result<Option<ContactId>> {
+        let id = self
+            .connection
+            .query_row(
+                "SELECT contact_id FROM contact_devices WHERE device_id=?1",
+                params!(device_id.as_slice()),
+                |row| row.get::<_, Vec<u8>>(0),
+            )
+            .optional()?;
+        id.map(|id| {
+            id.try_into()
+                .map_err(|_| anyhow::anyhow!("stored contact id has the wrong length"))
+        })
+        .transpose()
+    }
+
+    /// Apply `event` to the outbox row for one recipient of a share, creating it in
+    /// `Queued` if needed, in one transaction. Returns the new state.
+    pub fn apply_outbox_event(
+        &self,
+        share_id: &[u8; 16],
+        recipient: &DeviceId,
+        event: OutboxEvent,
+        receipt: Option<&SignedReceipt>,
+    ) -> Result<OutboxState> {
+        let transaction = self.connection.unchecked_transaction()?;
+        let current = transaction
+            .query_row(
+                "SELECT state FROM outbox WHERE share_id=?1 AND recipient_id=?2",
+                params!(share_id.as_slice(), recipient.as_slice()),
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?
+            .map(|state| OutboxState::parse(&state))
+            .transpose()?
+            .unwrap_or(OutboxState::Queued);
+        let reason = match &event {
+            OutboxEvent::Fail(reason) => Some(reason.clone()),
+            _ => None,
+        };
+        let next = transition_outbox(current, event);
+        let receipt_blob = receipt
+            .map(postcard::to_allocvec)
+            .transpose()
+            .context("encode receipt")?;
+        transaction.execute(
+            "INSERT INTO outbox (share_id, recipient_id, state, reason, updated_at, receipt_blob)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(share_id, recipient_id) DO UPDATE SET
+               state=excluded.state,
+               reason=COALESCE(excluded.reason, outbox.reason),
+               updated_at=excluded.updated_at,
+               receipt_blob=COALESCE(excluded.receipt_blob, outbox.receipt_blob)",
+            params!(
+                share_id.as_slice(),
+                recipient.as_slice(),
+                next.as_str(),
+                reason,
+                unix_now(),
+                receipt_blob
+            ),
+        )?;
+        transaction.commit()?;
+        Ok(next)
+    }
+
+    /// Record why the latest attempt for a recipient did not finish, without
+    /// changing its state (used with `Backoff`, which keeps the row retryable).
+    pub fn set_outbox_reason(
+        &self,
+        share_id: &[u8; 16],
+        recipient: &DeviceId,
+        reason: &str,
+    ) -> Result<()> {
+        self.connection.execute(
+            "UPDATE outbox SET reason=?3 WHERE share_id=?1 AND recipient_id=?2",
+            params!(share_id.as_slice(), recipient.as_slice(), reason),
+        )?;
+        Ok(())
+    }
+
+    /// Delivery status of a share for every recipient it was sent to.
+    pub fn recipient_statuses(&self, share_id: &[u8; 16]) -> Result<Vec<RecipientStatus>> {
+        let mut statement = self.connection.prepare(
+            "SELECT recipient_id, state, reason, updated_at, receipt_blob
+             FROM outbox WHERE share_id=?1 ORDER BY rowid",
+        )?;
+        statement
+            .query_map(params!(share_id.as_slice()), |row| {
+                Ok((
+                    row.get::<_, Vec<u8>>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                    row.get::<_, i64>(3)?,
+                    row.get::<_, Option<Vec<u8>>>(4)?,
+                ))
+            })?
+            .map(|row| {
+                let (recipient, state, reason, updated_at, receipt) = row?;
+                Ok(RecipientStatus {
+                    recipient: recipient
+                        .try_into()
+                        .map_err(|_| anyhow::anyhow!("stored recipient id has the wrong length"))?,
+                    state: OutboxState::parse(&state)?,
+                    reason,
+                    updated_at: u64::try_from(updated_at).unwrap_or_default(),
+                    receipt: receipt
+                        .map(|blob| postcard::from_bytes(&blob).context("decode receipt"))
+                        .transpose()?,
+                })
+            })
+            .collect()
+    }
+}
+
+/// Schema changes after the first release of a table. `user_version` counts them.
+fn migrate(connection: &Connection) -> Result<()> {
+    let version: i64 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if version < 1 {
+        let transaction = connection.unchecked_transaction()?;
+        transaction.execute_batch(
+            "ALTER TABLE outbox ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0;
+             ALTER TABLE outbox ADD COLUMN receipt_blob BLOB;
+             PRAGMA user_version = 1;",
+        )?;
+        transaction.commit()?;
+    }
+    if version < 2 {
+        let transaction = connection.unchecked_transaction()?;
+        transaction.execute_batch(
+            "CREATE TABLE IF NOT EXISTS settings (
+                 key TEXT PRIMARY KEY,
+                 value TEXT NOT NULL
+             );
+             PRAGMA user_version = 2;",
+        )?;
+        transaction.commit()?;
+    }
+    if version < 3 {
+        let transaction = connection.unchecked_transaction()?;
+        transaction.execute_batch(
+            "CREATE TABLE IF NOT EXISTS sync_docs (
+                 doc_id BLOB PRIMARY KEY,
+                 crdt_state BLOB NOT NULL,
+                 last_op_seq INTEGER NOT NULL DEFAULT 0,
+                 skipped_ops INTEGER NOT NULL DEFAULT 0
+             );
+             CREATE TABLE IF NOT EXISTS sync_outbox (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 doc_id BLOB NOT NULL,
+                 item BLOB NOT NULL,
+                 snapshot_through INTEGER
+             );
+             PRAGMA user_version = 3;",
+        )?;
+        transaction.commit()?;
+    }
+    Ok(())
+}
+
+fn unix_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs() as i64)
+        .unwrap_or_default()
+}
+
+impl OutboxState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Queued => "queued",
+            Self::Connecting => "connecting",
+            Self::Sending => "sending",
+            Self::AwaitingReceipt => "awaiting_receipt",
+            Self::Done => "done",
+            Self::Revoked => "revoked",
+            Self::Failed => "failed",
+        }
+    }
+
+    pub fn parse(text: &str) -> Result<Self> {
+        Ok(match text {
+            "queued" => Self::Queued,
+            "connecting" => Self::Connecting,
+            "sending" => Self::Sending,
+            "awaiting_receipt" => Self::AwaitingReceipt,
+            "done" => Self::Done,
+            "revoked" => Self::Revoked,
+            "failed" => Self::Failed,
+            other => anyhow::bail!("unknown outbox state {other:?}"),
+        })
+    }
+}
+
+pub type ContactId = [u8; 16];
+
+/// How the user came to trust a contact's keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verification {
+    /// Accepted the keys the peer presented the first time; not compared.
+    FirstUse,
+    /// The user compared fingerprints (or a pairing code) on both screens.
+    Fingerprint,
+    /// Scanned from the contact's screen.
+    Qr,
+}
+
+impl Verification {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::FirstUse => "first_use",
+            Self::Fingerprint => "fingerprint",
+            Self::Qr => "qr",
+        }
+    }
+
+    pub fn parse(text: &str) -> Result<Self> {
+        Ok(match text {
+            "first_use" => Self::FirstUse,
+            "fingerprint" => Self::Fingerprint,
+            "qr" => Self::Qr,
+            other => anyhow::bail!("unknown verification {other:?}"),
+        })
+    }
+}
+
+/// A sealed document op waiting for upload.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingSyncOp {
+    pub id: i64,
+    pub doc_id: [u8; 16],
+    pub item: Vec<u8>,
+    /// Set for a snapshot: the server drops the document's ops up to this sequence.
+    pub snapshot_through: Option<u64>,
+}
+
+/// Someone this device sends to: one device, or an account whose devices come from
+/// its verified chain (`user_id` set; the chain is cached in `device_chains`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Contact {
+    pub id: ContactId,
+    pub name: String,
+    pub user_id: Option<UserId>,
+    pub verification: Verification,
+    pub added_at: u64,
+    pub devices: Vec<ContactDevice>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContactDevice {
+    pub record: DeviceRecord,
+    pub revoked: bool,
+}
+
+/// One row of a share's per-recipient delivery status.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecipientStatus {
+    pub recipient: DeviceId,
+    pub state: OutboxState,
+    pub reason: Option<String>,
+    pub updated_at: u64,
+    pub receipt: Option<SignedReceipt>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Identity {
+    pub device_id: [u8; 16],
+    pub sealed_seed: Vec<u8>,
+    /// Set once the device has created or joined an account.
+    pub user_id: Option<UserId>,
+    pub device_name: String,
 }
 
 trait OptionalExtension<T> {
@@ -307,6 +963,81 @@ impl<T> OptionalExtension<T> for rusqlite::Result<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn persists_identity_and_device_chain() {
+        let path =
+            std::env::temp_dir().join(format!("sharely-identity-{}.sqlite", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let store = Store::open(&path).unwrap();
+        assert_eq!(store.load_identity().unwrap(), None);
+
+        let identity = Identity {
+            device_id: [3; 16],
+            sealed_seed: vec![9; 80],
+            user_id: Some([5; 32]),
+            device_name: "laptop".into(),
+        };
+        store.save_identity(&identity).unwrap();
+        assert_eq!(store.load_identity().unwrap(), Some(identity));
+
+        let entry = |seq| ChainEntry {
+            seq,
+            prev_hash: [seq as u8; 32],
+            op: proto::ChainOp::Revoke { device_id: [1; 16] },
+            signer: [2; 16],
+            created_at: seq,
+            signature: vec![0; 64],
+        };
+        let chain = vec![entry(0), entry(1)];
+        store.save_device_chain(&[5; 32], &chain).unwrap();
+        assert_eq!(store.load_device_chain(&[5; 32]).unwrap(), chain);
+        store.save_device_chain(&[5; 32], &chain[..1]).unwrap();
+        assert_eq!(store.load_device_chain(&[5; 32]).unwrap(), chain[..1]);
+        assert!(store.load_device_chain(&[6; 32]).unwrap().is_empty());
+
+        store.set_identity_user_id(&[7; 32]).unwrap();
+        assert_eq!(
+            store.load_identity().unwrap().unwrap().user_id,
+            Some([7; 32])
+        );
+        assert_eq!(store.setting("clipboard.enabled").unwrap(), None);
+        store.set_setting("clipboard.enabled", "true").unwrap();
+        store.set_setting("clipboard.enabled", "false").unwrap();
+
+        assert_eq!(store.load_sync_doc(&[1; 16]).unwrap(), None);
+        store.save_sync_doc(&[1; 16], b"state", 0).unwrap();
+        store.save_sync_doc(&[1; 16], b"newer", 7).unwrap();
+        assert_eq!(
+            store.load_sync_doc(&[1; 16]).unwrap(),
+            Some((b"newer".to_vec(), 7))
+        );
+        let first = store.queue_sync_op(&[1; 16], b"op", None).unwrap();
+        store.queue_sync_op(&[1; 16], b"snap", Some(7)).unwrap();
+        let pending = store.pending_sync_ops().unwrap();
+        assert_eq!(pending.len(), 2);
+        assert_eq!(
+            (pending[0].id, pending[1].snapshot_through),
+            (first, Some(7))
+        );
+        assert!(!store.sync_doc_skipped(&[1; 16]).unwrap());
+        store.mark_sync_doc_skipped(&[1; 16]).unwrap();
+        store.save_sync_doc(&[1; 16], b"later", 8).unwrap();
+        assert!(
+            store.sync_doc_skipped(&[1; 16]).unwrap(),
+            "kept across saves"
+        );
+        assert!(store.remove_sync_op(first).unwrap());
+        assert!(!store.remove_sync_op(first).unwrap());
+        assert_eq!(store.sync_doc_ids().unwrap(), vec![[1; 16]]);
+        store.delete_sync_doc(&[1; 16]).unwrap();
+        assert!(store.pending_sync_ops().unwrap().is_empty());
+        assert_eq!(
+            store.setting("clipboard.enabled").unwrap().as_deref(),
+            Some("false")
+        );
+        let _ = std::fs::remove_file(&path);
+    }
 
     #[test]
     fn persists_recipient_groups() {
@@ -349,6 +1080,7 @@ mod tests {
             cipher: proto::CipherId::ChaCha20Poly1305,
             chunk_size: 1024,
             chunk_count: 128,
+            sender: [0u8; 16],
             recipients: vec![],
             created_at: 0,
             expires_at: 0,
@@ -403,5 +1135,156 @@ mod tests {
             transition_outbox(state, OutboxEvent::Fail("network".into())),
             OutboxState::Failed
         );
+    }
+
+    fn temp_store(name: &str) -> (Store, std::path::PathBuf) {
+        let path = std::env::temp_dir().join(format!(
+            "sharely-{name}-{}-{:?}.sqlite",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        (Store::open(&path).unwrap(), path)
+    }
+
+    fn record(byte: u8, name: &str) -> DeviceRecord {
+        DeviceRecord {
+            device_id: [byte; 16],
+            signing_public: [byte; 32],
+            encryption_public: [byte; 32],
+            name: name.into(),
+        }
+    }
+
+    #[test]
+    fn contacts_round_trip_and_own_their_devices() {
+        let (store, path) = temp_store("contacts");
+        let contact = Contact {
+            id: [1; 16],
+            name: "Asha".into(),
+            user_id: Some([9; 32]),
+            verification: Verification::Qr,
+            added_at: 100,
+            devices: vec![
+                ContactDevice {
+                    record: record(1, "phone"),
+                    revoked: false,
+                },
+                ContactDevice {
+                    record: record(2, "laptop"),
+                    revoked: true,
+                },
+            ],
+        };
+        store.save_contact(&contact).unwrap();
+        assert_eq!(store.load_contact(&[1; 16]).unwrap(), Some(contact.clone()));
+        assert_eq!(store.contact_for_device(&[2; 16]).unwrap(), Some([1; 16]));
+        assert_eq!(store.contact_for_device(&[3; 16]).unwrap(), None);
+
+        // A device already belonging to one contact cannot be added to another.
+        let other = Contact {
+            id: [2; 16],
+            name: "Ben".into(),
+            user_id: None,
+            verification: Verification::FirstUse,
+            added_at: 200,
+            devices: vec![ContactDevice {
+                record: record(1, "phone"),
+                revoked: false,
+            }],
+        };
+        assert!(store.save_contact(&other).is_err());
+        assert_eq!(store.load_contact(&[2; 16]).unwrap(), None, "rolled back");
+
+        assert_eq!(store.list_contacts().unwrap(), vec![contact]);
+        assert!(store.delete_contact(&[1; 16]).unwrap());
+        assert_eq!(store.contact_for_device(&[1; 16]).unwrap(), None);
+        assert!(store.list_contacts().unwrap().is_empty());
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn outbox_tracks_each_recipient_separately() {
+        let (store, path) = temp_store("outbox");
+        let share = [7; 16];
+        for event in [
+            OutboxEvent::Connect,
+            OutboxEvent::Send,
+            OutboxEvent::AwaitReceipt,
+        ] {
+            store
+                .apply_outbox_event(&share, &[1; 16], event, None)
+                .unwrap();
+        }
+        let receipt = SignedReceipt {
+            receipt: proto::Receipt {
+                share_id: share,
+                device_id: [1; 16],
+                event: proto::ReceiptEvent::Downloaded,
+                at: 5,
+            },
+            signature: vec![0; 64],
+        };
+        assert_eq!(
+            store
+                .apply_outbox_event(&share, &[1; 16], OutboxEvent::Receipt, Some(&receipt))
+                .unwrap(),
+            OutboxState::Done
+        );
+        store
+            .apply_outbox_event(&share, &[2; 16], OutboxEvent::Connect, None)
+            .unwrap();
+        assert_eq!(
+            store
+                .apply_outbox_event(&share, &[2; 16], OutboxEvent::Fail("declined".into()), None)
+                .unwrap(),
+            OutboxState::Failed
+        );
+        // Done is terminal.
+        assert_eq!(
+            store
+                .apply_outbox_event(&share, &[1; 16], OutboxEvent::Backoff, None)
+                .unwrap(),
+            OutboxState::Done
+        );
+
+        let statuses = store.recipient_statuses(&share).unwrap();
+        assert_eq!(statuses.len(), 2);
+        assert_eq!(statuses[0].state, OutboxState::Done);
+        assert_eq!(statuses[0].receipt, Some(receipt));
+        assert!(statuses[0].updated_at > 0);
+        assert_eq!(statuses[1].state, OutboxState::Failed);
+        assert_eq!(statuses[1].reason.as_deref(), Some("declined"));
+        assert!(store.recipient_statuses(&[8; 16]).unwrap().is_empty());
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn opening_an_older_database_adds_the_outbox_columns() {
+        let path =
+            std::env::temp_dir().join(format!("sharely-upgrade-{}.sqlite", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        {
+            let old = Connection::open(&path).unwrap();
+            old.execute_batch(
+                "CREATE TABLE outbox (
+                     share_id BLOB NOT NULL,
+                     recipient_id BLOB NOT NULL,
+                     state TEXT NOT NULL,
+                     reason TEXT,
+                     PRIMARY KEY (share_id, recipient_id)
+                 );
+                 INSERT INTO outbox VALUES (x'07070707070707070707070707070707',
+                     x'01010101010101010101010101010101', 'sending', NULL);",
+            )
+            .unwrap();
+        }
+        let store = Store::open(&path).unwrap();
+        let statuses = store.recipient_statuses(&[7; 16]).unwrap();
+        assert_eq!(statuses[0].state, OutboxState::Sending);
+        drop(store);
+        // Reopening is a no-op.
+        Store::open(&path).unwrap();
+        let _ = std::fs::remove_file(path);
     }
 }

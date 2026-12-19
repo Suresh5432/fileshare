@@ -138,7 +138,7 @@ class MainActivity : ComponentActivity() {
                     scope.launch {
                         try {
                             val summary = withContext(Dispatchers.IO) { sendFile(uri, address) }
-                            message = "Transfer complete: ${summary.chunkCount} chunks.\nShare ID: ${summary.shareId.toHex()}"
+                            message = "Transfer complete: ${summary.chunkCount} chunks.\nShare ID: ${summary.shareId.toHex()}\nReceiver fingerprint: ${summary.peerFingerprint}"
                         } catch (error: CancellationException) {
                             throw error
                         } catch (error: Exception) {
@@ -165,7 +165,7 @@ class MainActivity : ComponentActivity() {
                     scope.launch {
                         try {
                             val (summary, output) = withContext(Dispatchers.IO) { receiveFile() }
-                            message = "Received ${summary.chunkCount} chunks.\nSaved to ${output.absolutePath}"
+                            message = "Received ${summary.chunkCount} chunks.\nSaved to ${output.absolutePath}\nSender fingerprint: ${summary.peerFingerprint}"
                         } catch (error: CancellationException) {
                             throw error
                         } catch (error: Exception) {

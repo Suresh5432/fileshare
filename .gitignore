@@ -3,3 +3,4 @@
 **/.gradle/
 **/build/
 apps/android/app/src/main/jniLibs/
+apps/web-link/dist/

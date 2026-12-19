@@ -1,0 +1,19 @@
+name: web-link
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  web-link:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: scripts/build-web-link.sh
+      - run: node --test apps/web-link/test/link.test.mjs
