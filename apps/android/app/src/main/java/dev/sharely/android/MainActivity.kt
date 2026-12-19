@@ -33,9 +33,10 @@ class MainActivity : ComponentActivity() {
                         when (tab) {
                             0 -> NearbyScreen(sharely)
                             1 -> InboxScreen(sharely)
-                            2 -> LinksScreen(sharely)
-                            3 -> ClipboardScreen(sharely)
-                            4 -> NotesScreen(sharely)
+                            2 -> PeopleScreen(sharely)
+                            3 -> LinksScreen(sharely)
+                            4 -> ClipboardScreen(sharely)
+                            5 -> NotesScreen(sharely)
                             else -> AccountScreen(sharely)
                         }
                     }
@@ -45,6 +46,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
-        val TABS = listOf("Nearby", "Inbox", "Links", "Clipboard", "Notes", "Account")
+        val TABS = listOf("Nearby", "Inbox", "People", "Links", "Clipboard", "Notes", "Account")
     }
 }

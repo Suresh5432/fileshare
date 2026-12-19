@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.platform.LocalContext
 import uniffi.sharely_ffi.ContactInfo
 import uniffi.sharely_ffi.MailboxEntry
+import uniffi.sharely_ffi.RecipientGroupInfo
 import java.io.File
 
 /** Files sent through the server, for when the other device is not nearby. */
@@ -29,6 +30,7 @@ fun InboxScreen(sharely: Sharely) {
     val state = rememberActionState()
     var picked by remember { mutableStateOf<Uri?>(null) }
     var contacts by remember { mutableStateOf<List<ContactInfo>>(emptyList()) }
+    var groups by remember { mutableStateOf<List<RecipientGroupInfo>>(emptyList()) }
     var inbox by remember { mutableStateOf<List<MailboxEntry>>(emptyList()) }
     var received by remember { mutableStateOf<File?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -70,6 +72,7 @@ fun InboxScreen(sharely: Sharely) {
 
     LaunchedEffect(Unit) {
         contacts = runCatching { io { sharely.client.listContacts() } }.getOrDefault(emptyList())
+        groups = runCatching { io { sharely.client.listRecipientGroups() } }.getOrDefault(emptyList())
         refresh()
     }
 
@@ -89,6 +92,17 @@ fun InboxScreen(sharely: Sharely) {
                 enabled = !state.busy && picked != null,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Send to ${contact.name}") }
+        }
+        groups.forEach { group ->
+            OutlinedButton(
+                onClick = {
+                    send(group.name) { path ->
+                        sharely.client.sendToGroupViaMailbox(path, CHUNK_SIZE, group.groupId)
+                    }
+                },
+                enabled = !state.busy && picked != null,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Send to group ${group.name}") }
         }
 
         SectionTitle("Inbox")

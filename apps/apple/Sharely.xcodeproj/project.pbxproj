@@ -18,6 +18,7 @@
 		A10000000000000000000105 /* ClipboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000115 /* ClipboardView.swift */; };
 		A10000000000000000000106 /* NotesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000116 /* NotesView.swift */; };
 		A10000000000000000000107 /* NearbyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000117 /* NearbyView.swift */; };
+		A10000000000000000000108 /* PeopleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000118 /* PeopleView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -35,6 +36,7 @@
 		A10000000000000000000115 /* ClipboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardView.swift; sourceTree = "<group>"; };
 		A10000000000000000000116 /* NotesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotesView.swift; sourceTree = "<group>"; };
 		A10000000000000000000117 /* NearbyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NearbyView.swift; sourceTree = "<group>"; };
+		A10000000000000000000118 /* PeopleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeopleView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -82,6 +84,7 @@
 				A10000000000000000000115 /* ClipboardView.swift */,
 				A10000000000000000000116 /* NotesView.swift */,
 				A10000000000000000000117 /* NearbyView.swift */,
+				A10000000000000000000118 /* PeopleView.swift */,
 				A10000000000000000000013 /* sharely_ffi.swift */,
 				A10000000000000000000015 /* Info.plist */,
 				A10000000000000000000016 /* Sharely.entitlements */,
@@ -152,6 +155,7 @@
 				A10000000000000000000105 /* ClipboardView.swift in Sources */,
 				A10000000000000000000106 /* NotesView.swift in Sources */,
 				A10000000000000000000107 /* NearbyView.swift in Sources */,
+				A10000000000000000000108 /* PeopleView.swift in Sources */,
 				A10000000000000000000003 /* sharely_ffi.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

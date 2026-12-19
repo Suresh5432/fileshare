@@ -7,6 +7,7 @@ struct InboxView: View {
     @State private var picking = false
     @State private var picked: URL?
     @State private var contacts: [ContactInfo] = []
+    @State private var groups: [RecipientGroupInfo] = []
     @State private var inbox: [MailboxEntry] = []
     @State private var received: URL?
 
@@ -25,6 +26,14 @@ struct InboxView: View {
                     Button("Send to \(contact.name)") {
                         send(to: contact.name) { client, path in
                             try client.sendToContactViaMailbox(sourcePath: path, chunkSize: chunkSize, contactId: contact.contactId)
+                        }
+                    }
+                    .disabled(state.busy || picked == nil)
+                }
+                ForEach(groups, id: \.groupId) { group in
+                    Button("Send to group \(group.name)") {
+                        send(to: group.name) { client, path in
+                            try client.sendToGroupViaMailbox(sourcePath: path, chunkSize: chunkSize, groupId: group.groupId)
                         }
                     }
                     .disabled(state.busy || picked == nil)
@@ -54,6 +63,7 @@ struct InboxView: View {
         }
         .task {
             contacts = (try? await sharely.call { try $0.listContacts() }) ?? []
+            groups = (try? await sharely.call { try $0.listRecipientGroups() }) ?? []
             if sharely.serverUrl != nil { refresh() }
         }
     }
