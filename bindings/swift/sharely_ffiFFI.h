@@ -702,6 +702,11 @@ RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_sync_documents(uint64_t pt
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_verify_contact(uint64_t ptr, RustBuffer contact_id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_FUNC_QR_CODE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_FUNC_QR_CODE
+RustBuffer uniffi_sharely_ffi_fn_func_qr_code(RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_FFI_SHARELY_FFI_RUSTBUFFER_ALLOC
 #define UNIFFI_FFIDEF_FFI_SHARELY_FFI_RUSTBUFFER_ALLOC
 RustBuffer ffi_sharely_ffi_rustbuffer_alloc(uint64_t size, RustCallStatus *_Nonnull out_status
@@ -960,6 +965,12 @@ void ffi_sharely_ffi_rust_future_free_void(uint64_t handle
 #ifndef UNIFFI_FFIDEF_FFI_SHARELY_FFI_RUST_FUTURE_COMPLETE_VOID
 #define UNIFFI_FFIDEF_FFI_SHARELY_FFI_RUST_FUTURE_COMPLETE_VOID
 void ffi_sharely_ffi_rust_future_complete_void(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_FUNC_QR_CODE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_FUNC_QR_CODE
+uint16_t uniffi_sharely_ffi_checksum_func_qr_code(void
+    
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_KEYSTORE_SEAL
