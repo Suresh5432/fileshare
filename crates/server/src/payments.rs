@@ -14,7 +14,7 @@
 //! - `SHARELY_PAYMENTS_SANDBOX=1` accepts unverified purchases and store webhooks.
 //!   It is for local development only and is logged loudly at startup.
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 
 pub const SIGNATURE_HEADER: &str = "sharely-signature";

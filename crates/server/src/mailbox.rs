@@ -16,7 +16,7 @@ use axum::{
     http::StatusCode,
 };
 use crypto::keys::{SignContext, verify};
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use proto::ShareHeader;
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
