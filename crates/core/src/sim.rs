@@ -120,4 +120,18 @@ mod tests {
             assert_eq!(result.chunks_delivered, cores as u32 * 10);
         }
     }
+
+    #[test]
+    fn one_gib_transfer_resumes_from_restart() {
+        let result = run_simulation(SimConfig {
+            seed: 1048576,
+            cores: 8,
+            chunk_count: 1024,
+            drop_percent: 20,
+            partition_ticks: 16,
+            kill_after: 37,
+        });
+        assert_eq!(result.chunks_delivered, 1024);
+        assert!(result.completed_after_restart);
+    }
 }

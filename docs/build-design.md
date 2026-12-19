@@ -438,7 +438,7 @@ Launch is a release gate, not a feature phase. It is complete only when all of t
 pass:
 
 - strict formatting, clippy, workspace tests and platform binding checks pass in CI;
-- a 64 MiB encryption/hash benchmark passes a 50 MiB/s loopback CI gate;
+- a 1 GiB encryption/hash benchmark passes a 50 MiB/s loopback CI gate;
 - Android and iOS release builds use no unrestricted backup or cleartext transport;
 - the protocol and device-chain documents receive external cryptographic review using
   `docs/external-security-review.md`;
