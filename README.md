@@ -102,6 +102,8 @@ privacy disclosures, Android signing and the release checklist.
 
 ## Server
 
+Post-launch deployment and incident procedures are in `docs/operations/`.
+
 The server requires PostgreSQL and applies its migrations at startup:
 
 ```sh
