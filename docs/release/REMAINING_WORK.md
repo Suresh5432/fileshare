@@ -74,8 +74,12 @@ screen calls any of it.
 
 ### 1.3 Device keys and peer trust
 
-- [ ] Keystore adapter per platform and a switch to `SharelyClient.withKeystore`; the
-      apps currently store the device key seed unsealed (ADR 0003).
+- [x] Android Keystore and iOS Keychain adapters; both apps open the client with
+      `SharelyClient.withKeystore`, and seeds stored unsealed by earlier versions are
+      sealed on first start (ADR 0003). macOS and Windows adapters come with the
+      desktop apps.
+- [ ] iOS has no "start over" screen when the Keychain key is gone; every action
+      reports the error instead.
 - [x] Contact and verification screens in the apps (People tab): add a contact by
       account ID (`add_account_contact`, whose chain must hash to that ID) or by
       device key, mark it verified, refresh an account contact's devices
@@ -156,7 +160,7 @@ provider sandbox evidence and release-signing evidence.
 
 ### Features
 
-- [ ] Android Keystore adapter (section 1.3).
+- [x] Android Keystore adapter (section 1.3).
 - [ ] Foreground service for transfers, with notification and progress; today the
       receiver must stay open and there is no progress display.
 - [ ] Cancel, retry and resume controls; more than one transfer at a time.

@@ -330,6 +330,15 @@ impl Store {
             .transpose()
     }
 
+    /// Replace the stored seed, for sealing one that was stored unsealed.
+    pub fn set_identity_seed(&self, sealed_seed: &[u8]) -> Result<()> {
+        let changed = self
+            .connection
+            .execute("UPDATE identity SET sealed_seed=?1", params!(sealed_seed))?;
+        anyhow::ensure!(changed == 1, "this device has no identity yet");
+        Ok(())
+    }
+
     /// This device's identity. `sealed_seed` is the 64-byte key seed after the
     /// platform keystore sealed it; the store never sees it unsealed (ADR 0003).
     pub fn save_identity(&self, identity: &Identity) -> Result<()> {

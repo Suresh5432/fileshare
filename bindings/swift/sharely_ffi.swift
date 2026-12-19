@@ -1390,6 +1390,9 @@ public convenience init(databasePath: String)throws  {
     
     /**
      * Opens the client with the device key seed sealed by the platform keystore.
+     * A database made by `new` has its seed sealed on first open and can no
+     * longer be opened with `new`. If the keystore has lost its key (a restored
+     * backup, a cleared keystore) this fails: the device's keys are gone.
      */
 public static func withKeystore(databasePath: String, deviceName: String, keystore: KeyStore)throws  -> SharelyClient  {
     return try  FfiConverterTypeSharelyClient_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
@@ -5543,7 +5546,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_constructor_sharelyclient_new() != 43306) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sharely_ffi_checksum_constructor_sharelyclient_with_keystore() != 32833) {
+    if (uniffi_sharely_ffi_checksum_constructor_sharelyclient_with_keystore() != 58478) {
         return InitializationResult.apiChecksumMismatch
     }
 
