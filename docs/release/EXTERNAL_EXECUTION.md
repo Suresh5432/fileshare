@@ -3,6 +3,9 @@
 This package separates repository preparation from external launch work. It does not claim
 that an external task passed; it defines the evidence required to mark it passed.
 
+Use `docs/release/EVIDENCE_INDEX.md` as the status overview and
+`scripts/report-external-evidence.sh` to refresh its evidence presence summary.
+
 ## 1. iOS release
 
 ### Repository preconditions
