@@ -204,6 +204,8 @@ enum AccountCommand {
         #[arg(long)]
         yes: bool,
     },
+    /// Remove another device from the account (for example a lost phone).
+    Revoke { device_id: String },
     /// On the new device, after approval: join the account.
     Join {
         #[arg(long)]
@@ -407,6 +409,24 @@ fn main() -> Result<()> {
                     server.update_chain(&user_id, &chain)?;
                     engine.set_own_chain(&me.keys, &chain)?;
                     println!("approved");
+                }
+                AccountCommand::Revoke { device_id } => {
+                    let device_id: [u8; 16] = hex_decode(&device_id)?
+                        .try_into()
+                        .map_err(|_| anyhow::anyhow!("device id must be 32 hex characters"))?;
+                    let user_id = engine
+                        .own_devices()?
+                        .context("this device has no account")?
+                        .user_id;
+                    let (latest, _) = server.fetch_chain(&user_id)?;
+                    engine.set_own_chain(&me.keys, &latest)?;
+                    let now = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)?
+                        .as_secs();
+                    let chain = engine.revoke_device(&me.keys, &device_id, now)?;
+                    server.update_chain(&user_id, &chain)?;
+                    engine.set_own_chain(&me.keys, &chain)?;
+                    println!("revoked; run `sharely docs sync` to re-send unsent edits");
                 }
                 AccountCommand::Join { user_id } => {
                     let user_id: [u8; 32] = hex_decode(&user_id)?

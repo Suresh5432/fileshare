@@ -46,7 +46,16 @@ pub fn send_clip<G: Deref<Target = ShareEngine>>(
     data: &[u8],
 ) -> Result<u64> {
     let item = engine()?.seal_clip(me, mime, data)?;
-    server.post_clip(&item)
+    match server.post_clip(&item) {
+        Ok(seq) => Ok(seq),
+        // The server refuses items sealed to a revoked device: refresh the device
+        // list and seal again for the devices left.
+        Err(_) => {
+            server.refresh_chain()?;
+            let item = engine()?.seal_clip(me, mime, data)?;
+            server.post_clip(&item)
+        }
+    }
 }
 
 /// Wait up to `wait_seconds` for a clipboard item from another device and apply
@@ -105,17 +114,31 @@ pub fn sync_documents<G: Deref<Target = ShareEngine>>(
     wait_seconds: u64,
 ) -> Result<DocSyncReport> {
     let mut report = DocSyncReport::default();
-    let pending = engine()?.pending_sync_ops()?;
-    for op in pending {
-        server.post_op(&op.doc_id, &op.item, op.snapshot_through)?;
-        engine()?.mark_sync_op_posted(op.id)?;
-        report.posted += 1;
+    let mut refreshed = false;
+    'post: loop {
+        // Bound first: a guard in the loop header would live for the whole loop.
+        let pending = engine()?.pending_sync_ops()?;
+        for op in pending {
+            if let Err(error) = server.post_op(&op.doc_id, &op.item, op.snapshot_through) {
+                if refreshed {
+                    return Err(error);
+                }
+                // Ops sealed to a device revoked elsewhere are refused. Refreshing
+                // the chain drops them and queues snapshots for the devices left;
+                // post those instead.
+                server.refresh_chain()?;
+                refreshed = true;
+                continue 'post;
+            }
+            engine()?.mark_sync_op_posted(op.id)?;
+            report.posted += 1;
+        }
+        break;
     }
 
     let cursor = engine()?.sync_cursor()?;
     let wait = if report.posted > 0 { 0 } else { wait_seconds };
     let (docs, next) = server.changes(cursor, wait)?;
-    let mut refreshed = false;
     for doc_id in docs {
         loop {
             let after = engine()?.document_last_seq(&doc_id)?;

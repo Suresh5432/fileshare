@@ -532,3 +532,76 @@ fn paired_devices_sync_clipboard_and_notes() {
     laptop.sync_documents(0).unwrap();
     assert!(laptop.list_documents().unwrap().is_empty());
 }
+
+#[test]
+fn a_revoked_device_is_cut_off_and_sync_continues_without_it() {
+    let Some((_runtime, url)) = start_server() else {
+        return;
+    };
+    let phone = registered("revoke-phone", &url);
+    let mut others = Vec::new();
+    for name in ["revoke-laptop", "revoke-tablet", "revoke-watch"] {
+        let device = SharelyClient::new(database(name)).unwrap();
+        device.connect_server(url.clone()).unwrap();
+        pair(&phone, &device);
+        others.push(device);
+    }
+    let [laptop, tablet, watch] = <[_; 3]>::try_from(others).ok().unwrap();
+    for device in [&phone, &laptop, &tablet, &watch] {
+        device.refresh_account().unwrap();
+        device.set_clipboard_sync(true).unwrap();
+    }
+    let note = phone.create_note("Plans".into()).unwrap();
+    phone.sync_documents(0).unwrap();
+    for device in [&laptop, &tablet, &watch] {
+        device.sync_documents(0).unwrap();
+    }
+
+    // The laptop edits while it still believes the tablet is in the account.
+    laptop
+        .set_note_text(note.clone(), "secret plan".into())
+        .unwrap();
+    tablet
+        .set_note_text(note.clone(), "from the tablet".into())
+        .unwrap();
+
+    // This device and unknown devices cannot be revoked.
+    let tablet_id = tablet.device_info().device_id;
+    assert!(phone.revoke_device(phone.device_info().device_id).is_err());
+    assert!(phone.revoke_device(vec![7; 16]).is_err());
+    let account = phone.revoke_device(tablet_id.clone()).unwrap();
+    assert_eq!(account.devices.len(), 3);
+    assert!(account.devices.iter().all(|d| d.device_id != tablet_id));
+    assert!(
+        phone.revoke_device(tablet_id.clone()).is_err(),
+        "already revoked"
+    );
+
+    // The laptop's queued op was sealed to the tablet too and is refused; sync
+    // refreshes the chain and sends a snapshot sealed to the devices left.
+    let report = laptop.sync_documents(0).unwrap();
+    assert!(report.posted >= 1, "{report:?}");
+    assert_eq!(laptop.own_account().unwrap().unwrap().devices.len(), 3);
+    phone.sync_documents(0).unwrap();
+    assert_eq!(phone.note_text(note.clone()).unwrap(), "secret plan");
+
+    // The watch sends a clipboard item sealed for the old device list: it is
+    // re-sealed after a refresh and arrives.
+    assert_eq!(watch.own_account().unwrap().unwrap().devices.len(), 4);
+    watch
+        .send_clipboard("text/plain".into(), b"after revoke".to_vec())
+        .unwrap();
+    assert_eq!(
+        phone.receive_clipboard(0).unwrap().unwrap().data,
+        b"after revoke"
+    );
+
+    // The tablet can no longer sign in, send or receive, and its edit never
+    // reaches anyone.
+    assert!(tablet.sign_in().is_err());
+    assert!(tablet.sync_documents(0).is_err());
+    assert!(tablet.receive_clipboard(0).is_err());
+    assert!(tablet.refresh_account().is_err());
+    watch.sync_documents(0).unwrap();
+    assert_eq!(watch.note_text(note.clone()).unwrap(), "secret plan");
+}

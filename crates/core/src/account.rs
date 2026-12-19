@@ -91,6 +91,42 @@ impl ShareEngine {
         Ok((chain, device))
     }
 
+    /// Remove a device from this account, for example a lost phone. Returns the
+    /// new chain without saving it: upload it to the server, then pass it to
+    /// `set_own_chain`. The device can no longer sign in, and nothing sealed after
+    /// this reaches it; what it already received stays on it. This device cannot
+    /// revoke itself, and the last device cannot be revoked.
+    pub fn revoke_device(
+        &self,
+        me: &DeviceKeys,
+        device_id: &proto::DeviceId,
+        now: u64,
+    ) -> Result<Vec<ChainEntry>> {
+        ensure!(
+            *device_id != me.public().device_id(),
+            "revoke this device from another device of the account"
+        );
+        let mut chain = self
+            .own_chain()?
+            .context("this device has not joined an account")?;
+        let set = verify_chain(&chain).map_err(|error| anyhow::anyhow!("stored chain: {error}"))?;
+        ensure!(
+            set.is_active(device_id),
+            "that device is not an active device of the account"
+        );
+        let entry = append(
+            &chain,
+            me,
+            ChainOp::Revoke {
+                device_id: *device_id,
+            },
+            now,
+        )
+        .map_err(|error| anyhow::anyhow!("cannot revoke the device: {error}"))?;
+        chain.push(entry);
+        Ok(chain)
+    }
+
     /// Record the device chain of the account this device belongs to. The first call
     /// accepts any valid chain listing this device; later calls must extend the cached
     /// chain, so a revoked device cannot be brought back by an older chain.
@@ -124,14 +160,28 @@ impl ShareEngine {
         let before = self.own_devices()?;
         self.store.save_device_chain(&set.user_id, chain)?;
         self.store.set_identity_user_id(&set.user_id)?;
-        // Documents were sealed to the devices of the time: give new devices a
-        // snapshot they can read.
-        let gained = before.is_none_or(|before| {
+        let gained = before.as_ref().is_none_or(|before| {
             set.active
                 .keys()
                 .any(|device_id| !before.active.contains_key(device_id))
         });
-        if gained {
+        let lost = before.as_ref().is_some_and(|before| {
+            before
+                .active
+                .keys()
+                .any(|device_id| !set.active.contains_key(device_id))
+        });
+        if lost {
+            // Queued ops are sealed to a device that is gone, and the server refuses
+            // them. Their changes are in the local copies, which the snapshots below
+            // carry to the remaining devices only.
+            for op in self.store.pending_sync_ops()? {
+                self.store.remove_sync_op(op.id)?;
+            }
+        }
+        // Documents were sealed to the devices of the time: give new devices a
+        // snapshot they can read, and re-seal unsent changes after a revocation.
+        if gained || lost {
             self.snapshot_all_documents(me, &set)?;
         }
         Ok(set)

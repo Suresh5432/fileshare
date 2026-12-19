@@ -873,6 +873,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_rename_document(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_revoke_device(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_save_peer_as_contact(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_seal_clipboard(
@@ -1059,6 +1061,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_rename_document(`ptr`: Long,`docId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_revoke_device(`ptr`: Long,`deviceId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_save_peer_as_contact(`ptr`: Long,`deviceId`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`verified`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_seal_clipboard(`ptr`: Long,`mime`: RustBuffer.ByValue,`data`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1378,6 +1382,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_rename_document() and 0xFFFF) != 62936) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_revoke_device() and 0xFFFF) != 7643) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_save_peer_as_contact() and 0xFFFF) != 16061) {
@@ -2527,6 +2534,14 @@ public interface SharelyClientInterface {
     fun `renameContact`(`contactId`: kotlin.ByteArray, `name`: kotlin.String): ContactInfo
     
     fun `renameDocument`(`docId`: kotlin.ByteArray, `title`: kotlin.String)
+    
+    /**
+     * Remove another device from the account, for example a lost phone. It can
+     * no longer sign in, and nothing sent after this reaches it; what it already
+     * received stays on it. Unsent document edits are re-sealed for the devices
+     * left. Call `sync_documents` afterwards to send them.
+     */
+    fun `revokeDevice`(`deviceId`: kotlin.ByteArray): AccountInfo
     
     /**
      * Save a device met in a transfer during this session as a contact.
@@ -3685,6 +3700,27 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
 }
     }
     
+    
+
+    
+    /**
+     * Remove another device from the account, for example a lost phone. It can
+     * no longer sign in, and nothing sent after this reaches it; what it already
+     * received stays on it. Unsent document edits are re-sealed for the devices
+     * left. Call `sync_documents` afterwards to send them.
+     */
+    @Throws(SharelyException::class)override fun `revokeDevice`(`deviceId`: kotlin.ByteArray): AccountInfo {
+            return FfiConverterTypeAccountInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_revoke_device(
+        it,
+        
+        FfiConverterByteArray.lower(`deviceId`),_status)
+}
+    }
+    )
+    }
     
 
     
