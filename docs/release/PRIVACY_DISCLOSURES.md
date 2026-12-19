@@ -51,6 +51,8 @@ The release owner must confirm and publish:
 
 ## Security-sensitive limitations
 
-The Android prototype currently does not use the reviewed Noise radio adapter or
-authenticated peer identity for every LAN prototype transfer. The app must not make
+The apps do not yet use the reviewed Noise radio adapter for LAN transfers. Nearby
+transfers check the other device's identity against the user's own devices and
+contacts by default; a transfer with an unchecked device is an explicit, warned
+choice. The app must not make
 stronger security claims than the implementation supports.

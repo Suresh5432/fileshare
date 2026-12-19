@@ -80,9 +80,14 @@ screen calls any of it.
       account ID (`add_account_contact`, whose chain must hash to that ID) or by
       device key, mark it verified, refresh an account contact's devices
       (`refresh_contact`), rename and remove.
-- [ ] Contact-only nearby transfers in the apps (`send_file_to_contact`,
-      `receive_file_from_contacts`); the Nearby tab's `send_file` and
-      `receive_file` still trust whichever device answers (ADR 0009).
+- [x] Nearby transfers limited to known devices in the apps: send to "my other
+      devices" (`send_file_to_own_device`) or a contact (`send_file_to_contact`),
+      and receive only from own devices and contacts
+      (`receive_file_from_known_devices`) by default. Unchecked transfers
+      (`send_file`, `receive_file`) stay as an explicit, warned choice, followed
+      by an offer to save the device as a contact.
+- [ ] Nearby discovery shows addresses only: receivers advertise a random id, so
+      the sender cannot tell which found device is whose until it connects.
 - [x] Device pairing screens in the apps: the join request is copied or shared as
       text, and approval shows the fingerprint to compare.
 - [x] Show and scan the account ID and the join request as QR codes (`qr_code`
