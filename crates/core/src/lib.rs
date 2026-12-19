@@ -14,8 +14,10 @@ use store::{OutboxEvent, Store};
 use transport::AsyncConnection;
 use zeroize::Zeroizing;
 
+pub mod account;
 pub mod clipboard;
 pub mod contacts;
+pub mod documents;
 pub mod envelope;
 pub mod link;
 mod sim;

@@ -317,6 +317,11 @@ uint64_t uniffi_sharely_ffi_fn_constructor_sharelyclient_with_keystore(RustBuffe
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_accept_clipboard(uint64_t ptr, uint64_t seq, RustBuffer item, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_ACCEPT_SYNC_OP
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_ACCEPT_SYNC_OP
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_accept_sync_op(uint64_t ptr, RustBuffer doc_id, uint64_t seq, RustBuffer item, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_ADD_CONTACT
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_ADD_CONTACT
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_add_contact(uint64_t ptr, RustBuffer name, RustBuffer public_key, int8_t verified, RustCallStatus *_Nonnull out_status
@@ -342,14 +347,34 @@ uint64_t uniffi_sharely_ffi_fn_method_sharelyclient_clipboard_last_seq(uint64_t 
 int8_t uniffi_sharely_ffi_fn_method_sharelyclient_clipboard_sync_enabled(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_COMPACT_DOCUMENT
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_COMPACT_DOCUMENT
+void uniffi_sharely_ffi_fn_method_sharelyclient_compact_document(uint64_t ptr, RustBuffer doc_id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_CREATE_FILE_SHARE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_CREATE_FILE_SHARE
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_create_file_share(uint64_t ptr, RustBuffer source_path, uint32_t chunk_size, RustBuffer share_id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_CREATE_FOLDER
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_CREATE_FOLDER
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_create_folder(uint64_t ptr, RustBuffer title, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_CREATE_NOTE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_CREATE_NOTE
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_create_note(uint64_t ptr, RustBuffer title, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_CREATE_RECIPIENT_GROUP
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_CREATE_RECIPIENT_GROUP
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_create_recipient_group(uint64_t ptr, RustBuffer name, RustBuffer device_ids, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_DELETE_DOCUMENT
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_DELETE_DOCUMENT
+void uniffi_sharely_ffi_fn_method_sharelyclient_delete_document(uint64_t ptr, RustBuffer doc_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_DELETE_RECIPIENT_GROUP
@@ -367,6 +392,16 @@ RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_device_info(uint64_t ptr, 
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_discover_peers(uint64_t ptr, uint32_t timeout_ms, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_DOCUMENT_LAST_SEQ
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_DOCUMENT_LAST_SEQ
+uint64_t uniffi_sharely_ffi_fn_method_sharelyclient_document_last_seq(uint64_t ptr, RustBuffer doc_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_FOLDER_FILES
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_FOLDER_FILES
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_folder_files(uint64_t ptr, RustBuffer doc_id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_GET_ENTITLEMENT
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_GET_ENTITLEMENT
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_get_entitlement(uint64_t ptr, RustBuffer account_id, RustCallStatus *_Nonnull out_status
@@ -382,6 +417,11 @@ RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_link_layout(uint64_t ptr, 
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_list_contacts(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_LIST_DOCUMENTS
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_LIST_DOCUMENTS
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_list_documents(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_LIST_RECIPIENT_GROUPS
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_LIST_RECIPIENT_GROUPS
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_list_recipient_groups(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -392,9 +432,19 @@ RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_list_recipient_groups(uint
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_manage_url(uint64_t ptr, RustBuffer account_id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_MARK_SYNC_OP_POSTED
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_MARK_SYNC_OP_POSTED
+int8_t uniffi_sharely_ffi_fn_method_sharelyclient_mark_sync_op_posted(uint64_t ptr, int64_t id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_MISSING_RANGES
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_MISSING_RANGES
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_missing_ranges(uint64_t ptr, RustBuffer share_id, uint32_t chunk_count, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_NOTE_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_NOTE_TEXT
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_note_text(uint64_t ptr, RustBuffer doc_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_OWN_ACCOUNT
@@ -402,9 +452,19 @@ RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_missing_ranges(uint64_t pt
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_own_account(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_PENDING_SYNC_OPS
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_PENDING_SYNC_OPS
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_pending_sync_ops(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_PREPARE_LINK
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_PREPARE_LINK
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_prepare_link(uint64_t ptr, RustBuffer source_path, uint32_t chunk_size, RustBuffer link_id, RustBuffer output_directory, RustBuffer base_url, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_PUT_FOLDER_FILES
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_PUT_FOLDER_FILES
+void uniffi_sharely_ffi_fn_method_sharelyclient_put_folder_files(uint64_t ptr, RustBuffer doc_id, RustBuffer files, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_RECEIVE_FILE
@@ -427,9 +487,19 @@ RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_recipient_statuses(uint64_
 int8_t uniffi_sharely_ffi_fn_method_sharelyclient_remove_contact(uint64_t ptr, RustBuffer contact_id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_REMOVE_FOLDER_FILES
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_REMOVE_FOLDER_FILES
+uint32_t uniffi_sharely_ffi_fn_method_sharelyclient_remove_folder_files(uint64_t ptr, RustBuffer doc_id, RustBuffer paths, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_RENAME_CONTACT
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_RENAME_CONTACT
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_rename_contact(uint64_t ptr, RustBuffer contact_id, RustBuffer name, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_RENAME_DOCUMENT
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_RENAME_DOCUMENT
+void uniffi_sharely_ffi_fn_method_sharelyclient_rename_document(uint64_t ptr, RustBuffer doc_id, RustBuffer title, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SAVE_PEER_AS_CONTACT
@@ -457,14 +527,34 @@ RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_send_file_to_contact(uint6
 void uniffi_sharely_ffi_fn_method_sharelyclient_set_clipboard_sync(uint64_t ptr, int8_t enabled, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SET_NOTE_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SET_NOTE_TEXT
+void uniffi_sharely_ffi_fn_method_sharelyclient_set_note_text(uint64_t ptr, RustBuffer doc_id, RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SET_OWN_CHAIN
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SET_OWN_CHAIN
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_set_own_chain(uint64_t ptr, RustBuffer chain, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SET_SYNC_CURSOR
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SET_SYNC_CURSOR
+void uniffi_sharely_ffi_fn_method_sharelyclient_set_sync_cursor(uint64_t ptr, uint64_t cursor, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SPLICE_NOTE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SPLICE_NOTE
+void uniffi_sharely_ffi_fn_method_sharelyclient_splice_note(uint64_t ptr, RustBuffer doc_id, uint64_t position, uint64_t delete, RustBuffer insert, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SUBMIT_PURCHASE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SUBMIT_PURCHASE
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_submit_purchase(uint64_t ptr, RustBuffer account_id, RustBuffer provider, RustBuffer token, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SYNC_CURSOR
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SYNC_CURSOR
+uint64_t uniffi_sharely_ffi_fn_method_sharelyclient_sync_cursor(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_VERIFY_CONTACT
@@ -750,6 +840,12 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_accept_clipboard(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_ACCEPT_SYNC_OP
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_ACCEPT_SYNC_OP
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_accept_sync_op(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_ADD_CONTACT
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_ADD_CONTACT
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_add_contact(void
@@ -780,15 +876,39 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_clipboard_sync_enabled
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_COMPACT_DOCUMENT
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_COMPACT_DOCUMENT
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_compact_document(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_CREATE_FILE_SHARE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_CREATE_FILE_SHARE
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_create_file_share(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_CREATE_FOLDER
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_CREATE_FOLDER
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_create_folder(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_CREATE_NOTE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_CREATE_NOTE
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_create_note(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_CREATE_RECIPIENT_GROUP
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_CREATE_RECIPIENT_GROUP
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_create_recipient_group(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_DELETE_DOCUMENT
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_DELETE_DOCUMENT
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_delete_document(void
     
 );
 #endif
@@ -810,6 +930,18 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_discover_peers(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_DOCUMENT_LAST_SEQ
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_DOCUMENT_LAST_SEQ
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_document_last_seq(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_FOLDER_FILES
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_FOLDER_FILES
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_folder_files(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_GET_ENTITLEMENT
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_GET_ENTITLEMENT
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_get_entitlement(void
@@ -828,6 +960,12 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_list_contacts(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_LIST_DOCUMENTS
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_LIST_DOCUMENTS
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_list_documents(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_LIST_RECIPIENT_GROUPS
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_LIST_RECIPIENT_GROUPS
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_list_recipient_groups(void
@@ -840,9 +978,21 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_manage_url(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_MARK_SYNC_OP_POSTED
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_MARK_SYNC_OP_POSTED
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_mark_sync_op_posted(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_MISSING_RANGES
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_MISSING_RANGES
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_missing_ranges(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_NOTE_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_NOTE_TEXT
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_note_text(void
     
 );
 #endif
@@ -852,9 +1002,21 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_own_account(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_PENDING_SYNC_OPS
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_PENDING_SYNC_OPS
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_pending_sync_ops(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_PREPARE_LINK
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_PREPARE_LINK
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_prepare_link(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_PUT_FOLDER_FILES
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_PUT_FOLDER_FILES
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_put_folder_files(void
     
 );
 #endif
@@ -882,9 +1044,21 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_remove_contact(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_REMOVE_FOLDER_FILES
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_REMOVE_FOLDER_FILES
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_remove_folder_files(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_RENAME_CONTACT
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_RENAME_CONTACT
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_rename_contact(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_RENAME_DOCUMENT
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_RENAME_DOCUMENT
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_rename_document(void
     
 );
 #endif
@@ -918,15 +1092,39 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_set_clipboard_sync(voi
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SET_NOTE_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SET_NOTE_TEXT
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_set_note_text(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SET_OWN_CHAIN
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SET_OWN_CHAIN
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_set_own_chain(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SET_SYNC_CURSOR
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SET_SYNC_CURSOR
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_set_sync_cursor(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SPLICE_NOTE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SPLICE_NOTE
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_splice_note(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SUBMIT_PURCHASE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SUBMIT_PURCHASE
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_submit_purchase(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SYNC_CURSOR
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SYNC_CURSOR
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_sync_cursor(void
     
 );
 #endif

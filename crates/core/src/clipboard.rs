@@ -12,14 +12,12 @@
 //! writer by server order wins and stale or replayed items are ignored.
 
 use anyhow::{Context, Result, ensure};
-use crypto::chain::{DeviceSet, verify_chain, verify_extension};
 use crypto::keys::{DeviceKeys, DevicePublicKeys};
 use crypto::{decrypt_chunk, encrypt_chunk, random_key};
-use proto::{
-    ChainEntry, CipherId, ClipboardItem, ClipboardPayload, DeviceId, ShareHeader, ShareKind,
-};
+use proto::{CipherId, ClipboardItem, ClipboardPayload, DeviceId, ShareHeader, ShareKind};
 use zeroize::Zeroizing;
 
+pub use crate::account::UnknownSender;
 use crate::{ShareEngine, envelope, now};
 
 /// Largest clipboard content, text or a small image (spec: up to 1 MB).
@@ -43,72 +41,7 @@ pub struct Clip {
     pub seq: u64,
 }
 
-/// The item came from a device this one does not know as the account's. The cached
-/// chain may be out of date: refresh it with `set_own_chain` and offer the item again.
-#[derive(Debug)]
-pub struct UnknownSender;
-
-impl std::fmt::Display for UnknownSender {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("clipboard item is not from an active device of this account")
-    }
-}
-
-impl std::error::Error for UnknownSender {}
-
 impl ShareEngine {
-    /// Record the device chain of the account this device belongs to. The first call
-    /// accepts any valid chain listing this device; later calls must extend the cached
-    /// chain, so a revoked device cannot be brought back by an older chain.
-    pub fn set_own_chain(&self, me: &DeviceKeys, chain: &[ChainEntry]) -> Result<DeviceSet> {
-        let known = self
-            .store
-            .load_identity()?
-            .and_then(|identity| identity.user_id);
-        let set = match known {
-            Some(user_id) => {
-                let cached = self.store.load_device_chain(&user_id)?;
-                let set = verify_extension(&cached, chain).map_err(|error| {
-                    anyhow::anyhow!("chain does not extend the known chain: {error}")
-                })?;
-                ensure!(set.user_id == user_id, "chain belongs to another account");
-                set
-            }
-            None => {
-                verify_chain(chain).map_err(|error| anyhow::anyhow!("invalid chain: {error}"))?
-            }
-        };
-        let my_id = me.public().device_id();
-        ensure!(
-            set.public_keys(&my_id) == Some(me.public()),
-            "this device is not an active device of the account"
-        );
-        ensure!(
-            self.store.contact_for_device(&my_id)?.is_none(),
-            "this device is saved as someone's contact"
-        );
-        self.store.save_device_chain(&set.user_id, chain)?;
-        self.store.set_identity_user_id(&set.user_id)?;
-        Ok(set)
-    }
-
-    /// The verified device set of this device's own account, if it has joined one.
-    pub fn own_devices(&self) -> Result<Option<DeviceSet>> {
-        let Some(user_id) = self
-            .store
-            .load_identity()?
-            .and_then(|identity| identity.user_id)
-        else {
-            return Ok(None);
-        };
-        let chain = self.store.load_device_chain(&user_id)?;
-        if chain.is_empty() {
-            return Ok(None);
-        }
-        let set = verify_chain(&chain).map_err(|error| anyhow::anyhow!("stored chain: {error}"))?;
-        Ok(Some(set))
-    }
-
     /// The user's clipboard sync setting. Off until the user turns it on.
     pub fn clipboard_sync_enabled(&self) -> Result<bool> {
         Ok(self.store.setting(ENABLED)?.as_deref() == Some("true"))
@@ -254,7 +187,8 @@ fn check_mime(mime: &str) -> Result<()> {
 mod tests {
     use super::*;
     use crate::ShareEngine;
-    use crypto::chain::{append, device_record, genesis, possession_proof};
+    use crypto::chain::{append, device_record, genesis, possession_proof, verify_chain};
+    use proto::ChainEntry;
     use proto::ChainOp;
 
     struct Device {

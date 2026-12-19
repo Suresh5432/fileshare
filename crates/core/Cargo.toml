@@ -12,6 +12,7 @@ blake3 = { workspace = true }
 crypto = { path = "../crypto" }
 proto = { path = "../proto" }
 store = { path = "../store" }
+sync = { path = "../sync" }
 transport = { path = "../transport" }
 zeroize = { workspace = true }
 

@@ -541,6 +541,22 @@ fileprivate struct FfiConverterUInt64: FfiConverterPrimitive {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterInt64: FfiConverterPrimitive {
+    typealias FfiType = Int64
+    typealias SwiftType = Int64
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Int64 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: Int64, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterBool : FfiConverter {
     typealias FfiType = Int8
     typealias SwiftType = Bool
@@ -890,6 +906,12 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func acceptClipboard(seq: UInt64, item: Data) throws  -> ClipboardClip?
     
     /**
+     * Apply an op from `GET /v1/sync/docs/{doc_id}/ops` (its `seq` and hex-decoded
+     * `op`). Fails with `StaleAccountChain` when the sender is not in the cached chain.
+     */
+    func acceptSyncOp(docId: Data, seq: UInt64, item: Data) throws  -> SyncOpResult
+    
+    /**
      * Add a device as a contact from the 64-byte public key its `device_info`
      * shows. Set `verified` once the user compared fingerprints on both screens.
      */
@@ -909,15 +931,40 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      */
     func clipboardSyncEnabled() throws  -> Bool
     
+    /**
+     * Queue a snapshot that compacts the document's history on the server. Run it
+     * about monthly per document.
+     */
+    func compactDocument(docId: Data) throws 
+    
     func createFileShare(sourcePath: String, chunkSize: UInt32, shareId: Data) throws  -> ShareSummary
     
+    /**
+     * Create a synced folder; returns its document id.
+     */
+    func createFolder(title: String) throws  -> Data
+    
+    /**
+     * Create a synced note; returns its document id.
+     */
+    func createNote(title: String) throws  -> Data
+    
     func createRecipientGroup(name: String, deviceIds: [Data]) throws  -> RecipientGroupInfo
+    
+    /**
+     * Delete a document on every device of the account.
+     */
+    func deleteDocument(docId: Data) throws 
     
     func deleteRecipientGroup(groupId: Data) throws  -> Bool
     
     func deviceInfo()  -> DeviceInfo
     
     func discoverPeers(timeoutMs: UInt32) throws  -> [PeerInfo]
+    
+    func documentLastSeq(docId: Data) throws  -> UInt64
+    
+    func folderFiles(docId: Data) throws  -> [FolderFile]
     
     func getEntitlement(accountId: String) throws  -> EntitlementInfo?
     
@@ -928,11 +975,17 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     
     func listContacts() throws  -> [ContactInfo]
     
+    func listDocuments() throws  -> [DocumentSummary]
+    
     func listRecipientGroups() throws  -> [RecipientGroupInfo]
     
     func manageUrl(accountId: String) throws  -> String
     
+    func markSyncOpPosted(id: Int64) throws  -> Bool
+    
     func missingRanges(shareId: Data, chunkCount: UInt32) throws  -> [ChunkRange]
+    
+    func noteText(docId: Data) throws  -> String
     
     /**
      * The account this device belongs to, if it has joined one.
@@ -940,11 +993,22 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func ownAccount() throws  -> AccountInfo?
     
     /**
+     * Document ops waiting to be posted, oldest first. Post each, then call
+     * `mark_sync_op_posted` with its id.
+     */
+    func pendingSyncOps() throws  -> [SyncOpUpload]
+    
+    /**
      * Encrypt a file for the link id the server reserved, writing one chunk file per
      * chunk into `output_directory`, and build the link for `base_url` (the server's
      * origin). The key exists only inside the returned link.
      */
     func prepareLink(sourcePath: String, chunkSize: UInt32, linkId: Data, outputDirectory: String, baseUrl: String) throws  -> LinkPackage
+    
+    /**
+     * Add or replace files in a synced folder, as one edit.
+     */
+    func putFolderFiles(docId: Data, files: [FolderFile]) throws 
     
     func receiveFile(outputDirectory: String, deviceId: Data) throws  -> ShareSummary
     
@@ -960,7 +1024,14 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     
     func removeContact(contactId: Data) throws  -> Bool
     
+    /**
+     * Remove files from a synced folder, as one edit. Returns how many existed.
+     */
+    func removeFolderFiles(docId: Data, paths: [String]) throws  -> UInt32
+    
     func renameContact(contactId: Data, name: String) throws  -> ContactInfo
+    
+    func renameDocument(docId: Data, title: String) throws 
     
     /**
      * Save a device met in a transfer during this session as a contact.
@@ -983,13 +1054,35 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func setClipboardSync(enabled: Bool) throws 
     
     /**
+     * Replace a note's text. The difference is recorded as edits, so concurrent
+     * edits elsewhere in the text survive.
+     */
+    func setNoteText(docId: Data, text: String) throws 
+    
+    /**
      * Record the device chain of the account this device belongs to (entries as
      * `GET /v1/accounts/{user_id}/chain` returns them, hex-decoded). Later chains must
      * extend the stored one, so revoked devices stay revoked.
      */
     func setOwnChain(chain: [Data]) throws  -> AccountInfo
     
+    /**
+     * Store the `cursor` from `GET /v1/sync/changes` once its documents are fetched.
+     */
+    func setSyncCursor(cursor: UInt64) throws 
+    
+    /**
+     * Delete `delete` characters at `position` and insert `insert` there. Positions
+     * count Unicode scalar values.
+     */
+    func spliceNote(docId: Data, position: UInt64, delete: UInt64, insert: String) throws 
+    
     func submitPurchase(accountId: String, provider: String, token: String) throws  -> EntitlementInfo
+    
+    /**
+     * The `after` for `GET /v1/sync/changes`.
+     */
+    func syncCursor() throws  -> UInt64
     
     /**
      * Record that the user compared this contact's fingerprint on both screens.
@@ -1094,6 +1187,22 @@ open func acceptClipboard(seq: UInt64, item: Data)throws  -> ClipboardClip?  {
 }
     
     /**
+     * Apply an op from `GET /v1/sync/docs/{doc_id}/ops` (its `seq` and hex-decoded
+     * `op`). Fails with `StaleAccountChain` when the sender is not in the cached chain.
+     */
+open func acceptSyncOp(docId: Data, seq: UInt64, item: Data)throws  -> SyncOpResult  {
+    return try  FfiConverterTypeSyncOpResult_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_accept_sync_op(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(docId),
+        FfiConverterUInt64.lower(seq),
+        FfiConverterData.lower(item),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Add a device as a contact from the 64-byte public key its `device_info`
      * shows. Set `verified` once the user compared fingerprints on both screens.
      */
@@ -1153,6 +1262,19 @@ open func clipboardSyncEnabled()throws  -> Bool  {
 })
 }
     
+    /**
+     * Queue a snapshot that compacts the document's history on the server. Run it
+     * about monthly per document.
+     */
+open func compactDocument(docId: Data)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_compact_document(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(docId),uniffiCallStatus
+    )
+}
+}
+    
 open func createFileShare(sourcePath: String, chunkSize: UInt32, shareId: Data)throws  -> ShareSummary  {
     return try  FfiConverterTypeShareSummary_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
@@ -1161,6 +1283,32 @@ open func createFileShare(sourcePath: String, chunkSize: UInt32, shareId: Data)t
         FfiConverterString.lower(sourcePath),
         FfiConverterUInt32.lower(chunkSize),
         FfiConverterData.lower(shareId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Create a synced folder; returns its document id.
+     */
+open func createFolder(title: String)throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_create_folder(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(title),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Create a synced note; returns its document id.
+     */
+open func createNote(title: String)throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_create_note(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(title),uniffiCallStatus
     )
 })
 }
@@ -1174,6 +1322,18 @@ open func createRecipientGroup(name: String, deviceIds: [Data])throws  -> Recipi
         FfiConverterSequenceData.lower(deviceIds),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Delete a document on every device of the account.
+     */
+open func deleteDocument(docId: Data)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_delete_document(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(docId),uniffiCallStatus
+    )
+}
 }
     
 open func deleteRecipientGroup(groupId: Data)throws  -> Bool  {
@@ -1201,6 +1361,26 @@ open func discoverPeers(timeoutMs: UInt32)throws  -> [PeerInfo]  {
     uniffi_sharely_ffi_fn_method_sharelyclient_discover_peers(
             self.uniffiCloneHandle(),
         FfiConverterUInt32.lower(timeoutMs),uniffiCallStatus
+    )
+})
+}
+    
+open func documentLastSeq(docId: Data)throws  -> UInt64  {
+    return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_document_last_seq(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(docId),uniffiCallStatus
+    )
+})
+}
+    
+open func folderFiles(docId: Data)throws  -> [FolderFile]  {
+    return try  FfiConverterSequenceTypeFolderFile.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_folder_files(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(docId),uniffiCallStatus
     )
 })
 }
@@ -1238,6 +1418,15 @@ open func listContacts()throws  -> [ContactInfo]  {
 })
 }
     
+open func listDocuments()throws  -> [DocumentSummary]  {
+    return try  FfiConverterSequenceTypeDocumentSummary.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_list_documents(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
 open func listRecipientGroups()throws  -> [RecipientGroupInfo]  {
     return try  FfiConverterSequenceTypeRecipientGroupInfo.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
@@ -1257,6 +1446,16 @@ open func manageUrl(accountId: String)throws  -> String  {
 })
 }
     
+open func markSyncOpPosted(id: Int64)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_mark_sync_op_posted(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(id),uniffiCallStatus
+    )
+})
+}
+    
 open func missingRanges(shareId: Data, chunkCount: UInt32)throws  -> [ChunkRange]  {
     return try  FfiConverterSequenceTypeChunkRange.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
@@ -1268,6 +1467,16 @@ open func missingRanges(shareId: Data, chunkCount: UInt32)throws  -> [ChunkRange
 })
 }
     
+open func noteText(docId: Data)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_note_text(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(docId),uniffiCallStatus
+    )
+})
+}
+    
     /**
      * The account this device belongs to, if it has joined one.
      */
@@ -1275,6 +1484,19 @@ open func ownAccount()throws  -> AccountInfo?  {
     return try  FfiConverterOptionTypeAccountInfo.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
     uniffi_sharely_ffi_fn_method_sharelyclient_own_account(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Document ops waiting to be posted, oldest first. Post each, then call
+     * `mark_sync_op_posted` with its id.
+     */
+open func pendingSyncOps()throws  -> [SyncOpUpload]  {
+    return try  FfiConverterSequenceTypeSyncOpUpload.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_pending_sync_ops(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -1297,6 +1519,19 @@ open func prepareLink(sourcePath: String, chunkSize: UInt32, linkId: Data, outpu
         FfiConverterString.lower(baseUrl),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Add or replace files in a synced folder, as one edit.
+     */
+open func putFolderFiles(docId: Data, files: [FolderFile])throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_put_folder_files(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(docId),
+        FfiConverterSequenceTypeFolderFile.lower(files),uniffiCallStatus
+    )
+}
 }
     
 open func receiveFile(outputDirectory: String, deviceId: Data)throws  -> ShareSummary  {
@@ -1347,6 +1582,20 @@ open func removeContact(contactId: Data)throws  -> Bool  {
 })
 }
     
+    /**
+     * Remove files from a synced folder, as one edit. Returns how many existed.
+     */
+open func removeFolderFiles(docId: Data, paths: [String])throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_remove_folder_files(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(docId),
+        FfiConverterSequenceString.lower(paths),uniffiCallStatus
+    )
+})
+}
+    
 open func renameContact(contactId: Data, name: String)throws  -> ContactInfo  {
     return try  FfiConverterTypeContactInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
@@ -1356,6 +1605,16 @@ open func renameContact(contactId: Data, name: String)throws  -> ContactInfo  {
         FfiConverterString.lower(name),uniffiCallStatus
     )
 })
+}
+    
+open func renameDocument(docId: Data, title: String)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_rename_document(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(docId),
+        FfiConverterString.lower(title),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -1428,6 +1687,20 @@ open func setClipboardSync(enabled: Bool)throws   {try rustCallWithError(FfiConv
 }
     
     /**
+     * Replace a note's text. The difference is recorded as edits, so concurrent
+     * edits elsewhere in the text survive.
+     */
+open func setNoteText(docId: Data, text: String)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_set_note_text(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(docId),
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+}
+}
+    
+    /**
      * Record the device chain of the account this device belongs to (entries as
      * `GET /v1/accounts/{user_id}/chain` returns them, hex-decoded). Later chains must
      * extend the stored one, so revoked devices stay revoked.
@@ -1442,6 +1715,34 @@ open func setOwnChain(chain: [Data])throws  -> AccountInfo  {
 })
 }
     
+    /**
+     * Store the `cursor` from `GET /v1/sync/changes` once its documents are fetched.
+     */
+open func setSyncCursor(cursor: UInt64)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_set_sync_cursor(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(cursor),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Delete `delete` characters at `position` and insert `insert` there. Positions
+     * count Unicode scalar values.
+     */
+open func spliceNote(docId: Data, position: UInt64, delete: UInt64, insert: String)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_splice_note(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(docId),
+        FfiConverterUInt64.lower(position),
+        FfiConverterUInt64.lower(delete),
+        FfiConverterString.lower(insert),uniffiCallStatus
+    )
+}
+}
+    
 open func submitPurchase(accountId: String, provider: String, token: String)throws  -> EntitlementInfo  {
     return try  FfiConverterTypeEntitlementInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
@@ -1450,6 +1751,18 @@ open func submitPurchase(accountId: String, provider: String, token: String)thro
         FfiConverterString.lower(accountId),
         FfiConverterString.lower(provider),
         FfiConverterString.lower(token),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The `after` for `GET /v1/sync/changes`.
+     */
+open func syncCursor()throws  -> UInt64  {
+    return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_sync_cursor(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -1979,6 +2292,74 @@ public func FfiConverterTypeDeviceInfo_lift(_ buf: RustBuffer) throws -> DeviceI
 }
 
 
+public struct DocumentSummary: Equatable, Hashable {
+    public var docId: Data
+    public var kind: DocumentKind
+    public var title: String
+    /**
+     * The `after` for `GET /v1/sync/docs/{doc_id}/ops`.
+     */
+    public var lastOpSeq: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(docId: Data, kind: DocumentKind, title: String, 
+        /**
+         * The `after` for `GET /v1/sync/docs/{doc_id}/ops`.
+         */lastOpSeq: UInt64) {
+        self.docId = docId
+        self.kind = kind
+        self.title = title
+        self.lastOpSeq = lastOpSeq
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DocumentSummary: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDocumentSummary: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DocumentSummary {
+        return
+            try DocumentSummary(
+                docId: FfiConverterData.read(from: &buf), 
+                kind: FfiConverterTypeDocumentKind.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                lastOpSeq: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DocumentSummary, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.docId, into: &buf)
+        FfiConverterTypeDocumentKind.write(value.kind, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterUInt64.write(value.lastOpSeq, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDocumentSummary_lift(_ buf: RustBuffer) throws -> DocumentSummary {
+    return try FfiConverterTypeDocumentSummary.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDocumentSummary_lower(_ value: DocumentSummary) -> RustBuffer {
+    return FfiConverterTypeDocumentSummary.lower(value)
+}
+
+
 public struct EntitlementInfo: Equatable, Hashable {
     public var planId: String
     public var mailboxShareBytes: UInt64
@@ -2054,6 +2435,93 @@ public func FfiConverterTypeEntitlementInfo_lift(_ buf: RustBuffer) throws -> En
 #endif
 @Sendable public func FfiConverterTypeEntitlementInfo_lower(_ value: EntitlementInfo) -> RustBuffer {
     return FfiConverterTypeEntitlementInfo.lower(value)
+}
+
+
+/**
+ * One file in a synced folder; its body moves as an ordinary share.
+ */
+public struct FolderFile: Equatable, Hashable {
+    /**
+     * Relative, `/`-separated.
+     */
+    public var path: String
+    public var size: UInt64
+    /**
+     * BLAKE3 of the file's contents, 32 bytes.
+     */
+    public var contentHash: Data
+    /**
+     * The share carrying the body, once sent.
+     */
+    public var shareId: Data?
+    public var modified: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Relative, `/`-separated.
+         */path: String, size: UInt64, 
+        /**
+         * BLAKE3 of the file's contents, 32 bytes.
+         */contentHash: Data, 
+        /**
+         * The share carrying the body, once sent.
+         */shareId: Data?, modified: UInt64) {
+        self.path = path
+        self.size = size
+        self.contentHash = contentHash
+        self.shareId = shareId
+        self.modified = modified
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FolderFile: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFolderFile: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FolderFile {
+        return
+            try FolderFile(
+                path: FfiConverterString.read(from: &buf), 
+                size: FfiConverterUInt64.read(from: &buf), 
+                contentHash: FfiConverterData.read(from: &buf), 
+                shareId: FfiConverterOptionData.read(from: &buf), 
+                modified: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FolderFile, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.path, into: &buf)
+        FfiConverterUInt64.write(value.size, into: &buf)
+        FfiConverterData.write(value.contentHash, into: &buf)
+        FfiConverterOptionData.write(value.shareId, into: &buf)
+        FfiConverterUInt64.write(value.modified, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFolderFile_lift(_ buf: RustBuffer) throws -> FolderFile {
+    return try FfiConverterTypeFolderFile.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFolderFile_lower(_ value: FolderFile) -> RustBuffer {
+    return FfiConverterTypeFolderFile.lower(value)
 }
 
 
@@ -2499,6 +2967,159 @@ public func FfiConverterTypeShareSummary_lift(_ buf: RustBuffer) throws -> Share
 }
 
 
+/**
+ * A document op waiting to be posted.
+ */
+public struct SyncOpUpload: Equatable, Hashable {
+    public var id: Int64
+    public var docId: Data
+    /**
+     * Body of `POST /v1/sync/docs/{doc_id}/ops`.
+     */
+    public var item: Data
+    /**
+     * For a snapshot, add `?snapshot_through=` with this value.
+     */
+    public var snapshotThrough: UInt64?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: Int64, docId: Data, 
+        /**
+         * Body of `POST /v1/sync/docs/{doc_id}/ops`.
+         */item: Data, 
+        /**
+         * For a snapshot, add `?snapshot_through=` with this value.
+         */snapshotThrough: UInt64?) {
+        self.id = id
+        self.docId = docId
+        self.item = item
+        self.snapshotThrough = snapshotThrough
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SyncOpUpload: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSyncOpUpload: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SyncOpUpload {
+        return
+            try SyncOpUpload(
+                id: FfiConverterInt64.read(from: &buf), 
+                docId: FfiConverterData.read(from: &buf), 
+                item: FfiConverterData.read(from: &buf), 
+                snapshotThrough: FfiConverterOptionUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SyncOpUpload, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.id, into: &buf)
+        FfiConverterData.write(value.docId, into: &buf)
+        FfiConverterData.write(value.item, into: &buf)
+        FfiConverterOptionUInt64.write(value.snapshotThrough, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSyncOpUpload_lift(_ buf: RustBuffer) throws -> SyncOpUpload {
+    return try FfiConverterTypeSyncOpUpload.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeSyncOpUpload_lower(_ value: SyncOpUpload) -> RustBuffer {
+    return FfiConverterTypeSyncOpUpload.lower(value)
+}
+
+
+
+public enum DocumentKind: Equatable, Hashable {
+    
+    case note
+    case folder
+    /**
+     * The op that created it has not arrived yet.
+     */
+    case pending
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension DocumentKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDocumentKind: FfiConverterRustBuffer {
+    typealias SwiftType = DocumentKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DocumentKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .note
+        
+        case 2: return .folder
+        
+        case 3: return .pending
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: DocumentKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .note:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .folder:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .pending:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDocumentKind_lift(_ buf: RustBuffer) throws -> DocumentKind {
+    return try FfiConverterTypeDocumentKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDocumentKind_lower(_ value: DocumentKind) -> RustBuffer {
+    return FfiConverterTypeDocumentKind.lower(value)
+}
+
+
+
 public 
 enum SharelyError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
@@ -2586,6 +3207,85 @@ public func FfiConverterTypeSharelyError_lift(_ buf: RustBuffer) throws -> Share
 @Sendable public func FfiConverterTypeSharelyError_lower(_ value: SharelyError) -> RustBuffer {
     return FfiConverterTypeSharelyError.lower(value)
 }
+
+
+
+public enum SyncOpResult: Equatable, Hashable {
+    
+    case applied
+    case alreadyApplied
+    /**
+     * Unusable here and recorded as seen; a later snapshot carries its changes.
+     */
+    case skipped(reason: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension SyncOpResult: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSyncOpResult: FfiConverterRustBuffer {
+    typealias SwiftType = SyncOpResult
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SyncOpResult {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .applied
+        
+        case 2: return .alreadyApplied
+        
+        case 3: return .skipped(reason: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: SyncOpResult, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .applied:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .alreadyApplied:
+            writeInt(&buf, Int32(2))
+        
+        
+        case let .skipped(reason):
+            writeInt(&buf, Int32(3))
+            FfiConverterString.write(reason, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSyncOpResult_lift(_ buf: RustBuffer) throws -> SyncOpResult {
+    return try FfiConverterTypeSyncOpResult.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeSyncOpResult_lower(_ value: SyncOpResult) -> RustBuffer {
+    return FfiConverterTypeSyncOpResult.lower(value)
+}
+
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -2908,6 +3608,56 @@ fileprivate struct FfiConverterSequenceTypeContactInfo: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeDocumentSummary: FfiConverterRustBuffer {
+    typealias SwiftType = [DocumentSummary]
+
+    public static func write(_ value: [DocumentSummary], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDocumentSummary.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DocumentSummary] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DocumentSummary]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDocumentSummary.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFolderFile: FfiConverterRustBuffer {
+    typealias SwiftType = [FolderFile]
+
+    public static func write(_ value: [FolderFile], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFolderFile.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FolderFile] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FolderFile]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFolderFile.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypePeerInfo: FfiConverterRustBuffer {
     typealias SwiftType = [PeerInfo]
 
@@ -2980,6 +3730,31 @@ fileprivate struct FfiConverterSequenceTypeRecipientStatusInfo: FfiConverterRust
     }
 }
 
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeSyncOpUpload: FfiConverterRustBuffer {
+    typealias SwiftType = [SyncOpUpload]
+
+    public static func write(_ value: [SyncOpUpload], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSyncOpUpload.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SyncOpUpload] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SyncOpUpload]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSyncOpUpload.read(from: &buf))
+        }
+        return seq
+    }
+}
+
 private enum InitializationResult {
     case ok
     case contractVersionMismatch
@@ -3004,6 +3779,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_accept_clipboard() != 60674) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_accept_sync_op() != 53908) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_add_contact() != 3212) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -3019,10 +3797,22 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_clipboard_sync_enabled() != 26801) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_compact_document() != 21504) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_create_file_share() != 5277) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_create_folder() != 6565) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_create_note() != 14010) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_create_recipient_group() != 11997) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_delete_document() != 18628) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_delete_recipient_group() != 38560) {
@@ -3034,6 +3824,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_discover_peers() != 62047) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_document_last_seq() != 11257) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_folder_files() != 44137) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_get_entitlement() != 59537) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -3043,19 +3839,34 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_list_contacts() != 62955) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_list_documents() != 14833) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_list_recipient_groups() != 12419) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_manage_url() != 51543) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_mark_sync_op_posted() != 4557) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_missing_ranges() != 45079) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_note_text() != 41966) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_own_account() != 10211) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_pending_sync_ops() != 53609) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_prepare_link() != 49942) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_put_folder_files() != 24512) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file() != 41032) {
@@ -3070,7 +3881,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_remove_contact() != 38847) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_remove_folder_files() != 54914) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_rename_contact() != 32620) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_rename_document() != 62936) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_save_peer_as_contact() != 16061) {
@@ -3088,10 +3905,22 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_set_clipboard_sync() != 11621) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_set_note_text() != 6278) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_set_own_chain() != 38642) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_set_sync_cursor() != 29304) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_splice_note() != 391) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_submit_purchase() != 262) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_sync_cursor() != 22478) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_verify_contact() != 53965) {

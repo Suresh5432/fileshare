@@ -84,6 +84,57 @@ pub struct ClipboardClip {
     pub seq: u64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum DocumentKind {
+    Note,
+    Folder,
+    /// The op that created it has not arrived yet.
+    Pending,
+}
+
+#[derive(Debug, uniffi::Record)]
+pub struct DocumentSummary {
+    pub doc_id: Vec<u8>,
+    pub kind: DocumentKind,
+    pub title: String,
+    /// The `after` for `GET /v1/sync/docs/{doc_id}/ops`.
+    pub last_op_seq: u64,
+}
+
+/// One file in a synced folder; its body moves as an ordinary share.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FolderFile {
+    /// Relative, `/`-separated.
+    pub path: String,
+    pub size: u64,
+    /// BLAKE3 of the file's contents, 32 bytes.
+    pub content_hash: Vec<u8>,
+    /// The share carrying the body, once sent.
+    pub share_id: Option<Vec<u8>>,
+    pub modified: u64,
+}
+
+/// A document op waiting to be posted.
+#[derive(Debug, uniffi::Record)]
+pub struct SyncOpUpload {
+    pub id: i64,
+    pub doc_id: Vec<u8>,
+    /// Body of `POST /v1/sync/docs/{doc_id}/ops`.
+    pub item: Vec<u8>,
+    /// For a snapshot, add `?snapshot_through=` with this value.
+    pub snapshot_through: Option<u64>,
+}
+
+#[derive(Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum SyncOpResult {
+    Applied,
+    AlreadyApplied,
+    /// Unusable here and recorded as seen; a later snapshot carries its changes.
+    Skipped {
+        reason: String,
+    },
+}
+
 /// How a file splits for a share link, so the app can reserve the link
 /// (`POST /v1/links`) before encrypting.
 #[derive(Debug, uniffi::Record)]
@@ -494,13 +545,7 @@ impl SharelyClient {
         let engine = self.engine.lock().map_err(operation_error)?;
         let clip = engine
             .accept_clip(&self.device.keys, seq, &item)
-            .map_err(|error| {
-                if error.is::<sharely_core::clipboard::UnknownSender>() {
-                    SharelyError::StaleAccountChain(error.to_string())
-                } else {
-                    operation_error(error)
-                }
-            })?;
+            .map_err(chain_error)?;
         Ok(clip.map(|clip| ClipboardClip {
             mime: clip.mime,
             data: clip.data.to_vec(),
@@ -508,6 +553,210 @@ impl SharelyClient {
             created_at: clip.created_at,
             seq: clip.seq,
         }))
+    }
+
+    /// Create a synced note; returns its document id.
+    pub fn create_note(&self, title: String) -> Result<Vec<u8>, SharelyError> {
+        self.create_document(sharely_core::documents::DocKind::Note, &title)
+    }
+
+    /// Create a synced folder; returns its document id.
+    pub fn create_folder(&self, title: String) -> Result<Vec<u8>, SharelyError> {
+        self.create_document(sharely_core::documents::DocKind::Folder, &title)
+    }
+
+    pub fn list_documents(&self) -> Result<Vec<DocumentSummary>, SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        Ok(engine
+            .documents()
+            .map_err(operation_error)?
+            .into_iter()
+            .map(|info| DocumentSummary {
+                doc_id: info.doc_id.to_vec(),
+                kind: match info.kind {
+                    Some(sharely_core::documents::DocKind::Note) => DocumentKind::Note,
+                    Some(sharely_core::documents::DocKind::Folder) => DocumentKind::Folder,
+                    None => DocumentKind::Pending,
+                },
+                title: info.title,
+                last_op_seq: info.last_op_seq,
+            })
+            .collect())
+    }
+
+    pub fn rename_document(&self, doc_id: Vec<u8>, title: String) -> Result<(), SharelyError> {
+        self.edit_document(doc_id, |doc| doc.set_title(&title))
+    }
+
+    /// Delete a document on every device of the account.
+    pub fn delete_document(&self, doc_id: Vec<u8>) -> Result<(), SharelyError> {
+        let doc_id = id16(doc_id, "document id")?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine
+            .delete_document(&self.device.keys, &doc_id)
+            .map_err(operation_error)
+    }
+
+    /// Queue a snapshot that compacts the document's history on the server. Run it
+    /// about monthly per document.
+    pub fn compact_document(&self, doc_id: Vec<u8>) -> Result<(), SharelyError> {
+        let doc_id = id16(doc_id, "document id")?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine
+            .compact_document(&self.device.keys, &doc_id)
+            .map_err(operation_error)
+    }
+
+    pub fn note_text(&self, doc_id: Vec<u8>) -> Result<String, SharelyError> {
+        let doc_id = id16(doc_id, "document id")?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        let doc = engine.document(&doc_id).map_err(operation_error)?;
+        doc.text().map_err(operation_error)
+    }
+
+    /// Replace a note's text. The difference is recorded as edits, so concurrent
+    /// edits elsewhere in the text survive.
+    pub fn set_note_text(&self, doc_id: Vec<u8>, text: String) -> Result<(), SharelyError> {
+        self.edit_document(doc_id, |doc| doc.set_text(&text))
+    }
+
+    /// Delete `delete` characters at `position` and insert `insert` there. Positions
+    /// count Unicode scalar values.
+    pub fn splice_note(
+        &self,
+        doc_id: Vec<u8>,
+        position: u64,
+        delete: u64,
+        insert: String,
+    ) -> Result<(), SharelyError> {
+        let position = usize::try_from(position).map_err(operation_error)?;
+        let delete = usize::try_from(delete).map_err(operation_error)?;
+        self.edit_document(doc_id, |doc| doc.splice_text(position, delete, &insert))
+    }
+
+    pub fn folder_files(&self, doc_id: Vec<u8>) -> Result<Vec<FolderFile>, SharelyError> {
+        let doc_id = id16(doc_id, "document id")?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        let doc = engine.document(&doc_id).map_err(operation_error)?;
+        Ok(doc
+            .files()
+            .map_err(operation_error)?
+            .into_iter()
+            .map(|(path, entry)| FolderFile {
+                path,
+                size: entry.size,
+                content_hash: entry.content_hash.to_vec(),
+                share_id: entry.share_id.map(|id| id.to_vec()),
+                modified: entry.modified,
+            })
+            .collect())
+    }
+
+    /// Add or replace files in a synced folder, as one edit.
+    pub fn put_folder_files(
+        &self,
+        doc_id: Vec<u8>,
+        files: Vec<FolderFile>,
+    ) -> Result<(), SharelyError> {
+        let entries = files
+            .into_iter()
+            .map(|file| {
+                let content_hash: [u8; 32] = file.content_hash.try_into().map_err(|_| {
+                    SharelyError::Operation("content hash must be exactly 32 bytes".into())
+                })?;
+                let share_id = file.share_id.map(|id| id16(id, "share id")).transpose()?;
+                Ok((
+                    file.path,
+                    sharely_core::documents::FileEntry {
+                        size: file.size,
+                        content_hash,
+                        share_id,
+                        modified: file.modified,
+                    },
+                ))
+            })
+            .collect::<Result<Vec<_>, SharelyError>>()?;
+        self.edit_document(doc_id, |doc| {
+            for (path, entry) in &entries {
+                doc.put_file(path, entry)?;
+            }
+            Ok(())
+        })
+    }
+
+    /// Remove files from a synced folder, as one edit. Returns how many existed.
+    pub fn remove_folder_files(
+        &self,
+        doc_id: Vec<u8>,
+        paths: Vec<String>,
+    ) -> Result<u32, SharelyError> {
+        self.edit_document(doc_id, |doc| {
+            let mut removed = 0;
+            for path in &paths {
+                removed += u32::from(doc.remove_file(path)?);
+            }
+            Ok(removed)
+        })
+    }
+
+    /// Document ops waiting to be posted, oldest first. Post each, then call
+    /// `mark_sync_op_posted` with its id.
+    pub fn pending_sync_ops(&self) -> Result<Vec<SyncOpUpload>, SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        Ok(engine
+            .pending_sync_ops()
+            .map_err(operation_error)?
+            .into_iter()
+            .map(|op| SyncOpUpload {
+                id: op.id,
+                doc_id: op.doc_id.to_vec(),
+                item: op.item,
+                snapshot_through: op.snapshot_through,
+            })
+            .collect())
+    }
+
+    pub fn mark_sync_op_posted(&self, id: i64) -> Result<bool, SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine.mark_sync_op_posted(id).map_err(operation_error)
+    }
+
+    /// Apply an op from `GET /v1/sync/docs/{doc_id}/ops` (its `seq` and hex-decoded
+    /// `op`). Fails with `StaleAccountChain` when the sender is not in the cached chain.
+    pub fn accept_sync_op(
+        &self,
+        doc_id: Vec<u8>,
+        seq: u64,
+        item: Vec<u8>,
+    ) -> Result<SyncOpResult, SharelyError> {
+        let doc_id = id16(doc_id, "document id")?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        let outcome = engine
+            .accept_sync_op(&self.device.keys, &doc_id, seq, &item)
+            .map_err(chain_error)?;
+        Ok(match outcome {
+            sharely_core::documents::OpOutcome::Applied => SyncOpResult::Applied,
+            sharely_core::documents::OpOutcome::AlreadyApplied => SyncOpResult::AlreadyApplied,
+            sharely_core::documents::OpOutcome::Skipped(reason) => SyncOpResult::Skipped { reason },
+        })
+    }
+
+    pub fn document_last_seq(&self, doc_id: Vec<u8>) -> Result<u64, SharelyError> {
+        let doc_id = id16(doc_id, "document id")?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine.document_last_seq(&doc_id).map_err(operation_error)
+    }
+
+    /// The `after` for `GET /v1/sync/changes`.
+    pub fn sync_cursor(&self) -> Result<u64, SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine.sync_cursor().map_err(operation_error)
+    }
+
+    /// Store the `cursor` from `GET /v1/sync/changes` once its documents are fetched.
+    pub fn set_sync_cursor(&self, cursor: u64) -> Result<(), SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine.set_sync_cursor(cursor).map_err(operation_error)
     }
 
     /// Chunk count and ciphertext size of a file for a share link.
@@ -910,6 +1159,41 @@ fn account_info(set: &crypto::chain::DeviceSet, me: &LocalDevice) -> AccountInfo
                 is_this_device: device.device_id == my_id,
             })
             .collect(),
+    }
+}
+
+impl SharelyClient {
+    fn create_document(
+        &self,
+        kind: sharely_core::documents::DocKind,
+        title: &str,
+    ) -> Result<Vec<u8>, SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine
+            .create_document(&self.device.keys, kind, title)
+            .map(|doc_id| doc_id.to_vec())
+            .map_err(operation_error)
+    }
+
+    fn edit_document<T>(
+        &self,
+        doc_id: Vec<u8>,
+        edit: impl FnOnce(&mut sharely_core::documents::Document) -> anyhow::Result<T>,
+    ) -> Result<T, SharelyError> {
+        let doc_id = id16(doc_id, "document id")?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine
+            .edit_document(&self.device.keys, &doc_id, edit)
+            .map_err(operation_error)
+    }
+}
+
+/// `StaleAccountChain` for items from devices missing from the cached chain.
+fn chain_error(error: anyhow::Error) -> SharelyError {
+    if error.is::<sharely_core::account::UnknownSender>() {
+        SharelyError::StaleAccountChain(error.to_string())
+    } else {
+        operation_error(error)
     }
 }
 
@@ -1339,6 +1623,97 @@ mod tests {
             Err(SharelyError::StaleAccountChain(_))
         ));
         assert_eq!(phone.clipboard_last_seq().unwrap(), 4);
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn notes_and_folders_sync_between_two_devices() {
+        let directory =
+            std::env::temp_dir().join(format!("sharely-ffi-docs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let open = |name: &str| {
+            SharelyClient::new(directory.join(name).to_string_lossy().into_owned()).unwrap()
+        };
+        let (laptop, phone) = (open("laptop.sqlite"), open("phone.sqlite"));
+        assert!(laptop.create_note("x".into()).is_err(), "needs an account");
+        let mut chain = vec![crypto::chain::genesis(&laptop.device.keys, "laptop", 1).unwrap()];
+        let user_id = crypto::chain::verify_chain(&chain).unwrap().user_id;
+        let record = crypto::chain::device_record(&phone.device.keys, "phone");
+        let possession =
+            crypto::chain::possession_proof(&phone.device.keys, &user_id, &record).unwrap();
+        let op = proto::ChainOp::Add {
+            device: record,
+            possession,
+        };
+        chain.push(crypto::chain::append(&chain, &laptop.device.keys, op, 2).unwrap());
+        let encoded: Vec<Vec<u8>> = chain.iter().map(|e| proto::encode(e).unwrap()).collect();
+        laptop.set_own_chain(encoded.clone()).unwrap();
+        phone.set_own_chain(encoded).unwrap();
+
+        let note = laptop.create_note("Groceries".into()).unwrap();
+        laptop.set_note_text(note.clone(), "milk".into()).unwrap();
+        laptop
+            .splice_note(note.clone(), 4, 0, ", eggs".into())
+            .unwrap();
+        let folder = laptop.create_folder("Photos".into()).unwrap();
+        let file = FolderFile {
+            path: "a/b.jpg".into(),
+            size: 3,
+            content_hash: vec![1; 32],
+            share_id: Some(vec![2; 16]),
+            modified: 5,
+        };
+        laptop
+            .put_folder_files(folder.clone(), vec![file.clone()])
+            .unwrap();
+        assert!(
+            laptop
+                .put_folder_files(
+                    folder.clone(),
+                    vec![FolderFile {
+                        content_hash: vec![1],
+                        ..file.clone()
+                    }]
+                )
+                .is_err()
+        );
+
+        // The app's upload and download loop, with the server's numbering.
+        let mut seq = 0;
+        for op in laptop.pending_sync_ops().unwrap() {
+            seq += 1;
+            let result = phone.accept_sync_op(op.doc_id, seq, op.item).unwrap();
+            assert_eq!(result, SyncOpResult::Applied);
+            assert!(laptop.mark_sync_op_posted(op.id).unwrap());
+        }
+        assert!(laptop.pending_sync_ops().unwrap().is_empty());
+        assert_eq!(phone.note_text(note.clone()).unwrap(), "milk, eggs");
+        assert_eq!(phone.folder_files(folder.clone()).unwrap(), vec![file]);
+        let documents = phone.list_documents().unwrap();
+        assert_eq!(documents.len(), 2);
+        assert!(
+            documents
+                .iter()
+                .any(|d| d.kind == DocumentKind::Folder && d.title == "Photos")
+        );
+        assert_eq!(phone.document_last_seq(folder.clone()).unwrap(), seq);
+        assert_eq!(
+            phone
+                .remove_folder_files(folder.clone(), vec!["a/b.jpg".into(), "zz".into()])
+                .unwrap(),
+            1
+        );
+        phone
+            .rename_document(note.clone(), "Shopping".into())
+            .unwrap();
+        phone.compact_document(note.clone()).unwrap();
+        assert_eq!(phone.pending_sync_ops().unwrap().len(), 3);
+        phone.set_sync_cursor(42).unwrap();
+        assert_eq!(phone.sync_cursor().unwrap(), 42);
+        phone.delete_document(note.clone()).unwrap();
+        assert_eq!(phone.list_documents().unwrap().len(), 1);
+        assert!(phone.note_text(vec![1; 3]).is_err());
         let _ = std::fs::remove_dir_all(directory);
     }
 

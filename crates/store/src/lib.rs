@@ -408,6 +408,129 @@ impl Store {
         Ok(())
     }
 
+    /// A synced document's saved state and the newest server sequence applied.
+    pub fn load_sync_doc(&self, doc_id: &[u8; 16]) -> Result<Option<(Vec<u8>, u64)>> {
+        self.connection
+            .query_row(
+                "SELECT crdt_state, last_op_seq FROM sync_docs WHERE doc_id=?1",
+                params!(doc_id.as_slice()),
+                |row| Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, i64>(1)?)),
+            )
+            .optional()?
+            .map(|(state, seq)| Ok((state, u64::try_from(seq)?)))
+            .transpose()
+    }
+
+    pub fn save_sync_doc(&self, doc_id: &[u8; 16], state: &[u8], last_op_seq: u64) -> Result<()> {
+        self.connection.execute(
+            "INSERT INTO sync_docs (doc_id, crdt_state, last_op_seq) VALUES (?1, ?2, ?3)
+             ON CONFLICT(doc_id) DO UPDATE SET
+               crdt_state=excluded.crdt_state, last_op_seq=excluded.last_op_seq",
+            params!(doc_id.as_slice(), state, i64::try_from(last_op_seq)?),
+        )?;
+        Ok(())
+    }
+
+    /// Record that an op of this document could not be used here, so this device's
+    /// copy may lack changes and must never compact the server's history.
+    pub fn mark_sync_doc_skipped(&self, doc_id: &[u8; 16]) -> Result<()> {
+        self.connection.execute(
+            "UPDATE sync_docs SET skipped_ops = 1 WHERE doc_id=?1",
+            params!(doc_id.as_slice()),
+        )?;
+        Ok(())
+    }
+
+    pub fn sync_doc_skipped(&self, doc_id: &[u8; 16]) -> Result<bool> {
+        Ok(self
+            .connection
+            .query_row(
+                "SELECT skipped_ops FROM sync_docs WHERE doc_id=?1",
+                params!(doc_id.as_slice()),
+                |row| row.get::<_, i64>(0),
+            )
+            .optional()?
+            .is_some_and(|skipped| skipped != 0))
+    }
+
+    pub fn sync_doc_ids(&self) -> Result<Vec<[u8; 16]>> {
+        let mut statement = self
+            .connection
+            .prepare("SELECT doc_id FROM sync_docs ORDER BY doc_id")?;
+        let rows = statement.query_map([], |row| row.get::<_, Vec<u8>>(0))?;
+        rows.map(|id| {
+            id?.try_into()
+                .map_err(|_| anyhow::anyhow!("stored document id has the wrong length"))
+        })
+        .collect()
+    }
+
+    pub fn delete_sync_doc(&self, doc_id: &[u8; 16]) -> Result<()> {
+        let transaction = self.connection.unchecked_transaction()?;
+        transaction.execute(
+            "DELETE FROM sync_docs WHERE doc_id=?1",
+            params!(doc_id.as_slice()),
+        )?;
+        transaction.execute(
+            "DELETE FROM sync_outbox WHERE doc_id=?1",
+            params!(doc_id.as_slice()),
+        )?;
+        transaction.commit()?;
+        Ok(())
+    }
+
+    /// Queue a sealed op for upload; returns its outbox id.
+    pub fn queue_sync_op(
+        &self,
+        doc_id: &[u8; 16],
+        item: &[u8],
+        snapshot_through: Option<u64>,
+    ) -> Result<i64> {
+        self.connection.execute(
+            "INSERT INTO sync_outbox (doc_id, item, snapshot_through) VALUES (?1, ?2, ?3)",
+            params!(
+                doc_id.as_slice(),
+                item,
+                snapshot_through.map(i64::try_from).transpose()?
+            ),
+        )?;
+        Ok(self.connection.last_insert_rowid())
+    }
+
+    /// Ops waiting for upload, oldest first.
+    pub fn pending_sync_ops(&self) -> Result<Vec<PendingSyncOp>> {
+        let mut statement = self
+            .connection
+            .prepare("SELECT id, doc_id, item, snapshot_through FROM sync_outbox ORDER BY id")?;
+        let rows = statement.query_map([], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, Vec<u8>>(1)?,
+                row.get::<_, Vec<u8>>(2)?,
+                row.get::<_, Option<i64>>(3)?,
+            ))
+        })?;
+        rows.map(|row| {
+            let (id, doc_id, item, through) = row?;
+            Ok(PendingSyncOp {
+                id,
+                doc_id: doc_id
+                    .try_into()
+                    .map_err(|_| anyhow::anyhow!("stored document id has the wrong length"))?,
+                item,
+                snapshot_through: through.map(u64::try_from).transpose()?,
+            })
+        })
+        .collect()
+    }
+
+    pub fn remove_sync_op(&self, id: i64) -> Result<bool> {
+        Ok(self
+            .connection
+            .execute("DELETE FROM sync_outbox WHERE id=?1", params!(id))?
+            == 1)
+    }
+
     pub fn setting(&self, key: &str) -> Result<Option<String>> {
         Ok(self
             .connection
@@ -688,6 +811,25 @@ fn migrate(connection: &Connection) -> Result<()> {
         )?;
         transaction.commit()?;
     }
+    if version < 3 {
+        let transaction = connection.unchecked_transaction()?;
+        transaction.execute_batch(
+            "CREATE TABLE IF NOT EXISTS sync_docs (
+                 doc_id BLOB PRIMARY KEY,
+                 crdt_state BLOB NOT NULL,
+                 last_op_seq INTEGER NOT NULL DEFAULT 0,
+                 skipped_ops INTEGER NOT NULL DEFAULT 0
+             );
+             CREATE TABLE IF NOT EXISTS sync_outbox (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 doc_id BLOB NOT NULL,
+                 item BLOB NOT NULL,
+                 snapshot_through INTEGER
+             );
+             PRAGMA user_version = 3;",
+        )?;
+        transaction.commit()?;
+    }
     Ok(())
 }
 
@@ -755,6 +897,16 @@ impl Verification {
             other => anyhow::bail!("unknown verification {other:?}"),
         })
     }
+}
+
+/// A sealed document op waiting for upload.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingSyncOp {
+    pub id: i64,
+    pub doc_id: [u8; 16],
+    pub item: Vec<u8>,
+    /// Set for a snapshot: the server drops the document's ops up to this sequence.
+    pub snapshot_through: Option<u64>,
 }
 
 /// Someone this device sends to: one device, or an account whose devices come from
@@ -852,6 +1004,34 @@ mod tests {
         assert_eq!(store.setting("clipboard.enabled").unwrap(), None);
         store.set_setting("clipboard.enabled", "true").unwrap();
         store.set_setting("clipboard.enabled", "false").unwrap();
+
+        assert_eq!(store.load_sync_doc(&[1; 16]).unwrap(), None);
+        store.save_sync_doc(&[1; 16], b"state", 0).unwrap();
+        store.save_sync_doc(&[1; 16], b"newer", 7).unwrap();
+        assert_eq!(
+            store.load_sync_doc(&[1; 16]).unwrap(),
+            Some((b"newer".to_vec(), 7))
+        );
+        let first = store.queue_sync_op(&[1; 16], b"op", None).unwrap();
+        store.queue_sync_op(&[1; 16], b"snap", Some(7)).unwrap();
+        let pending = store.pending_sync_ops().unwrap();
+        assert_eq!(pending.len(), 2);
+        assert_eq!(
+            (pending[0].id, pending[1].snapshot_through),
+            (first, Some(7))
+        );
+        assert!(!store.sync_doc_skipped(&[1; 16]).unwrap());
+        store.mark_sync_doc_skipped(&[1; 16]).unwrap();
+        store.save_sync_doc(&[1; 16], b"later", 8).unwrap();
+        assert!(
+            store.sync_doc_skipped(&[1; 16]).unwrap(),
+            "kept across saves"
+        );
+        assert!(store.remove_sync_op(first).unwrap());
+        assert!(!store.remove_sync_op(first).unwrap());
+        assert_eq!(store.sync_doc_ids().unwrap(), vec![[1; 16]]);
+        store.delete_sync_doc(&[1; 16]).unwrap();
+        assert!(store.pending_sync_ops().unwrap().is_empty());
         assert_eq!(
             store.setting("clipboard.enabled").unwrap().as_deref(),
             Some("false")
