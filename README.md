@@ -97,6 +97,9 @@ gradle assembleDebug
 
 See `docs/android-transfers.md` for the transfer flow and current security limitations.
 
+Release and store materials are maintained under `docs/release/`, including listing,
+privacy disclosures, Android signing and the release checklist.
+
 ## Server
 
 The server requires PostgreSQL and applies its migrations at startup:

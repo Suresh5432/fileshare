@@ -444,6 +444,7 @@ pass:
   `docs/external-security-review.md`;
 - 1 GB LAN transfer and kill/resume pass; payment sandbox and provider reconciliation
   fixtures pass, and recorded fixtures exist for renew, cancel, refund and chargeback;
-- store review materials, privacy disclosures and the release signing process are complete;
+- store review materials and privacy disclosures pass review; the Android signing
+  package in `docs/release/ANDROID_SIGNING.md` and the release checklist are complete;
 - real-device matrix results are recorded and regressions found on devices are replayed in
   `core::sim`.
