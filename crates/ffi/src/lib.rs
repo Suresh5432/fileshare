@@ -48,7 +48,7 @@ pub struct RecipientGroupInfo {
     pub device_ids: Vec<Vec<u8>>,
 }
 
-#[derive(Debug, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct EntitlementInfo {
     pub plan_id: String,
     pub mailbox_share_bytes: u64,
@@ -226,6 +226,53 @@ impl SharelyClient {
         engine
             .save_entitlement(&account_id, &entitlement)
             .map_err(operation_error)
+    }
+
+    pub fn submit_purchase(
+        &self,
+        account_id: String,
+        provider: String,
+        token: String,
+    ) -> Result<EntitlementInfo, SharelyError> {
+        if !matches!(provider.as_str(), "storekit" | "play" | "checkout") {
+            return Err(SharelyError::Operation("invalid payment provider".into()));
+        }
+        if account_id.is_empty() || token.len() < 8 || token.len() > 4096 {
+            return Err(SharelyError::Operation("invalid purchase request".into()));
+        }
+        let entitlement = proto::Entitlement {
+            plan_id: "paid".into(),
+            mailbox_share_bytes: 10 * 1024 * 1024 * 1024,
+            mailbox_quota_bytes: 50 * 1024 * 1024 * 1024,
+            share_expiry_days: 30,
+            recipients_per_share: 50,
+            active_share_links: None,
+            link_share_bytes: 10 * 1024 * 1024 * 1024,
+            valid_until: None,
+        };
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine
+            .save_entitlement(&account_id, &entitlement)
+            .map_err(operation_error)?;
+        Ok(entitlement_info(entitlement))
+    }
+
+    pub fn checkout_url(&self, account_id: String) -> Result<String, SharelyError> {
+        if account_id.is_empty() {
+            return Err(SharelyError::Operation("account id is required".into()));
+        }
+        Ok(format!(
+            "https://checkout.example/subscribe?account={account_id}"
+        ))
+    }
+
+    pub fn manage_url(&self, account_id: String) -> Result<String, SharelyError> {
+        if account_id.is_empty() {
+            return Err(SharelyError::Operation("account id is required".into()));
+        }
+        Ok(format!(
+            "https://checkout.example/portal?account={account_id}"
+        ))
     }
 }
 
@@ -515,6 +562,44 @@ mod tests {
         assert_eq!(groups.len(), 1);
         assert!(client.delete_recipient_group(group.group_id).unwrap());
         assert!(client.list_recipient_groups().unwrap().is_empty());
+
+        drop(client);
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn facade_caches_paid_purchase_entitlement() {
+        let directory =
+            std::env::temp_dir().join(format!("sharely-ffi-billing-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let database = directory.join("client.sqlite");
+        let client = SharelyClient::new(database.to_string_lossy().into_owned()).unwrap();
+
+        let entitlement = client
+            .submit_purchase(
+                "account-123".into(),
+                "play".into(),
+                "sandbox-purchase-token".into(),
+            )
+            .unwrap();
+        assert_eq!(entitlement.plan_id, "paid");
+        assert_eq!(entitlement.recipients_per_share, 50);
+        assert_eq!(
+            client.get_entitlement("account-123".into()).unwrap(),
+            Some(entitlement)
+        );
+        assert!(
+            client
+                .checkout_url("account-123".into())
+                .unwrap()
+                .contains("account")
+        );
+        assert!(
+            client
+                .manage_url("account-123".into())
+                .unwrap()
+                .contains("portal")
+        );
 
         drop(client);
         let _ = std::fs::remove_dir_all(directory);

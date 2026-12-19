@@ -116,6 +116,18 @@ The private-beta mailbox API stores encrypted chunks under a share ID:
 - `PUT /v1/mailbox/shares/{share_id}/chunks/{chunk_index}` uploads ciphertext.
 - `GET /v1/mailbox/shares/{share_id}/chunks/{chunk_index}` downloads ciphertext.
 
+## Payments
+
+Phase 8 provides provider-neutral purchase and subscription scaffolding:
+
+- `POST /billing/purchases` submits a provider purchase token.
+- `POST /billing/checkout-session` returns a hosted checkout URL.
+- `POST /billing/portal-session` returns a subscription portal URL.
+- `POST /webhooks/{provider}` accepts idempotent provider events.
+
+StoreKit, Play Billing, and hosted checkout integrations are provider adapters;
+private-beta builds use test tokens and sandbox providers only.
+
 For a local container deployment with PostgreSQL:
 
 ```sh

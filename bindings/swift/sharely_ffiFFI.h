@@ -263,6 +263,11 @@ uint64_t uniffi_sharely_ffi_fn_constructor_sharelyclient_new(RustBuffer database
 void uniffi_sharely_ffi_fn_method_sharelyclient_cache_entitlement(uint64_t ptr, RustBuffer account_id, RustBuffer entitlement, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_CHECKOUT_URL
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_CHECKOUT_URL
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_checkout_url(uint64_t ptr, RustBuffer account_id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_CREATE_FILE_SHARE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_CREATE_FILE_SHARE
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_create_file_share(uint64_t ptr, RustBuffer source_path, uint32_t chunk_size, RustBuffer share_id, RustCallStatus *_Nonnull out_status
@@ -293,6 +298,11 @@ RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_get_entitlement(uint64_t p
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_list_recipient_groups(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_MANAGE_URL
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_MANAGE_URL
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_manage_url(uint64_t ptr, RustBuffer account_id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_MISSING_RANGES
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_MISSING_RANGES
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_missing_ranges(uint64_t ptr, RustBuffer share_id, uint32_t chunk_count, RustCallStatus *_Nonnull out_status
@@ -306,6 +316,11 @@ RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_receive_file(uint64_t ptr,
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SEND_FILE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SEND_FILE
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_send_file(uint64_t ptr, RustBuffer source_path, uint32_t chunk_size, RustBuffer share_id, RustBuffer peer_address, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SUBMIT_PURCHASE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SUBMIT_PURCHASE
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_submit_purchase(uint64_t ptr, RustBuffer account_id, RustBuffer provider, RustBuffer token, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_FFI_SHARELY_FFI_RUSTBUFFER_ALLOC
@@ -574,6 +589,12 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_cache_entitlement(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_CHECKOUT_URL
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_CHECKOUT_URL
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_checkout_url(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_CREATE_FILE_SHARE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_CREATE_FILE_SHARE
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_create_file_share(void
@@ -610,6 +631,12 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_list_recipient_groups(
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_MANAGE_URL
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_MANAGE_URL
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_manage_url(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_MISSING_RANGES
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_MISSING_RANGES
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_missing_ranges(void
@@ -625,6 +652,12 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SEND_FILE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SEND_FILE
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_send_file(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SUBMIT_PURCHASE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SUBMIT_PURCHASE
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_submit_purchase(void
     
 );
 #endif

@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity() {
         var peers by remember { mutableStateOf<List<PeerInfo>>(emptyList()) }
         var selectedPeer by remember { mutableStateOf<String?>(null) }
         var message by remember { mutableStateOf("Choose a file to send, or receive a file from a peer.") }
+        var planMessage by remember { mutableStateOf("Plan: Free") }
         var isWorking by remember { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
@@ -183,6 +184,22 @@ class MainActivity : ComponentActivity() {
                 Spacer(Modifier.height(12.dp))
                 CircularProgressIndicator()
             }
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = {
+                    val accountId = deviceAccountId()
+                    SharelyClient(databasePath()).use { client ->
+                        planMessage = client.getEntitlement(accountId)?.let {
+                            "Plan: ${it.planId}\nMailbox: ${it.mailboxQuotaBytes / 1_073_741_824} GB"
+                        } ?: "Plan: Free\nMailbox: 5 GB"
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Plan")
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(planMessage)
         }
     }
 
@@ -233,6 +250,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun databasePath() = File(filesDir, "sharely.sqlite").absolutePath
+
+    private fun deviceAccountId(): String {
+        val preferences = getSharedPreferences("sharely", Context.MODE_PRIVATE)
+        return preferences.getString("account_id", null) ?: UUID.randomUUID().toString().also { id ->
+            preferences.edit().putString("account_id", id).apply()
+        }
+    }
 
     private fun ByteArray.toHex(): String =
         joinToString("") { byte -> "%02x".format(byte) }
