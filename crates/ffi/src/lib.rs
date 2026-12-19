@@ -294,6 +294,8 @@ pub struct PeerInfo {
     /// choosing; the transfer itself checks the device again.
     pub name: Option<String>,
     pub is_own_device: bool,
+    /// The contact it belongs to, for a contact's device.
+    pub contact_id: Option<Vec<u8>>,
 }
 
 #[derive(Debug, uniffi::Record)]
@@ -884,7 +886,8 @@ impl SharelyClient {
                     device_id: peer.device_id.to_vec(),
                     address: peer.address.to_string(),
                     name: found.map(|device| device.name.clone()),
-                    is_own_device: found.is_some_and(|device| device.own),
+                    is_own_device: found.is_some_and(|device| device.contact_id.is_none()),
+                    contact_id: found.and_then(|device| device.contact_id.map(|id| id.to_vec())),
                 }
             })
             .collect())
@@ -1914,7 +1917,7 @@ impl SharelyClient {
                 known.push(NearbyDevice {
                     signing: record.signing_public,
                     name: record.name.clone(),
-                    own: true,
+                    contact_id: None,
                 });
             }
         }
@@ -1933,7 +1936,7 @@ impl SharelyClient {
                     } else {
                         contact.name.clone()
                     },
-                    own: false,
+                    contact_id: Some(contact.id),
                 });
             }
         }
@@ -1985,7 +1988,8 @@ fn recognise<'a>(
 struct NearbyDevice {
     signing: [u8; 32],
     name: String,
-    own: bool,
+    /// `None` for this account's own devices.
+    contact_id: Option<sharely_core::ContactId>,
 }
 
 enum ContactCode {
@@ -2613,7 +2617,7 @@ mod tests {
         let known = vec![NearbyDevice {
             signing: laptop.public().signing,
             name: "laptop".into(),
-            own: true,
+            contact_id: None,
         }];
         let challenge = [4u8; 16];
         let answer = |keys: &DeviceKeys, challenge: &[u8; 16], port: u16| transport::LanPeer {

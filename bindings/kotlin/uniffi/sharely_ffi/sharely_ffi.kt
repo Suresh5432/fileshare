@@ -5433,6 +5433,11 @@ data class PeerInfo (
     var `name`: kotlin.String?
     , 
     var `isOwnDevice`: kotlin.Boolean
+    , 
+    /**
+     * The contact it belongs to, for a contact's device.
+     */
+    var `contactId`: kotlin.ByteArray?
     
 ){
     
@@ -5453,6 +5458,7 @@ public object FfiConverterTypePeerInfo: FfiConverterRustBuffer<PeerInfo> {
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterOptionalByteArray.read(buf),
         )
     }
 
@@ -5460,7 +5466,8 @@ public object FfiConverterTypePeerInfo: FfiConverterRustBuffer<PeerInfo> {
             FfiConverterByteArray.allocationSize(value.`deviceId`) +
             FfiConverterString.allocationSize(value.`address`) +
             FfiConverterOptionalString.allocationSize(value.`name`) +
-            FfiConverterBoolean.allocationSize(value.`isOwnDevice`)
+            FfiConverterBoolean.allocationSize(value.`isOwnDevice`) +
+            FfiConverterOptionalByteArray.allocationSize(value.`contactId`)
     )
 
     override fun write(value: PeerInfo, buf: ByteBuffer) {
@@ -5468,6 +5475,7 @@ public object FfiConverterTypePeerInfo: FfiConverterRustBuffer<PeerInfo> {
             FfiConverterString.write(value.`address`, buf)
             FfiConverterOptionalString.write(value.`name`, buf)
             FfiConverterBoolean.write(value.`isOwnDevice`, buf)
+            FfiConverterOptionalByteArray.write(value.`contactId`, buf)
     }
 }
 

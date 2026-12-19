@@ -3815,6 +3815,10 @@ public struct PeerInfo: Equatable, Hashable {
      */
     public var name: String?
     public var isOwnDevice: Bool
+    /**
+     * The contact it belongs to, for a contact's device.
+     */
+    public var contactId: Data?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -3826,11 +3830,15 @@ public struct PeerInfo: Equatable, Hashable {
          * Who it is, when it proved to be one of this account's other devices or a
          * contact's device: the device name, or the contact's name. A hint for
          * choosing; the transfer itself checks the device again.
-         */name: String?, isOwnDevice: Bool) {
+         */name: String?, isOwnDevice: Bool, 
+        /**
+         * The contact it belongs to, for a contact's device.
+         */contactId: Data?) {
         self.deviceId = deviceId
         self.address = address
         self.name = name
         self.isOwnDevice = isOwnDevice
+        self.contactId = contactId
     }
 
     
@@ -3852,7 +3860,8 @@ public struct FfiConverterTypePeerInfo: FfiConverterRustBuffer {
                 deviceId: FfiConverterData.read(from: &buf), 
                 address: FfiConverterString.read(from: &buf), 
                 name: FfiConverterOptionString.read(from: &buf), 
-                isOwnDevice: FfiConverterBool.read(from: &buf)
+                isOwnDevice: FfiConverterBool.read(from: &buf), 
+                contactId: FfiConverterOptionData.read(from: &buf)
         )
     }
 
@@ -3861,6 +3870,7 @@ public struct FfiConverterTypePeerInfo: FfiConverterRustBuffer {
         FfiConverterString.write(value.address, into: &buf)
         FfiConverterOptionString.write(value.name, into: &buf)
         FfiConverterBool.write(value.isOwnDevice, into: &buf)
+        FfiConverterOptionData.write(value.contactId, into: &buf)
     }
 }
 
