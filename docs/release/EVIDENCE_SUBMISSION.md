@@ -18,6 +18,15 @@ files or private signing keys.
 6. Run `scripts/check-external-evidence-submission.sh`.
 7. Obtain independent launch-owner approval before changing blocked evidence status.
 
+An external executor may package repository handoff materials with:
+
+```sh
+scripts/build-external-evidence-packet.sh /protected/evidence
+```
+
+The packet excludes sensitive values only by convention: review it for secrets before
+sharing it, and never include keystores or credentials.
+
 ## Required attribution
 
 Every submitted evidence record must include:
