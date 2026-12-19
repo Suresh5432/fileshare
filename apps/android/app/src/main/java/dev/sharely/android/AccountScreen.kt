@@ -1,0 +1,204 @@
+package dev.sharely.android
+
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import uniffi.sharely_ffi.AccountDeviceInfo
+import uniffi.sharely_ffi.AccountInfo
+import uniffi.sharely_ffi.JoinRequestInfo
+
+@Composable
+fun AccountScreen(sharely: Sharely) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val state = rememberActionState()
+    var serverUrl by remember { mutableStateOf(sharely.serverUrl.orEmpty()) }
+    var account by remember { mutableStateOf<AccountInfo?>(null) }
+    var plan by remember { mutableStateOf<String?>(null) }
+    var fingerprint by remember { mutableStateOf("") }
+    var joinUserId by remember { mutableStateOf("") }
+    var joinRequest by remember { mutableStateOf<String?>(null) }
+    var approveText by remember { mutableStateOf("") }
+    var pending by remember { mutableStateOf<JoinRequestInfo?>(null) }
+    var removing by remember { mutableStateOf<AccountDeviceInfo?>(null) }
+
+    LaunchedEffect(Unit) {
+        runCatching { io { sharely.client.deviceInfo().fingerprint to sharely.client.ownAccount() } }
+            .onSuccess { (device, own) ->
+                fingerprint = device
+                account = own
+            }
+            .onFailure { state.show(it.userMessage(), error = true) }
+    }
+
+    ScreenColumn {
+        SectionTitle("Server")
+        OutlinedTextField(
+            value = serverUrl,
+            onValueChange = { serverUrl = it },
+            label = { Text("Server address") },
+            placeholder = { Text("https://sharely.example.org") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        WideButton("Save server", enabled = !state.busy && serverUrl.isNotBlank()) {
+            scope.perform(state, "Checking the address…") {
+                io { sharely.connect(serverUrl) }
+                "Server saved."
+            }
+        }
+        Text("This device's fingerprint: $fingerprint", style = MaterialTheme.typography.bodySmall)
+
+        val current = account
+        if (current == null) {
+            SectionTitle("Start")
+            Text("Create a new account with this device, or add this device to an account you already use.")
+            WideButton("Create account", enabled = !state.busy) {
+                scope.perform(state, "Creating the account…") {
+                    account = io { sharely.client.createAccount() }
+                    "Account created."
+                }
+            }
+            SectionTitle("Join an existing account")
+            Text("On a device already in the account, open Account and copy its account ID.")
+            OutlinedTextField(
+                value = joinUserId,
+                onValueChange = { joinUserId = it },
+                label = { Text("Account ID") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            WideButton("Make join request", enabled = !state.busy && joinUserId.isNotBlank()) {
+                scope.perform(state, "Preparing the request…") {
+                    val userId = joinUserId.hexToBytes() ?: error("The account ID should be 64 hexadecimal characters.")
+                    joinRequest = io { sharely.client.joinRequest(userId) }
+                    "Send this request to the other device and approve it there."
+                }
+            }
+            joinRequest?.let { request ->
+                InfoCard {
+                    Text("Join request", style = MaterialTheme.typography.titleSmall)
+                    Text(request, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                    Text("The other device will show this fingerprint: $fingerprint")
+                    Row {
+                        TextButton(onClick = { context.copyText("Sharely join request", request) }) { Text("Copy") }
+                        TextButton(onClick = { context.shareText(request) }) { Text("Share") }
+                    }
+                }
+                WideButton("I approved it — join", enabled = !state.busy) {
+                    scope.perform(state, "Joining…") {
+                        val userId = joinUserId.hexToBytes() ?: error("Invalid account ID.")
+                        account = io { sharely.client.joinAccount(userId) }
+                        joinRequest = null
+                        "This device joined the account."
+                    }
+                }
+            }
+        } else {
+            SectionTitle("Account")
+            val userIdHex = current.userId.toHex()
+            InfoCard {
+                Text("Account ID", style = MaterialTheme.typography.titleSmall)
+                Text(userIdHex, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { context.copyText("Sharely account ID", userIdHex) }) { Text("Copy") }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(enabled = !state.busy, onClick = {
+                    scope.perform(state, "Refreshing…") {
+                        account = io { sharely.client.refreshAccount() }
+                        "Device list is up to date."
+                    }
+                }) { Text("Refresh") }
+                TextButton(enabled = !state.busy, onClick = {
+                    scope.perform(state, "Loading the plan…") {
+                        val entitlement = io { sharely.client.fetchEntitlement() }
+                        plan = "Plan: ${entitlement.planId} · mailbox ${formatBytes(entitlement.mailboxQuotaBytes)}" +
+                            " · links ${entitlement.activeShareLinks?.toString() ?: "unlimited"}"
+                        null
+                    }
+                }) { Text("Show plan") }
+            }
+            plan?.let { Text(it) }
+
+            SectionTitle("Devices")
+            current.devices.forEach { device ->
+                InfoCard {
+                    Text(
+                        if (device.isThisDevice) "${device.name} (this device)" else device.name,
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(device.deviceId.toHex(), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                    if (!device.isThisDevice) {
+                        TextButton(enabled = !state.busy, onClick = { removing = device }) { Text("Remove") }
+                    }
+                }
+            }
+
+            SectionTitle("Add a device")
+            Text("On the new device, choose Join an existing account, then paste its request here.")
+            OutlinedTextField(
+                value = approveText,
+                onValueChange = {
+                    approveText = it
+                    pending = null
+                },
+                label = { Text("Join request") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            WideButton("Check request", enabled = !state.busy && approveText.isNotBlank()) {
+                scope.perform(state, "Reading the request…") {
+                    pending = io { sharely.client.describeJoinRequest(approveText.trim()) }
+                    "Compare the fingerprint with the new device's screen."
+                }
+            }
+            pending?.let { request ->
+                InfoCard {
+                    Text("Add “${request.name}”?", style = MaterialTheme.typography.titleSmall)
+                    Text("Fingerprint: ${request.fingerprint}")
+                    Text("Approve only if this matches the fingerprint on the new device.")
+                    WideButton("Fingerprints match — approve", enabled = !state.busy) {
+                        scope.perform(state, "Approving…") {
+                            account = io { sharely.client.approveDevice(approveText.trim()) }
+                            approveText = ""
+                            pending = null
+                            "Approved. On the new device, tap “I approved it — join”."
+                        }
+                    }
+                }
+            }
+        }
+        StatusLine(state)
+    }
+
+    removing?.let { device ->
+        ConfirmDialog(
+            title = "Remove ${device.name}?",
+            text = "It will no longer be able to sign in or receive anything sent after this. " +
+                "Files it already has stay on it.",
+            confirm = "Remove",
+            onConfirm = {
+                scope.perform(state, "Removing the device…") {
+                    account = io { sharely.client.revokeDevice(device.deviceId) }
+                    io { sharely.client.syncDocuments(0uL) }
+                    "${device.name} was removed."
+                }
+            },
+            onDismiss = { removing = null },
+        )
+    }
+}

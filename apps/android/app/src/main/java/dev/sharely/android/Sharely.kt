@@ -1,0 +1,121 @@
+package dev.sharely.android
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import uniffi.sharely_ffi.SharelyClient
+import uniffi.sharely_ffi.SharelyException
+import java.io.File
+import java.util.UUID
+
+/** Chunk size for uploads; well under the server's 16 MiB chunk limit. */
+const val CHUNK_SIZE: UInt = 1_048_576u
+
+/**
+ * The app's one client. Every call into it blocks, so call it through [io]. The
+ * server address is kept in preferences and connected on first use.
+ */
+class Sharely private constructor(private val context: Context) {
+    val client: SharelyClient by lazy {
+        SharelyClient(File(context.filesDir, "sharely.sqlite").absolutePath).also { client ->
+            serverUrl?.let { url -> runCatching { client.connectServer(url) } }
+        }
+    }
+
+    private val preferences = context.getSharedPreferences("sharely", Context.MODE_PRIVATE)
+
+    var serverUrl: String?
+        get() = preferences.getString("server_url", null)
+        private set(value) = preferences.edit().putString("server_url", value).apply()
+
+    /** Check and save the server address. Plain http works only for localhost. */
+    fun connect(url: String) {
+        client.connectServer(url.trim())
+        serverUrl = url.trim()
+    }
+
+    companion object {
+        @Volatile
+        private var instance: Sharely? = null
+
+        fun get(context: Context): Sharely =
+            instance ?: synchronized(this) {
+                instance ?: Sharely(context.applicationContext).also { instance = it }
+            }
+    }
+}
+
+/** Run a blocking client call off the main thread. */
+suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
+
+/** A message for the user from a failed call. */
+fun Throwable.userMessage(): String = when (this) {
+    is SharelyException.Network -> "Could not reach the server: ${message ?: "network error"}"
+    is SharelyException.StaleAccountChain -> "This device's account list is out of date. Refresh the account and try again."
+    else -> message ?: javaClass.simpleName
+}
+
+fun ByteArray.toHex(): String = joinToString("") { byte -> "%02x".format(byte) }
+
+fun String.hexToBytes(): ByteArray? {
+    val text = trim().lowercase()
+    if (text.length % 2 != 0 || text.any { it !in "0123456789abcdef" }) return null
+    return ByteArray(text.length / 2) { i -> text.substring(i * 2, i * 2 + 2).toInt(16).toByte() }
+}
+
+fun formatBytes(bytes: ULong): String {
+    val value = bytes.toDouble()
+    return when {
+        value >= 1_073_741_824 -> "%.1f GB".format(value / 1_073_741_824)
+        value >= 1_048_576 -> "%.1f MB".format(value / 1_048_576)
+        value >= 1024 -> "%.1f KB".format(value / 1024)
+        else -> "$bytes bytes"
+    }
+}
+
+/** The name a document provider gives a picked file, made safe for a file name. */
+fun Context.displayName(uri: Uri): String {
+    val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+        ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+    val cleaned = name.orEmpty().replace(Regex("[/\\\\:*?\"<>|\\p{Cntrl}]"), "_").trim().trimStart('.')
+    return cleaned.ifEmpty { "shared-file" }
+}
+
+/**
+ * Copy a picked file into the app's cache under its own name, in a directory of
+ * its own, so the core can read it as a path. Delete [File.parentFile] when done.
+ */
+fun Context.copyToCache(uri: Uri): File {
+    val directory = File(cacheDir, "picked/${UUID.randomUUID()}")
+    check(directory.mkdirs()) { "The app could not create a cache directory." }
+    val target = File(directory, displayName(uri))
+    try {
+        val input = contentResolver.openInputStream(uri) ?: error("The selected file could not be opened.")
+        input.use { source -> target.outputStream().use(source::copyTo) }
+    } catch (error: Exception) {
+        directory.deleteRecursively()
+        throw error
+    }
+    return target
+}
+
+/** Copy a file the app holds to a location the user picked with "Save as". */
+fun Context.copyToUri(file: File, uri: Uri) {
+    val output = contentResolver.openOutputStream(uri) ?: error("The location could not be opened.")
+    output.use { target -> file.inputStream().use { it.copyTo(target) } }
+}
+
+fun Context.copyText(label: String, text: String) {
+    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
+}
+
+fun Context.shareText(text: String) {
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+    startActivity(Intent.createChooser(send, null))
+}
