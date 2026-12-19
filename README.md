@@ -30,14 +30,15 @@ direct addresses. Iroh's generated endpoint key is not linked to Sharely's devic
 and self-hosted relay configuration and cross-platform builds have not been validated.
 
 ## Build and test
-
-```sh
-
 The transport crate also provides UDP LAN discovery on port `46821`:
 
 - Peers advertise a 16-byte device ID and TCP transfer port.
 - Clients broadcast a discovery probe and receive peer responses.
-- TCP connections support read/write timeouts and peer-address inspection.sh
+- TCP connections support read/write timeouts and peer-address inspection.
+- `NoiseServer` and `NoiseConnection` provide mutually authenticated
+  `Noise_XX_25519_ChaChaPoly_BLAKE2s` single-stream transport for radios.
+
+```sh
 cargo fmt --all -- --check
 cargo test --workspace
 ```

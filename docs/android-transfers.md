@@ -14,3 +14,7 @@ This is prototype transport, not production security: the current handshake
 does not authenticate peers and transfers the content key in the offer. Use
 only on a trusted network and do not send sensitive files until authenticated
 device key wrapping and transport security are implemented.
+
+The transport crate now includes an authenticated `Noise_XX` single-stream
+adapter for future radio integrations. The Android prototype does not yet use
+that adapter.
