@@ -91,6 +91,49 @@ pub fn merkle_root(hashes: &[[u8; 32]]) -> [u8; 32] {
     hasher.finalize().into()
 }
 
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn wasm_merkle_root(hashes: &[u8]) -> Result<Vec<u8>, wasm_bindgen::JsValue> {
+    anyhow_chunk_hashes(hashes)
+        .map(|hashes| merkle_root(&hashes).to_vec())
+        .map_err(|error| wasm_bindgen::JsValue::from_str(&error))
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn wasm_decrypt_chunk(
+    key: &[u8],
+    share_id: &[u8],
+    chunk_index: u32,
+    is_last: bool,
+    ciphertext: &[u8],
+) -> Result<Vec<u8>, wasm_bindgen::JsValue> {
+    let key: KeyBytes = key
+        .try_into()
+        .map_err(|_| wasm_bindgen::JsValue::from_str("invalid content key length"))?;
+    let share_id: [u8; 16] = share_id
+        .try_into()
+        .map_err(|_| wasm_bindgen::JsValue::from_str("invalid share id length"))?;
+    decrypt_chunk(&key, &share_id, chunk_index, is_last, ciphertext)
+        .map(|plaintext| plaintext.to_vec())
+        .map_err(|error| wasm_bindgen::JsValue::from_str(&error))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn anyhow_chunk_hashes(hashes: &[u8]) -> Result<Vec<[u8; HASH_LEN]>, String> {
+    if hashes.len() % HASH_LEN != 0 {
+        return Err("chunk hash list length is invalid".into());
+    }
+    hashes
+        .chunks_exact(HASH_LEN)
+        .map(|chunk| {
+            chunk
+                .try_into()
+                .map_err(|_| "invalid chunk hash".to_string())
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

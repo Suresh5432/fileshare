@@ -4,6 +4,18 @@ pub type ShareId = [u8; 16];
 pub type GroupId = [u8; 16];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Entitlement {
+    pub plan_id: String,
+    pub mailbox_share_bytes: u64,
+    pub mailbox_quota_bytes: u64,
+    pub share_expiry_days: u32,
+    pub recipients_per_share: u32,
+    pub active_share_links: Option<u32>,
+    pub link_share_bytes: u64,
+    pub valid_until: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RecipientGroup {
     pub id: GroupId,
     pub name: String,
