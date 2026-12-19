@@ -306,6 +306,29 @@ pub struct EntitlementInfo {
     pub valid_until: Option<u64>,
 }
 
+/// A QR code to draw: `size` by `size` modules, row by row, `true` for dark.
+/// Leave a light margin of four modules around it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct QrCode {
+    pub size: u32,
+    pub modules: Vec<bool>,
+}
+
+/// Encode text, such as a join request or an account id, as a QR code
+/// (error correction level M).
+#[uniffi::export]
+pub fn qr_code(text: String) -> Result<QrCode, SharelyError> {
+    let code = qrcode::QrCode::with_error_correction_level(text.as_bytes(), qrcode::EcLevel::M)
+        .map_err(|error| SharelyError::Operation(format!("cannot make a QR code: {error}")))?;
+    let size = code.width() as u32;
+    let modules = code
+        .to_colors()
+        .into_iter()
+        .map(|color| color == qrcode::Color::Dark)
+        .collect();
+    Ok(QrCode { size, modules })
+}
+
 #[derive(uniffi::Object)]
 pub struct SharelyClient {
     engine: Mutex<ShareEngine>,
@@ -2781,5 +2804,36 @@ mod tests {
 
         drop(client);
         let _ = std::fs::remove_dir_all(directory);
+    }
+}
+
+#[cfg(test)]
+mod qr_tests {
+    use super::*;
+
+    #[test]
+    fn a_join_request_fits_in_a_qr_code() {
+        let client = SharelyClient::new(
+            std::env::temp_dir()
+                .join(format!("sharely-qr-{}.sqlite", std::process::id()))
+                .to_string_lossy()
+                .into_owned(),
+        )
+        .unwrap();
+        let request = client.join_request(vec![7; 32]).unwrap();
+        let code = qr_code(request).unwrap();
+        assert_eq!(code.modules.len(), (code.size * code.size) as usize);
+        // Small enough to scan from a phone screen.
+        assert!(
+            code.size <= 77,
+            "version {} is too dense",
+            (code.size - 17) / 4
+        );
+        // The three finder patterns: dark corners.
+        let at = |x: u32, y: u32| code.modules[(y * code.size + x) as usize];
+        let last = code.size - 1;
+        assert!(at(0, 0) && at(last, 0) && at(0, last));
+        assert!(qr_code(String::new()).is_ok());
+        assert!(qr_code("x".repeat(10_000)).is_err());
     }
 }
