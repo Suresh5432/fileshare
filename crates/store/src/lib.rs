@@ -417,6 +417,27 @@ impl Store {
         Ok(())
     }
 
+    /// Forget the account this device belonged to, after the account was deleted:
+    /// its chain, cached plan and unsent document changes. Documents stay on the
+    /// device and are read from the start again if it joins another account.
+    pub fn forget_account(&self, user_id: &UserId) -> Result<()> {
+        let transaction = self.connection.unchecked_transaction()?;
+        transaction.execute(
+            "DELETE FROM device_chains WHERE user_id=?1",
+            params!(user_id.as_slice()),
+        )?;
+        let account: String = user_id.iter().map(|byte| format!("{byte:02x}")).collect();
+        transaction.execute(
+            "DELETE FROM entitlements WHERE account_id=?1",
+            params!(account),
+        )?;
+        transaction.execute("DELETE FROM sync_outbox", [])?;
+        transaction.execute("UPDATE sync_docs SET last_op_seq=0, skipped_ops=0", [])?;
+        transaction.execute("UPDATE identity SET user_id=NULL", [])?;
+        transaction.commit()?;
+        Ok(())
+    }
+
     /// A synced document's saved state and the newest server sequence applied.
     pub fn load_sync_doc(&self, doc_id: &[u8; 16]) -> Result<Option<(Vec<u8>, u64)>> {
         self.connection

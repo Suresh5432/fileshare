@@ -807,6 +807,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_create_share_link(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_delete_account(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_delete_document(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_delete_recipient_group(
@@ -1015,6 +1017,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_create_share_link(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`expiresDays`: RustBuffer.ByValue,`maxDownloads`: RustBuffer.ByValue,`workDirectory`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_delete_account(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_delete_document(`ptr`: Long,`docId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_delete_recipient_group(`ptr`: Long,`groupId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1327,6 +1331,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_create_share_link() and 0xFFFF) != 19686) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_delete_account() and 0xFFFF) != 43589) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_delete_document() and 0xFFFF) != 18628) {
@@ -2486,6 +2493,16 @@ public interface SharelyClientInterface {
     fun `createShareLink`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `expiresDays`: kotlin.UInt?, `maxDownloads`: kotlin.UInt?, `workDirectory`: kotlin.String): ShareLinkInfo
     
     /**
+     * Delete the account and everything it stored on the server: its devices,
+     * shares and links, clipboard, synced documents and plan. It cannot be
+     * undone. This device then has no account; its contacts, received files and
+     * local copies of documents stay. The account's other devices can no longer
+     * sign in. A subscription bought through an app store must be cancelled
+     * there.
+     */
+    fun `deleteAccount`()
+    
+    /**
      * Delete a document on every device of the account.
      */
     fun `deleteDocument`(`docId`: kotlin.ByteArray)
@@ -3292,6 +3309,27 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     }
     )
     }
+    
+
+    
+    /**
+     * Delete the account and everything it stored on the server: its devices,
+     * shares and links, clipboard, synced documents and plan. It cannot be
+     * undone. This device then has no account; its contacts, received files and
+     * local copies of documents stay. The account's other devices can no longer
+     * sign in. A subscription bought through an app store must be cancelled
+     * there.
+     */
+    @Throws(SharelyException::class)override fun `deleteAccount`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_delete_account(
+        it,
+        _status)
+}
+    }
+    
     
 
     

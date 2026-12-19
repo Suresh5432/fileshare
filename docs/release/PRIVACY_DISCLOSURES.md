@@ -25,6 +25,18 @@ account's devices and people it shared its key or account ID with) can tell who 
 is; for everyone else the answer names no device. Server endpoints receive
 presence, signaling, mailbox metadata and ciphertext according to the selected route.
 
+## Account deletion
+
+Any active device of an account can delete it from the Account tab. The device signs a
+one-time challenge, and the server then deletes, at once and for good: the device chain
+and devices, sign-in tokens, mailbox shares and share links the account sent, its copies
+of shares sent to it (and shares sent to it alone), clipboard items, synced documents,
+push registrations and queued notifications, presence and signals, and plan and
+subscription records. Database backups keep deleted rows until they expire, so publish
+the backup retention period. Contacts, received files and local copies of documents stay
+on the user's devices until the app is removed. A subscription bought through Google Play
+or the App Store must be cancelled in that store.
+
 ## Camera and QR scanning
 
 Pairing a device and adding a contact can use QR codes. On Android the scanner is Google Play services'

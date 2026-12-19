@@ -187,6 +187,19 @@ impl ShareEngine {
         Ok(set)
     }
 
+    /// Leave the account locally once the server has deleted it. Contacts, shares
+    /// and documents stay on this device.
+    pub fn forget_own_account(&self) -> Result<()> {
+        if let Some(user_id) = self
+            .store
+            .load_identity()?
+            .and_then(|identity| identity.user_id)
+        {
+            self.store.forget_account(&user_id)?;
+        }
+        Ok(())
+    }
+
     /// The cached chain of this device's own account, if it has joined one. This is
     /// what the device uploads when it registers the account with a server.
     pub fn own_chain(&self) -> Result<Option<Vec<ChainEntry>>> {

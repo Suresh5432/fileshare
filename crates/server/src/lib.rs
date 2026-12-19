@@ -13,6 +13,7 @@ pub mod documents;
 pub mod links;
 pub mod mailbox;
 pub mod payments;
+pub mod ratelimit;
 pub mod workers;
 
 use accounts::AuthDevice;
@@ -98,6 +99,8 @@ pub struct AppState {
     clipboard: Arc<tokio::sync::Notify>,
     /// Wakes `GET /v1/sync/changes` long polls when an op is posted.
     documents: Arc<tokio::sync::Notify>,
+    /// Per-client request limits; off unless set.
+    rate_limiter: Option<ratelimit::RateLimiter>,
 }
 
 impl AppState {
@@ -110,7 +113,15 @@ impl AppState {
             web_link_dir: None,
             clipboard: Arc::new(tokio::sync::Notify::new()),
             documents: Arc::new(tokio::sync::Notify::new()),
+            rate_limiter: None,
         }
+    }
+
+    /// Limit requests per client address. Serve the router with
+    /// `into_make_service_with_connect_info::<SocketAddr>()` so the address is known.
+    pub fn with_rate_limits(mut self, limits: ratelimit::RateLimits) -> Self {
+        self.rate_limiter = Some(ratelimit::RateLimiter::new(limits));
+        self
     }
 
     /// The key mailbox chunk URLs are signed with. Instances behind one address must
@@ -147,11 +158,16 @@ fn chunk_body_limit() -> axum::extract::DefaultBodyLimit {
 
 pub fn router(state: AppState) -> Router {
     let metrics = state.metrics.clone();
+    let rate_limiter = state.rate_limiter.clone();
     Router::new()
         .route("/healthz", get(liveness))
         .route("/readyz", get(readiness))
         .route("/metrics", get(metrics_handler))
         .route("/v1/accounts", post(accounts::create_account))
+        .route(
+            "/v1/accounts/{user_id}/delete",
+            post(accounts::delete_account),
+        )
         .route(
             "/v1/accounts/{user_id}/chain",
             get(accounts::get_chain).put(accounts::update_chain),
@@ -240,6 +256,7 @@ pub fn router(state: AppState) -> Router {
             delete(acknowledge_signal),
         )
         .with_state(state)
+        .layer(from_fn_with_state(rate_limiter, ratelimit::limit))
         .layer(from_fn_with_state(metrics, observe_request))
 }
 

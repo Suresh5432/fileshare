@@ -11,7 +11,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use crypto::chain::{DeviceSet, verify_chain};
-use crypto::keys::{DeviceKeys, SignContext, auth_message};
+use crypto::keys::{DeviceKeys, SignContext, account_deletion_message, auth_message};
 use proto::{ChainEntry, DeviceId, Entitlement, ShareHeader, ShareId};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -440,6 +440,43 @@ impl ServerClient {
             }
             other => other,
         }
+    }
+
+    /// `POST /v1/accounts/{user_id}/delete`: delete the account and all it stored on
+    /// the server. The device confirms with a signature over a fresh challenge.
+    pub fn delete_account(&self, keys: &DeviceKeys, user_id: &[u8; 32]) -> Result<()> {
+        let path = format!("/v1/accounts/{}/delete", hex(user_id));
+        let confirm = || -> Result<Value> {
+            let challenge: ChallengeRecord = self.request(
+                "POST",
+                "/v1/auth/challenge",
+                None,
+                Some(json!({ "device_id": hex(&keys.public().device_id()) })),
+            )?;
+            let nonce = unhex(&challenge.nonce)
+                .filter(|nonce| nonce.len() == 32)
+                .ok_or_else(|| NetError::Protocol("malformed challenge".into()))?;
+            let signature = keys.sign(
+                SignContext::AccountDeletion,
+                &account_deletion_message(user_id, &nonce),
+            );
+            Ok(json!({ "nonce": challenge.nonce, "signature": hex(&signature) }))
+        };
+        let body = confirm()?;
+        let token = self.token(keys)?;
+        match self.exchange("POST", &path, Some(&token), Body::Json(&body)) {
+            Err(error) if error.status() == Some(401) => {
+                // The token or the challenge expired: both are fresh this time.
+                let token = self.new_session(keys)?;
+                let body = confirm()?;
+                self.exchange("POST", &path, Some(&token), Body::Json(&body))?;
+            }
+            other => {
+                other?;
+            }
+        }
+        self.sign_out();
+        Ok(())
     }
 
     // --- Mailbox (ADR 0010) ------------------------------------------------------

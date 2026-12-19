@@ -1,5 +1,7 @@
 use anyhow::{Context, Result, bail};
-use sharely_server::{AppState, mailbox, migrate, payments::PaymentConfig, router, workers};
+use sharely_server::{
+    AppState, mailbox, migrate, payments::PaymentConfig, ratelimit::RateLimits, router, workers,
+};
 use sqlx::postgres::PgPoolOptions;
 use std::{env, net::SocketAddr, time::Duration};
 use tokio::net::TcpListener;
@@ -78,6 +80,16 @@ async fn main() -> Result<()> {
     let mut state = AppState::new(pool)
         .with_payments(payments)
         .with_url_key(mailbox::url_key_from_env());
+    match RateLimits::from_env() {
+        Some(limits) => {
+            tracing::info!(
+                trust_proxy = limits.trust_forwarded_for,
+                "per-client rate limits are on"
+            );
+            state = state.with_rate_limits(limits);
+        }
+        None => tracing::warn!("SHARELY_RATE_LIMITS=off: requests are not rate limited"),
+    }
     let web_link_dir = env::var("SHARELY_WEB_LINK_DIR")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|_| "apps/web-link/dist".into());
@@ -90,7 +102,10 @@ async fn main() -> Result<()> {
             "share-link page not found; run scripts/build-web-link.sh or set SHARELY_WEB_LINK_DIR"
         );
     }
-    axum::serve(listener, router(state))
-        .await
-        .context("serve HTTP requests")
+    axum::serve(
+        listener,
+        router(state).into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await
+    .context("serve HTTP requests")
 }
