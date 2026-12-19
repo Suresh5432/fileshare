@@ -151,7 +151,7 @@ struct ContentView: View {
                     peerAddress: peer.address
                 )
                 DispatchQueue.main.async {
-                    status = "Transfer complete: \(summary.chunkCount) chunks."
+                    status = "Transfer complete: \(summary.chunkCount) chunks.\nReceiver fingerprint: \(summary.peerFingerprint)"
                 }
             } catch {
                 DispatchQueue.main.async {
@@ -176,7 +176,7 @@ struct ContentView: View {
                 let client = try SharelyClient(databasePath: databasePath)
                 let summary = try client.receiveFile(outputDirectory: receivedDirectory, deviceId: deviceId)
                 DispatchQueue.main.async {
-                    status = "Received \(summary.chunkCount) chunks.\nSaved in app-private storage."
+                    status = "Received \(summary.chunkCount) chunks.\nSaved in app-private storage.\nSender fingerprint: \(summary.peerFingerprint)"
                 }
             } catch {
                 DispatchQueue.main.async {

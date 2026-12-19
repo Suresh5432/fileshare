@@ -8,10 +8,12 @@ iroh-transport = ["transport/iroh-transport"]
 
 [dependencies]
 anyhow = { workspace = true }
+blake3 = { workspace = true }
 crypto = { path = "../crypto" }
 proto = { path = "../proto" }
 store = { path = "../store" }
 transport = { path = "../transport" }
+zeroize = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["time"] }

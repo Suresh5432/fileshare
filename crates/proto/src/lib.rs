@@ -107,6 +107,8 @@ pub struct ShareHeader {
     pub cipher: CipherId,
     pub chunk_size: u32,
     pub chunk_count: u32,
+    /// Device that signed this header.
+    pub sender: DeviceId,
     pub recipients: Vec<RecipientKey>,
     pub created_at: u64,
     pub expires_at: u64,
@@ -165,6 +167,29 @@ impl Bitmap {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ReceiptEvent {
+    Delivered,
+    Downloaded,
+    Declined,
+}
+
+/// A recipient device's statement about a share. Signed, so status stays correct
+/// for transfers the server never carried (spec section 7).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Receipt {
+    pub share_id: ShareId,
+    pub device_id: DeviceId,
+    pub event: ReceiptEvent,
+    pub at: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignedReceipt {
+    pub receipt: Receipt,
+    pub signature: Vec<u8>,
+}
+
 /// Messages for pairing two nearby devices without a camera, by comparing a
 /// 6-digit code (commit, then reveal, so neither side can choose the code).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -188,6 +213,11 @@ pub enum WireMessage {
         version: u16,
         device_id: [u8; 16],
         capabilities: u64,
+    },
+    /// Each side's device keys, exchanged before an offer so the sender can wrap
+    /// the content key to the receiver and the receiver can check the signature.
+    Identify {
+        device: DeviceRecord,
     },
     Offer {
         header: ShareHeader,

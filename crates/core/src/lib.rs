@@ -1,8 +1,9 @@
 use anyhow::Result;
+use crypto::keys::{DeviceKeys, wrap_content_key};
 use crypto::{KeyBytes, chunk_hash, decrypt_chunk, encrypt_chunk, merkle_root, random_key};
 use proto::{
-    Bitmap, ChunkIndex, CipherId, Entitlement, GroupId, RecipientGroup, ShareHeader, ShareId,
-    ShareKind, WireMessage,
+    Bitmap, ChunkIndex, CipherId, DeviceRecord, Entitlement, GroupId, ReceiptEvent, RecipientGroup,
+    ShareHeader, ShareId, ShareKind, WireMessage,
 };
 use std::collections::{HashMap, HashSet};
 use std::fs::OpenOptions;
@@ -10,8 +11,11 @@ use std::io::{Seek, SeekFrom, Write};
 use std::path::Path;
 use store::Store;
 use transport::AsyncConnection;
+use zeroize::Zeroizing;
 
+pub mod envelope;
 mod sim;
+pub use envelope::TrustPolicy;
 pub use sim::{SimConfig, SimResult, run_simulation};
 
 pub struct ShareEngine {
@@ -75,25 +79,62 @@ impl ShareEngine {
         self.store.load_entitlement(account_id)
     }
 
+    /// Load this device's keys, or create and persist them on first run. `seal` and
+    /// `unseal` are the platform keystore (ADR 0003); the store only ever holds the
+    /// sealed seed.
+    pub fn load_or_create_identity(
+        &self,
+        name: &str,
+        seal: impl Fn(&[u8]) -> Result<Vec<u8>>,
+        unseal: impl Fn(&[u8]) -> Result<Zeroizing<Vec<u8>>>,
+    ) -> Result<LocalDevice> {
+        if let Some(identity) = self.store.load_identity()? {
+            let seed = unseal(&identity.sealed_seed)?;
+            let keys = DeviceKeys::from_seed(&seed).map_err(|error| anyhow::anyhow!("{error}"))?;
+            anyhow::ensure!(
+                keys.public().device_id() == identity.device_id,
+                "stored identity does not match its keys"
+            );
+            return Ok(LocalDevice {
+                keys,
+                name: identity.device_name,
+            });
+        }
+        let keys = DeviceKeys::generate();
+        let sealed_seed = seal(&keys.to_seed()[..])?;
+        self.store.save_identity(&store::Identity {
+            device_id: keys.public().device_id(),
+            sealed_seed,
+            user_id: None,
+            device_name: name.to_owned(),
+        })?;
+        Ok(LocalDevice {
+            keys,
+            name: name.to_owned(),
+        })
+    }
+
+    /// Encrypt-and-hash pass over `source`. Recipients are added and the header is
+    /// signed when it is sent (`send_file`). The content key is persisted only wrapped
+    /// to this device's own key.
     pub fn create_file_header(
         &self,
         source: &Path,
         chunk_size: u32,
         share_id: ShareId,
-    ) -> Result<(ShareHeader, Vec<[u8; 32]>, KeyBytes)> {
+        sender: &LocalDevice,
+    ) -> Result<PreparedShare> {
         anyhow::ensure!(chunk_size > 0, "chunk size must be greater than zero");
         let data = std::fs::read(source)?;
         let mut hashes = Vec::new();
-        let key = random_key();
+        let key = Zeroizing::new(random_key());
         let chunk_count = data.chunks(chunk_size as usize).len();
         for (index, chunk) in data.chunks(chunk_size as usize).enumerate() {
             let is_last = index + 1 == chunk_count;
-            let (ciphertext, hash) = encrypt_chunk(&key, &share_id, index as u32, is_last, chunk)
+            let (_, hash) = encrypt_chunk(&key, &share_id, index as u32, is_last, chunk)
                 .map_err(anyhow::Error::msg)?;
             hashes.push(hash);
-            let _ = ciphertext;
         }
-        let chunk_count = chunk_count as u32;
         let header = ShareHeader {
             id: share_id,
             kind: ShareKind::File,
@@ -104,26 +145,27 @@ impl ShareEngine {
                 .into_owned(),
             cipher: CipherId::ChaCha20Poly1305,
             chunk_size,
-            chunk_count,
+            chunk_count: chunk_count as u32,
+            sender: sender.keys.public().device_id(),
             recipients: Vec::new(),
-            created_at: 0,
+            created_at: now(),
             expires_at: 0,
             signature: Vec::new(),
         };
-        self.store
-            .save_share(&header, "sent", &[], source.to_string_lossy().as_ref())?;
-        self.store.save_chunk_hashes(&share_id, &hashes)?;
-        self.store.save_index(
-            &share_id,
-            &ChunkIndex {
-                share_id,
-                chunk_hashes: hashes.clone(),
-                root_hash: merkle_root(&hashes),
-                signature: Vec::new(),
-            },
+        let self_wrapped = wrap_content_key(&sender.keys.public().encryption, &key, &share_id)
+            .map_err(|error| anyhow::anyhow!("{error}"))?;
+        self.store.save_share(
+            &header,
+            "sent",
+            &self_wrapped,
+            source.to_string_lossy().as_ref(),
         )?;
-        let result_key = key;
-        Ok((header, hashes, result_key))
+        self.store.save_chunk_hashes(&share_id, &hashes)?;
+        Ok(PreparedShare {
+            header,
+            hashes,
+            key,
+        })
     }
 
     pub fn resume_bitmap(&self, share_id: &ShareId) -> Result<Bitmap> {
@@ -154,24 +196,18 @@ impl ShareEngine {
         self.store.save_bitmap(share_id, &bitmap)
     }
 
-    pub fn save_received_header(
-        &self,
-        header: &ShareHeader,
-        sealed_key: &[u8],
-        source_ref: &str,
-    ) -> Result<()> {
-        self.store
-            .save_share(header, "received", sealed_key, source_ref)
-    }
-
+    /// Send a prepared share to the device on the other end of `connection`.
+    /// Returns the receiving device once it has returned a valid signed receipt.
     pub async fn send_file<C: AsyncConnection>(
         &self,
         connection: &mut C,
         source: &Path,
-        header: &ShareHeader,
-        hashes: &[[u8; 32]],
-        key: &KeyBytes,
-    ) -> Result<()> {
+        prepared: &PreparedShare,
+        me: &LocalDevice,
+        trust: &TrustPolicy,
+    ) -> Result<DeviceRecord> {
+        let hashes = &prepared.hashes;
+        let mut header = prepared.header.clone();
         anyhow::ensure!(header.kind == ShareKind::File, "share is not a file");
         anyhow::ensure!(header.chunk_size > 0, "invalid chunk size");
         anyhow::ensure!(header.chunk_count <= 1_000_000, "too many chunks");
@@ -189,9 +225,19 @@ impl ShareEngine {
             data.chunks(header.chunk_size as usize).len() == header.chunk_count as usize,
             "source size changed since the share was prepared"
         );
-        self.store
-            .save_share(header, "sent", &[], source.to_string_lossy().as_ref())?;
-        self.store.save_chunk_hashes(&header.id, hashes)?;
+
+        connection
+            .send(&WireMessage::Identify {
+                device: me.record(),
+            })
+            .await?;
+        let peer_record = match connection.receive().await? {
+            Some(WireMessage::Identify { device }) => device,
+            message => anyhow::bail!("expected Identify, received {message:?}"),
+        };
+        let peer = envelope::public_keys(&peer_record)?;
+        trust.check(&peer)?;
+        envelope::seal_header(&mut header, &me.keys, &[peer], &prepared.key)?;
 
         connection
             .send(&WireMessage::Offer {
@@ -200,6 +246,9 @@ impl ShareEngine {
             .await?;
         let have = match connection.receive().await? {
             Some(WireMessage::Accept { share_id, have }) if share_id == header.id => have,
+            Some(WireMessage::Decline { share_id, reason }) if share_id == header.id => {
+                anyhow::bail!("receiver declined the share: {reason}")
+            }
             message => anyhow::bail!("expected matching Accept, received {message:?}"),
         };
         let ranges = have.missing_ranges(header.chunk_count);
@@ -225,7 +274,7 @@ impl ShareEngine {
                     .ok_or_else(|| anyhow::anyhow!("requested chunk is outside the source file"))?;
                 let is_last = index + 1 == header.chunk_count;
                 let (ciphertext, actual_hash) =
-                    encrypt_chunk(key, &header.id, index, is_last, chunk)
+                    encrypt_chunk(&prepared.key, &header.id, index, is_last, chunk)
                         .map_err(anyhow::Error::msg)?;
                 anyhow::ensure!(
                     hashes.get(index as usize) == Some(&actual_hash),
@@ -241,12 +290,13 @@ impl ShareEngine {
             }
         }
 
-        let index = ChunkIndex {
+        let mut index = ChunkIndex {
             share_id: header.id,
             chunk_hashes: hashes.to_vec(),
             root_hash: merkle_root(hashes),
             signature: Vec::new(),
         };
+        envelope::sign_index(&mut index, &me.keys)?;
         connection
             .send(&WireMessage::Index {
                 index: index.clone(),
@@ -254,36 +304,49 @@ impl ShareEngine {
             .await?;
         self.store.save_index(&header.id, &index)?;
         match connection.receive().await? {
-            Some(WireMessage::Receipt { share_id, .. }) if share_id == header.id => Ok(()),
+            Some(WireMessage::Receipt { share_id, signed }) if share_id == header.id => {
+                let receipt = envelope::verify_receipt(&signed, &header.id, &peer)?;
+                anyhow::ensure!(
+                    receipt.event == ReceiptEvent::Downloaded,
+                    "receiver reported {:?}",
+                    receipt.event
+                );
+            }
             message => anyhow::bail!("expected matching Receipt, received {message:?}"),
         }
+        Ok(peer_record)
     }
 
+    /// Receive one share from the device on the other end of `connection`, writing
+    /// it to `output`. Resumes from the stored bitmap if the share was seen before.
     pub async fn receive_file<C: AsyncConnection>(
         &self,
         connection: &mut C,
         output: &Path,
-        key: &KeyBytes,
-    ) -> Result<ShareHeader> {
-        self.receive_file_with_key_resolver(connection, output, |_| Ok(*key))
-            .await
-    }
+        me: &LocalDevice,
+        trust: &TrustPolicy,
+    ) -> Result<ReceivedShare> {
+        let sender_record = match connection.receive().await? {
+            Some(WireMessage::Identify { device }) => device,
+            message => anyhow::bail!("expected Identify, received {message:?}"),
+        };
+        let sender = envelope::public_keys(&sender_record)?;
+        trust.check(&sender)?;
+        connection
+            .send(&WireMessage::Identify {
+                device: me.record(),
+            })
+            .await?;
 
-    pub async fn receive_file_with_key_resolver<C, F>(
-        &self,
-        connection: &mut C,
-        output: &Path,
-        key_resolver: F,
-    ) -> Result<ShareHeader>
-    where
-        C: AsyncConnection,
-        F: FnOnce(&ShareHeader) -> Result<KeyBytes>,
-    {
         let header = match connection.receive().await? {
             Some(WireMessage::Offer { header }) => header,
             message => anyhow::bail!("expected Offer, received {message:?}"),
         };
         anyhow::ensure!(header.kind == ShareKind::File, "share is not a file");
+        anyhow::ensure!(
+            header.cipher == CipherId::ChaCha20Poly1305,
+            "unsupported chunk cipher"
+        );
         anyhow::ensure!(header.chunk_size > 0, "invalid chunk size");
         anyhow::ensure!(header.chunk_count <= 1_000_000, "too many chunks");
         anyhow::ensure!(
@@ -291,8 +354,14 @@ impl ShareEngine {
             "chunk size exceeds the transport frame limit"
         );
 
-        let key = key_resolver(&header)?;
-        self.save_received_header(&header, &key, output.to_string_lossy().as_ref())?;
+        let key = envelope::open_header(&header, &me.keys, &sender)?;
+        let my_wrapped_key = envelope::wrapped_key_for(&header, &me.keys.public().device_id())?;
+        self.store.save_share(
+            &header,
+            "received",
+            my_wrapped_key,
+            output.to_string_lossy().as_ref(),
+        )?;
         let bitmap = self.resume_bitmap_for(&header.id, header.chunk_count)?;
         let missing_ranges = bitmap.missing_ranges(header.chunk_count);
         connection
@@ -371,6 +440,7 @@ impl ShareEngine {
             index.share_id == header.id,
             "index belongs to another share"
         );
+        envelope::verify_index(&index, &sender)?;
         anyhow::ensure!(
             index.chunk_hashes.len() == header.chunk_count as usize,
             "chunk index count mismatch"
@@ -392,18 +462,88 @@ impl ShareEngine {
         connection
             .send(&WireMessage::Receipt {
                 share_id: header.id,
-                signed: Vec::new(),
+                signed: envelope::signed_receipt(
+                    &me.keys,
+                    header.id,
+                    ReceiptEvent::Downloaded,
+                    now(),
+                )?,
             })
             .await?;
-        Ok(header)
+        Ok(ReceivedShare {
+            header,
+            sender: sender_record,
+        })
     }
+}
+
+/// This device: its keys and the name it shows to peers.
+pub struct LocalDevice {
+    pub keys: DeviceKeys,
+    pub name: String,
+}
+
+impl LocalDevice {
+    pub fn record(&self) -> DeviceRecord {
+        crypto::chain::device_record(&self.keys, &self.name)
+    }
+
+    pub fn fingerprint(&self) -> String {
+        envelope::fingerprint(&self.keys.public())
+    }
+}
+
+/// A file share after its encrypt-and-hash pass, ready to send.
+pub struct PreparedShare {
+    pub header: ShareHeader,
+    pub hashes: Vec<[u8; 32]>,
+    pub key: Zeroizing<KeyBytes>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ReceivedShare {
+    pub header: ShareHeader,
+    pub sender: DeviceRecord,
+}
+
+/// Runs a blocking `transport::Connection` through the async engine.
+pub struct Blocking<C>(pub C);
+
+impl<C: transport::Connection> AsyncConnection for Blocking<C> {
+    async fn send(&mut self, message: &WireMessage) -> Result<()> {
+        self.0.send(message)
+    }
+
+    async fn receive(&mut self) -> Result<Option<WireMessage>> {
+        self.0.receive()
+    }
+}
+
+/// Drive a future to completion on the current thread. Only for futures that never
+/// wait on another task, such as the engine over a `Blocking` connection; anything
+/// that needs a reactor (Iroh) must run on tokio instead.
+pub fn block_on<F: std::future::Future>(future: F) -> F::Output {
+    let mut future = std::pin::pin!(future);
+    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    loop {
+        if let std::task::Poll::Ready(output) = future.as_mut().poll(&mut context) {
+            return output;
+        }
+        std::thread::yield_now();
+    }
+}
+
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or_default()
 }
 
 #[cfg(all(test, feature = "iroh-transport"))]
 mod iroh_transfer_tests {
     use super::*;
     use anyhow::Context;
-    use proto::RecipientKey;
     use std::net::{IpAddr, Ipv4Addr, SocketAddr};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use transport::IrohTransport;
@@ -425,11 +565,10 @@ mod iroh_transfer_tests {
         let sender_engine = ShareEngine::open(":memory:")?;
         let receiver_engine = ShareEngine::open(":memory:")?;
         let id = [42; 16];
-        let (mut header, hashes, key) = sender_engine.create_file_header(&source, 1024, id)?;
-        header.recipients = vec![RecipientKey {
-            device_id: [0; 16],
-            wrapped_key: key.to_vec(),
-        }];
+        let sender_device = test_device(&sender_engine, "sender")?;
+        let receiver_device = test_device(&receiver_engine, "receiver")?;
+        let prepared = sender_engine.create_file_header(&source, 1024, id, &sender_device)?;
+        let header = prepared.header.clone();
 
         let receiver =
             IrohTransport::bind_addr(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0)).await?;
@@ -442,7 +581,13 @@ mod iroh_transfer_tests {
             let send = async {
                 let mut connection = sender.connect_addr(receiver_addr).await?;
                 let result = sender_engine
-                    .send_file(&mut connection, &source, &header, &hashes, &key)
+                    .send_file(
+                        &mut connection,
+                        &source,
+                        &prepared,
+                        &sender_device,
+                        &TrustPolicy::Known(vec![receiver_device.keys.public()]),
+                    )
                     .await;
                 if result.is_ok() {
                     let _ = release_sender.send(());
@@ -452,17 +597,12 @@ mod iroh_transfer_tests {
             let receive = async {
                 let mut connection = receiver.accept().await?;
                 let result = receiver_engine
-                    .receive_file_with_key_resolver(&mut connection, &output, |header| {
-                        let wrapped_key = header
-                            .recipients
-                            .first()
-                            .map(|recipient| recipient.wrapped_key.as_slice())
-                            .ok_or_else(|| anyhow::anyhow!("share has no recipient key"))?;
-                        let key: KeyBytes = wrapped_key
-                            .try_into()
-                            .map_err(|_| anyhow::anyhow!("invalid content key length"))?;
-                        Ok(key)
-                    })
+                    .receive_file(
+                        &mut connection,
+                        &output,
+                        &receiver_device,
+                        &TrustPolicy::Known(vec![sender_device.keys.public()]),
+                    )
                     .await?;
                 let _ = release_receiver.await;
                 Ok::<_, anyhow::Error>(result)
@@ -480,8 +620,149 @@ mod iroh_transfer_tests {
         tokio::time::timeout(std::time::Duration::from_secs(10), transfer).await??;
 
         assert_eq!(std::fs::read(&output)?, contents);
+        assert_eq!(header.chunk_count, 8);
         std::fs::remove_file(source)?;
         std::fs::remove_file(output)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+fn test_device(engine: &ShareEngine, name: &str) -> Result<LocalDevice> {
+    engine.load_or_create_identity(
+        name,
+        |seed| Ok(seed.to_vec()),
+        |sealed| Ok(Zeroizing::new(sealed.to_vec())),
+    )
+}
+
+#[cfg(test)]
+mod signed_transfer_tests {
+    use super::*;
+    use transport::TcpTransport;
+
+    fn temp(label: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!(
+            "sharely-signed-{label}-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ))
+    }
+
+    /// Runs one transfer over loopback TCP and returns both sides' results.
+    fn transfer(
+        sender_trust: TrustPolicy,
+        receiver_trust: TrustPolicy,
+        sender: &LocalDevice,
+        receiver: &LocalDevice,
+        label: &str,
+    ) -> (
+        Result<DeviceRecord>,
+        Result<ReceivedShare>,
+        Vec<u8>,
+        std::path::PathBuf,
+    ) {
+        let source = temp(&format!("{label}-src"));
+        let output = temp(&format!("{label}-out"));
+        let contents: Vec<u8> = (0..5000u32).map(|i| (i % 253) as u8).collect();
+        std::fs::write(&source, &contents).unwrap();
+        let server = TcpTransport::listen("127.0.0.1:0").unwrap();
+        let address = server.local_addr().unwrap();
+
+        let (output_ref, server_ref, trust_ref) = (&output, &server, &receiver_trust);
+        let (sent, received) = std::thread::scope(|scope| {
+            let receive = scope.spawn(move || {
+                let engine = ShareEngine::open(":memory:").unwrap();
+                let connection = server_ref.accept().unwrap();
+                block_on(engine.receive_file(
+                    &mut Blocking(connection),
+                    output_ref,
+                    receiver,
+                    trust_ref,
+                ))
+            });
+            let engine = ShareEngine::open(":memory:").unwrap();
+            let prepared = engine
+                .create_file_header(&source, 1024, [5; 16], sender)
+                .unwrap();
+            let connection = transport::TcpConnection::connect(address).unwrap();
+            let sent = block_on(engine.send_file(
+                &mut Blocking(connection),
+                &source,
+                &prepared,
+                sender,
+                &sender_trust,
+            ));
+            (sent, receive.join().unwrap())
+        });
+        let _ = std::fs::remove_file(&source);
+        (sent, received, contents, output)
+    }
+
+    fn devices() -> (LocalDevice, LocalDevice) {
+        let a = test_device(&ShareEngine::open(":memory:").unwrap(), "alice-phone").unwrap();
+        let b = test_device(&ShareEngine::open(":memory:").unwrap(), "alice-laptop").unwrap();
+        (a, b)
+    }
+
+    #[test]
+    fn known_devices_complete_a_signed_transfer() {
+        let (alice, bob) = devices();
+        let (sent, received, contents, output) = transfer(
+            TrustPolicy::Known(vec![bob.keys.public()]),
+            TrustPolicy::Known(vec![alice.keys.public()]),
+            &alice,
+            &bob,
+            "known",
+        );
+        assert_eq!(sent.unwrap().device_id, bob.keys.public().device_id());
+        let received = received.unwrap();
+        assert_eq!(received.sender.device_id, alice.keys.public().device_id());
+        assert_eq!(received.header.recipients.len(), 1);
+        assert_eq!(std::fs::read(&output).unwrap(), contents);
+        let _ = std::fs::remove_file(output);
+    }
+
+    #[test]
+    fn untrusted_receiver_never_gets_an_offer() {
+        let (alice, bob) = devices();
+        let stranger = DeviceKeys::generate().public();
+        let (sent, received, _, output) = transfer(
+            TrustPolicy::Known(vec![stranger]),
+            TrustPolicy::FirstUse,
+            &alice,
+            &bob,
+            "untrusted-receiver",
+        );
+        assert!(sent.unwrap_err().to_string().contains("not trusted"));
+        assert!(received.is_err());
+        let _ = std::fs::remove_file(output);
+    }
+
+    #[test]
+    fn untrusted_sender_is_refused_before_any_data() {
+        let (alice, bob) = devices();
+        let stranger = DeviceKeys::generate().public();
+        let (sent, received, _, output) = transfer(
+            TrustPolicy::FirstUse,
+            TrustPolicy::Known(vec![stranger]),
+            &alice,
+            &bob,
+            "untrusted-sender",
+        );
+        assert!(received.unwrap_err().to_string().contains("not trusted"));
+        assert!(sent.is_err());
+        assert!(!output.exists(), "nothing written for an untrusted sender");
+    }
+
+    #[test]
+    fn identity_survives_reopen() {
+        let path = temp("identity.sqlite");
+        let _ = std::fs::remove_file(&path);
+        let first = test_device(&ShareEngine::open(&path).unwrap(), "laptop").unwrap();
+        let second = test_device(&ShareEngine::open(&path).unwrap(), "ignored").unwrap();
+        assert_eq!(first.keys.public(), second.keys.public());
+        assert_eq!(second.name, "laptop");
+        let _ = std::fs::remove_file(path);
     }
 }

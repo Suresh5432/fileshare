@@ -243,6 +243,55 @@ typedef void (*UniffiForeignFutureCompleteVoid)(uint64_t, UniffiForeignFutureRes
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_KEY_STORE_METHOD0
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_KEY_STORE_METHOD0
+typedef void (*UniffiCallbackInterfaceKeyStoreMethod0)(uint64_t, RustBuffer, RustBuffer* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_KEY_STORE_METHOD1
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_KEY_STORE_METHOD1
+typedef void (*UniffiCallbackInterfaceKeyStoreMethod1)(uint64_t, RustBuffer, RustBuffer* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_KEY_STORE
+#define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_KEY_STORE
+typedef struct UniffiVTableCallbackInterfaceKeyStore {
+    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
+    UniffiCallbackInterfaceClone _Nonnull uniffiClone;
+    UniffiCallbackInterfaceKeyStoreMethod0 _Nonnull seal;
+    UniffiCallbackInterfaceKeyStoreMethod1 _Nonnull unseal;
+} UniffiVTableCallbackInterfaceKeyStore;
+
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_CLONE_KEYSTORE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_CLONE_KEYSTORE
+uint64_t uniffi_sharely_ffi_fn_clone_keystore(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_FREE_KEYSTORE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_FREE_KEYSTORE
+void uniffi_sharely_ffi_fn_free_keystore(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_INIT_CALLBACK_VTABLE_KEYSTORE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_INIT_CALLBACK_VTABLE_KEYSTORE
+void uniffi_sharely_ffi_fn_init_callback_vtable_keystore(const UniffiVTableCallbackInterfaceKeyStore* _Nonnull vtable
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_KEYSTORE_SEAL
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_KEYSTORE_SEAL
+RustBuffer uniffi_sharely_ffi_fn_method_keystore_seal(uint64_t ptr, RustBuffer plaintext, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_KEYSTORE_UNSEAL
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_KEYSTORE_UNSEAL
+RustBuffer uniffi_sharely_ffi_fn_method_keystore_unseal(uint64_t ptr, RustBuffer sealed, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_CLONE_SHARELYCLIENT
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_CLONE_SHARELYCLIENT
 uint64_t uniffi_sharely_ffi_fn_clone_sharelyclient(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -256,6 +305,11 @@ void uniffi_sharely_ffi_fn_free_sharelyclient(uint64_t handle, RustCallStatus *_
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_CONSTRUCTOR_SHARELYCLIENT_NEW
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_CONSTRUCTOR_SHARELYCLIENT_NEW
 uint64_t uniffi_sharely_ffi_fn_constructor_sharelyclient_new(RustBuffer database_path, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_CONSTRUCTOR_SHARELYCLIENT_WITH_KEYSTORE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_CONSTRUCTOR_SHARELYCLIENT_WITH_KEYSTORE
+uint64_t uniffi_sharely_ffi_fn_constructor_sharelyclient_with_keystore(RustBuffer database_path, RustBuffer device_name, uint64_t keystore, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_CACHE_ENTITLEMENT
@@ -281,6 +335,11 @@ RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_create_recipient_group(uin
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_DELETE_RECIPIENT_GROUP
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_DELETE_RECIPIENT_GROUP
 int8_t uniffi_sharely_ffi_fn_method_sharelyclient_delete_recipient_group(uint64_t ptr, RustBuffer group_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_DEVICE_INFO
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_DEVICE_INFO
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_device_info(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_DISCOVER_PEERS
@@ -583,6 +642,18 @@ void ffi_sharely_ffi_rust_future_free_void(uint64_t handle
 void ffi_sharely_ffi_rust_future_complete_void(uint64_t handle, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_KEYSTORE_SEAL
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_KEYSTORE_SEAL
+uint16_t uniffi_sharely_ffi_checksum_method_keystore_seal(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_KEYSTORE_UNSEAL
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_KEYSTORE_UNSEAL
+uint16_t uniffi_sharely_ffi_checksum_method_keystore_unseal(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_CACHE_ENTITLEMENT
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_CACHE_ENTITLEMENT
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_cache_entitlement(void
@@ -610,6 +681,12 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_create_recipient_group
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_DELETE_RECIPIENT_GROUP
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_DELETE_RECIPIENT_GROUP
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_delete_recipient_group(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_DEVICE_INFO
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_DEVICE_INFO
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_device_info(void
     
 );
 #endif
@@ -664,6 +741,12 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_submit_purchase(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_CONSTRUCTOR_SHARELYCLIENT_NEW
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_CONSTRUCTOR_SHARELYCLIENT_NEW
 uint16_t uniffi_sharely_ffi_checksum_constructor_sharelyclient_new(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_CONSTRUCTOR_SHARELYCLIENT_WITH_KEYSTORE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_CONSTRUCTOR_SHARELYCLIENT_WITH_KEYSTORE
+uint16_t uniffi_sharely_ffi_checksum_constructor_sharelyclient_with_keystore(void
     
 );
 #endif
