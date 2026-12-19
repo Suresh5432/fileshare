@@ -22,6 +22,9 @@ pub enum SharelyError {
     /// Fetch the account's chain, pass it to `set_own_chain`, and offer the item again.
     #[error("{0}")]
     StaleAccountChain(String),
+    /// The server could not be reached. Nothing was changed there; retry later.
+    #[error("{0}")]
+    Network(String),
 }
 
 #[derive(Debug, uniffi::Record)]
@@ -135,6 +138,85 @@ pub enum SyncOpResult {
     },
 }
 
+/// The device a join request is for. Show its name and fingerprint, and approve
+/// only if the fingerprint matches the one on the new device's screen.
+#[derive(Debug, uniffi::Record)]
+pub struct JoinRequestInfo {
+    pub device_id: Vec<u8>,
+    pub name: String,
+    pub fingerprint: String,
+    /// The account it asks to join.
+    pub user_id: Vec<u8>,
+}
+
+/// What one `sync_documents` call did.
+#[derive(Debug, uniffi::Record)]
+pub struct DocumentSyncReport {
+    /// Ops this device posted.
+    pub posted: u32,
+    /// Ops from other devices applied here.
+    pub applied: u32,
+    /// Ops that could not be used; their documents recover at the next snapshot.
+    pub skipped: Vec<SkippedOp>,
+    /// Documents that changed here; refresh any open view of them.
+    pub changed_doc_ids: Vec<Vec<u8>>,
+}
+
+#[derive(Debug, uniffi::Record)]
+pub struct SkippedOp {
+    pub doc_id: Vec<u8>,
+    pub reason: String,
+}
+
+/// A share link as its owner sees it.
+#[derive(Debug, uniffi::Record)]
+pub struct ShareLinkInfo {
+    pub link_id: Vec<u8>,
+    /// The full link, key included. Only `create_share_link` returns it: the key
+    /// is never stored, so a lost link cannot be rebuilt, only deleted.
+    pub url: Option<String>,
+    pub size_bytes: u64,
+    pub chunk_count: u32,
+    /// As the server formats it, for display.
+    pub expires_at: String,
+    pub download_count: u32,
+    pub max_downloads: Option<u32>,
+}
+
+/// A share link downloaded by `open_share_link`.
+#[derive(Debug, uniffi::Record)]
+pub struct OpenedLink {
+    /// Where the file was saved.
+    pub path: String,
+    /// The name the sender gave it, before it was made safe for the file system.
+    pub file_name: String,
+    pub size_bytes: u64,
+}
+
+/// A file uploaded to the server mailbox.
+#[derive(Debug, uniffi::Record)]
+pub struct MailboxSendInfo {
+    pub share_id: Vec<u8>,
+    pub chunk_count: u32,
+    /// Ciphertext bytes uploaded, counted against the mailbox quota.
+    pub size_bytes: u64,
+    /// Devices the share was sealed to.
+    pub recipient_devices: u32,
+}
+
+/// A mailbox share waiting for this device.
+#[derive(Debug, uniffi::Record)]
+pub struct MailboxEntry {
+    pub share_id: Vec<u8>,
+    pub sender_device_id: Vec<u8>,
+    /// The sending device's name. `None` when it is neither one of this account's
+    /// devices nor a contact's: such a share cannot be received until the sender
+    /// is added as a contact.
+    pub sender_name: Option<String>,
+    pub size_bytes: u64,
+    pub chunk_count: u32,
+}
+
 /// How a file splits for a share link, so the app can reserve the link
 /// (`POST /v1/links`) before encrypting.
 #[derive(Debug, uniffi::Record)]
@@ -227,6 +309,8 @@ pub struct SharelyClient {
     device: LocalDevice,
     /// Devices met in transfers this session, so the app can save one as a contact.
     recent_peers: Mutex<HashMap<[u8; 16], proto::DeviceRecord>>,
+    /// Set by `connect_server`. Holds the login token in memory only.
+    server: Mutex<Option<Arc<sharely_net::ServerClient>>>,
 }
 
 #[uniffi::export]
@@ -247,6 +331,7 @@ impl SharelyClient {
             engine: Mutex::new(engine),
             device,
             recent_peers: Mutex::default(),
+            server: Mutex::default(),
         }))
     }
 
@@ -269,7 +354,392 @@ impl SharelyClient {
             engine: Mutex::new(engine),
             device,
             recent_peers: Mutex::default(),
+            server: Mutex::default(),
         }))
+    }
+
+    /// Choose the server this client talks to. The URL must be `https`; plain
+    /// `http` is accepted only for localhost. Nothing is sent until a server method
+    /// is called. Replaces any earlier server and its login.
+    pub fn connect_server(&self, server_url: String) -> Result<(), SharelyError> {
+        let server = sharely_net::ServerClient::new(&server_url).map_err(network_error)?;
+        *self.server.lock().map_err(operation_error)? = Some(Arc::new(server));
+        Ok(())
+    }
+
+    /// Create this device's account and register it with the server. The account
+    /// is a device chain starting at this device; there is no password. Safe to
+    /// call again after a failure: a chain already created locally is uploaded as
+    /// it is, and an account the server already holds is adopted.
+    pub fn create_account(&self) -> Result<AccountInfo, SharelyError> {
+        let server = self.server()?;
+        let chain = {
+            let engine = self.engine.lock().map_err(operation_error)?;
+            match engine.own_chain().map_err(operation_error)? {
+                Some(chain) => chain,
+                None => {
+                    let chain = vec![
+                        crypto::chain::genesis(&self.device.keys, &self.device.name, unix_now())
+                            .map_err(operation_error)?,
+                    ];
+                    // Saved before the upload, so a retry sends the same account.
+                    engine
+                        .set_own_chain(&self.device.keys, &chain)
+                        .map_err(operation_error)?;
+                    chain
+                }
+            }
+        };
+        match server.create_account(&chain) {
+            Ok(_) => {}
+            // Registered by an earlier attempt, or since extended by another device.
+            Err(error) if error.status() == Some(409) => return self.refresh_account(),
+            Err(error) => return Err(network_error(error)),
+        }
+        self.own_account()?
+            .ok_or_else(|| SharelyError::Operation("account was not saved".into()))
+    }
+
+    /// Fetch this account's device chain from the server and apply it, picking up
+    /// devices added or revoked elsewhere. The chain is verified and must extend
+    /// the one this device already holds.
+    pub fn refresh_account(&self) -> Result<AccountInfo, SharelyError> {
+        let server = self.server()?;
+        let user_id = self.own_user_id()?;
+        let (chain, _) = server.fetch_chain(&user_id).map_err(network_error)?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        let set = engine
+            .set_own_chain(&self.device.keys, &chain)
+            .map_err(operation_error)?;
+        Ok(account_info(&set, &self.device))
+    }
+
+    /// Step 1 of adding this device to an existing account: a request to carry to
+    /// a device already in the account (as a QR code, or pasted). `user_id` is the
+    /// account's id, shown on that device. Show `device_info().fingerprint` next to
+    /// it so the user can compare.
+    pub fn join_request(&self, user_id: Vec<u8>) -> Result<String, SharelyError> {
+        let user_id: [u8; 32] = user_id
+            .try_into()
+            .map_err(|_| SharelyError::Operation("user id must be 32 bytes".into()))?;
+        sharely_core::account::join_request(&self.device.keys, &self.device.name, &user_id)
+            .map_err(operation_error)
+    }
+
+    /// Read a join request on the approving device, to show what it would add.
+    pub fn describe_join_request(&self, request: String) -> Result<JoinRequestInfo, SharelyError> {
+        let (user_id, device, _) =
+            sharely_core::account::read_join_request(&request).map_err(operation_error)?;
+        Ok(JoinRequestInfo {
+            fingerprint: sharely_core::account::device_fingerprint(&device),
+            device_id: device.device_id.to_vec(),
+            name: device.name,
+            user_id: user_id.to_vec(),
+        })
+    }
+
+    /// Step 2, on a device already in the account: add the requesting device to
+    /// the account's chain and upload it. Approve only after the user compared
+    /// fingerprints. Documents are re-sent as snapshots the new device can read.
+    pub fn approve_device(&self, request: String) -> Result<AccountInfo, SharelyError> {
+        let server = self.server()?;
+        let user_id = self.own_user_id()?;
+        // Pick up devices added elsewhere first, so the new chain extends the
+        // server's.
+        self.refresh_account()?;
+        let (chain, _) = self
+            .engine
+            .lock()
+            .map_err(operation_error)?
+            .approve_join(&self.device.keys, &request, unix_now())
+            .map_err(operation_error)?;
+        server
+            .update_chain(&user_id, &chain)
+            .map_err(network_error)?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        let set = engine
+            .set_own_chain(&self.device.keys, &chain)
+            .map_err(operation_error)?;
+        Ok(account_info(&set, &self.device))
+    }
+
+    /// Step 3, on the new device once its request was approved: fetch the
+    /// account's chain, which must list this device, and join the account.
+    pub fn join_account(&self, user_id: Vec<u8>) -> Result<AccountInfo, SharelyError> {
+        let user_id: [u8; 32] = user_id
+            .try_into()
+            .map_err(|_| SharelyError::Operation("user id must be 32 bytes".into()))?;
+        let server = self.server()?;
+        let (chain, set) = server.fetch_chain(&user_id).map_err(network_error)?;
+        if !set.is_active(&self.device.keys.public().device_id()) {
+            return Err(SharelyError::Operation(
+                "this device has not been approved yet".into(),
+            ));
+        }
+        let engine = self.engine.lock().map_err(operation_error)?;
+        let set = engine
+            .set_own_chain(&self.device.keys, &chain)
+            .map_err(operation_error)?;
+        Ok(account_info(&set, &self.device))
+    }
+
+    /// Log this device in to the server by signing a challenge with its device
+    /// key. Other server methods do this on their own; call it to check that the
+    /// server knows this device.
+    pub fn sign_in(&self) -> Result<(), SharelyError> {
+        self.server()?
+            .sign_in(&self.device.keys)
+            .map_err(network_error)
+    }
+
+    /// Fetch the account's plan and limits from the server and cache them. Read
+    /// the cached copy offline with `get_entitlement` and the hex user id.
+    pub fn fetch_entitlement(&self) -> Result<EntitlementInfo, SharelyError> {
+        let server = self.server()?;
+        let user_id = self.own_user_id()?;
+        let entitlement = server
+            .entitlement(&self.device.keys)
+            .map_err(network_error)?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine
+            .save_entitlement(&hex(&user_id), &entitlement)
+            .map_err(operation_error)?;
+        Ok(entitlement_info(entitlement))
+    }
+
+    /// Upload a file to the server mailbox for every device of a contact. The
+    /// contact's devices download it later with `receive_from_mailbox`, even if
+    /// none of them is online now.
+    pub fn send_to_contact_via_mailbox(
+        &self,
+        source_path: String,
+        chunk_size: u32,
+        contact_id: Vec<u8>,
+    ) -> Result<MailboxSendInfo, SharelyError> {
+        let contact_id = id16(contact_id, "contact id")?;
+        self.send_via_mailbox(source_path, chunk_size, |engine, _| {
+            engine.contact_recipients(&contact_id)
+        })
+    }
+
+    /// Upload a file to the server mailbox for this account's other devices.
+    pub fn send_to_own_devices_via_mailbox(
+        &self,
+        source_path: String,
+        chunk_size: u32,
+    ) -> Result<MailboxSendInfo, SharelyError> {
+        self.send_via_mailbox(source_path, chunk_size, |engine, me| {
+            let devices = engine.own_other_devices(me)?;
+            anyhow::ensure!(!devices.is_empty(), "this account has no other devices");
+            Ok(devices)
+        })
+    }
+
+    /// Mailbox shares waiting for this device.
+    pub fn mailbox_inbox(&self) -> Result<Vec<MailboxEntry>, SharelyError> {
+        let server = self.server()?;
+        let entries = server
+            .mailbox_inbox(&self.device.keys)
+            .map_err(network_error)?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        entries
+            .into_iter()
+            .map(|entry| {
+                Ok(MailboxEntry {
+                    share_id: entry.share_id.to_vec(),
+                    sender_device_id: entry.sender_device.to_vec(),
+                    sender_name: engine
+                        .known_device(&entry.sender_device)
+                        .map_err(operation_error)?
+                        .map(|device| device.name),
+                    size_bytes: entry.size_bytes,
+                    chunk_count: entry.chunk_count,
+                })
+            })
+            .collect()
+    }
+
+    /// Download a mailbox share into `output_directory` as `share-<share id hex>`,
+    /// verify it, and tell the server it arrived. Only shares from this account's
+    /// devices or a contact's are accepted. Calling it again after a failure
+    /// fetches only the chunks still missing.
+    pub fn receive_from_mailbox(
+        &self,
+        share_id: Vec<u8>,
+        output_directory: String,
+    ) -> Result<ShareSummary, SharelyError> {
+        let share_id = id16(share_id, "share id")?;
+        let server = self.server()?;
+        let keys = &self.device.keys;
+        let header = server
+            .mailbox_header(keys, &share_id)
+            .map_err(network_error)?;
+        let directory = PathBuf::from(output_directory);
+        std::fs::create_dir_all(&directory).map_err(operation_error)?;
+        let output = directory.join(format!("share-{}", hex(&share_id)));
+        let received = {
+            let engine = self.engine.lock().map_err(operation_error)?;
+            engine
+                .receive_via_mailbox(&header, &output, &self.device, |index| {
+                    Ok(server.download_mailbox_chunk(keys, &share_id, index)?)
+                })
+                .map_err(engine_error)?
+        };
+        server
+            .mark_mailbox_downloaded(keys, &share_id)
+            .map_err(network_error)?;
+        let peer = received.sender.clone();
+        let contact = {
+            let engine = self.engine.lock().map_err(operation_error)?;
+            engine
+                .contact_for_device(&peer.device_id)
+                .map_err(operation_error)?
+        };
+        let summary = ShareSummary {
+            share_id: share_id.to_vec(),
+            chunk_count: received.header.chunk_count,
+            peer_fingerprint: fingerprint(&public_keys(&peer).map_err(operation_error)?),
+            peer_device_id: peer.device_id.to_vec(),
+            peer_contact_name: contact.map(|contact| contact.name),
+        };
+        self.remember(peer)?;
+        Ok(summary)
+    }
+
+    /// Encrypt a file and upload it as a share link anyone with the link can open
+    /// in a browser. Chunks are staged in `work_directory` (an app cache
+    /// directory) and removed as they are uploaded. `expires_days` is capped by the
+    /// plan; `max_downloads` of `None` means unlimited until expiry.
+    pub fn create_share_link(
+        &self,
+        source_path: String,
+        chunk_size: u32,
+        expires_days: Option<u32>,
+        max_downloads: Option<u32>,
+        work_directory: String,
+    ) -> Result<ShareLinkInfo, SharelyError> {
+        let server = self.server()?;
+        let keys = &self.device.keys;
+        let reserved = std::cell::Cell::new(None);
+        let work = Path::new(&work_directory)
+            .join(format!("sharely-link-{}", hex(&crypto::random_key()[..8])));
+        let result = sharely_core::link::upload_link(
+            Path::new(&source_path),
+            chunk_size,
+            &work,
+            |chunk_count, size_bytes| {
+                let link = server.create_link(
+                    keys,
+                    &sharely_net::LinkRequest {
+                        size_bytes,
+                        chunk_size,
+                        chunk_count,
+                        cipher: sharely_core::link::LINK_CIPHER.id(),
+                        expires_days,
+                        max_downloads,
+                    },
+                )?;
+                reserved.set(Some(link.link_id));
+                Ok(link.link_id)
+            },
+            |link_id, index, ciphertext| {
+                Ok(server.upload_link_chunk(keys, link_id, index, ciphertext)?)
+            },
+            |link_id| {
+                server.complete_link(keys, link_id)?;
+                Ok(())
+            },
+        );
+        let uploaded = match result {
+            Ok(uploaded) => uploaded,
+            Err(error) => {
+                // Free the plan's link slot. If this fails too, the link expires.
+                if let Some(link_id) = reserved.get() {
+                    let _ = server.delete_link(keys, &link_id);
+                }
+                return Err(engine_error(error));
+            }
+        };
+        let info = server
+            .list_links(keys)
+            .map_err(network_error)?
+            .into_iter()
+            .find(|link| link.link_id == uploaded.link_id)
+            .ok_or_else(|| SharelyError::Operation("the new link is not listed".into()))?;
+        let url = sharely_core::link::link_url(
+            server.base_url(),
+            &uploaded.link_id,
+            &uploaded.key,
+            &uploaded.file_name,
+        );
+        Ok(share_link_info(info, Some(url)))
+    }
+
+    /// This account's unexpired share links. Their URLs are not available: the
+    /// key exists only in the link given out when it was created.
+    pub fn list_share_links(&self) -> Result<Vec<ShareLinkInfo>, SharelyError> {
+        let server = self.server()?;
+        Ok(server
+            .list_links(&self.device.keys)
+            .map_err(network_error)?
+            .into_iter()
+            .filter(|link| link.completed)
+            .map(|link| share_link_info(link, None))
+            .collect())
+    }
+
+    /// Revoke a share link. Its ciphertext is deleted from the server.
+    pub fn delete_share_link(&self, link_id: Vec<u8>) -> Result<(), SharelyError> {
+        let link_id = id16(link_id, "link id")?;
+        self.server()?
+            .delete_link(&self.device.keys, &link_id)
+            .map_err(network_error)
+    }
+
+    /// Download and decrypt a share link into `output_directory`, under the name
+    /// in the link made safe for the file system and never overwriting a file.
+    /// Works for links from any Sharely server, which must be `https`. Opening a
+    /// link counts against its download limit.
+    pub fn open_share_link(
+        &self,
+        url: String,
+        output_directory: String,
+    ) -> Result<OpenedLink, SharelyError> {
+        let link = sharely_core::link::parse_link_url(&url).map_err(operation_error)?;
+        let origin = url
+            .split_once('#')
+            .map_or(url.as_str(), |(before, _)| before)
+            .rsplit_once("/l/")
+            .map(|(origin, _)| origin)
+            .ok_or_else(|| SharelyError::Operation("not a share link".into()))?;
+        let server = sharely_net::ServerClient::new(origin).map_err(network_error)?;
+        let layout = server.public_link(&link.link_id).map_err(network_error)?;
+        let directory = PathBuf::from(output_directory);
+        std::fs::create_dir_all(&directory).map_err(operation_error)?;
+        let name = sharely_core::link::safe_file_name(&link.file_name);
+        let partial = directory.join(format!(".{}.part", hex(&link.link_id)));
+        let result = sharely_core::link::download_link(
+            &link,
+            layout.cipher,
+            layout.chunk_size,
+            layout.chunk_count,
+            &partial,
+            |index| Ok(server.public_link_chunk(&link.link_id, index)?),
+        );
+        let size_bytes = match result {
+            Ok(size) => size,
+            Err(error) => {
+                let _ = std::fs::remove_file(&partial);
+                return Err(engine_error(error));
+            }
+        };
+        let path = sharely_core::link::unused_path(&directory, &name);
+        std::fs::rename(&partial, &path).map_err(operation_error)?;
+        Ok(OpenedLink {
+            path: path.to_string_lossy().into_owned(),
+            file_name: link.file_name.clone(),
+            size_bytes,
+        })
     }
 
     pub fn device_info(&self) -> DeviceInfo {
@@ -553,6 +1023,89 @@ impl SharelyClient {
             created_at: clip.created_at,
             seq: clip.seq,
         }))
+    }
+
+    /// Encrypt a copied item and send it to the account's other devices through
+    /// the server. Returns its server sequence. Fails when clipboard sync is off.
+    pub fn send_clipboard(&self, mime: String, data: Vec<u8>) -> Result<u64, SharelyError> {
+        let server = self.server()?;
+        sharely_core::remote::send_clip(
+            || self.engine_guard(),
+            &self.device.keys,
+            &RemoteSync {
+                client: self,
+                server: &server,
+            },
+            &mime,
+            &data,
+        )
+        .map_err(engine_error)
+    }
+
+    /// Wait up to `wait_seconds` (at most 20) for a clipboard item from another of
+    /// the account's devices, and apply it. `None` when sync is off or nothing new
+    /// arrived; call again in a loop while the app is in the foreground.
+    pub fn receive_clipboard(
+        &self,
+        wait_seconds: u64,
+    ) -> Result<Option<ClipboardClip>, SharelyError> {
+        let server = self.server()?;
+        let clip = sharely_core::remote::receive_clip(
+            || self.engine_guard(),
+            &self.device.keys,
+            &RemoteSync {
+                client: self,
+                server: &server,
+            },
+            wait_seconds,
+        )
+        .map_err(engine_error)?;
+        Ok(clip.map(|clip| ClipboardClip {
+            mime: clip.mime,
+            data: clip.data.to_vec(),
+            sender_device_id: clip.sender.to_vec(),
+            created_at: clip.created_at,
+            seq: clip.seq,
+        }))
+    }
+
+    /// Remove the account's clipboard item from the server, for example when the
+    /// user turns clipboard sync off.
+    pub fn clear_server_clipboard(&self) -> Result<(), SharelyError> {
+        self.server()?
+            .clear_clipboard(&self.device.keys)
+            .map_err(network_error)
+    }
+
+    /// Post this device's document edits, then wait up to `wait_seconds` (at most
+    /// 20; none if anything was posted) for edits from other devices and apply
+    /// them. Call after local edits, on a `sync_doc` push, and in a loop while a
+    /// document is open.
+    pub fn sync_documents(&self, wait_seconds: u64) -> Result<DocumentSyncReport, SharelyError> {
+        let server = self.server()?;
+        let report = sharely_core::remote::sync_documents(
+            || self.engine_guard(),
+            &self.device.keys,
+            &RemoteSync {
+                client: self,
+                server: &server,
+            },
+            wait_seconds,
+        )
+        .map_err(engine_error)?;
+        Ok(DocumentSyncReport {
+            posted: report.posted,
+            applied: report.applied,
+            skipped: report
+                .skipped
+                .into_iter()
+                .map(|(doc_id, reason)| SkippedOp {
+                    doc_id: doc_id.to_vec(),
+                    reason,
+                })
+                .collect(),
+            changed_doc_ids: report.changed.iter().map(|id| id.to_vec()).collect(),
+        })
     }
 
     /// Create a synced note; returns its document id.
@@ -1194,6 +1747,171 @@ fn chain_error(error: anyhow::Error) -> SharelyError {
         SharelyError::StaleAccountChain(error.to_string())
     } else {
         operation_error(error)
+    }
+}
+
+/// `SyncServer` over the HTTP client, for `sharely_core::remote`.
+struct RemoteSync<'a> {
+    client: &'a SharelyClient,
+    server: &'a sharely_net::ServerClient,
+}
+
+impl sharely_core::remote::SyncServer for RemoteSync<'_> {
+    fn post_clip(&self, item: &[u8]) -> anyhow::Result<u64> {
+        Ok(self.server.post_clipboard(&self.client.device.keys, item)?)
+    }
+
+    fn poll_clip(&self, after: u64, wait: u64) -> anyhow::Result<Option<(u64, Vec<u8>)>> {
+        Ok(self
+            .server
+            .poll_clipboard(&self.client.device.keys, after, wait)?)
+    }
+
+    fn post_op(
+        &self,
+        doc_id: &[u8; 16],
+        item: &[u8],
+        snapshot_through: Option<u64>,
+    ) -> anyhow::Result<u64> {
+        Ok(self
+            .server
+            .post_sync_op(&self.client.device.keys, doc_id, item, snapshot_through)?)
+    }
+
+    fn changes(&self, after: u64, wait: u64) -> anyhow::Result<(Vec<[u8; 16]>, u64)> {
+        Ok(self
+            .server
+            .sync_changes(&self.client.device.keys, after, wait)?)
+    }
+
+    fn ops(&self, doc_id: &[u8; 16], after: u64) -> anyhow::Result<sharely_core::remote::OpPage> {
+        Ok(self
+            .server
+            .sync_ops(&self.client.device.keys, doc_id, after)?)
+    }
+
+    fn refresh_chain(&self) -> anyhow::Result<()> {
+        self.client
+            .refresh_account()
+            .map(|_| ())
+            .map_err(|error| anyhow::anyhow!(error.to_string()))
+    }
+}
+
+impl SharelyClient {
+    fn engine_guard(&self) -> anyhow::Result<std::sync::MutexGuard<'_, ShareEngine>> {
+        self.engine
+            .lock()
+            .map_err(|_| anyhow::anyhow!("engine lock poisoned"))
+    }
+
+    fn server(&self) -> Result<Arc<sharely_net::ServerClient>, SharelyError> {
+        self.server
+            .lock()
+            .map_err(operation_error)?
+            .clone()
+            .ok_or_else(|| SharelyError::Operation("no server set; call connect_server".into()))
+    }
+
+    fn own_user_id(&self) -> Result<[u8; 32], SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine
+            .own_devices()
+            .map_err(operation_error)?
+            .map(|set| set.user_id)
+            .ok_or_else(|| {
+                SharelyError::Operation("this device has no account; call create_account".into())
+            })
+    }
+}
+
+impl SharelyClient {
+    fn send_via_mailbox(
+        &self,
+        source_path: String,
+        chunk_size: u32,
+        recipients: impl FnOnce(
+            &ShareEngine,
+            &LocalDevice,
+        ) -> anyhow::Result<Vec<crypto::keys::DevicePublicKeys>>,
+    ) -> Result<MailboxSendInfo, SharelyError> {
+        let server = self.server()?;
+        let keys = &self.device.keys;
+        let share_id: [u8; 16] = crypto::random_key()[..16]
+            .try_into()
+            .map_err(operation_error)?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        let recipients = recipients(&engine, &self.device).map_err(operation_error)?;
+        let created = std::cell::Cell::new(false);
+        let result =
+            engine.send_via_mailbox(
+                Path::new(&source_path),
+                chunk_size,
+                share_id,
+                &self.device,
+                &recipients,
+                |header, size| {
+                    server.create_mailbox_share(keys, header, size)?;
+                    created.set(true);
+                    Ok(())
+                },
+                |index, ciphertext| {
+                    Ok(server.upload_mailbox_chunk(keys, &share_id, index, ciphertext)?)
+                },
+                || Ok(server.complete_mailbox_share(keys, &share_id)?),
+            );
+        match result {
+            Ok(share) => Ok(MailboxSendInfo {
+                share_id: share_id.to_vec(),
+                chunk_count: share.header.chunk_count,
+                size_bytes: share.size_bytes,
+                recipient_devices: recipients.len() as u32,
+            }),
+            Err(error) => {
+                // Release the quota held by a half-uploaded share. If this fails
+                // too, the server expires it.
+                if created.get() {
+                    let _ = server.delete_mailbox_share(keys, &share_id);
+                }
+                Err(engine_error(error))
+            }
+        }
+    }
+}
+
+fn share_link_info(link: sharely_net::LinkInfo, url: Option<String>) -> ShareLinkInfo {
+    ShareLinkInfo {
+        link_id: link.link_id.to_vec(),
+        url,
+        size_bytes: link.size_bytes,
+        chunk_count: link.chunk_count,
+        expires_at: link.expires_at,
+        download_count: link.download_count,
+        max_downloads: link.max_downloads,
+    }
+}
+
+/// An error from the engine, keeping a network failure inside it recognizable.
+fn engine_error(error: anyhow::Error) -> SharelyError {
+    match error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<sharely_net::NetError>())
+    {
+        Some(sharely_net::NetError::Transport(_)) => SharelyError::Network(format!("{error:#}")),
+        _ => SharelyError::Operation(format!("{error:#}")),
+    }
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs())
+}
+
+fn network_error(error: sharely_net::NetError) -> SharelyError {
+    match error {
+        sharely_net::NetError::Transport(_) => SharelyError::Network(error.to_string()),
+        _ => SharelyError::Operation(error.to_string()),
     }
 }
 

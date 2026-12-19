@@ -219,6 +219,21 @@ impl ShareEngine {
         Ok(outcome)
     }
 
+    /// Record op `seq` of `doc_id` as seen without applying it, for an op
+    /// `accept_sync_op` cannot open even after a chain refresh (its sender was
+    /// revoked). The document is marked as missing history, like any skipped op.
+    pub fn skip_sync_op(&self, doc_id: &DocId, seq: u64) -> Result<()> {
+        let (state, last) = match self.store.load_sync_doc(doc_id)? {
+            Some(existing) => existing,
+            None => (Document::empty().save(), 0),
+        };
+        if seq > last {
+            self.store.save_sync_doc(doc_id, &state, seq)?;
+            self.store.mark_sync_doc_skipped(doc_id)?;
+        }
+        Ok(())
+    }
+
     fn open_op(
         &self,
         me: &DeviceKeys,

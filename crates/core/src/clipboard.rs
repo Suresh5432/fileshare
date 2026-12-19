@@ -132,6 +132,15 @@ impl ShareEngine {
         }
     }
 
+    /// Record `seq` as seen without applying it, for an item `accept_clip` cannot
+    /// open even after a chain refresh (its sender was revoked).
+    pub fn skip_clip(&self, seq: u64) -> Result<()> {
+        if seq > self.clipboard_last_seq()? {
+            self.store.set_setting(LAST_SEQ, &seq.to_string())?;
+        }
+        Ok(())
+    }
+
     fn open_clip(&self, me: &DeviceKeys, seq: u64, item: &[u8]) -> Result<Clip> {
         let ClipboardItem { header, ciphertext } =
             proto::decode(item).context("invalid clipboard item")?;

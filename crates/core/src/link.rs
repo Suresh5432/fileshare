@@ -181,10 +181,243 @@ pub fn parse_link_url(url: &str) -> Result<ParsedLink> {
     })
 }
 
+/// A link uploaded and live.
+pub struct UploadedLink {
+    pub link_id: [u8; 16],
+    pub key: Zeroizing<KeyBytes>,
+    /// The source's file name; it travels only in the URL fragment.
+    pub file_name: String,
+    pub chunk_count: u32,
+    pub size_bytes: u64,
+}
+
+/// Turn `source` into a live link. `reserve(chunk_count, size_bytes)` asks the server
+/// for a link id, `upload` stores each ciphertext chunk, and `complete` makes the
+/// link live. Chunk files are staged in `work_dir`, which is removed afterwards
+/// whether or not the upload succeeds. Build the URL with `link_url`.
+pub fn upload_link(
+    source: &Path,
+    chunk_size: u32,
+    work_dir: &Path,
+    reserve: impl FnOnce(u32, u64) -> Result<[u8; 16]>,
+    mut upload: impl FnMut(&[u8; 16], u32, &[u8]) -> Result<()>,
+    complete: impl FnOnce(&[u8; 16]) -> Result<()>,
+) -> Result<UploadedLink> {
+    let len = std::fs::metadata(source)?.len();
+    let (chunk_count, size_bytes) = link_layout(len, chunk_size)?;
+    let link_id = reserve(chunk_count, size_bytes)?;
+    let result = (|| {
+        let prepared = prepare_link_upload(source, chunk_size, &link_id, work_dir)?;
+        ensure!(
+            prepared.chunk_count == chunk_count && prepared.size_bytes == size_bytes,
+            "source changed while encrypting"
+        );
+        for (index, path) in prepared.chunk_paths.iter().enumerate() {
+            let index = index as u32;
+            upload(&link_id, index, &std::fs::read(path)?)
+                .with_context(|| format!("upload chunk {index}"))?;
+            // Each chunk file is only needed until it is uploaded.
+            let _ = std::fs::remove_file(path);
+        }
+        complete(&link_id)?;
+        Ok(prepared.key)
+    })();
+    let _ = std::fs::remove_dir_all(work_dir);
+    Ok(UploadedLink {
+        link_id,
+        key: result?,
+        file_name: source
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        chunk_count,
+        size_bytes,
+    })
+}
+
+/// Download and decrypt a link into `output`, given the layout the server reports
+/// for it. `fetch(index)` returns chunk `index`'s ciphertext. Every chunk is
+/// authenticated under the link's key with its index and last-chunk flag, so the
+/// server cannot alter, reorder or truncate the file. Returns the plaintext size.
+pub fn download_link(
+    link: &ParsedLink,
+    cipher_id: u16,
+    chunk_size: u32,
+    chunk_count: u32,
+    output: &Path,
+    mut fetch: impl FnMut(u32) -> Result<Vec<u8>>,
+) -> Result<u64> {
+    let cipher = Cipher::from_id(cipher_id).context("link uses an unknown cipher")?;
+    ensure!(
+        chunk_size > 0 && chunk_size <= 16 * 1024 * 1024 - 64,
+        "link has an invalid chunk size"
+    );
+    ensure!(chunk_count <= 1_000_000, "link has too many chunks");
+    let mut file = File::create(output)?;
+    let mut written = 0u64;
+    for index in 0..chunk_count {
+        let ciphertext = fetch(index).with_context(|| format!("download chunk {index}"))?;
+        ensure!(
+            ciphertext.len() <= chunk_size as usize + 16,
+            "chunk {index} is larger than the link allows"
+        );
+        let is_last = index + 1 == chunk_count;
+        let plaintext = crypto::decrypt_chunk_with(
+            cipher,
+            &link.key,
+            &link.link_id,
+            index,
+            is_last,
+            &ciphertext,
+        )
+        .map_err(|_| anyhow::anyhow!("chunk {index} failed authentication"))?;
+        ensure!(
+            is_last || plaintext.len() == chunk_size as usize,
+            "chunk {index} has the wrong size"
+        );
+        file.write_all(&plaintext)?;
+        written += plaintext.len() as u64;
+    }
+    file.sync_all()?;
+    Ok(written)
+}
+
+/// A file name from a link, safe to create inside a download directory: no path
+/// separators, no leading dots, no control characters, at most 200 bytes.
+pub fn safe_file_name(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .map(|c| {
+            if c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let cleaned = cleaned.trim().trim_start_matches('.').trim();
+    let mut out = String::new();
+    for c in cleaned.chars() {
+        if out.len() + c.len_utf8() > 200 {
+            break;
+        }
+        out.push(c);
+    }
+    if out.is_empty() {
+        "shared-file".into()
+    } else {
+        out
+    }
+}
+
+/// `directory/name`, or `name (1)`, `name (2)`… if that file already exists.
+pub fn unused_path(directory: &Path, name: &str) -> PathBuf {
+    let candidate = directory.join(name);
+    if !candidate.exists() {
+        return candidate;
+    }
+    let (stem, extension) = match name.rsplit_once('.') {
+        Some((stem, extension)) if !stem.is_empty() => (stem, format!(".{extension}")),
+        _ => (name, String::new()),
+    };
+    (1..)
+        .map(|n| directory.join(format!("{stem} ({n}){extension}")))
+        .find(|path| !path.exists())
+        .expect("some numbered name is free")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crypto::decrypt_chunk_with;
+
+    #[test]
+    fn an_uploaded_link_downloads_and_tampering_is_caught() {
+        use std::cell::RefCell;
+        use std::collections::HashMap;
+        let dir = std::env::temp_dir().join(format!("sharely-link-up-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let source = dir.join("notes.txt");
+        let data: Vec<u8> = (0..5000u32).map(|i| (i % 249) as u8).collect();
+        std::fs::write(&source, &data).unwrap();
+        let stored: RefCell<HashMap<u32, Vec<u8>>> = RefCell::default();
+        let work = dir.join("work");
+        let link = upload_link(
+            &source,
+            2048,
+            &work,
+            |count, size| {
+                assert_eq!((count, size), (3, 5000 + 3 * 16));
+                Ok([9; 16])
+            },
+            |id, index, ciphertext| {
+                assert_eq!(id, &[9; 16]);
+                stored.borrow_mut().insert(index, ciphertext.to_vec());
+                Ok(())
+            },
+            |_| Ok(()),
+        )
+        .unwrap();
+        assert!(!work.exists(), "staged chunks are removed");
+        assert_eq!(link.file_name, "notes.txt");
+        let url = link_url(
+            "https://share.example",
+            &link.link_id,
+            &link.key,
+            &link.file_name,
+        );
+        let parsed = parse_link_url(&url).unwrap();
+        let output = dir.join("out.txt");
+        let fetch = |index: u32| Ok(stored.borrow()[&index].clone());
+        let size = download_link(&parsed, LINK_CIPHER.id(), 2048, 3, &output, fetch).unwrap();
+        assert_eq!(size, 5000);
+        assert_eq!(std::fs::read(&output).unwrap(), data);
+
+        // Dropping the last chunk, swapping two, or a wrong key all fail.
+        assert!(download_link(&parsed, LINK_CIPHER.id(), 2048, 2, &output, fetch).is_err());
+        let swapped = |index: u32| Ok(stored.borrow()[&(1 - index.min(1))].clone());
+        assert!(download_link(&parsed, LINK_CIPHER.id(), 2048, 3, &output, swapped).is_err());
+        let mut wrong = parse_link_url(&url).unwrap();
+        wrong.key[0] ^= 1;
+        assert!(download_link(&wrong, LINK_CIPHER.id(), 2048, 3, &output, fetch).is_err());
+
+        // A failed upload still removes the staged chunks.
+        let failed = upload_link(
+            &source,
+            2048,
+            &work,
+            |_, _| Ok([9; 16]),
+            |_, _, _| anyhow::bail!("network down"),
+            |_| Ok(()),
+        );
+        assert!(failed.is_err());
+        assert!(!work.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn names_from_links_cannot_escape_the_download_directory() {
+        assert_eq!(safe_file_name("../../etc/passwd"), "_.._etc_passwd");
+        assert_eq!(safe_file_name("..\\win.ini"), "_win.ini");
+        assert_eq!(safe_file_name(".bashrc"), "bashrc");
+        assert_eq!(safe_file_name("a\nb\u{0}c"), "a_b_c");
+        assert_eq!(safe_file_name("   "), "shared-file");
+        assert_eq!(safe_file_name("Résumé 2026.pdf"), "Résumé 2026.pdf");
+        assert!(safe_file_name(&"é".repeat(300)).len() <= 200);
+
+        let dir = std::env::temp_dir().join(format!("sharely-link-names-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(unused_path(&dir, "a.txt"), dir.join("a.txt"));
+        std::fs::write(dir.join("a.txt"), b"").unwrap();
+        assert_eq!(unused_path(&dir, "a.txt"), dir.join("a (1).txt"));
+        std::fs::write(dir.join("a (1).txt"), b"").unwrap();
+        assert_eq!(unused_path(&dir, "a.txt"), dir.join("a (2).txt"));
+        std::fs::write(dir.join("README"), b"").unwrap();
+        assert_eq!(unused_path(&dir, "README"), dir.join("README (1)"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn base64url_round_trips_every_length() {

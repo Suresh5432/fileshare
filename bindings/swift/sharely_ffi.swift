@@ -917,9 +917,22 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      */
     func addContact(name: String, publicKey: Data, verified: Bool) throws  -> ContactInfo
     
+    /**
+     * Step 2, on a device already in the account: add the requesting device to
+     * the account's chain and upload it. Approve only after the user compared
+     * fingerprints. Documents are re-sent as snapshots the new device can read.
+     */
+    func approveDevice(request: String) throws  -> AccountInfo
+    
     func cacheEntitlement(accountId: String, entitlement: EntitlementInfo) throws 
     
     func checkoutUrl(accountId: String) throws  -> String
+    
+    /**
+     * Remove the account's clipboard item from the server, for example when the
+     * user turns clipboard sync off.
+     */
+    func clearServerClipboard() throws 
     
     /**
      * Newest clipboard sequence applied: the `after` for `GET /v1/clipboard`.
@@ -937,6 +950,21 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      */
     func compactDocument(docId: Data) throws 
     
+    /**
+     * Choose the server this client talks to. The URL must be `https`; plain
+     * `http` is accepted only for localhost. Nothing is sent until a server method
+     * is called. Replaces any earlier server and its login.
+     */
+    func connectServer(serverUrl: String) throws 
+    
+    /**
+     * Create this device's account and register it with the server. The account
+     * is a device chain starting at this device; there is no password. Safe to
+     * call again after a failure: a chain already created locally is uploaded as
+     * it is, and an account the server already holds is adopted.
+     */
+    func createAccount() throws  -> AccountInfo
+    
     func createFileShare(sourcePath: String, chunkSize: UInt32, shareId: Data) throws  -> ShareSummary
     
     /**
@@ -952,11 +980,29 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func createRecipientGroup(name: String, deviceIds: [Data]) throws  -> RecipientGroupInfo
     
     /**
+     * Encrypt a file and upload it as a share link anyone with the link can open
+     * in a browser. Chunks are staged in `work_directory` (an app cache
+     * directory) and removed as they are uploaded. `expires_days` is capped by the
+     * plan; `max_downloads` of `None` means unlimited until expiry.
+     */
+    func createShareLink(sourcePath: String, chunkSize: UInt32, expiresDays: UInt32?, maxDownloads: UInt32?, workDirectory: String) throws  -> ShareLinkInfo
+    
+    /**
      * Delete a document on every device of the account.
      */
     func deleteDocument(docId: Data) throws 
     
     func deleteRecipientGroup(groupId: Data) throws  -> Bool
+    
+    /**
+     * Revoke a share link. Its ciphertext is deleted from the server.
+     */
+    func deleteShareLink(linkId: Data) throws 
+    
+    /**
+     * Read a join request on the approving device, to show what it would add.
+     */
+    func describeJoinRequest(request: String) throws  -> JoinRequestInfo
     
     func deviceInfo()  -> DeviceInfo
     
@@ -964,9 +1010,29 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     
     func documentLastSeq(docId: Data) throws  -> UInt64
     
+    /**
+     * Fetch the account's plan and limits from the server and cache them. Read
+     * the cached copy offline with `get_entitlement` and the hex user id.
+     */
+    func fetchEntitlement() throws  -> EntitlementInfo
+    
     func folderFiles(docId: Data) throws  -> [FolderFile]
     
     func getEntitlement(accountId: String) throws  -> EntitlementInfo?
+    
+    /**
+     * Step 3, on the new device once its request was approved: fetch the
+     * account's chain, which must list this device, and join the account.
+     */
+    func joinAccount(userId: Data) throws  -> AccountInfo
+    
+    /**
+     * Step 1 of adding this device to an existing account: a request to carry to
+     * a device already in the account (as a QR code, or pasted). `user_id` is the
+     * account's id, shown on that device. Show `device_info().fingerprint` next to
+     * it so the user can compare.
+     */
+    func joinRequest(userId: Data) throws  -> String
     
     /**
      * Chunk count and ciphertext size of a file for a share link.
@@ -979,6 +1045,17 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     
     func listRecipientGroups() throws  -> [RecipientGroupInfo]
     
+    /**
+     * This account's unexpired share links. Their URLs are not available: the
+     * key exists only in the link given out when it was created.
+     */
+    func listShareLinks() throws  -> [ShareLinkInfo]
+    
+    /**
+     * Mailbox shares waiting for this device.
+     */
+    func mailboxInbox() throws  -> [MailboxEntry]
+    
     func manageUrl(accountId: String) throws  -> String
     
     func markSyncOpPosted(id: Int64) throws  -> Bool
@@ -986,6 +1063,14 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func missingRanges(shareId: Data, chunkCount: UInt32) throws  -> [ChunkRange]
     
     func noteText(docId: Data) throws  -> String
+    
+    /**
+     * Download and decrypt a share link into `output_directory`, under the name
+     * in the link made safe for the file system and never overwriting a file.
+     * Works for links from any Sharely server, which must be `https`. Opening a
+     * link counts against its download limit.
+     */
+    func openShareLink(url: String, outputDirectory: String) throws  -> OpenedLink
     
     /**
      * The account this device belongs to, if it has joined one.
@@ -1010,6 +1095,13 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      */
     func putFolderFiles(docId: Data, files: [FolderFile]) throws 
     
+    /**
+     * Wait up to `wait_seconds` (at most 20) for a clipboard item from another of
+     * the account's devices, and apply it. `None` when sync is off or nothing new
+     * arrived; call again in a loop while the app is in the foreground.
+     */
+    func receiveClipboard(waitSeconds: UInt64) throws  -> ClipboardClip?
+    
     func receiveFile(outputDirectory: String, deviceId: Data) throws  -> ShareSummary
     
     /**
@@ -1018,9 +1110,24 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func receiveFileFromContacts(outputDirectory: String, deviceId: Data) throws  -> ShareSummary
     
     /**
+     * Download a mailbox share into `output_directory` as `share-<share id hex>`,
+     * verify it, and tell the server it arrived. Only shares from this account's
+     * devices or a contact's are accepted. Calling it again after a failure
+     * fetches only the chunks still missing.
+     */
+    func receiveFromMailbox(shareId: Data, outputDirectory: String) throws  -> ShareSummary
+    
+    /**
      * Delivery state of a sent share for each device it was sent to.
      */
     func recipientStatuses(shareId: Data) throws  -> [RecipientStatusInfo]
+    
+    /**
+     * Fetch this account's device chain from the server and apply it, picking up
+     * devices added or revoked elsewhere. The chain is verified and must extend
+     * the one this device already holds.
+     */
+    func refreshAccount() throws  -> AccountInfo
     
     func removeContact(contactId: Data) throws  -> Bool
     
@@ -1044,12 +1151,30 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      */
     func sealClipboard(mime: String, data: Data) throws  -> Data
     
+    /**
+     * Encrypt a copied item and send it to the account's other devices through
+     * the server. Returns its server sequence. Fails when clipboard sync is off.
+     */
+    func sendClipboard(mime: String, data: Data) throws  -> UInt64
+    
     func sendFile(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String) throws  -> ShareSummary
     
     /**
      * Send only if the device at `peer_address` is one of the contact's devices.
      */
     func sendFileToContact(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String, contactId: Data) throws  -> ShareSummary
+    
+    /**
+     * Upload a file to the server mailbox for every device of a contact. The
+     * contact's devices download it later with `receive_from_mailbox`, even if
+     * none of them is online now.
+     */
+    func sendToContactViaMailbox(sourcePath: String, chunkSize: UInt32, contactId: Data) throws  -> MailboxSendInfo
+    
+    /**
+     * Upload a file to the server mailbox for this account's other devices.
+     */
+    func sendToOwnDevicesViaMailbox(sourcePath: String, chunkSize: UInt32) throws  -> MailboxSendInfo
     
     func setClipboardSync(enabled: Bool) throws 
     
@@ -1072,6 +1197,13 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func setSyncCursor(cursor: UInt64) throws 
     
     /**
+     * Log this device in to the server by signing a challenge with its device
+     * key. Other server methods do this on their own; call it to check that the
+     * server knows this device.
+     */
+    func signIn() throws 
+    
+    /**
      * Delete `delete` characters at `position` and insert `insert` there. Positions
      * count Unicode scalar values.
      */
@@ -1083,6 +1215,14 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * The `after` for `GET /v1/sync/changes`.
      */
     func syncCursor() throws  -> UInt64
+    
+    /**
+     * Post this device's document edits, then wait up to `wait_seconds` (at most
+     * 20; none if anything was posted) for edits from other devices and apply
+     * them. Call after local edits, on a `sync_doc` push, and in a loop while a
+     * document is open.
+     */
+    func syncDocuments(waitSeconds: UInt64) throws  -> DocumentSyncReport
     
     /**
      * Record that the user compared this contact's fingerprint on both screens.
@@ -1218,6 +1358,21 @@ open func addContact(name: String, publicKey: Data, verified: Bool)throws  -> Co
 })
 }
     
+    /**
+     * Step 2, on a device already in the account: add the requesting device to
+     * the account's chain and upload it. Approve only after the user compared
+     * fingerprints. Documents are re-sent as snapshots the new device can read.
+     */
+open func approveDevice(request: String)throws  -> AccountInfo  {
+    return try  FfiConverterTypeAccountInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_approve_device(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(request),uniffiCallStatus
+    )
+})
+}
+    
 open func cacheEntitlement(accountId: String, entitlement: EntitlementInfo)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
     uniffi_sharely_ffi_fn_method_sharelyclient_cache_entitlement(
@@ -1236,6 +1391,18 @@ open func checkoutUrl(accountId: String)throws  -> String  {
         FfiConverterString.lower(accountId),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Remove the account's clipboard item from the server, for example when the
+     * user turns clipboard sync off.
+     */
+open func clearServerClipboard()throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_clear_server_clipboard(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -1273,6 +1440,35 @@ open func compactDocument(docId: Data)throws   {try rustCallWithError(FfiConvert
         FfiConverterData.lower(docId),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Choose the server this client talks to. The URL must be `https`; plain
+     * `http` is accepted only for localhost. Nothing is sent until a server method
+     * is called. Replaces any earlier server and its login.
+     */
+open func connectServer(serverUrl: String)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_connect_server(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(serverUrl),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Create this device's account and register it with the server. The account
+     * is a device chain starting at this device; there is no password. Safe to
+     * call again after a failure: a chain already created locally is uploaded as
+     * it is, and an account the server already holds is adopted.
+     */
+open func createAccount()throws  -> AccountInfo  {
+    return try  FfiConverterTypeAccountInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_create_account(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
 }
     
 open func createFileShare(sourcePath: String, chunkSize: UInt32, shareId: Data)throws  -> ShareSummary  {
@@ -1325,6 +1521,26 @@ open func createRecipientGroup(name: String, deviceIds: [Data])throws  -> Recipi
 }
     
     /**
+     * Encrypt a file and upload it as a share link anyone with the link can open
+     * in a browser. Chunks are staged in `work_directory` (an app cache
+     * directory) and removed as they are uploaded. `expires_days` is capped by the
+     * plan; `max_downloads` of `None` means unlimited until expiry.
+     */
+open func createShareLink(sourcePath: String, chunkSize: UInt32, expiresDays: UInt32?, maxDownloads: UInt32?, workDirectory: String)throws  -> ShareLinkInfo  {
+    return try  FfiConverterTypeShareLinkInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_create_share_link(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sourcePath),
+        FfiConverterUInt32.lower(chunkSize),
+        FfiConverterOptionUInt32.lower(expiresDays),
+        FfiConverterOptionUInt32.lower(maxDownloads),
+        FfiConverterString.lower(workDirectory),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Delete a document on every device of the account.
      */
 open func deleteDocument(docId: Data)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
@@ -1342,6 +1558,31 @@ open func deleteRecipientGroup(groupId: Data)throws  -> Bool  {
     uniffi_sharely_ffi_fn_method_sharelyclient_delete_recipient_group(
             self.uniffiCloneHandle(),
         FfiConverterData.lower(groupId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Revoke a share link. Its ciphertext is deleted from the server.
+     */
+open func deleteShareLink(linkId: Data)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_delete_share_link(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(linkId),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Read a join request on the approving device, to show what it would add.
+     */
+open func describeJoinRequest(request: String)throws  -> JoinRequestInfo  {
+    return try  FfiConverterTypeJoinRequestInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_describe_join_request(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(request),uniffiCallStatus
     )
 })
 }
@@ -1375,6 +1616,19 @@ open func documentLastSeq(docId: Data)throws  -> UInt64  {
 })
 }
     
+    /**
+     * Fetch the account's plan and limits from the server and cache them. Read
+     * the cached copy offline with `get_entitlement` and the hex user id.
+     */
+open func fetchEntitlement()throws  -> EntitlementInfo  {
+    return try  FfiConverterTypeEntitlementInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_fetch_entitlement(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
 open func folderFiles(docId: Data)throws  -> [FolderFile]  {
     return try  FfiConverterSequenceTypeFolderFile.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
@@ -1391,6 +1645,36 @@ open func getEntitlement(accountId: String)throws  -> EntitlementInfo?  {
     uniffi_sharely_ffi_fn_method_sharelyclient_get_entitlement(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(accountId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Step 3, on the new device once its request was approved: fetch the
+     * account's chain, which must list this device, and join the account.
+     */
+open func joinAccount(userId: Data)throws  -> AccountInfo  {
+    return try  FfiConverterTypeAccountInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_join_account(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(userId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Step 1 of adding this device to an existing account: a request to carry to
+     * a device already in the account (as a QR code, or pasted). `user_id` is the
+     * account's id, shown on that device. Show `device_info().fingerprint` next to
+     * it so the user can compare.
+     */
+open func joinRequest(userId: Data)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_join_request(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(userId),uniffiCallStatus
     )
 })
 }
@@ -1436,6 +1720,31 @@ open func listRecipientGroups()throws  -> [RecipientGroupInfo]  {
 })
 }
     
+    /**
+     * This account's unexpired share links. Their URLs are not available: the
+     * key exists only in the link given out when it was created.
+     */
+open func listShareLinks()throws  -> [ShareLinkInfo]  {
+    return try  FfiConverterSequenceTypeShareLinkInfo.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_list_share_links(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Mailbox shares waiting for this device.
+     */
+open func mailboxInbox()throws  -> [MailboxEntry]  {
+    return try  FfiConverterSequenceTypeMailboxEntry.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_mailbox_inbox(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
 open func manageUrl(accountId: String)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
@@ -1473,6 +1782,23 @@ open func noteText(docId: Data)throws  -> String  {
     uniffi_sharely_ffi_fn_method_sharelyclient_note_text(
             self.uniffiCloneHandle(),
         FfiConverterData.lower(docId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Download and decrypt a share link into `output_directory`, under the name
+     * in the link made safe for the file system and never overwriting a file.
+     * Works for links from any Sharely server, which must be `https`. Opening a
+     * link counts against its download limit.
+     */
+open func openShareLink(url: String, outputDirectory: String)throws  -> OpenedLink  {
+    return try  FfiConverterTypeOpenedLink_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_open_share_link(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(url),
+        FfiConverterString.lower(outputDirectory),uniffiCallStatus
     )
 })
 }
@@ -1534,6 +1860,21 @@ open func putFolderFiles(docId: Data, files: [FolderFile])throws   {try rustCall
 }
 }
     
+    /**
+     * Wait up to `wait_seconds` (at most 20) for a clipboard item from another of
+     * the account's devices, and apply it. `None` when sync is off or nothing new
+     * arrived; call again in a loop while the app is in the foreground.
+     */
+open func receiveClipboard(waitSeconds: UInt64)throws  -> ClipboardClip?  {
+    return try  FfiConverterOptionTypeClipboardClip.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_receive_clipboard(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(waitSeconds),uniffiCallStatus
+    )
+})
+}
+    
 open func receiveFile(outputDirectory: String, deviceId: Data)throws  -> ShareSummary  {
     return try  FfiConverterTypeShareSummary_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
@@ -1560,6 +1901,23 @@ open func receiveFileFromContacts(outputDirectory: String, deviceId: Data)throws
 }
     
     /**
+     * Download a mailbox share into `output_directory` as `share-<share id hex>`,
+     * verify it, and tell the server it arrived. Only shares from this account's
+     * devices or a contact's are accepted. Calling it again after a failure
+     * fetches only the chunks still missing.
+     */
+open func receiveFromMailbox(shareId: Data, outputDirectory: String)throws  -> ShareSummary  {
+    return try  FfiConverterTypeShareSummary_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_receive_from_mailbox(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(shareId),
+        FfiConverterString.lower(outputDirectory),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Delivery state of a sent share for each device it was sent to.
      */
 open func recipientStatuses(shareId: Data)throws  -> [RecipientStatusInfo]  {
@@ -1568,6 +1926,20 @@ open func recipientStatuses(shareId: Data)throws  -> [RecipientStatusInfo]  {
     uniffi_sharely_ffi_fn_method_sharelyclient_recipient_statuses(
             self.uniffiCloneHandle(),
         FfiConverterData.lower(shareId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Fetch this account's device chain from the server and apply it, picking up
+     * devices added or revoked elsewhere. The chain is verified and must extend
+     * the one this device already holds.
+     */
+open func refreshAccount()throws  -> AccountInfo  {
+    return try  FfiConverterTypeAccountInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_refresh_account(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -1647,6 +2019,21 @@ open func sealClipboard(mime: String, data: Data)throws  -> Data  {
 })
 }
     
+    /**
+     * Encrypt a copied item and send it to the account's other devices through
+     * the server. Returns its server sequence. Fails when clipboard sync is off.
+     */
+open func sendClipboard(mime: String, data: Data)throws  -> UInt64  {
+    return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_send_clipboard(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(mime),
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+    
 open func sendFile(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String)throws  -> ShareSummary  {
     return try  FfiConverterTypeShareSummary_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
@@ -1673,6 +2060,37 @@ open func sendFileToContact(sourcePath: String, chunkSize: UInt32, shareId: Data
         FfiConverterData.lower(shareId),
         FfiConverterString.lower(peerAddress),
         FfiConverterData.lower(contactId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Upload a file to the server mailbox for every device of a contact. The
+     * contact's devices download it later with `receive_from_mailbox`, even if
+     * none of them is online now.
+     */
+open func sendToContactViaMailbox(sourcePath: String, chunkSize: UInt32, contactId: Data)throws  -> MailboxSendInfo  {
+    return try  FfiConverterTypeMailboxSendInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_send_to_contact_via_mailbox(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sourcePath),
+        FfiConverterUInt32.lower(chunkSize),
+        FfiConverterData.lower(contactId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Upload a file to the server mailbox for this account's other devices.
+     */
+open func sendToOwnDevicesViaMailbox(sourcePath: String, chunkSize: UInt32)throws  -> MailboxSendInfo  {
+    return try  FfiConverterTypeMailboxSendInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_send_to_own_devices_via_mailbox(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sourcePath),
+        FfiConverterUInt32.lower(chunkSize),uniffiCallStatus
     )
 })
 }
@@ -1728,6 +2146,19 @@ open func setSyncCursor(cursor: UInt64)throws   {try rustCallWithError(FfiConver
 }
     
     /**
+     * Log this device in to the server by signing a challenge with its device
+     * key. Other server methods do this on their own; call it to check that the
+     * server knows this device.
+     */
+open func signIn()throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_sign_in(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
      * Delete `delete` characters at `position` and insert `insert` there. Positions
      * count Unicode scalar values.
      */
@@ -1763,6 +2194,22 @@ open func syncCursor()throws  -> UInt64  {
         uniffiCallStatus in
     uniffi_sharely_ffi_fn_method_sharelyclient_sync_cursor(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Post this device's document edits, then wait up to `wait_seconds` (at most
+     * 20; none if anything was posted) for edits from other devices and apply
+     * them. Call after local edits, on a `sync_doc` push, and in a loop while a
+     * document is open.
+     */
+open func syncDocuments(waitSeconds: UInt64)throws  -> DocumentSyncReport  {
+    return try  FfiConverterTypeDocumentSyncReport_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_sync_documents(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(waitSeconds),uniffiCallStatus
     )
 })
 }
@@ -2360,6 +2807,95 @@ public func FfiConverterTypeDocumentSummary_lift(_ buf: RustBuffer) throws -> Do
 }
 
 
+/**
+ * What one `sync_documents` call did.
+ */
+public struct DocumentSyncReport: Equatable, Hashable {
+    /**
+     * Ops this device posted.
+     */
+    public var posted: UInt32
+    /**
+     * Ops from other devices applied here.
+     */
+    public var applied: UInt32
+    /**
+     * Ops that could not be used; their documents recover at the next snapshot.
+     */
+    public var skipped: [SkippedOp]
+    /**
+     * Documents that changed here; refresh any open view of them.
+     */
+    public var changedDocIds: [Data]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Ops this device posted.
+         */posted: UInt32, 
+        /**
+         * Ops from other devices applied here.
+         */applied: UInt32, 
+        /**
+         * Ops that could not be used; their documents recover at the next snapshot.
+         */skipped: [SkippedOp], 
+        /**
+         * Documents that changed here; refresh any open view of them.
+         */changedDocIds: [Data]) {
+        self.posted = posted
+        self.applied = applied
+        self.skipped = skipped
+        self.changedDocIds = changedDocIds
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DocumentSyncReport: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDocumentSyncReport: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DocumentSyncReport {
+        return
+            try DocumentSyncReport(
+                posted: FfiConverterUInt32.read(from: &buf), 
+                applied: FfiConverterUInt32.read(from: &buf), 
+                skipped: FfiConverterSequenceTypeSkippedOp.read(from: &buf), 
+                changedDocIds: FfiConverterSequenceData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DocumentSyncReport, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.posted, into: &buf)
+        FfiConverterUInt32.write(value.applied, into: &buf)
+        FfiConverterSequenceTypeSkippedOp.write(value.skipped, into: &buf)
+        FfiConverterSequenceData.write(value.changedDocIds, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDocumentSyncReport_lift(_ buf: RustBuffer) throws -> DocumentSyncReport {
+    return try FfiConverterTypeDocumentSyncReport.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDocumentSyncReport_lower(_ value: DocumentSyncReport) -> RustBuffer {
+    return FfiConverterTypeDocumentSyncReport.lower(value)
+}
+
+
 public struct EntitlementInfo: Equatable, Hashable {
     public var planId: String
     public var mailboxShareBytes: UInt64
@@ -2526,6 +3062,78 @@ public func FfiConverterTypeFolderFile_lift(_ buf: RustBuffer) throws -> FolderF
 
 
 /**
+ * The device a join request is for. Show its name and fingerprint, and approve
+ * only if the fingerprint matches the one on the new device's screen.
+ */
+public struct JoinRequestInfo: Equatable, Hashable {
+    public var deviceId: Data
+    public var name: String
+    public var fingerprint: String
+    /**
+     * The account it asks to join.
+     */
+    public var userId: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(deviceId: Data, name: String, fingerprint: String, 
+        /**
+         * The account it asks to join.
+         */userId: Data) {
+        self.deviceId = deviceId
+        self.name = name
+        self.fingerprint = fingerprint
+        self.userId = userId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension JoinRequestInfo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeJoinRequestInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> JoinRequestInfo {
+        return
+            try JoinRequestInfo(
+                deviceId: FfiConverterData.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                fingerprint: FfiConverterString.read(from: &buf), 
+                userId: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: JoinRequestInfo, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.deviceId, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.fingerprint, into: &buf)
+        FfiConverterData.write(value.userId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeJoinRequestInfo_lift(_ buf: RustBuffer) throws -> JoinRequestInfo {
+    return try FfiConverterTypeJoinRequestInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeJoinRequestInfo_lower(_ value: JoinRequestInfo) -> RustBuffer {
+    return FfiConverterTypeJoinRequestInfo.lower(value)
+}
+
+
+/**
  * How a file splits for a share link, so the app can reserve the link
  * (`POST /v1/links`) before encrypting.
  */
@@ -2675,6 +3283,235 @@ public func FfiConverterTypeLinkPackage_lift(_ buf: RustBuffer) throws -> LinkPa
 #endif
 @Sendable public func FfiConverterTypeLinkPackage_lower(_ value: LinkPackage) -> RustBuffer {
     return FfiConverterTypeLinkPackage.lower(value)
+}
+
+
+/**
+ * A mailbox share waiting for this device.
+ */
+public struct MailboxEntry: Equatable, Hashable {
+    public var shareId: Data
+    public var senderDeviceId: Data
+    /**
+     * The sending device's name. `None` when it is neither one of this account's
+     * devices nor a contact's: such a share cannot be received until the sender
+     * is added as a contact.
+     */
+    public var senderName: String?
+    public var sizeBytes: UInt64
+    public var chunkCount: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(shareId: Data, senderDeviceId: Data, 
+        /**
+         * The sending device's name. `None` when it is neither one of this account's
+         * devices nor a contact's: such a share cannot be received until the sender
+         * is added as a contact.
+         */senderName: String?, sizeBytes: UInt64, chunkCount: UInt32) {
+        self.shareId = shareId
+        self.senderDeviceId = senderDeviceId
+        self.senderName = senderName
+        self.sizeBytes = sizeBytes
+        self.chunkCount = chunkCount
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MailboxEntry: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMailboxEntry: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MailboxEntry {
+        return
+            try MailboxEntry(
+                shareId: FfiConverterData.read(from: &buf), 
+                senderDeviceId: FfiConverterData.read(from: &buf), 
+                senderName: FfiConverterOptionString.read(from: &buf), 
+                sizeBytes: FfiConverterUInt64.read(from: &buf), 
+                chunkCount: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MailboxEntry, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.shareId, into: &buf)
+        FfiConverterData.write(value.senderDeviceId, into: &buf)
+        FfiConverterOptionString.write(value.senderName, into: &buf)
+        FfiConverterUInt64.write(value.sizeBytes, into: &buf)
+        FfiConverterUInt32.write(value.chunkCount, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMailboxEntry_lift(_ buf: RustBuffer) throws -> MailboxEntry {
+    return try FfiConverterTypeMailboxEntry.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeMailboxEntry_lower(_ value: MailboxEntry) -> RustBuffer {
+    return FfiConverterTypeMailboxEntry.lower(value)
+}
+
+
+/**
+ * A file uploaded to the server mailbox.
+ */
+public struct MailboxSendInfo: Equatable, Hashable {
+    public var shareId: Data
+    public var chunkCount: UInt32
+    /**
+     * Ciphertext bytes uploaded, counted against the mailbox quota.
+     */
+    public var sizeBytes: UInt64
+    /**
+     * Devices the share was sealed to.
+     */
+    public var recipientDevices: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(shareId: Data, chunkCount: UInt32, 
+        /**
+         * Ciphertext bytes uploaded, counted against the mailbox quota.
+         */sizeBytes: UInt64, 
+        /**
+         * Devices the share was sealed to.
+         */recipientDevices: UInt32) {
+        self.shareId = shareId
+        self.chunkCount = chunkCount
+        self.sizeBytes = sizeBytes
+        self.recipientDevices = recipientDevices
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MailboxSendInfo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMailboxSendInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MailboxSendInfo {
+        return
+            try MailboxSendInfo(
+                shareId: FfiConverterData.read(from: &buf), 
+                chunkCount: FfiConverterUInt32.read(from: &buf), 
+                sizeBytes: FfiConverterUInt64.read(from: &buf), 
+                recipientDevices: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MailboxSendInfo, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.shareId, into: &buf)
+        FfiConverterUInt32.write(value.chunkCount, into: &buf)
+        FfiConverterUInt64.write(value.sizeBytes, into: &buf)
+        FfiConverterUInt32.write(value.recipientDevices, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMailboxSendInfo_lift(_ buf: RustBuffer) throws -> MailboxSendInfo {
+    return try FfiConverterTypeMailboxSendInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeMailboxSendInfo_lower(_ value: MailboxSendInfo) -> RustBuffer {
+    return FfiConverterTypeMailboxSendInfo.lower(value)
+}
+
+
+/**
+ * A share link downloaded by `open_share_link`.
+ */
+public struct OpenedLink: Equatable, Hashable {
+    /**
+     * Where the file was saved.
+     */
+    public var path: String
+    /**
+     * The name the sender gave it, before it was made safe for the file system.
+     */
+    public var fileName: String
+    public var sizeBytes: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Where the file was saved.
+         */path: String, 
+        /**
+         * The name the sender gave it, before it was made safe for the file system.
+         */fileName: String, sizeBytes: UInt64) {
+        self.path = path
+        self.fileName = fileName
+        self.sizeBytes = sizeBytes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension OpenedLink: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOpenedLink: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OpenedLink {
+        return
+            try OpenedLink(
+                path: FfiConverterString.read(from: &buf), 
+                fileName: FfiConverterString.read(from: &buf), 
+                sizeBytes: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: OpenedLink, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.path, into: &buf)
+        FfiConverterString.write(value.fileName, into: &buf)
+        FfiConverterUInt64.write(value.sizeBytes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOpenedLink_lift(_ buf: RustBuffer) throws -> OpenedLink {
+    return try FfiConverterTypeOpenedLink.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeOpenedLink_lower(_ value: OpenedLink) -> RustBuffer {
+    return FfiConverterTypeOpenedLink.lower(value)
 }
 
 
@@ -2879,6 +3716,97 @@ public func FfiConverterTypeRecipientStatusInfo_lift(_ buf: RustBuffer) throws -
 }
 
 
+/**
+ * A share link as its owner sees it.
+ */
+public struct ShareLinkInfo: Equatable, Hashable {
+    public var linkId: Data
+    /**
+     * The full link, key included. Only `create_share_link` returns it: the key
+     * is never stored, so a lost link cannot be rebuilt, only deleted.
+     */
+    public var url: String?
+    public var sizeBytes: UInt64
+    public var chunkCount: UInt32
+    /**
+     * As the server formats it, for display.
+     */
+    public var expiresAt: String
+    public var downloadCount: UInt32
+    public var maxDownloads: UInt32?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(linkId: Data, 
+        /**
+         * The full link, key included. Only `create_share_link` returns it: the key
+         * is never stored, so a lost link cannot be rebuilt, only deleted.
+         */url: String?, sizeBytes: UInt64, chunkCount: UInt32, 
+        /**
+         * As the server formats it, for display.
+         */expiresAt: String, downloadCount: UInt32, maxDownloads: UInt32?) {
+        self.linkId = linkId
+        self.url = url
+        self.sizeBytes = sizeBytes
+        self.chunkCount = chunkCount
+        self.expiresAt = expiresAt
+        self.downloadCount = downloadCount
+        self.maxDownloads = maxDownloads
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ShareLinkInfo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeShareLinkInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ShareLinkInfo {
+        return
+            try ShareLinkInfo(
+                linkId: FfiConverterData.read(from: &buf), 
+                url: FfiConverterOptionString.read(from: &buf), 
+                sizeBytes: FfiConverterUInt64.read(from: &buf), 
+                chunkCount: FfiConverterUInt32.read(from: &buf), 
+                expiresAt: FfiConverterString.read(from: &buf), 
+                downloadCount: FfiConverterUInt32.read(from: &buf), 
+                maxDownloads: FfiConverterOptionUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ShareLinkInfo, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.linkId, into: &buf)
+        FfiConverterOptionString.write(value.url, into: &buf)
+        FfiConverterUInt64.write(value.sizeBytes, into: &buf)
+        FfiConverterUInt32.write(value.chunkCount, into: &buf)
+        FfiConverterString.write(value.expiresAt, into: &buf)
+        FfiConverterUInt32.write(value.downloadCount, into: &buf)
+        FfiConverterOptionUInt32.write(value.maxDownloads, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeShareLinkInfo_lift(_ buf: RustBuffer) throws -> ShareLinkInfo {
+    return try FfiConverterTypeShareLinkInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeShareLinkInfo_lower(_ value: ShareLinkInfo) -> RustBuffer {
+    return FfiConverterTypeShareLinkInfo.lower(value)
+}
+
+
 public struct ShareSummary: Equatable, Hashable {
     public var shareId: Data
     public var chunkCount: UInt32
@@ -2964,6 +3892,60 @@ public func FfiConverterTypeShareSummary_lift(_ buf: RustBuffer) throws -> Share
 #endif
 @Sendable public func FfiConverterTypeShareSummary_lower(_ value: ShareSummary) -> RustBuffer {
     return FfiConverterTypeShareSummary.lower(value)
+}
+
+
+public struct SkippedOp: Equatable, Hashable {
+    public var docId: Data
+    public var reason: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(docId: Data, reason: String) {
+        self.docId = docId
+        self.reason = reason
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SkippedOp: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSkippedOp: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SkippedOp {
+        return
+            try SkippedOp(
+                docId: FfiConverterData.read(from: &buf), 
+                reason: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SkippedOp, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.docId, into: &buf)
+        FfiConverterString.write(value.reason, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSkippedOp_lift(_ buf: RustBuffer) throws -> SkippedOp {
+    return try FfiConverterTypeSkippedOp.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeSkippedOp_lower(_ value: SkippedOp) -> RustBuffer {
+    return FfiConverterTypeSkippedOp.lower(value)
 }
 
 
@@ -3133,6 +4115,11 @@ enum SharelyError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
      */
     case StaleAccountChain(String
     )
+    /**
+     * The server could not be reached. Nothing was changed there; retry later.
+     */
+    case Network(String
+    )
 
     
 
@@ -3168,6 +4155,9 @@ public struct FfiConverterTypeSharelyError: FfiConverterRustBuffer {
         case 2: return .StaleAccountChain(
             try FfiConverterString.read(from: &buf)
             )
+        case 3: return .Network(
+            try FfiConverterString.read(from: &buf)
+            )
 
          default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -3187,6 +4177,11 @@ public struct FfiConverterTypeSharelyError: FfiConverterRustBuffer {
         
         case let .StaleAccountChain(v1):
             writeInt(&buf, Int32(2))
+            FfiConverterString.write(v1, into: &buf)
+            
+        
+        case let .Network(v1):
+            writeInt(&buf, Int32(3))
             FfiConverterString.write(v1, into: &buf)
             
         }
@@ -3658,6 +4653,31 @@ fileprivate struct FfiConverterSequenceTypeFolderFile: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeMailboxEntry: FfiConverterRustBuffer {
+    typealias SwiftType = [MailboxEntry]
+
+    public static func write(_ value: [MailboxEntry], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMailboxEntry.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MailboxEntry] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MailboxEntry]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMailboxEntry.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypePeerInfo: FfiConverterRustBuffer {
     typealias SwiftType = [PeerInfo]
 
@@ -3733,6 +4753,56 @@ fileprivate struct FfiConverterSequenceTypeRecipientStatusInfo: FfiConverterRust
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeShareLinkInfo: FfiConverterRustBuffer {
+    typealias SwiftType = [ShareLinkInfo]
+
+    public static func write(_ value: [ShareLinkInfo], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeShareLinkInfo.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ShareLinkInfo] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ShareLinkInfo]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeShareLinkInfo.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeSkippedOp: FfiConverterRustBuffer {
+    typealias SwiftType = [SkippedOp]
+
+    public static func write(_ value: [SkippedOp], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSkippedOp.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SkippedOp] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SkippedOp]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSkippedOp.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeSyncOpUpload: FfiConverterRustBuffer {
     typealias SwiftType = [SyncOpUpload]
 
@@ -3785,10 +4855,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_add_contact() != 3212) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_approve_device() != 30106) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_cache_entitlement() != 26062) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_checkout_url() != 47637) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_clear_server_clipboard() != 11644) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_clipboard_last_seq() != 54657) {
@@ -3798,6 +4874,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_compact_document() != 21504) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_connect_server() != 7012) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_create_account() != 7357) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_create_file_share() != 5277) {
@@ -3812,10 +4894,19 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_create_recipient_group() != 11997) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_create_share_link() != 19686) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_delete_document() != 18628) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_delete_recipient_group() != 38560) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_delete_share_link() != 8270) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_describe_join_request() != 51471) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_device_info() != 63685) {
@@ -3827,10 +4918,19 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_document_last_seq() != 11257) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_entitlement() != 44514) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_folder_files() != 44137) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_get_entitlement() != 59537) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_join_account() != 38104) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_join_request() != 55326) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_link_layout() != 51402) {
@@ -3845,6 +4945,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_list_recipient_groups() != 12419) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_list_share_links() != 33397) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_mailbox_inbox() != 35603) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_manage_url() != 51543) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -3855,6 +4961,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_note_text() != 41966) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_open_share_link() != 36839) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_own_account() != 10211) {
@@ -3869,13 +4978,22 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_put_folder_files() != 24512) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_clipboard() != 24798) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file() != 41032) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_from_contacts() != 27309) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_from_mailbox() != 16575) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_recipient_statuses() != 25702) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_refresh_account() != 18143) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_remove_contact() != 38847) {
@@ -3896,10 +5014,19 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_seal_clipboard() != 52008) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_clipboard() != 14118) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_file() != 45485) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_contact() != 42389) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_contact_via_mailbox() != 3608) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_own_devices_via_mailbox() != 31422) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_set_clipboard_sync() != 11621) {
@@ -3914,6 +5041,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_set_sync_cursor() != 29304) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_sign_in() != 26202) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_splice_note() != 391) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -3921,6 +5051,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_sync_cursor() != 22478) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_sync_documents() != 44444) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_verify_contact() != 53965) {

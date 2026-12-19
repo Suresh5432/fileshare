@@ -139,6 +139,12 @@ struct HealthStatus {
     status: &'static str,
 }
 
+/// Chunk uploads carry up to `MAX_CHUNK_BYTES` of ciphertext; axum's default
+/// 2 MB request limit would refuse most of them. Other routes keep the default.
+fn chunk_body_limit() -> axum::extract::DefaultBodyLimit {
+    axum::extract::DefaultBodyLimit::max(mailbox::MAX_CHUNK_BYTES)
+}
+
 pub fn router(state: AppState) -> Router {
     let metrics = state.metrics.clone();
     Router::new()
@@ -166,7 +172,9 @@ pub fn router(state: AppState) -> Router {
         )
         .route(
             "/v1/mailbox/shares/{share_id}/chunks/{chunk_index}",
-            put(mailbox::upload_chunk).get(mailbox::download_chunk),
+            put(mailbox::upload_chunk)
+                .get(mailbox::download_chunk)
+                .layer(chunk_body_limit()),
         )
         .route(
             "/v1/mailbox/shares/{share_id}/complete",
@@ -182,7 +190,9 @@ pub fn router(state: AppState) -> Router {
         )
         .route(
             "/v1/mailbox/blobs/{share_id}/{chunk_index}",
-            put(mailbox::put_blob).get(mailbox::get_blob),
+            put(mailbox::put_blob)
+                .get(mailbox::get_blob)
+                .layer(chunk_body_limit()),
         )
         .route("/v1/mailbox/inbox", get(mailbox::inbox))
         .route(
@@ -201,7 +211,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/links/{link_id}", delete(links::delete_link))
         .route(
             "/v1/links/{link_id}/chunks/{chunk_index}",
-            put(links::upload_chunk),
+            put(links::upload_chunk).layer(chunk_body_limit()),
         )
         .route("/v1/links/{link_id}/complete", post(links::complete_link))
         .route("/v1/public/links/{link_id}", get(links::public_link))
@@ -263,6 +273,8 @@ pub struct EntitlementRecord {
     pub plan_id: String,
     pub limits: serde_json::Value,
     pub valid_until: Option<String>,
+    /// `valid_until` as Unix seconds, for clients.
+    pub valid_until_unix: Option<i64>,
 }
 
 pub trait PaymentProvider: Send + Sync {
@@ -926,7 +938,8 @@ async fn get_entitlement(
     let plan_id = match Some(auth.user_id.clone()) {
         Some(user_id) if !user_id.is_empty() => {
             let row = sqlx::query(
-                r#"SELECT e.plan_id, p.limits_json, e.valid_until::text AS valid_until
+                r#"SELECT e.plan_id, p.limits_json, e.valid_until::text AS valid_until,
+                          EXTRACT(EPOCH FROM e.valid_until)::bigint AS valid_until_unix
                    FROM billing_entitlements e
                    JOIN billing_plans p ON p.id = e.plan_id
                    WHERE e.user_id = $1
@@ -953,14 +966,16 @@ async fn get_entitlement(
                         .unwrap_or_else(|_| serde_json::json!({})),
                     row.try_get::<Option<String>, _>("valid_until")
                         .unwrap_or(None),
+                    row.try_get::<Option<i64>, _>("valid_until_unix")
+                        .unwrap_or(None),
                 )
             })
         }
         _ => None,
     };
 
-    let (plan_id, limits, valid_until) = match plan_id {
-        Some((plan_id, limits, valid_until)) => (plan_id, limits, valid_until),
+    let (plan_id, limits, valid_until, valid_until_unix) = match plan_id {
+        Some(found) => found,
         None => {
             let limits = sqlx::query_scalar::<_, serde_json::Value>(
                 "SELECT limits_json FROM billing_plans WHERE id = 'free' AND active = TRUE",
@@ -976,13 +991,14 @@ async fn get_entitlement(
                 )
             })?
             .unwrap_or_else(|| serde_json::json!({}));
-            ("free".into(), limits, None)
+            ("free".into(), limits, None, None)
         }
     };
     Ok(Json(EntitlementRecord {
         plan_id,
         limits,
         valid_until,
+        valid_until_unix,
     }))
 }
 
@@ -1108,6 +1124,7 @@ async fn submit_purchase(
             plan_id,
             limits,
             valid_until: None,
+            valid_until_unix: None,
         }),
     ))
 }

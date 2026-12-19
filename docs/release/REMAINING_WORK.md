@@ -21,18 +21,44 @@ were not run as part of the audit.
 
 ### 1.1 Client-to-server networking
 
-No client crate (`core`, `ffi`, `cli`) has an HTTP client, so no app can reach the
-server. The server APIs and their tests exist; the client side does not.
+`crates/net` (`sharely-net`) is the client side of the server API: a blocking HTTP
+client with challenge-response sign-in. Accounts, sign-in, entitlements, the
+mailbox, share links, clipboard and document sync, and device pairing are wired through to the UniFFI facade and the CLI and tested against the
+real server and PostgreSQL. The rest of the server API has no client yet, and no app
+screen calls any of it.
 
-- [ ] Add an HTTP client to the client side and a configurable server URL.
-- [ ] Account creation and device sign-in (`/v1/accounts`, `/v1/auth/challenge`,
-      `/v1/auth/token`), with token refresh.
-- [ ] Mailbox upload and download as a transfer source (`/v1/mailbox/...`).
-- [ ] Share-link creation and upload from the apps (`/v1/links`).
-- [ ] Clipboard sync and document sync against the server (`/v1/sync/...`).
-- [ ] Entitlement fetch from `/billing/entitlement` instead of the local cache only.
-- [ ] Expose all of the above through the UniFFI facade and regenerate the Kotlin and
-      Swift bindings.
+- [x] Add an HTTP client to the client side and a configurable server URL
+      (`SharelyClient.connect_server`; `https` only, `http` for localhost).
+- [x] Account creation and device sign-in (`/v1/accounts`, `/v1/auth/challenge`,
+      `/v1/auth/token`), with token refresh (`create_account`, `refresh_account`,
+      `sign_in`; `sharely account create|show --server`).
+- [x] Mailbox upload and download (`/v1/mailbox/...`): `send_to_contact_via_mailbox`,
+      `send_to_own_devices_via_mailbox`, `mailbox_inbox`, `receive_from_mailbox`;
+      `sharely mailbox send|inbox|receive`. Downloads resume; uploads restart.
+- [ ] Mailbox uploads through signed chunk URLs and a platform background-transfer
+      service (`BackgroundUploader`), so a send survives the app being suspended.
+- [ ] Mailbox as one more source for the receiver-driven LAN transfer, instead of a
+      separate path.
+- [x] Share-link creation and upload (`/v1/links`): `create_share_link`,
+      `list_share_links`, `delete_share_link`, and `open_share_link` to download a
+      link inside the app; `sharely link create|list|delete|open`. A CLI-made link
+      was opened and decrypted by the web page in a browser.
+- [x] Clipboard sync and document sync against the server (`/v1/clipboard`,
+      `/v1/sync/...`): `send_clipboard`, `receive_clipboard` (long poll),
+      `sync_documents`; `sharely clipboard ...` and `sharely docs ...`. An item from
+      a device not yet in the cached chain refreshes the chain once; one from a
+      revoked device is skipped so it cannot stall sync.
+- [x] Adding a device to an account from the clients: `join_request`,
+      `describe_join_request` (fingerprint to compare), `approve_device`,
+      `join_account`; `sharely account join-request|approve|join`.
+- [ ] Device revocation from the clients (the chain supports it; no client call yet).
+- [x] Entitlement fetch from `/billing/entitlement` instead of the local cache only
+      (`fetch_entitlement`).
+- [ ] Expose the remaining endpoints through the UniFFI facade. The Kotlin and Swift
+      bindings are regenerated for the methods above.
+- [ ] Confirm `sharely-net` (ureq, rustls, ring) cross-compiles for the Android and
+      Apple targets; only the Linux build has been run.
+- [ ] Call the account methods from the Android and iOS apps.
 
 ### 1.2 Internet transfers
 
@@ -48,7 +74,8 @@ server. The server APIs and their tests exist; the client side does not.
       apps currently store the device key seed unsealed (ADR 0003).
 - [ ] Contact, verification and contact-only transfer screens; `send_file` and
       `receive_file` trust whichever device answers (ADR 0009).
-- [ ] Device pairing flow (add a second device to an account) in the apps.
+- [ ] Device pairing screens in the apps (QR code for the join request; the facade
+      calls exist).
 
 ### 1.4 Payments
 

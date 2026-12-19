@@ -10,6 +10,7 @@ members = [
     "crates/server",
     "crates/link-wasm",
     "crates/sync",
+    "crates/net",
 ]
 resolver = "3"
 

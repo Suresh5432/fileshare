@@ -163,6 +163,15 @@ impl Store {
         Ok(())
     }
 
+    /// Forget which chunks of a share are held, so they are fetched again.
+    pub fn reset_bitmap(&self, share_id: &[u8; 16]) -> Result<()> {
+        self.connection.execute(
+            "DELETE FROM share_chunks WHERE share_id=?1",
+            params!(share_id.as_slice()),
+        )?;
+        Ok(())
+    }
+
     pub fn save_bitmap(&self, share_id: &[u8; 16], bitmap: &Bitmap) -> Result<()> {
         let blob = postcard::to_allocvec(bitmap)?;
         self.connection.execute(

@@ -2,10 +2,12 @@
 //! items and synced documents are sealed to the chain's active devices and accepted
 //! only from them.
 
-use anyhow::{Result, ensure};
-use crypto::chain::{DeviceSet, verify_chain, verify_extension};
-use crypto::keys::DeviceKeys;
-use proto::ChainEntry;
+use anyhow::{Context, Result, ensure};
+use crypto::chain::{
+    DeviceSet, append, device_record, possession_proof, verify_chain, verify_extension,
+};
+use crypto::keys::{DeviceKeys, DevicePublicKeys};
+use proto::{ChainEntry, ChainOp, DeviceRecord};
 
 use crate::ShareEngine;
 
@@ -22,7 +24,73 @@ impl std::fmt::Display for UnknownSender {
 
 impl std::error::Error for UnknownSender {}
 
+const JOIN_PREFIX: &str = "sharely-join:";
+
+/// A new device's request to join account `user_id`, as text to carry to a device
+/// already in the account (shown as a QR code, or pasted). It holds only public
+/// keys and the device's proof that it holds them for this account.
+pub fn join_request(keys: &DeviceKeys, name: &str, user_id: &[u8; 32]) -> Result<String> {
+    let device = device_record(keys, name);
+    let possession =
+        possession_proof(keys, user_id, &device).map_err(|error| anyhow::anyhow!("{error}"))?;
+    let bytes = proto::encode(&(*user_id, device, possession))?;
+    Ok(format!("{JOIN_PREFIX}{}", crate::link::base64url(&bytes)))
+}
+
+/// The device a join request is for, so the approving device can show its name
+/// and fingerprint for the user to compare with the new device's screen.
+pub fn read_join_request(request: &str) -> Result<([u8; 32], DeviceRecord, Vec<u8>)> {
+    let text = request
+        .trim()
+        .strip_prefix(JOIN_PREFIX)
+        .context("not a Sharely join request")?;
+    let bytes = crate::link::from_base64url(text)?;
+    proto::decode(&bytes).context("invalid join request")
+}
+
+/// Fingerprint of a device in a join request, as `envelope::fingerprint` shows it.
+pub fn device_fingerprint(device: &DeviceRecord) -> String {
+    crate::envelope::fingerprint(&DevicePublicKeys {
+        signing: device.signing_public,
+        encryption: device.encryption_public,
+    })
+}
+
 impl ShareEngine {
+    /// Extend this account's chain with the device in a join request. Returns the
+    /// new chain without saving it: upload it to the server, then pass it to
+    /// `set_own_chain`. Only approve a request whose fingerprint the user has
+    /// compared with the new device's screen.
+    pub fn approve_join(
+        &self,
+        me: &DeviceKeys,
+        request: &str,
+        now: u64,
+    ) -> Result<(Vec<ChainEntry>, DeviceRecord)> {
+        let (user_id, device, possession) = read_join_request(request)?;
+        let mut chain = self
+            .own_chain()?
+            .context("this device has not joined an account")?;
+        let set = verify_chain(&chain).map_err(|error| anyhow::anyhow!("stored chain: {error}"))?;
+        ensure!(set.user_id == user_id, "the request is for another account");
+        ensure!(
+            !set.is_active(&device.device_id),
+            "that device is already in the account"
+        );
+        let entry = append(
+            &chain,
+            me,
+            ChainOp::Add {
+                device: device.clone(),
+                possession,
+            },
+            now,
+        )
+        .map_err(|error| anyhow::anyhow!("cannot add the device: {error}"))?;
+        chain.push(entry);
+        Ok((chain, device))
+    }
+
     /// Record the device chain of the account this device belongs to. The first call
     /// accepts any valid chain listing this device; later calls must extend the cached
     /// chain, so a revoked device cannot be brought back by an older chain.
@@ -67,6 +135,20 @@ impl ShareEngine {
             self.snapshot_all_documents(me, &set)?;
         }
         Ok(set)
+    }
+
+    /// The cached chain of this device's own account, if it has joined one. This is
+    /// what the device uploads when it registers the account with a server.
+    pub fn own_chain(&self) -> Result<Option<Vec<ChainEntry>>> {
+        let Some(user_id) = self
+            .store
+            .load_identity()?
+            .and_then(|identity| identity.user_id)
+        else {
+            return Ok(None);
+        };
+        let chain = self.store.load_device_chain(&user_id)?;
+        Ok((!chain.is_empty()).then_some(chain))
     }
 
     /// The verified device set of this device's own account, if it has joined one.
