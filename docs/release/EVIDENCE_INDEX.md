@@ -15,3 +15,5 @@ This index is the single handoff view for external launch evidence. It must rema
 
 Do not change a status to `Pass` based only on repository automation. Attach the
 exact commit, artifact hash or workflow run and the external executor or reviewer.
+
+Submission instructions: `docs/release/EVIDENCE_SUBMISSION.md`.
