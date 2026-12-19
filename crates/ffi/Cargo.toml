@@ -12,8 +12,10 @@ path = "src/bin/uniffi-bindgen.rs"
 
 [dependencies]
 anyhow = { workspace = true }
+blake3 = { workspace = true }
 crypto = { path = "../crypto" }
 proto = { path = "../proto" }
+qrcode = { version = "0.15", default-features = false, features = ["std"] }
 sharely-core = { path = "../core" }
 sharely-net = { path = "../net" }
 thiserror = { workspace = true }

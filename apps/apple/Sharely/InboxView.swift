@@ -70,8 +70,12 @@ struct InboxView: View {
 
     private func refresh() {
         state.perform("Checking the inbox…") {
-            inbox = try await sharely.call { try $0.mailboxInbox() }
-            return inbox.isEmpty ? "Nothing waiting." : nil
+            // Synced-folder files are fetched from the Folders tab.
+            let all = try await sharely.call { try $0.mailboxInbox() }
+            inbox = all.filter { $0.folderTitle == nil }
+            let forFolders = all.count - inbox.count
+            if !inbox.isEmpty { return nil }
+            return forFolders > 0 ? "Nothing waiting here. \(forFolders) folder file(s) can be opened from Folders." : "Nothing waiting."
         }
     }
 

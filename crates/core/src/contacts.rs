@@ -10,7 +10,7 @@ use crypto::chain::{DeviceSet, verify_chain, verify_extension};
 use proto::{ChainEntry, DeviceId, DeviceRecord};
 
 use crate::envelope::{self, TrustPolicy};
-use crate::{Contact, ContactDevice, ContactId, ShareEngine, Verification, now};
+use crate::{Contact, ContactDevice, ContactId, LocalDevice, ShareEngine, Verification, now};
 
 const MAX_NAME_LEN: usize = 128;
 
@@ -198,6 +198,27 @@ impl ShareEngine {
             for device in contact.devices.iter().filter(|device| !device.revoked) {
                 devices.push(envelope::public_keys(&device.record)?);
             }
+        }
+        Ok(TrustPolicy::Known(devices))
+    }
+
+    /// Trust for a nearby transfer with another device of this account.
+    pub fn trust_for_own_devices(&self, me: &LocalDevice) -> Result<TrustPolicy> {
+        let devices = self.own_other_devices(me)?;
+        ensure!(!devices.is_empty(), "this account has no other devices");
+        Ok(TrustPolicy::Known(devices))
+    }
+
+    /// Trust for receiving nearby from any device this one knows: the account's
+    /// other active devices and every contact's active devices.
+    pub fn trust_for_known_devices(&self, me: &LocalDevice) -> Result<TrustPolicy> {
+        let mut devices = if self.own_devices()?.is_some() {
+            self.own_other_devices(me)?
+        } else {
+            Vec::new()
+        };
+        if let TrustPolicy::Known(contacts) = self.trust_for_all_contacts()? {
+            devices.extend(contacts);
         }
         Ok(TrustPolicy::Known(devices))
     }

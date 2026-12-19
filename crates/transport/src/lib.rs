@@ -327,9 +327,34 @@ pub const LAN_DISCOVERY_PORT: u16 = 46821;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LanPeer {
+    /// A random id the receiver picked for this session; it names no device.
     pub device_id: [u8; 16],
     pub address: SocketAddr,
+    /// The receiver's signature over `lan_presence_message` for the probe's
+    /// challenge, if it sent one. Only a device that already has the receiver's
+    /// public key can check it, so it tells nobody else who the receiver is.
+    pub presence: Option<[u8; 64]>,
 }
+
+/// Signs a presence message with the receiving device's key.
+pub type PresenceSigner = Box<dyn Fn(&[u8]) -> [u8; 64] + Send>;
+
+/// What a receiver signs in answer to a probe: the prober's fresh challenge, so a
+/// recorded answer cannot be replayed, and the id and port it advertises.
+pub fn lan_presence_message(challenge: &[u8; 16], device_id: &[u8; 16], tcp_port: u16) -> Vec<u8> {
+    let mut message = Vec::with_capacity(22 + 16 + 16 + 2);
+    message.extend_from_slice(b"sharely-lan-presence/1");
+    message.extend_from_slice(challenge);
+    message.extend_from_slice(device_id);
+    message.extend_from_slice(&tcp_port.to_be_bytes());
+    message
+}
+
+const PROBE: u8 = 1;
+const ANSWER: u8 = 2;
+const PRESENCE: u8 = 3;
+const ANSWER_LEN: usize = 19;
+const PRESENCE_LEN: usize = 1 + 16 + 2 + 64;
 
 #[derive(Debug)]
 pub struct LanAdvertiser {
@@ -339,20 +364,48 @@ pub struct LanAdvertiser {
 
 impl LanAdvertiser {
     pub fn start(device_id: [u8; 16], tcp_port: u16) -> Result<Self> {
+        Self::spawn(device_id, tcp_port, None)
+    }
+
+    /// Advertise as `start` does, and also answer each probe that carries a
+    /// challenge with a presence signature made by `sign`.
+    pub fn start_with_presence(
+        device_id: [u8; 16],
+        tcp_port: u16,
+        sign: PresenceSigner,
+    ) -> Result<Self> {
+        Self::spawn(device_id, tcp_port, Some(sign))
+    }
+
+    fn spawn(device_id: [u8; 16], tcp_port: u16, sign: Option<PresenceSigner>) -> Result<Self> {
         let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, LAN_DISCOVERY_PORT))?;
         socket.set_read_timeout(Some(std::time::Duration::from_millis(100)))?;
         let running = Arc::new(std::sync::atomic::AtomicBool::new(true));
         let advertiser_running = running.clone();
         let handle = std::thread::spawn(move || {
             let mut probe = [0u8; 17];
-            let mut response = [0u8; 19];
-            response[0] = 2;
-            response[1..17].copy_from_slice(&device_id);
-            response[17..19].copy_from_slice(&tcp_port.to_be_bytes());
+            let mut answer = [0u8; ANSWER_LEN];
+            answer[0] = ANSWER;
+            answer[1..17].copy_from_slice(&device_id);
+            answer[17..19].copy_from_slice(&tcp_port.to_be_bytes());
             while advertiser_running.load(std::sync::atomic::Ordering::Acquire) {
                 match socket.recv_from(&mut probe) {
-                    Ok((17, source)) if probe[0] == 1 => {
-                        let _ = socket.send_to(&response, source);
+                    Ok((17, source)) if probe[0] == PROBE => {
+                        // The plain answer first, which older senders understand.
+                        let _ = socket.send_to(&answer, source);
+                        let mut challenge = [0u8; 16];
+                        challenge.copy_from_slice(&probe[1..17]);
+                        if let Some(sign) = &sign
+                            && challenge != [0u8; 16]
+                        {
+                            let signature =
+                                sign(&lan_presence_message(&challenge, &device_id, tcp_port));
+                            let mut presence = [0u8; PRESENCE_LEN];
+                            presence[0] = PRESENCE;
+                            presence[1..19].copy_from_slice(&answer[1..19]);
+                            presence[19..].copy_from_slice(&signature);
+                            let _ = socket.send_to(&presence, source);
+                        }
                     }
                     Ok(_) => {}
                     Err(error)
@@ -381,15 +434,26 @@ impl Drop for LanAdvertiser {
 }
 
 pub fn discover_lan_peers(timeout: std::time::Duration) -> Result<Vec<LanPeer>> {
+    discover_lan_peers_with_challenge(timeout, [0; 16])
+}
+
+/// Discover receivers, asking each to sign `challenge` (pick it at random for
+/// every search) so the caller can recognise the devices it knows.
+pub fn discover_lan_peers_with_challenge(
+    timeout: std::time::Duration,
+    challenge: [u8; 16],
+) -> Result<Vec<LanPeer>> {
     discover_lan_peers_at(
         timeout,
         SocketAddr::new(Ipv4Addr::BROADCAST.into(), LAN_DISCOVERY_PORT),
+        challenge,
     )
 }
 
 fn discover_lan_peers_at(
     timeout: std::time::Duration,
     destination: SocketAddr,
+    challenge: [u8; 16],
 ) -> Result<Vec<LanPeer>> {
     let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
     if matches!(destination.ip(), std::net::IpAddr::V4(address) if address.is_broadcast()) {
@@ -398,26 +462,33 @@ fn discover_lan_peers_at(
     socket.set_read_timeout(Some(std::time::Duration::from_millis(50)))?;
 
     let mut probe = [0u8; 17];
-    probe[0] = 1;
-    probe[1..17].fill(0);
+    probe[0] = PROBE;
+    probe[1..17].copy_from_slice(&challenge);
     socket.send_to(&probe, destination)?;
 
     let deadline = std::time::Instant::now() + timeout;
     let mut peers = std::collections::HashMap::<[u8; 16], LanPeer>::new();
-    let mut response = [0u8; 19];
+    let mut packet = [0u8; 128];
     while std::time::Instant::now() < deadline {
-        match socket.recv_from(&mut response) {
-            Ok((19, source)) if response[0] == 2 => {
+        match socket.recv_from(&mut packet) {
+            Ok((length, source))
+                if (length == ANSWER_LEN && packet[0] == ANSWER)
+                    || (length == PRESENCE_LEN && packet[0] == PRESENCE) =>
+            {
                 let mut device_id = [0u8; 16];
-                device_id.copy_from_slice(&response[1..17]);
-                let tcp_port = u16::from_be_bytes([response[17], response[18]]);
-                peers.insert(
+                device_id.copy_from_slice(&packet[1..17]);
+                let tcp_port = u16::from_be_bytes([packet[17], packet[18]]);
+                let peer = peers.entry(device_id).or_insert(LanPeer {
                     device_id,
-                    LanPeer {
-                        device_id,
-                        address: SocketAddr::new(source.ip(), tcp_port),
-                    },
-                );
+                    address: SocketAddr::new(source.ip(), tcp_port),
+                    presence: None,
+                });
+                if packet[0] == PRESENCE {
+                    let mut signature = [0u8; 64];
+                    signature.copy_from_slice(&packet[19..PRESENCE_LEN]);
+                    peer.address = SocketAddr::new(source.ip(), tcp_port);
+                    peer.presence = Some(signature);
+                }
             }
             Ok(_) => {}
             Err(error)
@@ -522,15 +593,47 @@ mod tests {
         let peers = discover_lan_peers_at(
             std::time::Duration::from_millis(250),
             SocketAddr::new(Ipv4Addr::LOCALHOST.into(), LAN_DISCOVERY_PORT),
+            [0; 16],
         )
         .unwrap();
         drop(advertiser);
 
-        assert!(
-            peers
-                .iter()
-                .any(|peer| { peer.device_id == device_id && peer.address.port() == 7878 })
-        );
+        assert!(peers.iter().any(|peer| {
+            peer.device_id == device_id && peer.address.port() == 7878 && peer.presence.is_none()
+        }));
+
+        // With a signer, a probe's challenge is answered with a presence signature
+        // over the message for that challenge; a probe without one gets none.
+        let signed = Arc::new(std::sync::Mutex::new(Vec::<Vec<u8>>::new()));
+        let recorder = signed.clone();
+        let advertiser = LanAdvertiser::start_with_presence(
+            device_id,
+            7879,
+            Box::new(move |message| {
+                recorder.lock().unwrap().push(message.to_vec());
+                [message.len() as u8; 64]
+            }),
+        )
+        .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let localhost = SocketAddr::new(Ipv4Addr::LOCALHOST.into(), LAN_DISCOVERY_PORT);
+        let challenge = [5u8; 16];
+        let peers =
+            discover_lan_peers_at(std::time::Duration::from_millis(250), localhost, challenge)
+                .unwrap();
+        let unchallenged =
+            discover_lan_peers_at(std::time::Duration::from_millis(250), localhost, [0; 16])
+                .unwrap();
+        drop(advertiser);
+
+        let expected = lan_presence_message(&challenge, &device_id, 7879);
+        let peer = peers
+            .iter()
+            .find(|peer| peer.address.port() == 7879)
+            .unwrap();
+        assert_eq!(peer.presence, Some([expected.len() as u8; 64]));
+        assert_eq!(*signed.lock().unwrap(), vec![expected]);
+        assert!(unchallenged.iter().all(|peer| peer.presence.is_none()));
     }
 
     #[test]

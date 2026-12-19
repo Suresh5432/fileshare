@@ -84,12 +84,26 @@ screen calls any of it.
       account ID (`add_account_contact`, whose chain must hash to that ID) or by
       device key, mark it verified, refresh an account contact's devices
       (`refresh_contact`), rename and remove.
-- [ ] Contact-only nearby transfers in the apps (`send_file_to_contact`,
-      `receive_file_from_contacts`); the Nearby tab's `send_file` and
-      `receive_file` still trust whichever device answers (ADR 0009).
+- [x] Nearby transfers limited to known devices in the apps: send to "my other
+      devices" (`send_file_to_own_device`) or a contact (`send_file_to_contact`),
+      and receive only from own devices and contacts
+      (`receive_file_from_known_devices`) by default. Unchecked transfers
+      (`send_file`, `receive_file`) stay as an explicit, warned choice, followed
+      by an offer to save the device as a contact.
+- [x] Nearby discovery names own devices and contacts: each search sends a fresh
+      challenge, receivers sign it with their device key, and the searcher checks
+      the signature against the devices it knows. Strangers see only an address.
+      Choosing a named device picks it as the recipient.
 - [x] Device pairing screens in the apps: the join request is copied or shared as
       text, and approval shows the fingerprint to compare.
-- [ ] Show and scan the join request as a QR code.
+- [x] Show and scan the account ID and the join request as QR codes (`qr_code`
+      in the core; Google Play services code scanner on Android, VisionKit on
+      iOS). Pasting the text still works.
+- [x] QR codes for contacts: the People tab shows this account's ID (or the
+      device key) as a QR code; scanning one adds the contact
+      (`add_contact_from_qr`) or upgrades an existing one
+      (`verify_contact_by_qr`, which refuses another person's code), recorded
+      as `qr` verification.
 
 ### 1.4 Payments
 
@@ -150,7 +164,16 @@ provider sandbox evidence and release-signing evidence.
       (`send_to_group_via_mailbox`).
 - [ ] A group stores device IDs, so it misses devices a contact adds later; store
       contacts in groups instead, or update groups when a contact is refreshed.
-- [ ] Screens for synced folders.
+- [x] Synced-folder screens (Folders tab): create and delete folders, add, open,
+      resend and remove files. Bodies move through the mailbox
+      (`add_folder_file`, `fetch_folder_file`, `resend_folder_file`) and are
+      checked against the folder's content hash.
+- [ ] Folder bodies rely on a mailbox share that each device downloads once and
+      that expires; a device added later, or one that lost its copy, needs another
+      device to resend. Keep bodies on the server for as long as the folder lists
+      them, under a storage quota.
+- [ ] Syncing a real directory on disk (watching it and sending changed files);
+      the apps keep folder files inside the app.
 - [ ] Clipboard and notes sync only while their tab is open; background sync needs
       push notifications (FCM) and a worker.
 - [ ] Runtime permissions as needed (notifications on API 33+, nearby devices).
