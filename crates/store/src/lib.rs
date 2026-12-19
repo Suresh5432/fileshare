@@ -1,5 +1,7 @@
 use anyhow::{Context, Result};
-use proto::{Bitmap, Entitlement, GroupId, RecipientGroup, ShareHeader, ShareState};
+use proto::{
+    Bitmap, ChainEntry, Entitlement, GroupId, RecipientGroup, ShareHeader, ShareState, UserId,
+};
 use rusqlite::{Connection, params};
 use std::path::Path;
 
@@ -95,6 +97,19 @@ impl Store {
                  account_id TEXT PRIMARY KEY,
                  entitlement_blob BLOB NOT NULL,
                  updated_at INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS identity (
+                 singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+                 device_id BLOB NOT NULL,
+                 sealed_seed BLOB NOT NULL,
+                 user_id BLOB,
+                 device_name TEXT NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS device_chains (
+                 user_id BLOB NOT NULL,
+                 seq INTEGER NOT NULL,
+                 entry_blob BLOB NOT NULL,
+                 PRIMARY KEY (user_id, seq)
              );",
         )?;
         Ok(Self { connection })
@@ -288,6 +303,102 @@ impl Store {
         blob.map(|bytes| postcard::from_bytes(&bytes).map_err(Into::into))
             .transpose()
     }
+
+    /// This device's identity. `sealed_seed` is the 64-byte key seed after the
+    /// platform keystore sealed it; the store never sees it unsealed (ADR 0003).
+    pub fn save_identity(&self, identity: &Identity) -> Result<()> {
+        self.connection.execute(
+            "INSERT INTO identity (singleton, device_id, sealed_seed, user_id, device_name)
+             VALUES (1, ?1, ?2, ?3, ?4)
+             ON CONFLICT(singleton) DO UPDATE SET
+               device_id=excluded.device_id,
+               sealed_seed=excluded.sealed_seed,
+               user_id=excluded.user_id,
+               device_name=excluded.device_name",
+            params!(
+                identity.device_id.as_slice(),
+                identity.sealed_seed,
+                identity.user_id.as_ref().map(|id| id.to_vec()),
+                identity.device_name
+            ),
+        )?;
+        Ok(())
+    }
+
+    pub fn load_identity(&self) -> Result<Option<Identity>> {
+        self.connection
+            .query_row(
+                "SELECT device_id, sealed_seed, user_id, device_name FROM identity",
+                [],
+                |row| {
+                    Ok((
+                        row.get::<_, Vec<u8>>(0)?,
+                        row.get::<_, Vec<u8>>(1)?,
+                        row.get::<_, Option<Vec<u8>>>(2)?,
+                        row.get::<_, String>(3)?,
+                    ))
+                },
+            )
+            .optional()?
+            .map(|(device_id, sealed_seed, user_id, device_name)| {
+                Ok(Identity {
+                    device_id: device_id
+                        .try_into()
+                        .map_err(|_| anyhow::anyhow!("stored device id has the wrong length"))?,
+                    sealed_seed,
+                    user_id: user_id
+                        .map(|id| {
+                            id.try_into()
+                                .map_err(|_| anyhow::anyhow!("stored user id has the wrong length"))
+                        })
+                        .transpose()?,
+                    device_name,
+                })
+            })
+            .transpose()
+    }
+
+    /// Replace the cached chain for `user_id`. Callers store only chains they have
+    /// verified, and check new ones with `crypto::chain::verify_extension` against
+    /// what `load_device_chain` returns, so the cache is the rollback reference.
+    pub fn save_device_chain(&self, user_id: &UserId, chain: &[ChainEntry]) -> Result<()> {
+        let transaction = self.connection.unchecked_transaction()?;
+        transaction.execute(
+            "DELETE FROM device_chains WHERE user_id=?1",
+            params!(user_id.as_slice()),
+        )?;
+        for entry in chain {
+            transaction.execute(
+                "INSERT INTO device_chains (user_id, seq, entry_blob) VALUES (?1, ?2, ?3)",
+                params!(
+                    user_id.as_slice(),
+                    i64::try_from(entry.seq).context("chain too long")?,
+                    postcard::to_allocvec(entry).context("encode chain entry")?
+                ),
+            )?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    pub fn load_device_chain(&self, user_id: &UserId) -> Result<Vec<ChainEntry>> {
+        let mut statement = self
+            .connection
+            .prepare("SELECT entry_blob FROM device_chains WHERE user_id=?1 ORDER BY seq")?;
+        let rows =
+            statement.query_map(params!(user_id.as_slice()), |row| row.get::<_, Vec<u8>>(0))?;
+        rows.map(|blob| postcard::from_bytes(&blob?).context("decode chain entry"))
+            .collect()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Identity {
+    pub device_id: [u8; 16],
+    pub sealed_seed: Vec<u8>,
+    /// Set once the device has created or joined an account.
+    pub user_id: Option<UserId>,
+    pub device_name: String,
 }
 
 trait OptionalExtension<T> {
@@ -307,6 +418,40 @@ impl<T> OptionalExtension<T> for rusqlite::Result<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn persists_identity_and_device_chain() {
+        let path =
+            std::env::temp_dir().join(format!("sharely-identity-{}.sqlite", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let store = Store::open(&path).unwrap();
+        assert_eq!(store.load_identity().unwrap(), None);
+
+        let identity = Identity {
+            device_id: [3; 16],
+            sealed_seed: vec![9; 80],
+            user_id: Some([5; 32]),
+            device_name: "laptop".into(),
+        };
+        store.save_identity(&identity).unwrap();
+        assert_eq!(store.load_identity().unwrap(), Some(identity));
+
+        let entry = |seq| ChainEntry {
+            seq,
+            prev_hash: [seq as u8; 32],
+            op: proto::ChainOp::Revoke { device_id: [1; 16] },
+            signer: [2; 16],
+            created_at: seq,
+            signature: vec![0; 64],
+        };
+        let chain = vec![entry(0), entry(1)];
+        store.save_device_chain(&[5; 32], &chain).unwrap();
+        assert_eq!(store.load_device_chain(&[5; 32]).unwrap(), chain);
+        store.save_device_chain(&[5; 32], &chain[..1]).unwrap();
+        assert_eq!(store.load_device_chain(&[5; 32]).unwrap(), chain[..1]);
+        assert!(store.load_device_chain(&[6; 32]).unwrap().is_empty());
+        let _ = std::fs::remove_file(&path);
+    }
 
     #[test]
     fn persists_recipient_groups() {
