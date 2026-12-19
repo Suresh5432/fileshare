@@ -278,6 +278,51 @@ pub trait EntitlementService {
     fn limits_for(&self, plan_id: &str) -> Option<serde_json::Value>;
 }
 
+#[derive(Debug, Clone, Copy)]
+struct MailboxLimits {
+    mailbox_share_bytes: u64,
+    mailbox_quota_bytes: u64,
+    share_expiry_days: u32,
+}
+
+async fn mailbox_limits_for_owner(
+    pool: &PgPool,
+    owner_id: &str,
+) -> Result<MailboxLimits, sqlx::Error> {
+    let limits = sqlx::query_scalar::<_, serde_json::Value>(
+        r#"SELECT p.limits_json
+           FROM billing_entitlements e
+           JOIN billing_plans p ON p.id = e.plan_id
+           WHERE e.user_id = $1
+             AND p.active = TRUE
+             AND (e.valid_until IS NULL OR e.valid_until > now())"#,
+    )
+    .bind(owner_id)
+    .fetch_optional(pool)
+    .await?
+    .unwrap_or_else(|| {
+        // The database migration seeds this plan; a missing row is handled as
+        // the conservative 2 GB / 5 GB / 7-day free limits below.
+        serde_json::json!({})
+    });
+
+    Ok(MailboxLimits {
+        mailbox_share_bytes: limits
+            .get("mailbox_share_bytes")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(2 * 1024 * 1024 * 1024),
+        mailbox_quota_bytes: limits
+            .get("mailbox_quota_bytes")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(5 * 1024 * 1024 * 1024),
+        share_expiry_days: limits
+            .get("share_expiry_days")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|days| u32::try_from(days).ok())
+            .unwrap_or(7),
+    })
+}
+
 #[derive(Debug, Serialize)]
 struct PresenceRecord {
     device_id: String,
@@ -839,7 +884,17 @@ async fn create_mailbox_share(
             }),
         ));
     }
-    if request.size_bytes > 2 * 1024 * 1024 * 1024 {
+    let limits = mailbox_limits_for_owner(&state.pool, &request.owner_id)
+        .await
+        .map_err(|_| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(ApiError {
+                    error: "database unavailable",
+                }),
+            )
+        })?;
+    if request.size_bytes > limits.mailbox_share_bytes {
         return Err((
             StatusCode::BAD_REQUEST,
             Json(ApiError {
@@ -855,7 +910,10 @@ async fn create_mailbox_share(
             }),
         )
     })?;
-    let expires_days = request.expires_days.unwrap_or(7).clamp(1, 30);
+    let expires_days = request
+        .expires_days
+        .unwrap_or(limits.share_expiry_days)
+        .clamp(1, limits.share_expiry_days);
 
     sqlx::query("DELETE FROM mailbox_shares WHERE expires_at <= now()")
         .execute(&state.pool)
@@ -883,7 +941,7 @@ async fn create_mailbox_share(
             }),
         )
     })?;
-    if quota_used.saturating_add(size_bytes) > 5 * 1024 * 1024 * 1024 {
+    if quota_used.saturating_add(size_bytes) > limits.mailbox_quota_bytes as i64 {
         return Err((
             StatusCode::PAYMENT_REQUIRED,
             Json(ApiError {
