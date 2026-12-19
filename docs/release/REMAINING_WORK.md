@@ -7,7 +7,7 @@ Play Store, the web, macOS and Windows, with the iOS app as an optional extra ta
 `LAUNCH_AUDIT.md` tracks external evidence (review sign-off, device records,
 signing); this document tracks missing product and engineering work.
 
-It describes the project with the open pull requests merged:
+It describes `master` after these merges:
 
 - #18: folders, QR pairing and contacts, nearby trust and discovery labels;
 - #19: rate limits and account deletion;

@@ -3902,6 +3902,7 @@ dependencies = [
  "crypto",
  "proto",
  "qrcode",
+ "rusqlite",
  "sharely-core",
  "sharely-net",
  "sharely-server",

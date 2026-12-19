@@ -373,6 +373,9 @@ impl SharelyClient {
     }
 
     /// Opens the client with the device key seed sealed by the platform keystore.
+    /// A database made by `new` has its seed sealed on first open and can no
+    /// longer be opened with `new`. If the keystore has lost its key (a restored
+    /// backup, a cleared keystore) this fails: the device's keys are gone.
     #[uniffi::constructor]
     pub fn with_keystore(
         database_path: String,
@@ -381,7 +384,7 @@ impl SharelyClient {
     ) -> Result<Arc<Self>, SharelyError> {
         let engine = ShareEngine::open(database_path).map_err(operation_error)?;
         let device = engine
-            .load_or_create_identity(
+            .load_or_create_sealed_identity(
                 &device_name,
                 |seed| Ok(keystore.seal(seed.to_vec())?),
                 |sealed| Ok(Zeroizing::new(keystore.unseal(sealed.to_vec())?)),
@@ -3170,6 +3173,71 @@ mod tests {
                 .unwrap();
         assert_eq!(second.device_info().device_id, info.device_id);
         drop(second);
+        let _ = std::fs::remove_file(path);
+    }
+
+    /// A keystore whose key is gone, as after restoring a backup on another phone.
+    struct LostKeyStore;
+
+    impl KeyStore for LostKeyStore {
+        fn seal(&self, _: Vec<u8>) -> Result<Vec<u8>, SharelyError> {
+            Err(SharelyError::Operation("no key".into()))
+        }
+
+        fn unseal(&self, _: Vec<u8>) -> Result<Vec<u8>, SharelyError> {
+            Err(SharelyError::Operation("no key".into()))
+        }
+    }
+
+    #[test]
+    fn an_unsealed_seed_is_sealed_once_a_keystore_is_used() {
+        let path =
+            std::env::temp_dir().join(format!("sharely-ffi-reseal-{}.sqlite", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let database = path.to_string_lossy().into_owned();
+        let stored = || {
+            rusqlite::Connection::open(&path)
+                .unwrap()
+                .query_row("SELECT sealed_seed FROM identity", [], |row| {
+                    row.get::<_, Vec<u8>>(0)
+                })
+                .unwrap()
+        };
+
+        // An install from before the app used a keystore.
+        let old = SharelyClient::new(database.clone()).unwrap();
+        let device_id = old.device_info().device_id;
+        drop(old);
+        let unsealed = stored();
+        assert_eq!(unsealed.len(), 64);
+
+        // A keystore that cannot seal leaves the database as it was.
+        assert!(
+            SharelyClient::with_keystore(database.clone(), "x".into(), Arc::new(LostKeyStore))
+                .is_err()
+        );
+        assert_eq!(stored(), unsealed);
+
+        // The first open with a keystore keeps the device and seals the seed.
+        let sealed =
+            SharelyClient::with_keystore(database.clone(), "x".into(), Arc::new(XorKeyStore))
+                .unwrap();
+        assert_eq!(sealed.device_info().device_id, device_id);
+        drop(sealed);
+        let now = stored();
+        assert!(now.starts_with(b"sharely-sealed-seed/1\0"));
+        assert!(!now.windows(64).any(|window| window == unsealed.as_slice()));
+
+        // From now on it needs the keystore, and a lost key cannot open it.
+        assert!(SharelyClient::new(database.clone()).is_err());
+        assert!(
+            SharelyClient::with_keystore(database.clone(), "x".into(), Arc::new(LostKeyStore))
+                .is_err()
+        );
+        let again =
+            SharelyClient::with_keystore(database, "x".into(), Arc::new(XorKeyStore)).unwrap();
+        assert_eq!(again.device_info().device_id, device_id);
+        drop(again);
         let _ = std::fs::remove_file(path);
     }
 
