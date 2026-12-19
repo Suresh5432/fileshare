@@ -47,7 +47,7 @@ jobs:
       - run: |
           sha256sum apps/android/app/build/outputs/apk/release/app-release.apk > app-release.apk.sha256
           git rev-parse HEAD > app-release.commit
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: sharely-release-${{ github.sha }}
           if-no-files-found: error
