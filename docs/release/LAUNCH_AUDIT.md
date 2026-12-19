@@ -99,6 +99,8 @@ Status: **blocked**
 
 Store listing, privacy and signing documents exist, but real provider accounts and
 sandbox/store execution have not been completed.
+The repository validates provider evidence structure, but cannot substitute provider
+credentials or sandbox execution.
 
 Required:
 
