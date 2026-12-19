@@ -2,8 +2,7 @@ use chacha20poly1305::{
     ChaCha20Poly1305, Key, Nonce,
     aead::{Aead, KeyInit, Payload},
 };
-use rand::TryRngCore;
-use rand::rngs::OsRng;
+use rand::{TryRng, rngs::SysRng};
 use zeroize::Zeroizing;
 
 pub const KEY_LEN: usize = 32;
@@ -13,7 +12,7 @@ pub type KeyBytes = [u8; KEY_LEN];
 
 pub fn random_key() -> KeyBytes {
     let mut key = [0u8; KEY_LEN];
-    OsRng
+    SysRng
         .try_fill_bytes(&mut key)
         .expect("operating system RNG failed");
     key
@@ -41,12 +40,14 @@ pub fn encrypt_chunk(
     is_last: bool,
     plaintext: &[u8],
 ) -> Result<(Vec<u8>, [u8; HASH_LEN]), String> {
-    let cipher = ChaCha20Poly1305::new(Key::from_slice(key));
-    let nonce = nonce(chunk_index);
+    let cipher_key = Key::try_from(key.as_slice()).expect("key has a fixed length");
+    let cipher = ChaCha20Poly1305::new(&cipher_key);
+    let nonce_bytes = nonce(chunk_index);
+    let nonce = Nonce::try_from(nonce_bytes.as_slice()).expect("nonce has a fixed length");
     let aad = aad(share_id, chunk_index, is_last, 1);
     let ciphertext = cipher
         .encrypt(
-            Nonce::from_slice(&nonce),
+            &nonce,
             Payload {
                 msg: plaintext,
                 aad: &aad,
@@ -64,12 +65,14 @@ pub fn decrypt_chunk(
     is_last: bool,
     ciphertext: &[u8],
 ) -> Result<Zeroizing<Vec<u8>>, String> {
-    let cipher = ChaCha20Poly1305::new(Key::from_slice(key));
-    let nonce = nonce(chunk_index);
+    let cipher_key = Key::try_from(key.as_slice()).expect("key has a fixed length");
+    let cipher = ChaCha20Poly1305::new(&cipher_key);
+    let nonce_bytes = nonce(chunk_index);
+    let nonce = Nonce::try_from(nonce_bytes.as_slice()).expect("nonce has a fixed length");
     let aad = aad(share_id, chunk_index, is_last, 1);
     let plaintext = cipher
         .decrypt(
-            Nonce::from_slice(&nonce),
+            &nonce,
             Payload {
                 msg: ciphertext,
                 aad: &aad,
