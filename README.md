@@ -108,6 +108,14 @@ DATABASE_URL=postgres://sharely:sharely@localhost/sharely \
 
 `GET /healthz` is a liveness check; `GET /readyz` also checks the database connection.
 
+The private-beta mailbox API stores encrypted chunks under a share ID:
+
+- `PUT /v1/mailbox/shares/{share_id}` creates an expiring share.
+- `GET /v1/mailbox/shares/{share_id}` returns share metadata.
+- `DELETE /v1/mailbox/shares/{share_id}` removes a share and its chunks.
+- `PUT /v1/mailbox/shares/{share_id}/chunks/{chunk_index}` uploads ciphertext.
+- `GET /v1/mailbox/shares/{share_id}/chunks/{chunk_index}` downloads ciphertext.
+
 For a local container deployment with PostgreSQL:
 
 ```sh
