@@ -3,7 +3,9 @@ use clap::{Parser, Subcommand};
 use crypto::keys::DevicePublicKeys;
 use crypto::{encrypt_chunk, merkle_root};
 use sharely_core::envelope::fingerprint;
-use sharely_core::{Blocking, LocalDevice, ShareEngine, TrustPolicy, block_on};
+use sharely_core::{
+    Blocking, Contact, LocalDevice, ShareEngine, TrustPolicy, Verification, block_on,
+};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use transport::{LanAdvertiser, TcpConnection, TcpTransport, discover_lan_peers};
@@ -26,12 +28,29 @@ enum Command {
         database: PathBuf,
         #[arg(long)]
         peer: Option<String>,
-        /// Receiving device's public key, from `sharely id` on that device. Without
-        /// it the first device to answer is trusted and its fingerprint printed.
+        /// A contact name, or the receiving device's public key from `sharely id` on
+        /// that device. Without it the first device to answer is trusted and its
+        /// fingerprint printed.
         #[arg(long)]
         to: Option<String>,
+        /// After a first-use transfer, save the receiving device as this contact.
+        #[arg(long)]
+        save_as: Option<String>,
         #[arg(long)]
         iroh: bool,
+    },
+    /// Manage the devices this device sends to and accepts shares from.
+    Contact {
+        #[command(subcommand)]
+        command: ContactCommand,
+        #[arg(long, default_value = "sharely.sqlite", global = true)]
+        database: PathBuf,
+    },
+    /// Show a sent share's delivery state for each recipient.
+    Status {
+        share_id: String,
+        #[arg(long, default_value = "sharely.sqlite")]
+        database: PathBuf,
     },
     /// Print this device's id, public key and fingerprint.
     Id {
@@ -59,11 +78,35 @@ enum Command {
         output: PathBuf,
         #[arg(long, default_value = "sharely.sqlite")]
         database: PathBuf,
-        /// Sending device's public key. Without it the first sender is trusted.
+        /// A contact name, or the sending device's public key. Without it the first
+        /// sender is trusted.
         #[arg(long)]
         from: Option<String>,
+        /// After a first-use transfer, save the sending device as this contact.
+        #[arg(long)]
+        save_as: Option<String>,
         #[arg(long)]
         iroh: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum ContactCommand {
+    /// Add a device from the public key `sharely id` prints on it.
+    Add {
+        name: String,
+        public_key: String,
+        /// You compared the fingerprint with the one shown on that device.
+        #[arg(long)]
+        verified: bool,
+    },
+    List,
+    /// Record that you compared this contact's fingerprint on both screens.
+    Verify {
+        contact: String,
+    },
+    Remove {
+        contact: String,
     },
 }
 
@@ -76,16 +119,18 @@ fn main() -> Result<()> {
             database,
             peer,
             to,
+            save_as,
             iroh,
         } => {
-            let trust = trust_policy(to.as_deref())?;
+            let trust = trust_policy(&ShareEngine::open(&database)?, to.as_deref())?;
             if iroh {
                 #[cfg(feature = "iroh-transport")]
                 {
                     let runtime = tokio::runtime::Builder::new_multi_thread()
                         .enable_all()
                         .build()?;
-                    runtime.block_on(send_iroh(file, chunk_size, database, peer, trust))?;
+                    runtime
+                        .block_on(send_iroh(file, chunk_size, database, peer, trust, save_as))?;
                     return Ok(());
                 }
                 #[cfg(not(feature = "iroh-transport"))]
@@ -110,6 +155,7 @@ fn main() -> Result<()> {
                     &trust,
                 ))?;
                 print_peer("sent to", &receiver)?;
+                save_first_use_peer(&engine, &trust, save_as.as_deref(), receiver)?;
                 println!("sent to peer: chunks={}", prepared.header.chunk_count);
             }
             println!("share_id={}", hex(&prepared.header.id));
@@ -203,16 +249,17 @@ fn main() -> Result<()> {
             output,
             database,
             from,
+            save_as,
             iroh,
         } => {
-            let trust = trust_policy(from.as_deref())?;
+            let trust = trust_policy(&ShareEngine::open(&database)?, from.as_deref())?;
             if iroh {
                 #[cfg(feature = "iroh-transport")]
                 {
                     let runtime = tokio::runtime::Builder::new_multi_thread()
                         .enable_all()
                         .build()?;
-                    runtime.block_on(listen_iroh(output, database, trust))?;
+                    runtime.block_on(listen_iroh(output, database, trust, save_as))?;
                     return Ok(());
                 }
                 #[cfg(not(feature = "iroh-transport"))]
@@ -231,13 +278,138 @@ fn main() -> Result<()> {
             let received =
                 block_on(engine.receive_file(&mut Blocking(connection), &output, &me, &trust))?;
             print_peer("received from", &received.sender)?;
+            save_first_use_peer(&engine, &trust, save_as.as_deref(), received.sender.clone())?;
             println!(
                 "received share={} chunks={}",
                 hex(&received.header.id),
                 received.header.chunk_count
             );
         }
+        Command::Contact { command, database } => {
+            let engine = ShareEngine::open(&database)?;
+            match command {
+                ContactCommand::Add {
+                    name,
+                    public_key,
+                    verified,
+                } => {
+                    let keys = parse_public_key(&public_key)?;
+                    let record = proto::DeviceRecord {
+                        device_id: keys.device_id(),
+                        signing_public: keys.signing,
+                        encryption_public: keys.encryption,
+                        name: name.clone(),
+                    };
+                    let verification = if verified {
+                        Verification::Fingerprint
+                    } else {
+                        Verification::FirstUse
+                    };
+                    let contact = engine.add_device_contact(&name, record, verification)?;
+                    print_contact(&contact)?;
+                }
+                ContactCommand::List => {
+                    for contact in engine.contacts()? {
+                        print_contact(&contact)?;
+                    }
+                }
+                ContactCommand::Verify { contact } => {
+                    let id = find_contact(&engine, &contact)?.id;
+                    print_contact(&engine.mark_contact_verified(&id, Verification::Fingerprint)?)?;
+                }
+                ContactCommand::Remove { contact } => {
+                    let contact = find_contact(&engine, &contact)?;
+                    engine.remove_contact(&contact.id)?;
+                    println!("removed {}", contact.name);
+                }
+            }
+        }
+        Command::Status { share_id, database } => {
+            let engine = ShareEngine::open(&database)?;
+            let share_id: [u8; 16] = hex_decode(&share_id)?
+                .try_into()
+                .map_err(|_| anyhow::anyhow!("share id must be 16 bytes"))?;
+            let statuses = engine.recipient_statuses(&share_id)?;
+            if statuses.is_empty() {
+                println!("no recipients recorded for this share");
+            }
+            for view in statuses {
+                let who = view
+                    .contact
+                    .as_ref()
+                    .map_or_else(|| "(not a contact)".to_owned(), |c| c.name.clone());
+                println!(
+                    "{} device={} state={} updated_at={}{}",
+                    who,
+                    hex(&view.status.recipient),
+                    view.status.state.as_str(),
+                    view.status.updated_at,
+                    view.status
+                        .reason
+                        .as_deref()
+                        .map(|reason| format!(" reason={reason:?}"))
+                        .unwrap_or_default()
+                );
+            }
+        }
     }
+    Ok(())
+}
+
+fn print_contact(contact: &Contact) -> Result<()> {
+    println!(
+        "{} id={} verification={}",
+        contact.name,
+        hex(&contact.id),
+        contact.verification.as_str()
+    );
+    for device in &contact.devices {
+        let keys = sharely_core::envelope::public_keys(&device.record)?;
+        println!(
+            "  device={} name={:?} fingerprint={}{}",
+            hex(&device.record.device_id),
+            device.record.name,
+            fingerprint(&keys),
+            if device.revoked { " revoked" } else { "" }
+        );
+    }
+    Ok(())
+}
+
+/// Find a contact by exact id (hex) or by name, ignoring case.
+fn find_contact(engine: &ShareEngine, query: &str) -> Result<Contact> {
+    let contacts = engine.contacts()?;
+    if let Some(contact) = contacts.iter().find(|c| hex(&c.id) == query) {
+        return Ok(contact.clone());
+    }
+    let mut matches = contacts
+        .into_iter()
+        .filter(|c| c.name.eq_ignore_ascii_case(query));
+    match (matches.next(), matches.next()) {
+        (Some(contact), None) => Ok(contact),
+        (Some(_), Some(_)) => bail!("several contacts are named {query:?}; use the id"),
+        (None, _) => bail!("no contact named {query:?}"),
+    }
+}
+
+/// Pin a peer the user accepted on first use, so later transfers can require it.
+fn save_first_use_peer(
+    engine: &ShareEngine,
+    trust: &TrustPolicy,
+    name: Option<&str>,
+    peer: proto::DeviceRecord,
+) -> Result<()> {
+    let Some(name) = name else { return Ok(()) };
+    anyhow::ensure!(
+        matches!(trust, TrustPolicy::FirstUse)
+            || engine.contact_for_device(&peer.device_id)?.is_none(),
+        "--save-as is for first-use transfers"
+    );
+    let contact = engine.add_device_contact(name, peer, Verification::FirstUse)?;
+    println!(
+        "saved contact {} (compare the fingerprint, then run `sharely contact verify`)",
+        contact.name
+    );
     Ok(())
 }
 
@@ -248,6 +420,7 @@ async fn send_iroh(
     database: PathBuf,
     peer: Option<String>,
     trust: TrustPolicy,
+    save_as: Option<String>,
 ) -> Result<()> {
     let peer = peer.ok_or_else(|| anyhow::anyhow!("--peer is required with --iroh"))?;
     let engine = ShareEngine::open(&database)?;
@@ -259,13 +432,19 @@ async fn send_iroh(
         .send_file(&mut connection, &file, &prepared, &me, &trust)
         .await?;
     print_peer("sent to", &receiver)?;
+    save_first_use_peer(&engine, &trust, save_as.as_deref(), receiver)?;
     println!("sent to peer: chunks={}", prepared.header.chunk_count);
     println!("share_id={}", hex(&prepared.header.id));
     Ok(())
 }
 
 #[cfg(feature = "iroh-transport")]
-async fn listen_iroh(output: PathBuf, database: PathBuf, trust: TrustPolicy) -> Result<()> {
+async fn listen_iroh(
+    output: PathBuf,
+    database: PathBuf,
+    trust: TrustPolicy,
+    save_as: Option<String>,
+) -> Result<()> {
     let engine = ShareEngine::open(&database)?;
     let me = identity(&engine)?;
     let transport = transport::IrohTransport::bind().await?;
@@ -276,6 +455,7 @@ async fn listen_iroh(output: PathBuf, database: PathBuf, trust: TrustPolicy) -> 
         .receive_file(&mut connection, &output, &me, &trust)
         .await?;
     print_peer("received from", &received.sender)?;
+    save_first_use_peer(&engine, &trust, save_as.as_deref(), received.sender.clone())?;
     println!(
         "received share={} chunks={}",
         hex(&received.header.id),
@@ -302,10 +482,18 @@ fn share_id_for(file: &Path) -> [u8; 16] {
     id
 }
 
-fn trust_policy(public_key: Option<&str>) -> Result<TrustPolicy> {
-    let Some(public_key) = public_key else {
+/// `--to` / `--from`: a 128-hex-character public key, or a contact name or id.
+fn trust_policy(engine: &ShareEngine, peer: Option<&str>) -> Result<TrustPolicy> {
+    let Some(peer) = peer else {
         return Ok(TrustPolicy::FirstUse);
     };
+    if peer.len() == 128 && peer.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Ok(TrustPolicy::Known(vec![parse_public_key(peer)?]));
+    }
+    engine.trust_for_contact(&find_contact(engine, peer)?.id)
+}
+
+fn parse_public_key(public_key: &str) -> Result<DevicePublicKeys> {
     let bytes = hex_decode(public_key).context("public key must be hex")?;
     anyhow::ensure!(
         bytes.len() == 64,
@@ -315,10 +503,10 @@ fn trust_policy(public_key: Option<&str>) -> Result<TrustPolicy> {
     let mut encryption = [0u8; 32];
     signing.copy_from_slice(&bytes[..32]);
     encryption.copy_from_slice(&bytes[32..]);
-    Ok(TrustPolicy::Known(vec![DevicePublicKeys {
+    Ok(DevicePublicKeys {
         signing,
         encryption,
-    }]))
+    })
 }
 
 fn print_peer(label: &str, device: &proto::DeviceRecord) -> Result<()> {

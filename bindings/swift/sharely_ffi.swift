@@ -866,6 +866,12 @@ public func FfiConverterTypeKeyStore_lift(_ handle: UInt64) throws -> KeyStore {
 
 public protocol SharelyClientProtocol: AnyObject, Sendable {
     
+    /**
+     * Add a device as a contact from the 64-byte public key its `device_info`
+     * shows. Set `verified` once the user compared fingerprints on both screens.
+     */
+    func addContact(name: String, publicKey: Data, verified: Bool) throws  -> ContactInfo
+    
     func cacheEntitlement(accountId: String, entitlement: EntitlementInfo) throws 
     
     func checkoutUrl(accountId: String) throws  -> String
@@ -882,6 +888,8 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     
     func getEntitlement(accountId: String) throws  -> EntitlementInfo?
     
+    func listContacts() throws  -> [ContactInfo]
+    
     func listRecipientGroups() throws  -> [RecipientGroupInfo]
     
     func manageUrl(accountId: String) throws  -> String
@@ -890,9 +898,38 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     
     func receiveFile(outputDirectory: String, deviceId: Data) throws  -> ShareSummary
     
+    /**
+     * Receive one share, accepting it only from a device of a saved contact.
+     */
+    func receiveFileFromContacts(outputDirectory: String, deviceId: Data) throws  -> ShareSummary
+    
+    /**
+     * Delivery state of a sent share for each device it was sent to.
+     */
+    func recipientStatuses(shareId: Data) throws  -> [RecipientStatusInfo]
+    
+    func removeContact(contactId: Data) throws  -> Bool
+    
+    func renameContact(contactId: Data, name: String) throws  -> ContactInfo
+    
+    /**
+     * Save a device met in a transfer during this session as a contact.
+     */
+    func savePeerAsContact(deviceId: Data, name: String, verified: Bool) throws  -> ContactInfo
+    
     func sendFile(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String) throws  -> ShareSummary
     
+    /**
+     * Send only if the device at `peer_address` is one of the contact's devices.
+     */
+    func sendFileToContact(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String, contactId: Data) throws  -> ShareSummary
+    
     func submitPurchase(accountId: String, provider: String, token: String) throws  -> EntitlementInfo
+    
+    /**
+     * Record that the user compared this contact's fingerprint on both screens.
+     */
+    func verifyContact(contactId: Data) throws  -> ContactInfo
     
 }
 open class SharelyClient: SharelyClientProtocol, @unchecked Sendable {
@@ -974,6 +1011,22 @@ public static func withKeystore(databasePath: String, deviceName: String, keysto
 }
     
 
+    
+    /**
+     * Add a device as a contact from the 64-byte public key its `device_info`
+     * shows. Set `verified` once the user compared fingerprints on both screens.
+     */
+open func addContact(name: String, publicKey: Data, verified: Bool)throws  -> ContactInfo  {
+    return try  FfiConverterTypeContactInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_add_contact(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(name),
+        FfiConverterData.lower(publicKey),
+        FfiConverterBool.lower(verified),uniffiCallStatus
+    )
+})
+}
     
 open func cacheEntitlement(accountId: String, entitlement: EntitlementInfo)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
@@ -1057,6 +1110,15 @@ open func getEntitlement(accountId: String)throws  -> EntitlementInfo?  {
 })
 }
     
+open func listContacts()throws  -> [ContactInfo]  {
+    return try  FfiConverterSequenceTypeContactInfo.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_list_contacts(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
 open func listRecipientGroups()throws  -> [RecipientGroupInfo]  {
     return try  FfiConverterSequenceTypeRecipientGroupInfo.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
@@ -1098,6 +1160,69 @@ open func receiveFile(outputDirectory: String, deviceId: Data)throws  -> ShareSu
 })
 }
     
+    /**
+     * Receive one share, accepting it only from a device of a saved contact.
+     */
+open func receiveFileFromContacts(outputDirectory: String, deviceId: Data)throws  -> ShareSummary  {
+    return try  FfiConverterTypeShareSummary_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_receive_file_from_contacts(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(outputDirectory),
+        FfiConverterData.lower(deviceId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Delivery state of a sent share for each device it was sent to.
+     */
+open func recipientStatuses(shareId: Data)throws  -> [RecipientStatusInfo]  {
+    return try  FfiConverterSequenceTypeRecipientStatusInfo.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_recipient_statuses(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(shareId),uniffiCallStatus
+    )
+})
+}
+    
+open func removeContact(contactId: Data)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_remove_contact(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(contactId),uniffiCallStatus
+    )
+})
+}
+    
+open func renameContact(contactId: Data, name: String)throws  -> ContactInfo  {
+    return try  FfiConverterTypeContactInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_rename_contact(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(contactId),
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Save a device met in a transfer during this session as a contact.
+     */
+open func savePeerAsContact(deviceId: Data, name: String, verified: Bool)throws  -> ContactInfo  {
+    return try  FfiConverterTypeContactInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_save_peer_as_contact(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(deviceId),
+        FfiConverterString.lower(name),
+        FfiConverterBool.lower(verified),uniffiCallStatus
+    )
+})
+}
+    
 open func sendFile(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String)throws  -> ShareSummary  {
     return try  FfiConverterTypeShareSummary_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
@@ -1111,6 +1236,23 @@ open func sendFile(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAdd
 })
 }
     
+    /**
+     * Send only if the device at `peer_address` is one of the contact's devices.
+     */
+open func sendFileToContact(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String, contactId: Data)throws  -> ShareSummary  {
+    return try  FfiConverterTypeShareSummary_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_send_file_to_contact(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sourcePath),
+        FfiConverterUInt32.lower(chunkSize),
+        FfiConverterData.lower(shareId),
+        FfiConverterString.lower(peerAddress),
+        FfiConverterData.lower(contactId),uniffiCallStatus
+    )
+})
+}
+    
 open func submitPurchase(accountId: String, provider: String, token: String)throws  -> EntitlementInfo  {
     return try  FfiConverterTypeEntitlementInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
@@ -1119,6 +1261,19 @@ open func submitPurchase(accountId: String, provider: String, token: String)thro
         FfiConverterString.lower(accountId),
         FfiConverterString.lower(provider),
         FfiConverterString.lower(token),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Record that the user compared this contact's fingerprint on both screens.
+     */
+open func verifyContact(contactId: Data)throws  -> ContactInfo  {
+    return try  FfiConverterTypeContactInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_verify_contact(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(contactId),uniffiCallStatus
     )
 })
 }
@@ -1222,6 +1377,146 @@ public func FfiConverterTypeChunkRange_lift(_ buf: RustBuffer) throws -> ChunkRa
 #endif
 @Sendable public func FfiConverterTypeChunkRange_lower(_ value: ChunkRange) -> RustBuffer {
     return FfiConverterTypeChunkRange.lower(value)
+}
+
+
+public struct ContactDeviceInfo: Equatable, Hashable {
+    public var deviceId: Data
+    public var name: String
+    public var fingerprint: String
+    public var revoked: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(deviceId: Data, name: String, fingerprint: String, revoked: Bool) {
+        self.deviceId = deviceId
+        self.name = name
+        self.fingerprint = fingerprint
+        self.revoked = revoked
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ContactDeviceInfo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeContactDeviceInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ContactDeviceInfo {
+        return
+            try ContactDeviceInfo(
+                deviceId: FfiConverterData.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                fingerprint: FfiConverterString.read(from: &buf), 
+                revoked: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ContactDeviceInfo, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.deviceId, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.fingerprint, into: &buf)
+        FfiConverterBool.write(value.revoked, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeContactDeviceInfo_lift(_ buf: RustBuffer) throws -> ContactDeviceInfo {
+    return try FfiConverterTypeContactDeviceInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeContactDeviceInfo_lower(_ value: ContactDeviceInfo) -> RustBuffer {
+    return FfiConverterTypeContactDeviceInfo.lower(value)
+}
+
+
+public struct ContactInfo: Equatable, Hashable {
+    public var contactId: Data
+    public var name: String
+    /**
+     * "first_use", "fingerprint" or "qr".
+     */
+    public var verification: String
+    /**
+     * Set for account contacts.
+     */
+    public var userId: Data?
+    public var devices: [ContactDeviceInfo]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(contactId: Data, name: String, 
+        /**
+         * "first_use", "fingerprint" or "qr".
+         */verification: String, 
+        /**
+         * Set for account contacts.
+         */userId: Data?, devices: [ContactDeviceInfo]) {
+        self.contactId = contactId
+        self.name = name
+        self.verification = verification
+        self.userId = userId
+        self.devices = devices
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ContactInfo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeContactInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ContactInfo {
+        return
+            try ContactInfo(
+                contactId: FfiConverterData.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                verification: FfiConverterString.read(from: &buf), 
+                userId: FfiConverterOptionData.read(from: &buf), 
+                devices: FfiConverterSequenceTypeContactDeviceInfo.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ContactInfo, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.contactId, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.verification, into: &buf)
+        FfiConverterOptionData.write(value.userId, into: &buf)
+        FfiConverterSequenceTypeContactDeviceInfo.write(value.devices, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeContactInfo_lift(_ buf: RustBuffer) throws -> ContactInfo {
+    return try FfiConverterTypeContactInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeContactInfo_lower(_ value: ContactInfo) -> RustBuffer {
+    return FfiConverterTypeContactInfo.lower(value)
 }
 
 
@@ -1483,6 +1778,95 @@ public func FfiConverterTypeRecipientGroupInfo_lift(_ buf: RustBuffer) throws ->
 }
 
 
+/**
+ * One recipient's delivery state for a sent share.
+ */
+public struct RecipientStatusInfo: Equatable, Hashable {
+    public var deviceId: Data
+    public var contactName: String?
+    /**
+     * "queued", "connecting", "sending", "awaiting_receipt", "done", "revoked" or
+     * "failed".
+     */
+    public var state: String
+    /**
+     * Why the last attempt did not finish, if it did not.
+     */
+    public var reason: String?
+    /**
+     * Unix seconds.
+     */
+    public var updatedAt: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(deviceId: Data, contactName: String?, 
+        /**
+         * "queued", "connecting", "sending", "awaiting_receipt", "done", "revoked" or
+         * "failed".
+         */state: String, 
+        /**
+         * Why the last attempt did not finish, if it did not.
+         */reason: String?, 
+        /**
+         * Unix seconds.
+         */updatedAt: UInt64) {
+        self.deviceId = deviceId
+        self.contactName = contactName
+        self.state = state
+        self.reason = reason
+        self.updatedAt = updatedAt
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RecipientStatusInfo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRecipientStatusInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RecipientStatusInfo {
+        return
+            try RecipientStatusInfo(
+                deviceId: FfiConverterData.read(from: &buf), 
+                contactName: FfiConverterOptionString.read(from: &buf), 
+                state: FfiConverterString.read(from: &buf), 
+                reason: FfiConverterOptionString.read(from: &buf), 
+                updatedAt: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RecipientStatusInfo, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.deviceId, into: &buf)
+        FfiConverterOptionString.write(value.contactName, into: &buf)
+        FfiConverterString.write(value.state, into: &buf)
+        FfiConverterOptionString.write(value.reason, into: &buf)
+        FfiConverterUInt64.write(value.updatedAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRecipientStatusInfo_lift(_ buf: RustBuffer) throws -> RecipientStatusInfo {
+    return try FfiConverterTypeRecipientStatusInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeRecipientStatusInfo_lower(_ value: RecipientStatusInfo) -> RustBuffer {
+    return FfiConverterTypeRecipientStatusInfo.lower(value)
+}
+
+
 public struct ShareSummary: Equatable, Hashable {
     public var shareId: Data
     public var chunkCount: UInt32
@@ -1491,6 +1875,15 @@ public struct ShareSummary: Equatable, Hashable {
      * what that device shows. Empty when no transfer took place.
      */
     public var peerFingerprint: String
+    /**
+     * The device on the other end; empty when no transfer took place. Pass it to
+     * `save_peer_as_contact` to trust it by name next time.
+     */
+    public var peerDeviceId: Data
+    /**
+     * The contact that device belongs to, if any.
+     */
+    public var peerContactName: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -1498,10 +1891,19 @@ public struct ShareSummary: Equatable, Hashable {
         /**
          * Fingerprint of the device on the other end, for the user to compare with
          * what that device shows. Empty when no transfer took place.
-         */peerFingerprint: String) {
+         */peerFingerprint: String, 
+        /**
+         * The device on the other end; empty when no transfer took place. Pass it to
+         * `save_peer_as_contact` to trust it by name next time.
+         */peerDeviceId: Data, 
+        /**
+         * The contact that device belongs to, if any.
+         */peerContactName: String?) {
         self.shareId = shareId
         self.chunkCount = chunkCount
         self.peerFingerprint = peerFingerprint
+        self.peerDeviceId = peerDeviceId
+        self.peerContactName = peerContactName
     }
 
     
@@ -1522,7 +1924,9 @@ public struct FfiConverterTypeShareSummary: FfiConverterRustBuffer {
             try ShareSummary(
                 shareId: FfiConverterData.read(from: &buf), 
                 chunkCount: FfiConverterUInt32.read(from: &buf), 
-                peerFingerprint: FfiConverterString.read(from: &buf)
+                peerFingerprint: FfiConverterString.read(from: &buf), 
+                peerDeviceId: FfiConverterData.read(from: &buf), 
+                peerContactName: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -1530,6 +1934,8 @@ public struct FfiConverterTypeShareSummary: FfiConverterRustBuffer {
         FfiConverterData.write(value.shareId, into: &buf)
         FfiConverterUInt32.write(value.chunkCount, into: &buf)
         FfiConverterString.write(value.peerFingerprint, into: &buf)
+        FfiConverterData.write(value.peerDeviceId, into: &buf)
+        FfiConverterOptionString.write(value.peerContactName, into: &buf)
     }
 }
 
@@ -1674,6 +2080,54 @@ fileprivate struct FfiConverterOptionUInt64: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
+    typealias SwiftType = String?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterString.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterString.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionData: FfiConverterRustBuffer {
+    typealias SwiftType = Data?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterData.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterData.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeEntitlementInfo: FfiConverterRustBuffer {
     typealias SwiftType = EntitlementInfo?
 
@@ -1748,6 +2202,56 @@ fileprivate struct FfiConverterSequenceTypeChunkRange: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeContactDeviceInfo: FfiConverterRustBuffer {
+    typealias SwiftType = [ContactDeviceInfo]
+
+    public static func write(_ value: [ContactDeviceInfo], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeContactDeviceInfo.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ContactDeviceInfo] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ContactDeviceInfo]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeContactDeviceInfo.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeContactInfo: FfiConverterRustBuffer {
+    typealias SwiftType = [ContactInfo]
+
+    public static func write(_ value: [ContactInfo], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeContactInfo.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ContactInfo] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ContactInfo]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeContactInfo.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypePeerInfo: FfiConverterRustBuffer {
     typealias SwiftType = [PeerInfo]
 
@@ -1795,6 +2299,31 @@ fileprivate struct FfiConverterSequenceTypeRecipientGroupInfo: FfiConverterRustB
     }
 }
 
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeRecipientStatusInfo: FfiConverterRustBuffer {
+    typealias SwiftType = [RecipientStatusInfo]
+
+    public static func write(_ value: [RecipientStatusInfo], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeRecipientStatusInfo.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [RecipientStatusInfo] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [RecipientStatusInfo]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeRecipientStatusInfo.read(from: &buf))
+        }
+        return seq
+    }
+}
+
 private enum InitializationResult {
     case ok
     case contractVersionMismatch
@@ -1814,6 +2343,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_keystore_unseal() != 37818) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_add_contact() != 3212) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_cache_entitlement() != 26062) {
@@ -1840,6 +2372,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_get_entitlement() != 59537) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_list_contacts() != 62955) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_list_recipient_groups() != 12419) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -1852,10 +2387,31 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file() != 41032) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_from_contacts() != 27309) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_recipient_statuses() != 25702) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_remove_contact() != 38847) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_rename_contact() != 32620) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_save_peer_as_contact() != 16061) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_file() != 45485) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_contact() != 42389) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_submit_purchase() != 262) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_verify_contact() != 53965) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_constructor_sharelyclient_new() != 43306) {
