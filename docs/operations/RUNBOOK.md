@@ -7,6 +7,7 @@
 - Billing: `/billing/*`
 - Mailbox: `/v1/mailbox/*`
 - Presence/signaling: `/v1/presence/*`, `/v1/signals/*`
+- Metrics: `/metrics`
 
 `/healthz` must not require PostgreSQL. `/readyz` must fail until PostgreSQL is reachable.
 

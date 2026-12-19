@@ -9,6 +9,8 @@ traffic after private beta.
 |---|---|---|
 | Server liveness | `/healthz` unavailable for 2 minutes | Check container/process state |
 | Readiness | `/readyz` unavailable for 2 minutes | Check PostgreSQL and migrations |
+| Readiness failures | `sharely_readiness_failures_total` increases | Check database pool and connectivity |
+| HTTP 5xx | `sharely_http_responses_total{class="5xx"}` above 1% | Inspect logs and recent deployment |
 | Database connections | Acquisition failures or pool saturation | Inspect connection count and slow queries |
 | HTTP 5xx | Above 1% for 5 minutes | Inspect server logs and recent deployment |
 | Provider webhook | Verification or processing failures | Check provider status and event uniqueness |

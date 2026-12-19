@@ -112,6 +112,7 @@ DATABASE_URL=postgres://sharely:sharely@localhost/sharely \
 ```
 
 `GET /healthz` is a liveness check; `GET /readyz` also checks the database connection.
+`GET /metrics` exposes dependency-free Prometheus text for HTTP and readiness counters.
 
 The private-beta mailbox API stores encrypted chunks under a share ID:
 
