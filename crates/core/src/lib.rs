@@ -1,6 +1,9 @@
 use anyhow::Result;
 use crypto::{KeyBytes, chunk_hash, decrypt_chunk, encrypt_chunk, merkle_root, random_key};
-use proto::{Bitmap, ChunkIndex, CipherId, ShareHeader, ShareId, ShareKind, WireMessage};
+use proto::{
+    Bitmap, ChunkIndex, CipherId, GroupId, RecipientGroup, ShareHeader, ShareId, ShareKind,
+    WireMessage,
+};
 use std::collections::{HashMap, HashSet};
 use std::fs::OpenOptions;
 use std::io::{Seek, SeekFrom, Write};
@@ -20,6 +23,42 @@ impl ShareEngine {
         Ok(Self {
             store: Store::open(path)?,
         })
+    }
+
+    pub fn create_recipient_group(
+        &self,
+        name: &str,
+        device_ids: &[[u8; 16]],
+    ) -> Result<RecipientGroup> {
+        anyhow::ensure!(!name.trim().is_empty(), "group name must not be empty");
+        anyhow::ensure!(name.len() <= 128, "group name is too long");
+        anyhow::ensure!(
+            device_ids.len() <= 50,
+            "a group can contain at most 50 devices"
+        );
+        let mut unique = HashSet::new();
+        anyhow::ensure!(
+            device_ids.iter().all(|device_id| unique.insert(*device_id)),
+            "group contains duplicate devices"
+        );
+        let key = random_key();
+        let mut id = [0u8; 16];
+        id.copy_from_slice(&key[..16]);
+        let group = RecipientGroup {
+            id,
+            name: name.trim().to_string(),
+            device_ids: device_ids.to_vec(),
+        };
+        self.store.save_recipient_group(&group)?;
+        Ok(group)
+    }
+
+    pub fn list_recipient_groups(&self) -> Result<Vec<RecipientGroup>> {
+        self.store.list_recipient_groups()
+    }
+
+    pub fn delete_recipient_group(&self, group_id: &GroupId) -> Result<bool> {
+        self.store.delete_recipient_group(group_id)
     }
 
     pub fn create_file_header(

@@ -41,6 +41,13 @@ pub struct PeerInfo {
     pub address: String,
 }
 
+#[derive(Debug, uniffi::Record)]
+pub struct RecipientGroupInfo {
+    pub group_id: Vec<u8>,
+    pub name: String,
+    pub device_ids: Vec<Vec<u8>>,
+}
+
 #[derive(uniffi::Object)]
 pub struct SharelyClient {
     engine: Mutex<ShareEngine>,
@@ -141,6 +148,48 @@ impl SharelyClient {
             .map_err(|_| SharelyError::Operation("device id must be exactly 16 bytes".into()))?;
         let engine = self.engine.lock().map_err(operation_error)?;
         receive_file(&engine, PathBuf::from(output_directory), device_id).map_err(operation_error)
+    }
+
+    pub fn create_recipient_group(
+        &self,
+        name: String,
+        device_ids: Vec<Vec<u8>>,
+    ) -> Result<RecipientGroupInfo, SharelyError> {
+        let mut parsed = Vec::with_capacity(device_ids.len());
+        for device_id in device_ids {
+            parsed.push(<[u8; 16]>::try_from(device_id).map_err(|_| {
+                SharelyError::Operation("device id must be exactly 16 bytes".into())
+            })?);
+        }
+        let engine = self.engine.lock().map_err(operation_error)?;
+        let group = engine
+            .create_recipient_group(&name, &parsed)
+            .map_err(operation_error)?;
+        Ok(recipient_group_info(group))
+    }
+
+    pub fn list_recipient_groups(&self) -> Result<Vec<RecipientGroupInfo>, SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        let groups = engine.list_recipient_groups().map_err(operation_error)?;
+        Ok(groups.into_iter().map(recipient_group_info).collect())
+    }
+
+    pub fn delete_recipient_group(&self, group_id: Vec<u8>) -> Result<bool, SharelyError> {
+        let group_id: [u8; 16] = group_id
+            .try_into()
+            .map_err(|_| SharelyError::Operation("group id must be exactly 16 bytes".into()))?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine
+            .delete_recipient_group(&group_id)
+            .map_err(operation_error)
+    }
+}
+
+fn recipient_group_info(group: proto::RecipientGroup) -> RecipientGroupInfo {
+    RecipientGroupInfo {
+        group_id: group.id.to_vec(),
+        name: group.name,
+        device_ids: group.device_ids.into_iter().map(|id| id.to_vec()).collect(),
     }
 }
 
@@ -386,6 +435,29 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![(0, 3)]
         );
+
+        drop(client);
+        let _ = std::fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn facade_persists_recipient_groups() {
+        let directory =
+            std::env::temp_dir().join(format!("sharely-ffi-groups-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let database = directory.join("client.sqlite");
+        let client = SharelyClient::new(database.to_string_lossy().into_owned()).unwrap();
+
+        let group = client
+            .create_recipient_group("Family".into(), vec![vec![1u8; 16], vec![2u8; 16]])
+            .unwrap();
+        assert_eq!(group.name, "Family");
+        assert_eq!(group.device_ids.len(), 2);
+
+        let groups = client.list_recipient_groups().unwrap();
+        assert_eq!(groups.len(), 1);
+        assert!(client.delete_recipient_group(group.group_id).unwrap());
+        assert!(client.list_recipient_groups().unwrap().is_empty());
 
         drop(client);
         let _ = std::fs::remove_dir_all(directory);

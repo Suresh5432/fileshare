@@ -735,7 +735,13 @@ internal object IntegrityCheckingUniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_create_file_share(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_create_recipient_group(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_delete_recipient_group(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_discover_peers(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_list_recipient_groups(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_missing_ranges(
     ): Int
@@ -774,7 +780,13 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_create_file_share(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`shareId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_create_recipient_group(`ptr`: Long,`name`: RustBuffer.ByValue,`deviceIds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_delete_recipient_group(`ptr`: Long,`groupId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_discover_peers(`ptr`: Long,`timeoutMs`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_list_recipient_groups(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_missing_ranges(`ptr`: Long,`shareId`: RustBuffer.ByValue,`chunkCount`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -904,7 +916,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_create_file_share() and 0xFFFF) != 5277) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_create_recipient_group() and 0xFFFF) != 11997) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_delete_recipient_group() and 0xFFFF) != 38560) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_discover_peers() and 0xFFFF) != 62047) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_list_recipient_groups() and 0xFFFF) != 12419) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_missing_ranges() and 0xFFFF) != 45079) {
@@ -1102,6 +1123,29 @@ public object FfiConverterUInt: FfiConverter<UInt, Int> {
 /**
  * @suppress
  */
+public object FfiConverterBoolean: FfiConverter<Boolean, Byte> {
+    override fun lift(value: Byte): Boolean {
+        return value.toInt() != 0
+    }
+
+    override fun read(buf: ByteBuffer): Boolean {
+        return lift(buf.get())
+    }
+
+    override fun lower(value: Boolean): Byte {
+        return if (value) 1.toByte() else 0.toByte()
+    }
+
+    override fun allocationSize(value: Boolean) = 1UL
+
+    override fun write(value: Boolean, buf: ByteBuffer) {
+        buf.put(lower(value))
+    }
+}
+
+/**
+ * @suppress
+ */
 public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
     // Note: we don't inherit from FfiConverterRustBuffer, because we use a
     // special encoding when lowering/lifting.  We can use `RustBuffer.len` to
@@ -1275,7 +1319,13 @@ public interface SharelyClientInterface {
     
     fun `createFileShare`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray): ShareSummary
     
+    fun `createRecipientGroup`(`name`: kotlin.String, `deviceIds`: List<kotlin.ByteArray>): RecipientGroupInfo
+    
+    fun `deleteRecipientGroup`(`groupId`: kotlin.ByteArray): kotlin.Boolean
+    
     fun `discoverPeers`(`timeoutMs`: kotlin.UInt): List<PeerInfo>
+    
+    fun `listRecipientGroups`(): List<RecipientGroupInfo>
     
     fun `missingRanges`(`shareId`: kotlin.ByteArray, `chunkCount`: kotlin.UInt): List<ChunkRange>
     
@@ -1419,6 +1469,37 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     
 
     
+    @Throws(SharelyException::class)override fun `createRecipientGroup`(`name`: kotlin.String, `deviceIds`: List<kotlin.ByteArray>): RecipientGroupInfo {
+            return FfiConverterTypeRecipientGroupInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_create_recipient_group(
+        it,
+        
+        FfiConverterString.lower(`name`),
+        FfiConverterSequenceByteArray.lower(`deviceIds`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(SharelyException::class)override fun `deleteRecipientGroup`(`groupId`: kotlin.ByteArray): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_delete_recipient_group(
+        it,
+        
+        FfiConverterByteArray.lower(`groupId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(SharelyException::class)override fun `discoverPeers`(`timeoutMs`: kotlin.UInt): List<PeerInfo> {
             return FfiConverterSequenceTypePeerInfo.lift(
     callWithHandle {
@@ -1427,6 +1508,20 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         it,
         
         FfiConverterUInt.lower(`timeoutMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(SharelyException::class)override fun `listRecipientGroups`(): List<RecipientGroupInfo> {
+            return FfiConverterSequenceTypeRecipientGroupInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_list_recipient_groups(
+        it,
+        _status)
 }
     }
     )
@@ -1599,6 +1694,49 @@ public object FfiConverterTypePeerInfo: FfiConverterRustBuffer<PeerInfo> {
 
 
 
+data class RecipientGroupInfo (
+    var `groupId`: kotlin.ByteArray
+    , 
+    var `name`: kotlin.String
+    , 
+    var `deviceIds`: List<kotlin.ByteArray>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRecipientGroupInfo: FfiConverterRustBuffer<RecipientGroupInfo> {
+    override fun read(buf: ByteBuffer): RecipientGroupInfo {
+        return RecipientGroupInfo(
+            FfiConverterByteArray.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceByteArray.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RecipientGroupInfo) = (
+            FfiConverterByteArray.allocationSize(value.`groupId`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterSequenceByteArray.allocationSize(value.`deviceIds`)
+    )
+
+    override fun write(value: RecipientGroupInfo, buf: ByteBuffer) {
+            FfiConverterByteArray.write(value.`groupId`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterSequenceByteArray.write(value.`deviceIds`, buf)
+    }
+}
+
+
+
 data class ShareSummary (
     var `shareId`: kotlin.ByteArray
     , 
@@ -1703,6 +1841,34 @@ public object FfiConverterTypeSharelyError : FfiConverterRustBuffer<SharelyExcep
 /**
  * @suppress
  */
+public object FfiConverterSequenceByteArray: FfiConverterRustBuffer<List<kotlin.ByteArray>> {
+    override fun read(buf: ByteBuffer): List<kotlin.ByteArray> {
+        val len = buf.getInt()
+        return List<kotlin.ByteArray>(len) {
+            FfiConverterByteArray.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.ByteArray>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterByteArray.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.ByteArray>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterByteArray.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeChunkRange: FfiConverterRustBuffer<List<ChunkRange>> {
     override fun read(buf: ByteBuffer): List<ChunkRange> {
         val len = buf.getInt()
@@ -1749,6 +1915,34 @@ public object FfiConverterSequenceTypePeerInfo: FfiConverterRustBuffer<List<Peer
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypePeerInfo.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeRecipientGroupInfo: FfiConverterRustBuffer<List<RecipientGroupInfo>> {
+    override fun read(buf: ByteBuffer): List<RecipientGroupInfo> {
+        val len = buf.getInt()
+        return List<RecipientGroupInfo>(len) {
+            FfiConverterTypeRecipientGroupInfo.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<RecipientGroupInfo>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeRecipientGroupInfo.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<RecipientGroupInfo>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeRecipientGroupInfo.write(it, buf)
         }
     }
 }
