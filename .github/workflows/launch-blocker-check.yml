@@ -1,0 +1,11 @@
+name: launch-blocker-check
+
+on:
+  workflow_dispatch:
+
+jobs:
+  launch-blocker-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/check-external-launch-blockers.sh
