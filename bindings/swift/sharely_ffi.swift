@@ -912,6 +912,15 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func acceptSyncOp(docId: Data, seq: UInt64, item: Data) throws  -> SyncOpResult
     
     /**
+     * Add another person's account as a contact, from the account id their
+     * Account screen shows. The server sends the account's device chain, which
+     * must hash to that id, so it cannot hand over someone else's devices. Set
+     * `verified` when the id came from that person directly (in person, or over
+     * a channel you trust), not from someone else.
+     */
+    func addAccountContact(name: String, userId: Data, verified: Bool) throws  -> ContactInfo
+    
+    /**
      * Add a device as a contact from the 64-byte public key its `device_info`
      * shows. Set `verified` once the user compared fingerprints on both screens.
      */
@@ -1129,6 +1138,12 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      */
     func refreshAccount() throws  -> AccountInfo
     
+    /**
+     * Fetch an account contact's device chain again, picking up devices they
+     * added or removed. The new chain must extend the known one.
+     */
+    func refreshContact(contactId: Data) throws  -> ContactInfo
+    
     func removeContact(contactId: Data) throws  -> Bool
     
     /**
@@ -1178,6 +1193,12 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * none of them is online now.
      */
     func sendToContactViaMailbox(sourcePath: String, chunkSize: UInt32, contactId: Data) throws  -> MailboxSendInfo
+    
+    /**
+     * Upload a file to the server mailbox for every device in a recipient group
+     * that this device still trusts.
+     */
+    func sendToGroupViaMailbox(sourcePath: String, chunkSize: UInt32, groupId: Data) throws  -> MailboxSendInfo
     
     /**
      * Upload a file to the server mailbox for this account's other devices.
@@ -1346,6 +1367,25 @@ open func acceptSyncOp(docId: Data, seq: UInt64, item: Data)throws  -> SyncOpRes
         FfiConverterData.lower(docId),
         FfiConverterUInt64.lower(seq),
         FfiConverterData.lower(item),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Add another person's account as a contact, from the account id their
+     * Account screen shows. The server sends the account's device chain, which
+     * must hash to that id, so it cannot hand over someone else's devices. Set
+     * `verified` when the id came from that person directly (in person, or over
+     * a channel you trust), not from someone else.
+     */
+open func addAccountContact(name: String, userId: Data, verified: Bool)throws  -> ContactInfo  {
+    return try  FfiConverterTypeContactInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_add_account_contact(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(name),
+        FfiConverterData.lower(userId),
+        FfiConverterBool.lower(verified),uniffiCallStatus
     )
 })
 }
@@ -1952,6 +1992,20 @@ open func refreshAccount()throws  -> AccountInfo  {
 })
 }
     
+    /**
+     * Fetch an account contact's device chain again, picking up devices they
+     * added or removed. The new chain must extend the known one.
+     */
+open func refreshContact(contactId: Data)throws  -> ContactInfo  {
+    return try  FfiConverterTypeContactInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_refresh_contact(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(contactId),uniffiCallStatus
+    )
+})
+}
+    
 open func removeContact(contactId: Data)throws  -> Bool  {
     return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
@@ -2101,6 +2155,22 @@ open func sendToContactViaMailbox(sourcePath: String, chunkSize: UInt32, contact
         FfiConverterString.lower(sourcePath),
         FfiConverterUInt32.lower(chunkSize),
         FfiConverterData.lower(contactId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Upload a file to the server mailbox for every device in a recipient group
+     * that this device still trusts.
+     */
+open func sendToGroupViaMailbox(sourcePath: String, chunkSize: UInt32, groupId: Data)throws  -> MailboxSendInfo  {
+    return try  FfiConverterTypeMailboxSendInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_send_to_group_via_mailbox(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sourcePath),
+        FfiConverterUInt32.lower(chunkSize),
+        FfiConverterData.lower(groupId),uniffiCallStatus
     )
 })
 }
@@ -3317,9 +3387,9 @@ public struct MailboxEntry: Equatable, Hashable {
     public var shareId: Data
     public var senderDeviceId: Data
     /**
-     * The sending device's name. `None` when it is neither one of this account's
-     * devices nor a contact's: such a share cannot be received until the sender
-     * is added as a contact.
+     * Who sent it: the contact's name, or the device's name when it is one of
+     * this account's own devices. `None` when it is neither: such a share cannot
+     * be received until the sender is added as a contact.
      */
     public var senderName: String?
     public var sizeBytes: UInt64
@@ -3329,9 +3399,9 @@ public struct MailboxEntry: Equatable, Hashable {
     // declare one manually.
     public init(shareId: Data, senderDeviceId: Data, 
         /**
-         * The sending device's name. `None` when it is neither one of this account's
-         * devices nor a contact's: such a share cannot be received until the sender
-         * is added as a contact.
+         * Who sent it: the contact's name, or the device's name when it is one of
+         * this account's own devices. `None` when it is neither: such a share cannot
+         * be received until the sender is added as a contact.
          */senderName: String?, sizeBytes: UInt64, chunkCount: UInt32) {
         self.shareId = shareId
         self.senderDeviceId = senderDeviceId
@@ -4876,6 +4946,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_accept_sync_op() != 53908) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_add_account_contact() != 6687) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_add_contact() != 3212) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5020,6 +5093,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_refresh_account() != 18143) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_refresh_contact() != 59251) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_remove_contact() != 38847) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5051,6 +5127,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_contact_via_mailbox() != 3608) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_group_via_mailbox() != 11881) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_own_devices_via_mailbox() != 31422) {

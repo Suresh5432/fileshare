@@ -209,9 +209,9 @@ pub struct MailboxSendInfo {
 pub struct MailboxEntry {
     pub share_id: Vec<u8>,
     pub sender_device_id: Vec<u8>,
-    /// The sending device's name. `None` when it is neither one of this account's
-    /// devices nor a contact's: such a share cannot be received until the sender
-    /// is added as a contact.
+    /// Who sent it: the contact's name, or the device's name when it is one of
+    /// this account's own devices. `None` when it is neither: such a share cannot
+    /// be received until the sender is added as a contact.
     pub sender_name: Option<String>,
     pub size_bytes: u64,
     pub chunk_count: u32,
@@ -560,6 +560,20 @@ impl SharelyClient {
         })
     }
 
+    /// Upload a file to the server mailbox for every device in a recipient group
+    /// that this device still trusts.
+    pub fn send_to_group_via_mailbox(
+        &self,
+        source_path: String,
+        chunk_size: u32,
+        group_id: Vec<u8>,
+    ) -> Result<MailboxSendInfo, SharelyError> {
+        let group_id = id16(group_id, "group id")?;
+        self.send_via_mailbox(source_path, chunk_size, |engine, me| {
+            engine.group_recipients(&group_id, me)
+        })
+    }
+
     /// Mailbox shares waiting for this device.
     pub fn mailbox_inbox(&self) -> Result<Vec<MailboxEntry>, SharelyError> {
         let server = self.server()?;
@@ -573,10 +587,7 @@ impl SharelyClient {
                 Ok(MailboxEntry {
                     share_id: entry.share_id.to_vec(),
                     sender_device_id: entry.sender_device.to_vec(),
-                    sender_name: engine
-                        .known_device(&entry.sender_device)
-                        .map_err(operation_error)?
-                        .map(|device| device.name),
+                    sender_name: sender_name(&engine, &entry.sender_device)?,
                     size_bytes: entry.size_bytes,
                     chunk_count: entry.chunk_count,
                 })
@@ -976,6 +987,59 @@ impl SharelyClient {
         let contact_id = id16(contact_id, "contact id")?;
         let engine = self.engine.lock().map_err(operation_error)?;
         engine.remove_contact(&contact_id).map_err(operation_error)
+    }
+
+    /// Add another person's account as a contact, from the account id their
+    /// Account screen shows. The server sends the account's device chain, which
+    /// must hash to that id, so it cannot hand over someone else's devices. Set
+    /// `verified` when the id came from that person directly (in person, or over
+    /// a channel you trust), not from someone else.
+    pub fn add_account_contact(
+        &self,
+        name: String,
+        user_id: Vec<u8>,
+        verified: bool,
+    ) -> Result<ContactInfo, SharelyError> {
+        let user_id: [u8; 32] = user_id
+            .try_into()
+            .map_err(|_| SharelyError::Operation("account id must be 32 bytes".into()))?;
+        if self.own_user_id().ok() == Some(user_id) {
+            return Err(SharelyError::Operation(
+                "that is this device's own account".into(),
+            ));
+        }
+        let server = self.server()?;
+        let (chain, _) = server.fetch_chain(&user_id).map_err(network_error)?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine
+            .add_account_contact(&name, &chain, verification(verified))
+            .map_err(operation_error)
+            .and_then(|contact| contact_info(&contact))
+    }
+
+    /// Fetch an account contact's device chain again, picking up devices they
+    /// added or removed. The new chain must extend the known one.
+    pub fn refresh_contact(&self, contact_id: Vec<u8>) -> Result<ContactInfo, SharelyError> {
+        let contact_id = id16(contact_id, "contact id")?;
+        let user_id = {
+            let engine = self.engine.lock().map_err(operation_error)?;
+            engine
+                .contact(&contact_id)
+                .map_err(operation_error)?
+                .user_id
+                .ok_or_else(|| {
+                    SharelyError::Operation(
+                        "this contact is a single device, not an account".into(),
+                    )
+                })?
+        };
+        let server = self.server()?;
+        let (chain, _) = server.fetch_chain(&user_id).map_err(network_error)?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine
+            .update_account_contact(&contact_id, &chain)
+            .map_err(operation_error)
+            .and_then(|contact| contact_info(&contact))
     }
 
     /// Record the device chain of the account this device belongs to (entries as
@@ -1606,6 +1670,20 @@ impl SharelyClient {
             .insert(peer.device_id, peer);
         Ok(())
     }
+}
+
+/// The contact's name for a contact's device, the device's own name for one of
+/// this account's devices, and `None` for a device this one does not trust.
+fn sender_name(engine: &ShareEngine, device_id: &[u8; 16]) -> Result<Option<String>, SharelyError> {
+    let Some(device) = engine.known_device(device_id).map_err(operation_error)? else {
+        return Ok(None);
+    };
+    Ok(Some(
+        engine
+            .contact_for_device(device_id)
+            .map_err(operation_error)?
+            .map_or(device.name, |contact| contact.name),
+    ))
 }
 
 fn verification(verified: bool) -> Verification {

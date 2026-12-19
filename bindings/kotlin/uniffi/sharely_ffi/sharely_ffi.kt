@@ -769,6 +769,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_accept_sync_op(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_add_account_contact(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_add_contact(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_approve_device(
@@ -865,6 +867,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_refresh_account(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_refresh_contact(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_remove_contact(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_remove_folder_files(
@@ -886,6 +890,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_contact(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_contact_via_mailbox(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_group_via_mailbox(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_own_devices_via_mailbox(
     ): Int
@@ -956,6 +962,8 @@ internal object UniffiLib {
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_accept_clipboard(`ptr`: Long,`seq`: Long,`item`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_accept_sync_op(`ptr`: Long,`docId`: RustBuffer.ByValue,`seq`: Long,`item`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_add_account_contact(`ptr`: Long,`name`: RustBuffer.ByValue,`userId`: RustBuffer.ByValue,`verified`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_add_contact(`ptr`: Long,`name`: RustBuffer.ByValue,`publicKey`: RustBuffer.ByValue,`verified`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1053,6 +1061,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_refresh_account(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_refresh_contact(`ptr`: Long,`contactId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_remove_contact(`ptr`: Long,`contactId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_remove_folder_files(`ptr`: Long,`docId`: RustBuffer.ByValue,`paths`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1074,6 +1084,8 @@ internal object UniffiLib {
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_file_to_contact(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`shareId`: RustBuffer.ByValue,`peerAddress`: RustBuffer.ByValue,`contactId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_to_contact_via_mailbox(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`contactId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_to_group_via_mailbox(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`groupId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_to_own_devices_via_mailbox(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1228,6 +1240,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_accept_sync_op() and 0xFFFF) != 53908) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_add_account_contact() and 0xFFFF) != 6687) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_add_contact() and 0xFFFF) != 3212) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1372,6 +1387,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_refresh_account() and 0xFFFF) != 18143) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_refresh_contact() and 0xFFFF) != 59251) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_remove_contact() and 0xFFFF) != 38847) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1403,6 +1421,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_contact_via_mailbox() and 0xFFFF) != 3608) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_group_via_mailbox() and 0xFFFF) != 11881) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_own_devices_via_mailbox() and 0xFFFF) != 31422) {
@@ -2307,6 +2328,15 @@ public interface SharelyClientInterface {
     fun `acceptSyncOp`(`docId`: kotlin.ByteArray, `seq`: kotlin.ULong, `item`: kotlin.ByteArray): SyncOpResult
     
     /**
+     * Add another person's account as a contact, from the account id their
+     * Account screen shows. The server sends the account's device chain, which
+     * must hash to that id, so it cannot hand over someone else's devices. Set
+     * `verified` when the id came from that person directly (in person, or over
+     * a channel you trust), not from someone else.
+     */
+    fun `addAccountContact`(`name`: kotlin.String, `userId`: kotlin.ByteArray, `verified`: kotlin.Boolean): ContactInfo
+    
+    /**
      * Add a device as a contact from the 64-byte public key its `device_info`
      * shows. Set `verified` once the user compared fingerprints on both screens.
      */
@@ -2524,6 +2554,12 @@ public interface SharelyClientInterface {
      */
     fun `refreshAccount`(): AccountInfo
     
+    /**
+     * Fetch an account contact's device chain again, picking up devices they
+     * added or removed. The new chain must extend the known one.
+     */
+    fun `refreshContact`(`contactId`: kotlin.ByteArray): ContactInfo
+    
     fun `removeContact`(`contactId`: kotlin.ByteArray): kotlin.Boolean
     
     /**
@@ -2573,6 +2609,12 @@ public interface SharelyClientInterface {
      * none of them is online now.
      */
     fun `sendToContactViaMailbox`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `contactId`: kotlin.ByteArray): MailboxSendInfo
+    
+    /**
+     * Upload a file to the server mailbox for every device in a recipient group
+     * that this device still trusts.
+     */
+    fun `sendToGroupViaMailbox`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `groupId`: kotlin.ByteArray): MailboxSendInfo
     
     /**
      * Upload a file to the server mailbox for this account's other devices.
@@ -2790,6 +2832,30 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         FfiConverterByteArray.lower(`docId`),
         FfiConverterULong.lower(`seq`),
         FfiConverterByteArray.lower(`item`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Add another person's account as a contact, from the account id their
+     * Account screen shows. The server sends the account's device chain, which
+     * must hash to that id, so it cannot hand over someone else's devices. Set
+     * `verified` when the id came from that person directly (in person, or over
+     * a channel you trust), not from someone else.
+     */
+    @Throws(SharelyException::class)override fun `addAccountContact`(`name`: kotlin.String, `userId`: kotlin.ByteArray, `verified`: kotlin.Boolean): ContactInfo {
+            return FfiConverterTypeContactInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_add_account_contact(
+        it,
+        
+        FfiConverterString.lower(`name`),
+        FfiConverterByteArray.lower(`userId`),
+        FfiConverterBoolean.lower(`verified`),_status)
 }
     }
     )
@@ -3638,6 +3704,25 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     
 
     
+    /**
+     * Fetch an account contact's device chain again, picking up devices they
+     * added or removed. The new chain must extend the known one.
+     */
+    @Throws(SharelyException::class)override fun `refreshContact`(`contactId`: kotlin.ByteArray): ContactInfo {
+            return FfiConverterTypeContactInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_refresh_contact(
+        it,
+        
+        FfiConverterByteArray.lower(`contactId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(SharelyException::class)override fun `removeContact`(`contactId`: kotlin.ByteArray): kotlin.Boolean {
             return FfiConverterBoolean.lift(
     callWithHandle {
@@ -3839,6 +3924,27 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         FfiConverterString.lower(`sourcePath`),
         FfiConverterUInt.lower(`chunkSize`),
         FfiConverterByteArray.lower(`contactId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Upload a file to the server mailbox for every device in a recipient group
+     * that this device still trusts.
+     */
+    @Throws(SharelyException::class)override fun `sendToGroupViaMailbox`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `groupId`: kotlin.ByteArray): MailboxSendInfo {
+            return FfiConverterTypeMailboxSendInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_send_to_group_via_mailbox(
+        it,
+        
+        FfiConverterString.lower(`sourcePath`),
+        FfiConverterUInt.lower(`chunkSize`),
+        FfiConverterByteArray.lower(`groupId`),_status)
 }
     }
     )
@@ -4869,9 +4975,9 @@ data class MailboxEntry (
     var `senderDeviceId`: kotlin.ByteArray
     , 
     /**
-     * The sending device's name. `None` when it is neither one of this account's
-     * devices nor a contact's: such a share cannot be received until the sender
-     * is added as a contact.
+     * Who sent it: the contact's name, or the device's name when it is one of
+     * this account's own devices. `None` when it is neither: such a share cannot
+     * be received until the sender is added as a contact.
      */
     var `senderName`: kotlin.String?
     , 
