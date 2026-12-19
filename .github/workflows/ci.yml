@@ -39,6 +39,11 @@ jobs:
         if: runner.os == 'macOS'
       - run: git diff --exit-code -- bindings/swift
         if: runner.os == 'macOS'
+      - name: Build the iOS app for the simulator
+        if: runner.os == 'macOS'
+        run: >
+          xcodebuild build -project apps/apple/Sharely.xcodeproj -target Sharely
+          -sdk iphonesimulator -arch arm64 CODE_SIGNING_ALLOWED=NO
       - run: rustup target add wasm32-unknown-unknown
         if: runner.os == 'Linux'
       - run: cargo check -p crypto --target wasm32-unknown-unknown

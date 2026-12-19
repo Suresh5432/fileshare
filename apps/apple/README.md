@@ -9,7 +9,7 @@ cargo run -p sharely-ffi --bin uniffi-bindgen -- generate \
   --language swift --no-format --out-dir bindings/swift
 ```
 
-Build `libsharely_ffi.dylib` for Apple targets and package it as an XCFramework
+Build `libsharely_ffi.a` for Apple targets and package it as an XCFramework
 before opening the iOS or macOS app. Apple-specific keychain sealing, document
 pickers, background URL sessions, and StoreKit purchase flows remain platform work.
 
@@ -31,8 +31,10 @@ scripts/build-apple-xcframework.sh
 The script requires macOS and Apple Rust targets. It packages the generated Swift
 bindings and headers with `xcodebuild -create-xcframework`.
 
-The app shell provides file selection, peer discovery, send/receive controls,
-entitlement display and private received-file storage. Full keychain sealing,
+The app has tabs for nearby transfer, the mailbox inbox, share links, clipboard
+sync, notes, and the account (server address, create or join an account, approve
+and remove devices, plan). Received files are offered through the share sheet. CI
+builds the app for the simulator (`xcodebuild -target Sharely -sdk iphonesimulator`). Full keychain sealing,
 background transfer, StoreKit and signed-launch integration remain external
 execution work.
 
@@ -41,7 +43,7 @@ execution work.
 Before launch, use `docs/release/EXTERNAL_EXECUTION.md` and:
 
 1. create an Xcode project/workspace for the iOS app;
-2. build `libsharely_ffi.dylib` or XCFramework for Apple targets;
+2. build the XCFramework with `scripts/build-apple-xcframework.sh`;
 3. archive with a provisioning profile and release signing;
 4. test on physical iPhone and iPad devices;
 5. record results under `docs/release/device-results/`.
