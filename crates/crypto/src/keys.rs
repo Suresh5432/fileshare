@@ -239,13 +239,12 @@ pub fn wrap_content_key(
 ) -> Result<[u8; WRAPPED_KEY_LEN], KeyError> {
     let public = <Kem as KemTrait>::PublicKey::from_bytes(recipient_encryption_public)
         .map_err(|_| KeyError::InvalidKey)?;
-    let (encapped, sealed) = hpke::single_shot_seal::<ChaCha20Poly1305, HkdfSha256, Kem, _>(
+    let (encapped, sealed) = hpke::single_shot_seal::<ChaCha20Poly1305, HkdfSha256, Kem>(
         &OpModeS::Base,
         &public,
         WRAP_INFO,
         content_key,
         aad,
-        &mut OsRng,
     )
     .map_err(|_| KeyError::InvalidKey)?;
     let mut wrapped = [0u8; WRAPPED_KEY_LEN];
