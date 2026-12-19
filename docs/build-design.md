@@ -450,3 +450,5 @@ pass:
   `core::sim`; use `docs/release/DEVICE_MATRIX.md` and
   `docs/release/device-results/` for evidence.
 - final launch status is maintained in `docs/release/LAUNCH_AUDIT.md`.
+- external iOS, device, provider and signing execution is tracked in
+  `docs/release/EXTERNAL_EXECUTION.md`.

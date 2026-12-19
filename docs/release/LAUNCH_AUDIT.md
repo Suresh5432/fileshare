@@ -38,6 +38,8 @@ No public launch should be approved from the current evidence alone.
 - Android store listing and privacy templates;
 - Android signing and release checklist;
 - real-device matrix and result template.
+- combined external iOS/device/provider/signing execution package;
+- protected Android signed-release workflow and APK verification script.
 
 ## Launch blockers
 
