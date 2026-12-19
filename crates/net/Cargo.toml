@@ -9,7 +9,9 @@ proto = { path = "../proto" }
 serde = { workspace = true }
 serde_json = "1"
 thiserror = { workspace = true }
-ureq = { version = "3", features = ["json"] }
+# rustls with the ring provider: ureq's default (aws-lc-rs) does not link for iOS.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+ureq = { version = "3", default-features = false, features = ["json", "gzip", "rustls-no-provider", "rustls-webpki-roots"] }
 
 [dev-dependencies]
 axum = "0.8"

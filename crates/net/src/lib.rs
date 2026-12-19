@@ -102,7 +102,19 @@ pub fn normalize_base_url(url: &str) -> Result<String> {
 impl ServerClient {
     pub fn new(base_url: &str) -> Result<Self> {
         let base = normalize_base_url(base_url)?;
+        // ring, not ureq's default aws-lc-rs, which fails to link for iOS. rustls
+        // deprecates ring's provider only because it has no post-quantum key
+        // exchange; file contents are end-to-end encrypted regardless, so this
+        // affects only the TLS session to the server. Revisit when aws-lc-rs
+        // builds for every app target.
+        #[allow(deprecated)]
+        let provider = rustls::crypto::ring::default_provider();
+        let tls = ureq::tls::TlsConfig::builder()
+            .provider(ureq::tls::TlsProvider::Rustls)
+            .unversioned_rustls_crypto_provider(std::sync::Arc::new(provider))
+            .build();
         let agent = ureq::Agent::config_builder()
+            .tls_config(tls)
             .timeout_global(Some(REQUEST_TIMEOUT))
             .http_status_as_error(false)
             .max_redirects(0)
