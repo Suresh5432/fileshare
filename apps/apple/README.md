@@ -33,7 +33,7 @@ bindings and headers with `xcodebuild -create-xcframework`.
 
 The app has tabs for nearby transfer, the mailbox inbox, contacts and groups
 (People), share links, clipboard
-sync, notes, and the account (server address, create or join an account, approve
+sync, notes, synced folders, and the account (server address, create or join an account, approve
 and remove devices, plan). Received files are offered through the share sheet. CI
 builds the app for the simulator (`xcodebuild -target Sharely -sdk iphonesimulator`). Full keychain sealing,
 background transfer, StoreKit and signed-launch integration remain external
