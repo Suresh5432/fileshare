@@ -1,22 +1,93 @@
 use axum::{
     Json, Router,
-    body::Bytes,
+    body::{Body, Bytes},
     extract::{Path, Query, State},
-    http::StatusCode,
+    http::{Request, StatusCode},
+    middleware::{Next, from_fn_with_state},
+    response::Response,
     routing::{delete, get, post, put},
 };
 use serde::Deserialize;
 use serde::Serialize;
 use sqlx::PgPool;
+use std::sync::{
+    Arc,
+    atomic::{AtomicU64, Ordering},
+};
+
+#[derive(Default)]
+pub struct ServerMetrics {
+    requests: AtomicU64,
+    responses_2xx: AtomicU64,
+    responses_3xx: AtomicU64,
+    responses_4xx: AtomicU64,
+    responses_5xx: AtomicU64,
+    readiness_checks: AtomicU64,
+    readiness_failures: AtomicU64,
+}
+
+impl ServerMetrics {
+    fn record_response(&self, status: StatusCode) {
+        match status.as_u16() {
+            200..=299 => self.responses_2xx.fetch_add(1, Ordering::Relaxed),
+            300..=399 => self.responses_3xx.fetch_add(1, Ordering::Relaxed),
+            400..=499 => self.responses_4xx.fetch_add(1, Ordering::Relaxed),
+            500..=599 => self.responses_5xx.fetch_add(1, Ordering::Relaxed),
+            _ => 0,
+        };
+    }
+
+    fn prometheus(&self) -> String {
+        format!(
+            "# HELP sharely_http_requests_total Total HTTP requests received.\n\
+             # TYPE sharely_http_requests_total counter\n\
+             sharely_http_requests_total {}\n\
+             # HELP sharely_http_responses_total HTTP responses grouped by status class.\n\
+             # TYPE sharely_http_responses_total counter\n\
+             sharely_http_responses_total{{class=\"2xx\"}} {}\n\
+             sharely_http_responses_total{{class=\"3xx\"}} {}\n\
+             sharely_http_responses_total{{class=\"4xx\"}} {}\n\
+             sharely_http_responses_total{{class=\"5xx\"}} {}\n\
+             # HELP sharely_readiness_checks_total Readiness checks performed.\n\
+             # TYPE sharely_readiness_checks_total counter\n\
+             sharely_readiness_checks_total {}\n\
+             # HELP sharely_readiness_failures_total Failed readiness checks.\n\
+             # TYPE sharely_readiness_failures_total counter\n\
+             sharely_readiness_failures_total {}\n",
+            self.requests.load(Ordering::Relaxed),
+            self.responses_2xx.load(Ordering::Relaxed),
+            self.responses_3xx.load(Ordering::Relaxed),
+            self.responses_4xx.load(Ordering::Relaxed),
+            self.responses_5xx.load(Ordering::Relaxed),
+            self.readiness_checks.load(Ordering::Relaxed),
+            self.readiness_failures.load(Ordering::Relaxed),
+        )
+    }
+}
+
+async fn observe_request(
+    State(metrics): State<Arc<ServerMetrics>>,
+    request: Request<Body>,
+    next: Next,
+) -> Response {
+    metrics.requests.fetch_add(1, Ordering::Relaxed);
+    let response = next.run(request).await;
+    metrics.record_response(response.status());
+    response
+}
 
 #[derive(Clone)]
 pub struct AppState {
     pool: PgPool,
+    metrics: Arc<ServerMetrics>,
 }
 
 impl AppState {
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        Self {
+            pool,
+            metrics: Arc::new(ServerMetrics::default()),
+        }
     }
 }
 
@@ -26,9 +97,11 @@ struct HealthStatus {
 }
 
 pub fn router(state: AppState) -> Router {
+    let metrics = state.metrics.clone();
     Router::new()
         .route("/healthz", get(liveness))
         .route("/readyz", get(readiness))
+        .route("/metrics", get(metrics_handler))
         .route("/billing/plans", get(list_plans))
         .route("/billing/entitlement", get(get_entitlement))
         .route("/billing/purchases", post(submit_purchase))
@@ -60,6 +133,7 @@ pub fn router(state: AppState) -> Router {
             delete(acknowledge_signal),
         )
         .with_state(state)
+        .layer(from_fn_with_state(metrics, observe_request))
 }
 
 #[derive(Debug, Deserialize)]
@@ -1395,9 +1469,17 @@ async fn liveness() -> Json<HealthStatus> {
 }
 
 async fn readiness(State(state): State<AppState>) -> (StatusCode, Json<HealthStatus>) {
+    state
+        .metrics
+        .readiness_checks
+        .fetch_add(1, Ordering::Relaxed);
     match sqlx::query("SELECT 1").execute(&state.pool).await {
         Ok(_) => (StatusCode::OK, Json(HealthStatus { status: "ready" })),
         Err(error) => {
+            state
+                .metrics
+                .readiness_failures
+                .fetch_add(1, Ordering::Relaxed);
             tracing::error!(%error, "database readiness check failed");
             (
                 StatusCode::SERVICE_UNAVAILABLE,
@@ -1407,6 +1489,13 @@ async fn readiness(State(state): State<AppState>) -> (StatusCode, Json<HealthSta
             )
         }
     }
+}
+
+async fn metrics_handler(State(state): State<AppState>) -> Response {
+    Response::builder()
+        .header("content-type", "text/plain; version=0.0.4")
+        .body(Body::from(state.metrics.prometheus()))
+        .unwrap()
 }
 
 pub async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
@@ -1492,6 +1581,20 @@ mod tests {
         assert!(valid_payment_provider("play"));
         assert!(valid_payment_provider("checkout"));
         assert!(!valid_payment_provider("unknown"));
+    }
+
+    #[test]
+    fn prometheus_metrics_include_health_counters() {
+        let metrics = ServerMetrics::default();
+        metrics.requests.store(3, Ordering::Relaxed);
+        metrics.responses_2xx.store(2, Ordering::Relaxed);
+        metrics.responses_5xx.store(1, Ordering::Relaxed);
+        metrics.readiness_checks.store(4, Ordering::Relaxed);
+        metrics.readiness_failures.store(1, Ordering::Relaxed);
+        let text = metrics.prometheus();
+        assert!(text.contains("sharely_http_requests_total 3"));
+        assert!(text.contains("sharely_http_responses_total{class=\"2xx\"} 2"));
+        assert!(text.contains("sharely_readiness_failures_total 1"));
     }
 
     #[test]
