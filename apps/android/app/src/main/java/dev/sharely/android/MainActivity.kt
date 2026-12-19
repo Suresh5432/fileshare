@@ -20,9 +20,17 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val sharely = Sharely.get(this)
+        val openError = sharely.openError
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
+                    if (openError != null) {
+                        StartupProblem(openError) {
+                            sharely.eraseThisDevice()
+                            recreate()
+                        }
+                        return@Surface
+                    }
                     var tab by rememberSaveable { mutableIntStateOf(0) }
                     Column {
                         ScrollableTabRow(selectedTabIndex = tab) {

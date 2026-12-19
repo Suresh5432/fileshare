@@ -5,6 +5,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.provider.OpenableColumns
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -21,13 +23,31 @@ const val CHUNK_SIZE: UInt = 1_048_576u
  * server address is kept in preferences and connected on first use.
  */
 class Sharely private constructor(private val context: Context) {
-    val client: SharelyClient by lazy {
-        SharelyClient(File(context.filesDir, "sharely.sqlite").absolutePath).also { client ->
-            serverUrl?.let { url -> runCatching { client.connectServer(url) } }
+    private val database = File(context.filesDir, "sharely.sqlite")
+
+    // The device key seed is sealed by Android Keystore; an install from before
+    // this is sealed on its first start.
+    private val opened: Result<SharelyClient> by lazy {
+        runCatching {
+            SharelyClient.withKeystore(database.absolutePath, deviceName(), DeviceKeystore()).also { client ->
+                serverUrl?.let { url -> runCatching { client.connectServer(url) } }
+            }
         }
     }
 
+    /** The client. Check [openError] first: this throws if it could not open. */
+    val client: SharelyClient get() = opened.getOrThrow()
+
+    /** Why the client could not open, for example a keystore key that is gone. */
+    val openError: String? get() = opened.exceptionOrNull()?.userMessage()
+
     private val preferences = context.getSharedPreferences("sharely", Context.MODE_PRIVATE)
+
+    /** The name the user gave the phone, or its model; used only for new devices. */
+    private fun deviceName(): String =
+        Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)
+            ?.takeIf { it.isNotBlank() }
+            ?: Build.MODEL
 
     var serverUrl: String?
         get() = preferences.getString("server_url", null)
@@ -37,6 +57,16 @@ class Sharely private constructor(private val context: Context) {
     fun connect(url: String) {
         client.connectServer(url.trim())
         serverUrl = url.trim()
+    }
+
+    /**
+     * Erase this device's Sharely data and keys so the app starts as a new device.
+     * Only for when the keys cannot be unlocked: nothing here can be recovered.
+     */
+    fun eraseThisDevice() {
+        context.filesDir.listFiles()?.forEach { it.deleteRecursively() }
+        DeviceKeystore.forget()
+        synchronized(Companion) { instance = null }
     }
 
     companion object {

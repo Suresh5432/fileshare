@@ -2,3 +2,23 @@
 
 The platform keystore seals the core-generated Ed25519 and X25519 seeds. It exposes
 `seal(bytes)` and `unseal(bytes)`; signing and network identity operations remain in the core.
+
+## Implementation
+
+- `SharelyClient::with_keystore` stores `"sharely-sealed-seed/1\0"` followed by what
+  the keystore's `seal` returned. A stored seed without that prefix is the unsealed
+  64-byte seed that `SharelyClient::new` keeps. The first open with a keystore seals
+  it in place, after checking that `unseal` gives it back. The device keeps its ID.
+  After that, `new` refuses the database.
+- **Android** (`DeviceKeystore.kt`): an AES-256-GCM key in Android Keystore, backed
+  by StrongBox where the phone has one and by the TEE otherwise. The key never
+  leaves the keystore. It needs no user authentication, so transfers can run in the
+  background. The app sets `allowBackup="false"`.
+- **iOS** (`DeviceKeystore.swift`): a random 256-bit key stored as a Keychain item
+  with `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, never synchronised, used
+  with CryptoKit AES-GCM. The database folder is excluded from backups. The Secure
+  Enclave was not used, because it holds only P-256 keys and the simulator has none.
+- If the key is gone, the device's keys cannot be recovered. This happens, for
+  example, when a copied database is opened on another phone. Opening then fails.
+  Android shows a screen that can erase the device and start it over as a new one;
+  it then has to join its account again.

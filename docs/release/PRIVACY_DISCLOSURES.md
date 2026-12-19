@@ -13,8 +13,9 @@ does not receive plaintext content.
 
 The Android app persists a local account ID, a local SQLite database, share metadata,
 recipient groups and an entitlement cache. A device ID may be generated for local peer
-advertising. The account-chain and keystore state must be disclosed accurately once the
-production account-key implementation is enabled.
+advertising. The device's private keys are stored only sealed, under a key held in
+Android Keystore (StrongBox where available) or the iOS Keychain. That key is
+device-bound and excluded from backups and cloud sync.
 
 ## Network information
 

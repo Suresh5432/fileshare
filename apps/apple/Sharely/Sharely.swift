@@ -1,6 +1,7 @@
 import Foundation
 import Security
 import SwiftUI
+import UIKit
 
 /// Chunk size for uploads; well under the server's 16 MiB chunk limit.
 let chunkSize: UInt32 = 1_048_576
@@ -21,7 +22,13 @@ final class Sharely: @unchecked Sendable {
 
     private init() {
         do {
-            let client = try SharelyClient(databasePath: Sharely.directory("").appendingPathComponent("sharely.sqlite").path)
+            // The device key seed is sealed with a Keychain key; an install from
+            // before this is sealed on its first start.
+            let client = try SharelyClient.withKeystore(
+                databasePath: Sharely.directory("").appendingPathComponent("sharely.sqlite").path,
+                deviceName: UIDevice.current.name,
+                keystore: DeviceKeystore()
+            )
             if let url = UserDefaults.standard.string(forKey: Sharely.serverKey) {
                 try? client.connectServer(serverUrl: url)
             }

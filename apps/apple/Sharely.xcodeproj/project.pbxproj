@@ -19,6 +19,7 @@
 		A10000000000000000000106 /* NotesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000116 /* NotesView.swift */; };
 		A10000000000000000000107 /* NearbyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000117 /* NearbyView.swift */; };
 		A10000000000000000000108 /* PeopleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000118 /* PeopleView.swift */; };
+		A1000000000000000000010B /* DeviceKeystore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000011B /* DeviceKeystore.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -37,6 +38,7 @@
 		A10000000000000000000116 /* NotesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotesView.swift; sourceTree = "<group>"; };
 		A10000000000000000000117 /* NearbyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NearbyView.swift; sourceTree = "<group>"; };
 		A10000000000000000000118 /* PeopleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeopleView.swift; sourceTree = "<group>"; };
+		A1000000000000000000011B /* DeviceKeystore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceKeystore.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -85,6 +87,7 @@
 				A10000000000000000000116 /* NotesView.swift */,
 				A10000000000000000000117 /* NearbyView.swift */,
 				A10000000000000000000118 /* PeopleView.swift */,
+				A1000000000000000000011B /* DeviceKeystore.swift */,
 				A10000000000000000000013 /* sharely_ffi.swift */,
 				A10000000000000000000015 /* Info.plist */,
 				A10000000000000000000016 /* Sharely.entitlements */,
@@ -156,6 +159,7 @@
 				A10000000000000000000106 /* NotesView.swift in Sources */,
 				A10000000000000000000107 /* NearbyView.swift in Sources */,
 				A10000000000000000000108 /* PeopleView.swift in Sources */,
+				A1000000000000000000010B /* DeviceKeystore.swift in Sources */,
 				A10000000000000000000003 /* sharely_ffi.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
