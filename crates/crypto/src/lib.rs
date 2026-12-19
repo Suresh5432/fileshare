@@ -2,8 +2,7 @@ use chacha20poly1305::{
     ChaCha20Poly1305, Key, Nonce,
     aead::{Aead, KeyInit, Payload},
 };
-use rand::TryRngCore;
-use rand::rngs::OsRng;
+use rand::{TryRng, rngs::SysRng};
 use zeroize::Zeroizing;
 
 pub mod chain;
@@ -17,7 +16,7 @@ pub type KeyBytes = [u8; KEY_LEN];
 
 pub fn random_key() -> KeyBytes {
     let mut key = [0u8; KEY_LEN];
-    OsRng
+    SysRng
         .try_fill_bytes(&mut key)
         .expect("operating system RNG failed");
     key
@@ -78,11 +77,17 @@ impl Cipher {
         payload: Payload<'_, '_>,
     ) -> Result<Vec<u8>, String> {
         match self {
-            Self::ChaCha20Poly1305 => ChaCha20Poly1305::new(Key::from_slice(key))
-                .encrypt(Nonce::from_slice(nonce), payload),
+            Self::ChaCha20Poly1305 => {
+                let key = Key::try_from(key.as_slice()).expect("key has a fixed length");
+                let nonce = Nonce::try_from(nonce.as_slice()).expect("nonce has a fixed length");
+                ChaCha20Poly1305::new(&key).encrypt(&nonce, payload)
+            }
             Self::Aes256Gcm => {
-                aes_gcm::Aes256Gcm::new(aes_gcm::Key::<aes_gcm::Aes256Gcm>::from_slice(key))
-                    .encrypt(aes_gcm::Nonce::from_slice(nonce), payload)
+                let key = aes_gcm::Key::<aes_gcm::Aes256Gcm>::try_from(key.as_slice())
+                    .expect("key has a fixed length");
+                let nonce =
+                    aes_gcm::Nonce::try_from(nonce.as_slice()).expect("nonce has a fixed length");
+                aes_gcm::Aes256Gcm::new(&key).encrypt(&nonce, payload)
             }
         }
         .map_err(|error| error.to_string())
@@ -95,11 +100,17 @@ impl Cipher {
         payload: Payload<'_, '_>,
     ) -> Result<Vec<u8>, String> {
         match self {
-            Self::ChaCha20Poly1305 => ChaCha20Poly1305::new(Key::from_slice(key))
-                .decrypt(Nonce::from_slice(nonce), payload),
+            Self::ChaCha20Poly1305 => {
+                let key = Key::try_from(key.as_slice()).expect("key has a fixed length");
+                let nonce = Nonce::try_from(nonce.as_slice()).expect("nonce has a fixed length");
+                ChaCha20Poly1305::new(&key).decrypt(&nonce, payload)
+            }
             Self::Aes256Gcm => {
-                aes_gcm::Aes256Gcm::new(aes_gcm::Key::<aes_gcm::Aes256Gcm>::from_slice(key))
-                    .decrypt(aes_gcm::Nonce::from_slice(nonce), payload)
+                let key = aes_gcm::Key::<aes_gcm::Aes256Gcm>::try_from(key.as_slice())
+                    .expect("key has a fixed length");
+                let nonce =
+                    aes_gcm::Nonce::try_from(nonce.as_slice()).expect("nonce has a fixed length");
+                aes_gcm::Aes256Gcm::new(&key).decrypt(&nonce, payload)
             }
         }
         .map_err(|error| error.to_string())

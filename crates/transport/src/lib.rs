@@ -99,8 +99,8 @@ impl NoiseConnection {
 
     fn handshake_initiator(mut stream: TcpStream, identity: &NoiseIdentity) -> Result<Self> {
         let mut handshake = snow::Builder::new(NOISE_PATTERN.parse()?)
-            .prologue(NOISE_PROLOGUE)
-            .local_private_key(&identity.private)
+            .prologue(NOISE_PROLOGUE)?
+            .local_private_key(&identity.private)?
             .build_initiator()?;
         let mut buffer = vec![0u8; 65535];
 
@@ -127,8 +127,8 @@ impl NoiseConnection {
 
     fn handshake_responder(mut stream: TcpStream, identity: &NoiseIdentity) -> Result<Self> {
         let mut handshake = snow::Builder::new(NOISE_PATTERN.parse()?)
-            .prologue(NOISE_PROLOGUE)
-            .local_private_key(&identity.private)
+            .prologue(NOISE_PROLOGUE)?
+            .local_private_key(&identity.private)?
             .build_responder()?;
         let mut buffer = vec![0u8; 65535];
 

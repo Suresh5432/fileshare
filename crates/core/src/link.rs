@@ -311,7 +311,9 @@ mod tests {
         if std::env::var("UPDATE_LINK_VECTORS").as_deref() == Ok("1") {
             std::fs::write(&path, &expected).unwrap();
         }
-        let committed = std::fs::read_to_string(&path).unwrap_or_default();
+        let committed = std::fs::read_to_string(&path)
+            .unwrap_or_default()
+            .replace("\r\n", "\n");
         assert_eq!(
             committed, expected,
             "apps/web-link/test/vectors.json is stale; run UPDATE_LINK_VECTORS=1 cargo test -p sharely-core"
