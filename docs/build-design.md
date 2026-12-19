@@ -120,7 +120,7 @@ same verification and decryption code as the apps. Link shares are capped lower 
 | P2P stack | `iroh`, confirmed by a one-week spike inside WP-05 | It already provides hole punching, relay fallback and direct-path upgrade on one connection, which is most of route racing. Fall back to `quinn` plus own relay if the spike fails a gate below. |
 | First client | A CLI (`crates/cli`), then Android | This machine has Rust and Docker but no Android SDK. A CLI proves phase 1 end to end, becomes the benchmark and device-matrix driver, and costs a few days. |
 | First native app | Android (spec default) | Sideloading; and WP-07's bindings are exercised by Kotlin first. |
-| CRDT library | `automerge` (spec default) | Not needed until phase 7; revisit then. |
+| CRDT library | `automerge` (spec default) | Adopted in phase 7 (`crates/sync`, ADR 0012). |
 | Relay hosting | Own containers from phase 2 (spec default) | Running the relay locally in Docker is needed for integration tests anyway. |
 | Limits | Spec defaults, in server config | No code depends on the values. |
 

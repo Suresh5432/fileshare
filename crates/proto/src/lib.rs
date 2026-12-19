@@ -83,6 +83,21 @@ pub enum ShareKind {
     /// One clipboard item between a user's own devices. Appended last, so existing
     /// encodings keep their meaning.
     Clipboard,
+    /// A change batch or snapshot of a synced document (automerge bytes).
+    SyncOp {
+        doc: DocId,
+    },
+}
+
+/// A synced document's id, random per document.
+pub type DocId = [u8; 16];
+
+/// A synced-document change batch or snapshot as it travels; same shape as a
+/// clipboard item (one encrypted chunk holding automerge bytes).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SyncOpItem {
+    pub header: ShareHeader,
+    pub ciphertext: Vec<u8>,
 }
 
 /// A clipboard item as it travels: a signed header (kind `Clipboard`, one chunk,

@@ -1,7 +1,7 @@
 # ADR-0011: Clipboard sync
 
 Status: accepted. Covers WP-16 (spec: sync documents, clipboard row). CRDT documents
-(WP-17, automerge) are separate.
+(WP-17) are in ADR 0012.
 
 ## Decision
 
@@ -12,7 +12,7 @@ Status: accepted. Covers WP-16 (spec: sync documents, clipboard row). CRDT docum
   `(mime, data)` is inside the chunk; the header's `manifest` is empty, so the server
   learns neither type nor size beyond the ciphertext length. No new cryptography.
 - **Own devices only.** The core keeps this device's own account chain
-  (`set_own_chain`: first chain must list this device, later ones must extend it). A
+  (`set_own_chain` in `crates/core/src/account.rs`: first chain must list this device, later ones must extend it). A
   sender addresses the chain's other active devices; a receiver accepts only senders
   active in that chain. The server also refuses an item unless the calling device
   signed it and every recipient is another active device of the same account.

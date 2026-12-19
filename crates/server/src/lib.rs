@@ -9,6 +9,7 @@ use axum::{
 };
 pub mod accounts;
 pub mod clipboard;
+pub mod documents;
 pub mod links;
 pub mod mailbox;
 pub mod payments;
@@ -95,6 +96,8 @@ pub struct AppState {
     web_link_dir: Option<Arc<std::path::PathBuf>>,
     /// Wakes clipboard long polls when an item is posted.
     clipboard: Arc<tokio::sync::Notify>,
+    /// Wakes `GET /v1/sync/changes` long polls when an op is posted.
+    documents: Arc<tokio::sync::Notify>,
 }
 
 impl AppState {
@@ -106,6 +109,7 @@ impl AppState {
             url_key: Arc::new(crypto::random_key()),
             web_link_dir: None,
             clipboard: Arc::new(tokio::sync::Notify::new()),
+            documents: Arc::new(tokio::sync::Notify::new()),
         }
     }
 
@@ -186,6 +190,12 @@ pub fn router(state: AppState) -> Router {
             post(clipboard::post_item)
                 .get(clipboard::poll_item)
                 .delete(clipboard::clear),
+        )
+        .route("/v1/sync/changes", get(documents::changes))
+        .route("/v1/sync/docs/{doc_id}", delete(documents::delete_doc))
+        .route(
+            "/v1/sync/docs/{doc_id}/ops",
+            post(documents::post_op).get(documents::list_ops),
         )
         .route("/v1/links", post(links::create_link).get(links::list_links))
         .route("/v1/links/{link_id}", delete(links::delete_link))
