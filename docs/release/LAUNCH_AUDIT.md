@@ -2,8 +2,9 @@
 
 Audit date: 2026-12-19
 Repository: `Suresh5432/fileshare`
-Audit commit: `1a70b9d`
+Audit base commit: `e619986d0799744aa9332d7133621a7896214fed`
 Verification date: 2026-12-19
+Verification commit: repository-local verification runs completed after `e619986d0799744aa9332d7133621a7896214fed`
 
 ## Decision
 
@@ -20,7 +21,7 @@ No public launch should be approved from the current evidence alone.
 | Rust formatting | Pass | CI runs `cargo fmt --all -- --check` |
 | Strict Clippy | Pass | CI runs workspace Clippy with `-D warnings` |
 | Workspace tests | Pass | CI runs `cargo test --workspace` |
-| 1 GiB benchmark | Pass | Release benchmark passed at 807.89 MiB/s |
+| 1 GiB benchmark | Pass | Release benchmark passed at 804.18 MiB/s |
 | 1 GiB restart simulation | Pass | `one_gib_transfer_resumes_from_restart` test passes |
 | Simulator replay key | Pass | Deterministic replay test passes |
 | Android debug build | Configured | `assembleDebug` in Android CI |
@@ -28,6 +29,10 @@ No public launch should be approved from the current evidence alone.
 | Kotlin/Swift binding drift | Configured | CI generation and drift checks |
 | WebAssembly crypto target | Configured | CI checks `crypto` for `wasm32-unknown-unknown` |
 | Payment reconciliation fixtures | Pass | Renew, cancel, refund and chargeback unit fixtures |
+| Security review manifest | Pass | `scripts/check-security-review-manifest.sh` |
+| Real-device evidence structure | Blocked | `scripts/check-real-device-evidence.sh` reports no result records |
+| Provider sandbox evidence structure | Blocked | `scripts/check-provider-sandbox-evidence.sh` reports no result records |
+| Android signing evidence structure | Blocked | `scripts/check-android-signing-evidence.sh` reports no result records |
 
 ## Implemented packages
 
@@ -42,6 +47,7 @@ No public launch should be approved from the current evidence alone.
 - combined external iOS/device/provider/signing execution package;
 - protected Android signed-release workflow and APK verification script.
 - iOS Xcode application shell and Apple XCFramework build automation.
+- real-device, provider-sandbox and Android-signing evidence gates.
 
 ## Launch blockers
 
