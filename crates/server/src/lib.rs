@@ -1,6 +1,6 @@
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::StatusCode,
     routing::{delete, get, post, put},
 };
@@ -28,6 +28,8 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(liveness))
         .route("/readyz", get(readiness))
+        .route("/billing/plans", get(list_plans))
+        .route("/billing/entitlement", get(get_entitlement))
         .route(
             "/v1/presence/{device_id}",
             put(register_presence)
@@ -50,6 +52,35 @@ pub struct PresenceRequest {
     relay_url: Option<String>,
     endpoints: Vec<String>,
     ttl_seconds: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PlanLimits {
+    pub mailbox_share_bytes: u64,
+    pub mailbox_quota_bytes: u64,
+    pub share_expiry_days: u32,
+    pub recipients_per_share: u32,
+    pub active_share_links: Option<u32>,
+    pub relay_forwarding: String,
+    pub link_share_bytes: u64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PlanRecord {
+    pub id: String,
+    pub limits: serde_json::Value,
+    pub active: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct EntitlementRecord {
+    pub plan_id: String,
+    pub limits: serde_json::Value,
+    pub valid_until: Option<String>,
+}
+
+pub trait EntitlementService {
+    fn limits_for(&self, plan_id: &str) -> Option<serde_json::Value>;
 }
 
 #[derive(Debug, Serialize)]
@@ -471,6 +502,111 @@ async fn acknowledge_signal(
         ));
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, Deserialize)]
+struct EntitlementQuery {
+    user_id: Option<String>,
+}
+
+async fn list_plans(
+    State(state): State<AppState>,
+) -> Result<Json<Vec<PlanRecord>>, (StatusCode, Json<ApiError>)> {
+    let rows = sqlx::query(
+        r#"SELECT id, limits_json, active
+           FROM billing_plans
+           WHERE active = TRUE
+           ORDER BY id"#,
+    )
+    .fetch_all(&state.pool)
+    .await
+    .map_err(|_| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(ApiError {
+                error: "database unavailable",
+            }),
+        )
+    })?;
+    use sqlx::Row;
+    let plans = rows
+        .into_iter()
+        .map(|row| PlanRecord {
+            id: row.try_get("id").unwrap_or_default(),
+            limits: row
+                .try_get("limits_json")
+                .unwrap_or_else(|_| serde_json::json!({})),
+            active: row.try_get("active").unwrap_or(false),
+        })
+        .collect();
+    Ok(Json(plans))
+}
+
+async fn get_entitlement(
+    State(state): State<AppState>,
+    Query(query): Query<EntitlementQuery>,
+) -> Result<Json<EntitlementRecord>, (StatusCode, Json<ApiError>)> {
+    let plan_id = match query.user_id {
+        Some(user_id) if !user_id.is_empty() => {
+            let row = sqlx::query(
+                r#"SELECT e.plan_id, p.limits_json, e.valid_until::text AS valid_until
+                   FROM billing_entitlements e
+                   JOIN billing_plans p ON p.id = e.plan_id
+                   WHERE e.user_id = $1
+                     AND p.active = TRUE
+                     AND (e.valid_until IS NULL OR e.valid_until > now())"#,
+            )
+            .bind(&user_id)
+            .fetch_optional(&state.pool)
+            .await
+            .map_err(|_| {
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(ApiError {
+                        error: "database unavailable",
+                    }),
+                )
+            })?;
+            row.map(|row| {
+                use sqlx::Row;
+                (
+                    row.try_get::<String, _>("plan_id")
+                        .unwrap_or_else(|_| "free".into()),
+                    row.try_get::<serde_json::Value, _>("limits_json")
+                        .unwrap_or_else(|_| serde_json::json!({})),
+                    row.try_get::<Option<String>, _>("valid_until")
+                        .unwrap_or(None),
+                )
+            })
+        }
+        _ => None,
+    };
+
+    let (plan_id, limits, valid_until) = match plan_id {
+        Some((plan_id, limits, valid_until)) => (plan_id, limits, valid_until),
+        None => {
+            let limits = sqlx::query_scalar::<_, serde_json::Value>(
+                "SELECT limits_json FROM billing_plans WHERE id = 'free' AND active = TRUE",
+            )
+            .fetch_optional(&state.pool)
+            .await
+            .map_err(|_| {
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(ApiError {
+                        error: "database unavailable",
+                    }),
+                )
+            })?
+            .unwrap_or_else(|| serde_json::json!({}));
+            ("free".into(), limits, None)
+        }
+    };
+    Ok(Json(EntitlementRecord {
+        plan_id,
+        limits,
+        valid_until,
+    }))
 }
 
 async fn liveness() -> Json<HealthStatus> {

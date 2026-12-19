@@ -733,6 +733,8 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_cache_entitlement(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_create_file_share(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_create_recipient_group(
@@ -740,6 +742,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_delete_recipient_group(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_discover_peers(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_get_entitlement(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_list_recipient_groups(
     ): Int
@@ -778,6 +782,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_sharely_ffi_fn_constructor_sharelyclient_new(`databasePath`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_cache_entitlement(`ptr`: Long,`accountId`: RustBuffer.ByValue,`entitlement`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_create_file_share(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`shareId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_create_recipient_group(`ptr`: Long,`name`: RustBuffer.ByValue,`deviceIds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -785,6 +791,8 @@ internal object UniffiLib {
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_delete_recipient_group(`ptr`: Long,`groupId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_discover_peers(`ptr`: Long,`timeoutMs`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_get_entitlement(`ptr`: Long,`accountId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_list_recipient_groups(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -913,6 +921,9 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_cache_entitlement() and 0xFFFF) != 26062) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_create_file_share() and 0xFFFF) != 5277) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -923,6 +934,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_discover_peers() and 0xFFFF) != 62047) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_get_entitlement() and 0xFFFF) != 59537) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_list_recipient_groups() and 0xFFFF) != 12419) {
@@ -1123,6 +1137,29 @@ public object FfiConverterUInt: FfiConverter<UInt, Int> {
 /**
  * @suppress
  */
+public object FfiConverterULong: FfiConverter<ULong, Long> {
+    override fun lift(value: Long): ULong {
+        return value.toULong()
+    }
+
+    override fun read(buf: ByteBuffer): ULong {
+        return lift(buf.getLong())
+    }
+
+    override fun lower(value: ULong): Long {
+        return value.toLong()
+    }
+
+    override fun allocationSize(value: ULong) = 8UL
+
+    override fun write(value: ULong, buf: ByteBuffer) {
+        buf.putLong(value.toLong())
+    }
+}
+
+/**
+ * @suppress
+ */
 public object FfiConverterBoolean: FfiConverter<Boolean, Byte> {
     override fun lift(value: Byte): Boolean {
         return value.toInt() != 0
@@ -1317,6 +1354,8 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
 
 public interface SharelyClientInterface {
     
+    fun `cacheEntitlement`(`accountId`: kotlin.String, `entitlement`: EntitlementInfo)
+    
     fun `createFileShare`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray): ShareSummary
     
     fun `createRecipientGroup`(`name`: kotlin.String, `deviceIds`: List<kotlin.ByteArray>): RecipientGroupInfo
@@ -1324,6 +1363,8 @@ public interface SharelyClientInterface {
     fun `deleteRecipientGroup`(`groupId`: kotlin.ByteArray): kotlin.Boolean
     
     fun `discoverPeers`(`timeoutMs`: kotlin.UInt): List<PeerInfo>
+    
+    fun `getEntitlement`(`accountId`: kotlin.String): EntitlementInfo?
     
     fun `listRecipientGroups`(): List<RecipientGroupInfo>
     
@@ -1452,6 +1493,21 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     }
 
     
+    @Throws(SharelyException::class)override fun `cacheEntitlement`(`accountId`: kotlin.String, `entitlement`: EntitlementInfo)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_cache_entitlement(
+        it,
+        
+        FfiConverterString.lower(`accountId`),
+        FfiConverterTypeEntitlementInfo.lower(`entitlement`),_status)
+}
+    }
+    
+    
+
+    
     @Throws(SharelyException::class)override fun `createFileShare`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray): ShareSummary {
             return FfiConverterTypeShareSummary.lift(
     callWithHandle {
@@ -1508,6 +1564,21 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         it,
         
         FfiConverterUInt.lower(`timeoutMs`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(SharelyException::class)override fun `getEntitlement`(`accountId`: kotlin.String): EntitlementInfo? {
+            return FfiConverterOptionalTypeEntitlementInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_get_entitlement(
+        it,
+        
+        FfiConverterString.lower(`accountId`),_status)
 }
     }
     )
@@ -1651,6 +1722,74 @@ public object FfiConverterTypeChunkRange: FfiConverterRustBuffer<ChunkRange> {
     override fun write(value: ChunkRange, buf: ByteBuffer) {
             FfiConverterUInt.write(value.`start`, buf)
             FfiConverterUInt.write(value.`end`, buf)
+    }
+}
+
+
+
+data class EntitlementInfo (
+    var `planId`: kotlin.String
+    , 
+    var `mailboxShareBytes`: kotlin.ULong
+    , 
+    var `mailboxQuotaBytes`: kotlin.ULong
+    , 
+    var `shareExpiryDays`: kotlin.UInt
+    , 
+    var `recipientsPerShare`: kotlin.UInt
+    , 
+    var `activeShareLinks`: kotlin.UInt?
+    , 
+    var `linkShareBytes`: kotlin.ULong
+    , 
+    var `validUntil`: kotlin.ULong?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeEntitlementInfo: FfiConverterRustBuffer<EntitlementInfo> {
+    override fun read(buf: ByteBuffer): EntitlementInfo {
+        return EntitlementInfo(
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: EntitlementInfo) = (
+            FfiConverterString.allocationSize(value.`planId`) +
+            FfiConverterULong.allocationSize(value.`mailboxShareBytes`) +
+            FfiConverterULong.allocationSize(value.`mailboxQuotaBytes`) +
+            FfiConverterUInt.allocationSize(value.`shareExpiryDays`) +
+            FfiConverterUInt.allocationSize(value.`recipientsPerShare`) +
+            FfiConverterOptionalUInt.allocationSize(value.`activeShareLinks`) +
+            FfiConverterULong.allocationSize(value.`linkShareBytes`) +
+            FfiConverterOptionalULong.allocationSize(value.`validUntil`)
+    )
+
+    override fun write(value: EntitlementInfo, buf: ByteBuffer) {
+            FfiConverterString.write(value.`planId`, buf)
+            FfiConverterULong.write(value.`mailboxShareBytes`, buf)
+            FfiConverterULong.write(value.`mailboxQuotaBytes`, buf)
+            FfiConverterUInt.write(value.`shareExpiryDays`, buf)
+            FfiConverterUInt.write(value.`recipientsPerShare`, buf)
+            FfiConverterOptionalUInt.write(value.`activeShareLinks`, buf)
+            FfiConverterULong.write(value.`linkShareBytes`, buf)
+            FfiConverterOptionalULong.write(value.`validUntil`, buf)
     }
 }
 
@@ -1833,6 +1972,102 @@ public object FfiConverterTypeSharelyError : FfiConverterRustBuffer<SharelyExcep
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalUInt: FfiConverterRustBuffer<kotlin.UInt?> {
+    override fun read(buf: ByteBuffer): kotlin.UInt? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterUInt.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.UInt?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterUInt.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.UInt?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterUInt.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalULong: FfiConverterRustBuffer<kotlin.ULong?> {
+    override fun read(buf: ByteBuffer): kotlin.ULong? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterULong.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.ULong?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterULong.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.ULong?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterULong.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeEntitlementInfo: FfiConverterRustBuffer<EntitlementInfo?> {
+    override fun read(buf: ByteBuffer): EntitlementInfo? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeEntitlementInfo.read(buf)
+    }
+
+    override fun allocationSize(value: EntitlementInfo?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeEntitlementInfo.allocationSize(value)
+        }
+    }
+
+    override fun write(value: EntitlementInfo?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeEntitlementInfo.write(value, buf)
+        }
+    }
 }
 
 

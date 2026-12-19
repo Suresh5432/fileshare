@@ -1,5 +1,5 @@
 use anyhow::{Context, Result};
-use proto::{Bitmap, GroupId, RecipientGroup, ShareHeader, ShareState};
+use proto::{Bitmap, Entitlement, GroupId, RecipientGroup, ShareHeader, ShareState};
 use rusqlite::{Connection, params};
 use std::path::Path;
 
@@ -90,6 +90,11 @@ impl Store {
                  position INTEGER NOT NULL,
                  PRIMARY KEY (group_id, device_id),
                  FOREIGN KEY (group_id) REFERENCES recipient_groups(group_id) ON DELETE CASCADE
+             );
+             CREATE TABLE IF NOT EXISTS entitlements (
+                 account_id TEXT PRIMARY KEY,
+                 entitlement_blob BLOB NOT NULL,
+                 updated_at INTEGER NOT NULL
              );",
         )?;
         Ok(Self { connection })
@@ -257,6 +262,32 @@ impl Store {
         )?;
         Ok(deleted > 0)
     }
+
+    pub fn save_entitlement(&self, account_id: &str, entitlement: &Entitlement) -> Result<()> {
+        let blob = postcard::to_allocvec(entitlement).context("encode entitlement")?;
+        self.connection.execute(
+            "INSERT INTO entitlements (account_id, entitlement_blob, updated_at)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(account_id) DO UPDATE SET
+               entitlement_blob=excluded.entitlement_blob,
+               updated_at=excluded.updated_at",
+            params!(account_id, blob, 0i64),
+        )?;
+        Ok(())
+    }
+
+    pub fn load_entitlement(&self, account_id: &str) -> Result<Option<Entitlement>> {
+        let blob: Option<Vec<u8>> = self
+            .connection
+            .query_row(
+                "SELECT entitlement_blob FROM entitlements WHERE account_id=?1",
+                params!(account_id),
+                |row| row.get(0),
+            )
+            .optional()?;
+        blob.map(|bytes| postcard::from_bytes(&bytes).map_err(Into::into))
+            .transpose()
+    }
 }
 
 trait OptionalExtension<T> {
@@ -328,6 +359,32 @@ mod tests {
             .unwrap();
         store.save_bitmap(&header.id, &bitmap).unwrap();
         assert_eq!(store.load_bitmap(&header.id).unwrap(), Some(bitmap));
+        drop(store);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn caches_entitlement() {
+        let dir = std::env::temp_dir();
+        let path = dir.join(format!("sharely-entitlement-{}.sqlite", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let store = Store::open(&path).unwrap();
+        let entitlement = Entitlement {
+            plan_id: "free".into(),
+            mailbox_share_bytes: 2 * 1024 * 1024 * 1024,
+            mailbox_quota_bytes: 5 * 1024 * 1024 * 1024,
+            share_expiry_days: 7,
+            recipients_per_share: 10,
+            active_share_links: Some(3),
+            link_share_bytes: 2 * 1024 * 1024 * 1024,
+            valid_until: None,
+        };
+
+        store.save_entitlement("account", &entitlement).unwrap();
+        assert_eq!(
+            store.load_entitlement("account").unwrap(),
+            Some(entitlement)
+        );
         drop(store);
         let _ = std::fs::remove_file(path);
     }

@@ -1,8 +1,8 @@
 use anyhow::Result;
 use crypto::{KeyBytes, chunk_hash, decrypt_chunk, encrypt_chunk, merkle_root, random_key};
 use proto::{
-    Bitmap, ChunkIndex, CipherId, GroupId, RecipientGroup, ShareHeader, ShareId, ShareKind,
-    WireMessage,
+    Bitmap, ChunkIndex, CipherId, Entitlement, GroupId, RecipientGroup, ShareHeader, ShareId,
+    ShareKind, WireMessage,
 };
 use std::collections::{HashMap, HashSet};
 use std::fs::OpenOptions;
@@ -16,6 +16,12 @@ pub use sim::{SimConfig, SimResult, run_simulation};
 
 pub struct ShareEngine {
     store: Store,
+}
+
+pub trait BackgroundUploader {
+    fn stage(&mut self, share_id: &ShareId, chunk_index: u32, ciphertext: &[u8]) -> Result<String>;
+    fn upload(&mut self, staged_path: &str) -> Result<()>;
+    fn remove(&mut self, staged_path: &str) -> Result<()>;
 }
 
 impl ShareEngine {
@@ -59,6 +65,14 @@ impl ShareEngine {
 
     pub fn delete_recipient_group(&self, group_id: &GroupId) -> Result<bool> {
         self.store.delete_recipient_group(group_id)
+    }
+
+    pub fn save_entitlement(&self, account_id: &str, entitlement: &Entitlement) -> Result<()> {
+        self.store.save_entitlement(account_id, entitlement)
+    }
+
+    pub fn load_entitlement(&self, account_id: &str) -> Result<Option<Entitlement>> {
+        self.store.load_entitlement(account_id)
     }
 
     pub fn create_file_header(

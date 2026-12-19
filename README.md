@@ -18,6 +18,9 @@ Saved recipient groups can contain up to 50 unique devices. The core and UniFFI
 facade provide create, list, and delete operations; named groups are persisted in
 the client SQLite database and remain local to that device.
 
+Phase 4 adds a free-plan entitlement cache in SQLite, entitlements APIs on the
+server, and WebAssembly exports for chunk verification/decryption in link shares.
+
 The Iroh transport path is opt-in. `IrohTransport` and `AsyncConnection` integrate with
 `ShareEngine`'s async file send/receive methods, and the CLI supports it with `--iroh`.
 Android FFI still uses TCP. Run `cargo test -p sharely --features iroh-transport` to verify

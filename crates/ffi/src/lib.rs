@@ -48,6 +48,18 @@ pub struct RecipientGroupInfo {
     pub device_ids: Vec<Vec<u8>>,
 }
 
+#[derive(Debug, uniffi::Record)]
+pub struct EntitlementInfo {
+    pub plan_id: String,
+    pub mailbox_share_bytes: u64,
+    pub mailbox_quota_bytes: u64,
+    pub share_expiry_days: u32,
+    pub recipients_per_share: u32,
+    pub active_share_links: Option<u32>,
+    pub link_share_bytes: u64,
+    pub valid_until: Option<u64>,
+}
+
 #[derive(uniffi::Object)]
 pub struct SharelyClient {
     engine: Mutex<ShareEngine>,
@@ -183,6 +195,38 @@ impl SharelyClient {
             .delete_recipient_group(&group_id)
             .map_err(operation_error)
     }
+
+    pub fn get_entitlement(
+        &self,
+        account_id: String,
+    ) -> Result<Option<EntitlementInfo>, SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine
+            .load_entitlement(&account_id)
+            .map_err(operation_error)
+            .map(|entitlement| entitlement.map(entitlement_info))
+    }
+
+    pub fn cache_entitlement(
+        &self,
+        account_id: String,
+        entitlement: EntitlementInfo,
+    ) -> Result<(), SharelyError> {
+        let entitlement = proto::Entitlement {
+            plan_id: entitlement.plan_id,
+            mailbox_share_bytes: entitlement.mailbox_share_bytes,
+            mailbox_quota_bytes: entitlement.mailbox_quota_bytes,
+            share_expiry_days: entitlement.share_expiry_days,
+            recipients_per_share: entitlement.recipients_per_share,
+            active_share_links: entitlement.active_share_links,
+            link_share_bytes: entitlement.link_share_bytes,
+            valid_until: entitlement.valid_until,
+        };
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine
+            .save_entitlement(&account_id, &entitlement)
+            .map_err(operation_error)
+    }
 }
 
 fn recipient_group_info(group: proto::RecipientGroup) -> RecipientGroupInfo {
@@ -190,6 +234,19 @@ fn recipient_group_info(group: proto::RecipientGroup) -> RecipientGroupInfo {
         group_id: group.id.to_vec(),
         name: group.name,
         device_ids: group.device_ids.into_iter().map(|id| id.to_vec()).collect(),
+    }
+}
+
+fn entitlement_info(entitlement: proto::Entitlement) -> EntitlementInfo {
+    EntitlementInfo {
+        plan_id: entitlement.plan_id,
+        mailbox_share_bytes: entitlement.mailbox_share_bytes,
+        mailbox_quota_bytes: entitlement.mailbox_quota_bytes,
+        share_expiry_days: entitlement.share_expiry_days,
+        recipients_per_share: entitlement.recipients_per_share,
+        active_share_links: entitlement.active_share_links,
+        link_share_bytes: entitlement.link_share_bytes,
+        valid_until: entitlement.valid_until,
     }
 }
 
