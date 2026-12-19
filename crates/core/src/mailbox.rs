@@ -212,6 +212,32 @@ impl ShareEngine {
             .filter_map(|device_id| set.public_keys(device_id))
             .collect())
     }
+
+    /// The keys to seal a share to for a recipient group: every device in it that
+    /// this one still trusts (see `known_device`), except itself. Devices revoked
+    /// or removed as contacts since the group was made are left out.
+    pub fn group_recipients(
+        &self,
+        group_id: &proto::GroupId,
+        me: &LocalDevice,
+    ) -> Result<Vec<DevicePublicKeys>> {
+        let group = self
+            .store
+            .load_recipient_group(group_id)?
+            .context("no such group")?;
+        let my_id = me.keys.public().device_id();
+        let mut keys = Vec::new();
+        for device_id in group.device_ids.iter().filter(|id| **id != my_id) {
+            if let Some(record) = self.known_device(device_id)? {
+                keys.push(envelope::public_keys(&record)?);
+            }
+        }
+        ensure!(
+            !keys.is_empty(),
+            "none of this group's devices can receive shares any more"
+        );
+        Ok(keys)
+    }
 }
 
 #[cfg(test)]
@@ -305,6 +331,71 @@ mod tests {
             assert!(state.2, "completed");
         }
         (share.header, server)
+    }
+
+    #[test]
+    fn a_group_seals_to_its_known_devices_only() {
+        let alice = side("alice");
+        let bob = side("bob");
+        let carol = side("carol");
+        befriend(&alice, &bob);
+        befriend(&alice, &carol);
+        let stranger = side("stranger");
+        let ids = [
+            bob.device.record().device_id,
+            carol.device.record().device_id,
+            stranger.device.record().device_id,
+            alice.device.record().device_id,
+        ];
+        let group = alice.engine.create_recipient_group("team", &ids).unwrap();
+        let ids_of = |keys: Vec<DevicePublicKeys>| {
+            let mut ids: Vec<_> = keys.iter().map(DevicePublicKeys::device_id).collect();
+            ids.sort();
+            ids
+        };
+        let mut expected = vec![
+            bob.device.record().device_id,
+            carol.device.record().device_id,
+        ];
+        expected.sort();
+        assert_eq!(
+            ids_of(
+                alice
+                    .engine
+                    .group_recipients(&group.id, &alice.device)
+                    .unwrap()
+            ),
+            expected
+        );
+
+        let carol_contact = alice
+            .engine
+            .contact_for_device(&carol.device.record().device_id)
+            .unwrap()
+            .unwrap();
+        alice.engine.remove_contact(&carol_contact.id).unwrap();
+        assert_eq!(
+            ids_of(
+                alice
+                    .engine
+                    .group_recipients(&group.id, &alice.device)
+                    .unwrap()
+            ),
+            vec![bob.device.record().device_id]
+        );
+
+        let bob_contact = alice
+            .engine
+            .contact_for_device(&bob.device.record().device_id)
+            .unwrap()
+            .unwrap();
+        alice.engine.remove_contact(&bob_contact.id).unwrap();
+        assert!(
+            alice
+                .engine
+                .group_recipients(&group.id, &alice.device)
+                .is_err()
+        );
     }
 
     #[test]

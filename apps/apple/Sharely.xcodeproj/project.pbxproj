@@ -11,7 +11,14 @@
 		A10000000000000000000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000012 /* ContentView.swift */; };
 		A10000000000000000000003 /* sharely_ffi.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000013 /* sharely_ffi.swift */; };
 		A10000000000000000000004 /* SharelyFFI.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10000000000000000000014 /* SharelyFFI.xcframework */; };
-		A10000000000000000000005 /* SharelyFFI.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = A10000000000000000000014 /* SharelyFFI.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		A10000000000000000000101 /* Sharely.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000111 /* Sharely.swift */; };
+		A10000000000000000000102 /* AccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000112 /* AccountView.swift */; };
+		A10000000000000000000103 /* InboxView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000113 /* InboxView.swift */; };
+		A10000000000000000000104 /* LinksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000114 /* LinksView.swift */; };
+		A10000000000000000000105 /* ClipboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000115 /* ClipboardView.swift */; };
+		A10000000000000000000106 /* NotesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000116 /* NotesView.swift */; };
+		A10000000000000000000107 /* NearbyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000117 /* NearbyView.swift */; };
+		A10000000000000000000108 /* PeopleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000118 /* PeopleView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -22,6 +29,14 @@
 		A10000000000000000000014 /* SharelyFFI.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = SharelyFFI.xcframework; path = Frameworks/SharelyFFI.xcframework; sourceTree = "<group>"; };
 		A10000000000000000000015 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A10000000000000000000016 /* Sharely.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Sharely.entitlements; sourceTree = "<group>"; };
+		A10000000000000000000111 /* Sharely.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sharely.swift; sourceTree = "<group>"; };
+		A10000000000000000000112 /* AccountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountView.swift; sourceTree = "<group>"; };
+		A10000000000000000000113 /* InboxView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InboxView.swift; sourceTree = "<group>"; };
+		A10000000000000000000114 /* LinksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinksView.swift; sourceTree = "<group>"; };
+		A10000000000000000000115 /* ClipboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardView.swift; sourceTree = "<group>"; };
+		A10000000000000000000116 /* NotesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotesView.swift; sourceTree = "<group>"; };
+		A10000000000000000000117 /* NearbyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NearbyView.swift; sourceTree = "<group>"; };
+		A10000000000000000000118 /* PeopleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeopleView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -42,7 +57,6 @@
 			dstPath = "";
 			dstSubfolderSpec = 10;
 			files = (
-				A10000000000000000000005 /* SharelyFFI.xcframework in Embed Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -63,6 +77,14 @@
 			children = (
 				A10000000000000000000011 /* SharelyApp.swift */,
 				A10000000000000000000012 /* ContentView.swift */,
+				A10000000000000000000111 /* Sharely.swift */,
+				A10000000000000000000112 /* AccountView.swift */,
+				A10000000000000000000113 /* InboxView.swift */,
+				A10000000000000000000114 /* LinksView.swift */,
+				A10000000000000000000115 /* ClipboardView.swift */,
+				A10000000000000000000116 /* NotesView.swift */,
+				A10000000000000000000117 /* NearbyView.swift */,
+				A10000000000000000000118 /* PeopleView.swift */,
 				A10000000000000000000013 /* sharely_ffi.swift */,
 				A10000000000000000000015 /* Info.plist */,
 				A10000000000000000000016 /* Sharely.entitlements */,
@@ -126,6 +148,14 @@
 			files = (
 				A10000000000000000000001 /* SharelyApp.swift in Sources */,
 				A10000000000000000000002 /* ContentView.swift in Sources */,
+				A10000000000000000000101 /* Sharely.swift in Sources */,
+				A10000000000000000000102 /* AccountView.swift in Sources */,
+				A10000000000000000000103 /* InboxView.swift in Sources */,
+				A10000000000000000000104 /* LinksView.swift in Sources */,
+				A10000000000000000000105 /* ClipboardView.swift in Sources */,
+				A10000000000000000000106 /* NotesView.swift in Sources */,
+				A10000000000000000000107 /* NearbyView.swift in Sources */,
+				A10000000000000000000108 /* PeopleView.swift in Sources */,
 				A10000000000000000000003 /* sharely_ffi.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

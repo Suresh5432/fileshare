@@ -605,3 +605,100 @@ fn a_revoked_device_is_cut_off_and_sync_continues_without_it() {
     watch.sync_documents(0).unwrap();
     assert_eq!(watch.note_text(note.clone()).unwrap(), "secret plan");
 }
+
+#[test]
+fn an_account_contact_and_a_group_reach_every_device() {
+    let Some((_runtime, url)) = start_server() else {
+        return;
+    };
+    let alice_phone = registered("alice-phone-group", &url);
+    let alice_laptop = SharelyClient::new(database("alice-laptop-group")).unwrap();
+    alice_laptop.connect_server(url.clone()).unwrap();
+    pair(&alice_phone, &alice_laptop);
+    let bob = registered("bob-group", &url);
+    let carol = registered("carol-group", &url);
+    let alice_id = alice_phone.own_account().unwrap().unwrap().user_id;
+    let bob_id = bob.own_account().unwrap().unwrap().user_id;
+
+    // Adding by account id brings in every device of the account.
+    let alice_contact = bob
+        .add_account_contact("Alice".into(), alice_id.clone(), true)
+        .unwrap();
+    assert_eq!(alice_contact.user_id.as_deref(), Some(alice_id.as_slice()));
+    assert_eq!(alice_contact.devices.len(), 2);
+    assert_eq!(alice_contact.verification, "fingerprint");
+    assert!(
+        bob.add_account_contact("Me".into(), bob_id.clone(), true)
+            .is_err()
+    );
+    assert!(
+        bob.add_account_contact("Again".into(), alice_id.clone(), true)
+            .is_err()
+    );
+    // A device contact cannot be refreshed from the server.
+    let carol_contact = add_as_contact(&bob, &carol, "Carol");
+    assert!(bob.refresh_contact(carol_contact.clone()).is_err());
+    for device in [&alice_phone, &alice_laptop] {
+        device
+            .add_account_contact("Bob".into(), bob_id.clone(), true)
+            .unwrap();
+    }
+    add_as_contact(&carol, &bob, "Bob");
+
+    // A group of Alice's devices and Carol.
+    let mut device_ids: Vec<Vec<u8>> = alice_contact
+        .devices
+        .iter()
+        .map(|device| device.device_id.clone())
+        .collect();
+    device_ids.push(carol.device_info().device_id);
+    let group = bob
+        .create_recipient_group("Project".into(), device_ids)
+        .unwrap();
+
+    let directory = std::env::temp_dir().join(format!("sharely-ffi-group-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let source = directory.join("plan.txt");
+    std::fs::write(&source, b"the plan").unwrap();
+    let sent = bob
+        .send_to_group_via_mailbox(
+            source.to_string_lossy().into_owned(),
+            65_536,
+            group.group_id.clone(),
+        )
+        .unwrap();
+    assert_eq!(sent.recipient_devices, 3);
+    for (name, device) in [
+        ("phone", &alice_phone),
+        ("laptop", &alice_laptop),
+        ("carol", &carol),
+    ] {
+        let inbox = device.mailbox_inbox().unwrap();
+        assert_eq!(inbox.len(), 1, "{name}");
+        assert_eq!(inbox[0].sender_name.as_deref(), Some("Bob"));
+        let output = directory.join(name);
+        device
+            .receive_from_mailbox(sent.share_id.clone(), output.to_string_lossy().into_owned())
+            .unwrap();
+    }
+
+    // Alice adds a tablet; Bob picks it up by refreshing the contact.
+    let alice_tablet = SharelyClient::new(database("alice-tablet-group")).unwrap();
+    alice_tablet.connect_server(url.clone()).unwrap();
+    pair(&alice_phone, &alice_tablet);
+    let refreshed = bob
+        .refresh_contact(alice_contact.contact_id.clone())
+        .unwrap();
+    assert_eq!(refreshed.devices.len(), 3);
+
+    // Removing Carol leaves her out of the group's next share.
+    assert!(bob.remove_contact(carol_contact).unwrap());
+    let again = bob
+        .send_to_group_via_mailbox(
+            source.to_string_lossy().into_owned(),
+            65_536,
+            group.group_id,
+        )
+        .unwrap();
+    assert_eq!(again.recipient_devices, 2);
+}

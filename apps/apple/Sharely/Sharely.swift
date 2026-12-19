@@ -1,0 +1,161 @@
+import Foundation
+import Security
+import SwiftUI
+
+/// Chunk size for uploads; well under the server's 16 MiB chunk limit.
+let chunkSize: UInt32 = 1_048_576
+
+struct AppError: LocalizedError {
+    let message: String
+    init(_ message: String) { self.message = message }
+    var errorDescription: String? { message }
+}
+
+/// The app's one client. Every call into it blocks, so go through `call`, which
+/// runs it off the main thread. The server address is kept in user defaults.
+final class Sharely: @unchecked Sendable {
+    static let shared = Sharely()
+
+    private let client: SharelyClient?
+    private let openError: String?
+
+    private init() {
+        do {
+            let client = try SharelyClient(databasePath: Sharely.directory("").appendingPathComponent("sharely.sqlite").path)
+            if let url = UserDefaults.standard.string(forKey: Sharely.serverKey) {
+                try? client.connectServer(serverUrl: url)
+            }
+            self.client = client
+            openError = nil
+        } catch {
+            client = nil
+            openError = describe(error)
+        }
+    }
+
+    private static let serverKey = "sharely.server-url"
+
+    var serverUrl: String? { UserDefaults.standard.string(forKey: Sharely.serverKey) }
+
+    /// Check and save the server address. Plain http works only for localhost.
+    func connect(_ url: String) async throws {
+        let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        try await call { try $0.connectServer(serverUrl: trimmed) }
+        UserDefaults.standard.set(trimmed, forKey: Sharely.serverKey)
+    }
+
+    func call<T>(_ work: @escaping (SharelyClient) throws -> T) async throws -> T {
+        guard let client else { throw AppError(openError ?? "Sharely could not open its database.") }
+        return try await Task.detached(priority: .userInitiated) { try work(client) }.value
+    }
+
+    /// A folder in Application Support, created and kept out of backups.
+    static func directory(_ name: String) -> URL {
+        var url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        if !name.isEmpty { url.appendPathComponent(name, isDirectory: true) }
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? url.setResourceValues(values)
+        return url
+    }
+
+    /// Copy a file the user picked into a temporary folder of its own, keeping its
+    /// name, so the core can read it as a path. Remove the folder when done.
+    static func copyPicked(_ url: URL) throws -> URL {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let target = folder.appendingPathComponent(url.lastPathComponent.isEmpty ? "shared-file" : url.lastPathComponent)
+        do {
+            try FileManager.default.copyItem(at: url, to: target)
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            throw error
+        }
+        return target
+    }
+}
+
+/// A message for the user from a failed call.
+func describe(_ error: Error) -> String {
+    if let error = error as? SharelyError {
+        switch error {
+        case .Network(let message): return "Could not reach the server: \(message)"
+        case .StaleAccountChain: return "This device's account list is out of date. Refresh the account and try again."
+        case .Operation(let message): return message
+        }
+    }
+    return error.localizedDescription
+}
+
+func randomBytes(_ count: Int) -> Data {
+    var data = Data(count: count)
+    _ = data.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, count, $0.baseAddress!) }
+    return data
+}
+
+extension Data {
+    var hex: String { map { String(format: "%02x", $0) }.joined() }
+
+    init?(hex: String) {
+        let text = hex.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard text.count % 2 == 0, text.allSatisfy({ $0.isHexDigit }) else { return nil }
+        var bytes = [UInt8]()
+        var index = text.startIndex
+        while index < text.endIndex {
+            let next = text.index(index, offsetBy: 2)
+            guard let byte = UInt8(text[index..<next], radix: 16) else { return nil }
+            bytes.append(byte)
+            index = next
+        }
+        self.init(bytes)
+    }
+}
+
+func formatBytes(_ bytes: UInt64) -> String {
+    ByteCountFormatter.string(fromByteCount: Int64(clamping: bytes), countStyle: .file)
+}
+
+/// Whether a screen is busy, and the last outcome to show.
+@MainActor
+final class ActionState: ObservableObject {
+    @Published var busy = false
+    @Published var message: String?
+    @Published var isError = false
+
+    func show(_ text: String?, error: Bool = false) {
+        message = text
+        isError = error
+    }
+
+    /// Run `body` unless already busy. Its result, if any, becomes the status line;
+    /// a failure is shown as an error.
+    func perform(_ working: String, _ body: @escaping @MainActor () async throws -> String?) {
+        guard !busy else { return }
+        busy = true
+        show(working)
+        Task {
+            do {
+                show(try await body())
+            } catch {
+                show(describe(error), error: true)
+            }
+            busy = false
+        }
+    }
+}
+
+struct StatusLine: View {
+    @ObservedObject var state: ActionState
+
+    var body: some View {
+        if state.busy { ProgressView() }
+        if let message = state.message {
+            Text(message)
+                .font(.footnote)
+                .foregroundStyle(state.isError ? Color.red : Color.secondary)
+        }
+    }
+}
