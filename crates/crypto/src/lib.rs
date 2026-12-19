@@ -79,15 +79,14 @@ impl Cipher {
         match self {
             Self::ChaCha20Poly1305 => {
                 let key = Key::try_from(key.as_slice()).expect("key has a fixed length");
-                let nonce =
-                    Nonce::try_from(nonce.as_slice()).expect("nonce has a fixed length");
+                let nonce = Nonce::try_from(nonce.as_slice()).expect("nonce has a fixed length");
                 ChaCha20Poly1305::new(&key).encrypt(&nonce, payload)
             }
             Self::Aes256Gcm => {
                 let key = aes_gcm::Key::<aes_gcm::Aes256Gcm>::try_from(key.as_slice())
                     .expect("key has a fixed length");
-                let nonce = aes_gcm::Nonce::try_from(nonce.as_slice())
-                    .expect("nonce has a fixed length");
+                let nonce =
+                    aes_gcm::Nonce::try_from(nonce.as_slice()).expect("nonce has a fixed length");
                 aes_gcm::Aes256Gcm::new(&key).encrypt(&nonce, payload)
             }
         }
@@ -103,15 +102,14 @@ impl Cipher {
         match self {
             Self::ChaCha20Poly1305 => {
                 let key = Key::try_from(key.as_slice()).expect("key has a fixed length");
-                let nonce =
-                    Nonce::try_from(nonce.as_slice()).expect("nonce has a fixed length");
+                let nonce = Nonce::try_from(nonce.as_slice()).expect("nonce has a fixed length");
                 ChaCha20Poly1305::new(&key).decrypt(&nonce, payload)
             }
             Self::Aes256Gcm => {
                 let key = aes_gcm::Key::<aes_gcm::Aes256Gcm>::try_from(key.as_slice())
                     .expect("key has a fixed length");
-                let nonce = aes_gcm::Nonce::try_from(nonce.as_slice())
-                    .expect("nonce has a fixed length");
+                let nonce =
+                    aes_gcm::Nonce::try_from(nonce.as_slice()).expect("nonce has a fixed length");
                 aes_gcm::Aes256Gcm::new(&key).decrypt(&nonce, payload)
             }
         }
