@@ -712,7 +712,7 @@ async fn create_mailbox_share(
     Path(share_id): Path<String>,
     Json(request): Json<MailboxShareRequest>,
 ) -> Result<(StatusCode, Json<MailboxShareRecord>), (StatusCode, Json<ApiError>)> {
-    let share_id_bytes = decode_share_id(&share_id).ok_or_else(|| {
+    let share_id_bytes = decode_share_id(&share_id).ok_or({
         (
             StatusCode::BAD_REQUEST,
             Json(ApiError {
@@ -817,7 +817,7 @@ async fn get_mailbox_share(
     State(state): State<AppState>,
     Path(share_id): Path<String>,
 ) -> Result<Json<MailboxShareRecord>, (StatusCode, Json<ApiError>)> {
-    let share_id_bytes = decode_share_id(&share_id).ok_or_else(|| {
+    let share_id_bytes = decode_share_id(&share_id).ok_or({
         (
             StatusCode::BAD_REQUEST,
             Json(ApiError {
@@ -862,7 +862,7 @@ async fn delete_mailbox_share(
     State(state): State<AppState>,
     Path(share_id): Path<String>,
 ) -> Result<StatusCode, (StatusCode, Json<ApiError>)> {
-    let share_id_bytes = decode_share_id(&share_id).ok_or_else(|| {
+    let share_id_bytes = decode_share_id(&share_id).ok_or({
         (
             StatusCode::BAD_REQUEST,
             Json(ApiError {
@@ -898,7 +898,7 @@ async fn upload_mailbox_chunk(
     Path((share_id, chunk_index)): Path<(String, u32)>,
     bytes: Bytes,
 ) -> Result<StatusCode, (StatusCode, Json<ApiError>)> {
-    let share_id_bytes = decode_share_id(&share_id).ok_or_else(|| {
+    let share_id_bytes = decode_share_id(&share_id).ok_or({
         (
             StatusCode::BAD_REQUEST,
             Json(ApiError {
@@ -961,7 +961,7 @@ async fn download_mailbox_chunk(
     State(state): State<AppState>,
     Path((share_id, chunk_index)): Path<(String, u32)>,
 ) -> Result<Bytes, (StatusCode, Json<ApiError>)> {
-    let share_id_bytes = decode_share_id(&share_id).ok_or_else(|| {
+    let share_id_bytes = decode_share_id(&share_id).ok_or({
         (
             StatusCode::BAD_REQUEST,
             Json(ApiError {
@@ -1148,7 +1148,7 @@ async fn receive_provider_webhook(
         .and_then(serde_json::Value::as_str)
         .map(str::to_owned)
         .filter(|event_id| !event_id.is_empty() && event_id.len() <= 256)
-        .ok_or_else(|| {
+        .ok_or({
             (
                 StatusCode::BAD_REQUEST,
                 Json(ApiError {
@@ -1277,7 +1277,7 @@ mod tests {
     #[test]
     fn presence_endpoints_are_bounded() {
         assert!(valid_endpoints(&["udp://192.0.2.1:46821".to_string()]));
-        assert!(!valid_endpoints(&vec!["x".repeat(2049)]));
+        assert!(!valid_endpoints(&["x".repeat(2049)]));
     }
 
     #[test]

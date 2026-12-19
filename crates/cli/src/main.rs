@@ -37,6 +37,10 @@ enum Command {
     Bench {
         #[arg(long, default_value = "1073741824")]
         bytes: usize,
+        #[arg(long, default_value = "1048576")]
+        chunk_size: usize,
+        #[arg(long, default_value = "0")]
+        min_mib_per_sec: f64,
     },
     Listen {
         #[arg(long, default_value = "127.0.0.1:7878")]
@@ -163,18 +167,49 @@ fn main() -> Result<()> {
                 }
             }
         }
-        Command::Bench { bytes } => {
+        Command::Bench {
+            bytes,
+            chunk_size,
+            min_mib_per_sec,
+        } => {
+            anyhow::ensure!(bytes > 0, "bytes must be greater than zero");
+            anyhow::ensure!(
+                chunk_size > 0 && chunk_size <= 16 * 1024 * 1024 - 64,
+                "invalid benchmark chunk size"
+            );
             let start = std::time::Instant::now();
-            let mut data = vec![0u8; bytes];
-            let mut hasher = blake3::Hasher::new();
-            hasher.update(&data);
-            let hash = hasher.finalize();
-            data.fill(0);
+            let key = [7u8; 32];
+            let share_id = [3u8; 16];
+            let mut hashes = Vec::new();
+            let mut processed = 0usize;
+            while processed < bytes {
+                let len = (bytes - processed).min(chunk_size);
+                let chunk = vec![0u8; len];
+                let index = (processed / chunk_size) as u32;
+                let is_last = processed + len == bytes;
+                let (ciphertext, chunk_hash) =
+                    encrypt_chunk(&key, &share_id, index, is_last, &chunk)
+                        .map_err(anyhow::Error::msg)?;
+                anyhow::ensure!(
+                    !ciphertext.is_empty(),
+                    "benchmark produced empty ciphertext"
+                );
+                hashes.push(chunk_hash);
+                processed += len;
+            }
+            let elapsed = start.elapsed();
+            let mib = bytes as f64 / (1024.0 * 1024.0);
+            let mib_per_sec = mib / elapsed.as_secs_f64().max(f64::EPSILON);
+            if mib_per_sec < min_mib_per_sec {
+                bail!("benchmark below gate: {mib_per_sec:.2} MiB/s < {min_mib_per_sec:.2} MiB/s");
+            }
             println!(
-                "bytes={} hash={} elapsed={:?}",
+                "bytes={} chunks={} hash={} elapsed={:?} throughput_mib_per_sec={:.2}",
                 bytes,
-                hex(hash.as_bytes()),
-                start.elapsed()
+                hashes.len(),
+                hex(&merkle_root(&hashes)),
+                elapsed,
+                mib_per_sec
             );
         }
         Command::Listen {
@@ -240,6 +275,7 @@ fn main() -> Result<()> {
                 .read(true)
                 .write(true)
                 .create(true)
+                .truncate(false)
                 .open(output)?;
             let mut received = 0u32;
             loop {
@@ -349,7 +385,7 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 fn hex_decode(value: &str) -> Result<Vec<u8>> {
-    if value.len() % 2 != 0 {
+    if !value.len().is_multiple_of(2) {
         bail!("share id must contain an even number of hex characters");
     }
     (0..value.len())
