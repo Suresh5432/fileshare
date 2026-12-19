@@ -99,6 +99,8 @@ See `docs/android-transfers.md` for the transfer flow and current security limit
 
 Release and store materials are maintained under `docs/release/`, including listing,
 privacy disclosures, Android signing and the release checklist.
+Work still to be built before a Play Store, web, macOS or Windows release is listed in
+`docs/release/REMAINING_WORK.md`.
 
 ## Server
 
