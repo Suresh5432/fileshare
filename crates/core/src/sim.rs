@@ -19,6 +19,19 @@ pub struct SimResult {
     pub completed_after_restart: bool,
 }
 
+impl SimResult {
+    pub fn replay_key(&self) -> String {
+        format!(
+            "seed={} ticks={} delivered={} dropped={} restarted={}",
+            self.seed,
+            self.ticks,
+            self.chunks_delivered,
+            self.chunks_dropped,
+            self.completed_after_restart
+        )
+    }
+}
+
 pub fn run_simulation(config: SimConfig) -> SimResult {
     let mut rng = XorShift::new(config.seed);
     let mut bitmap = Bitmap::new(config.chunk_count);
@@ -133,5 +146,20 @@ mod tests {
         });
         assert_eq!(result.chunks_delivered, 1024);
         assert!(result.completed_after_restart);
+    }
+
+    #[test]
+    fn replay_key_is_deterministic() {
+        let config = SimConfig {
+            seed: 404,
+            cores: 4,
+            chunk_count: 40,
+            drop_percent: 10,
+            partition_ticks: 5,
+            kill_after: 7,
+        };
+        let first = run_simulation(config.clone());
+        let second = run_simulation(config);
+        assert_eq!(first.replay_key(), second.replay_key());
     }
 }

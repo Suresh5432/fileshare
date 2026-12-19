@@ -447,4 +447,5 @@ pass:
 - store review materials and privacy disclosures pass review; the Android signing
   package in `docs/release/ANDROID_SIGNING.md` and the release checklist are complete;
 - real-device matrix results are recorded and regressions found on devices are replayed in
-  `core::sim`.
+  `core::sim`; use `docs/release/DEVICE_MATRIX.md` and
+  `docs/release/device-results/` for evidence.
