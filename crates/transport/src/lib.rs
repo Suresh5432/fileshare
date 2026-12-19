@@ -381,14 +381,26 @@ impl Drop for LanAdvertiser {
 }
 
 pub fn discover_lan_peers(timeout: std::time::Duration) -> Result<Vec<LanPeer>> {
+    discover_lan_peers_at(
+        timeout,
+        SocketAddr::new(Ipv4Addr::BROADCAST.into(), LAN_DISCOVERY_PORT),
+    )
+}
+
+fn discover_lan_peers_at(
+    timeout: std::time::Duration,
+    destination: SocketAddr,
+) -> Result<Vec<LanPeer>> {
     let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
-    socket.set_broadcast(true)?;
+    if matches!(destination.ip(), std::net::IpAddr::V4(address) if address.is_broadcast()) {
+        socket.set_broadcast(true)?;
+    }
     socket.set_read_timeout(Some(std::time::Duration::from_millis(50)))?;
 
     let mut probe = [0u8; 17];
     probe[0] = 1;
     probe[1..17].fill(0);
-    socket.send_to(&probe, (Ipv4Addr::BROADCAST, LAN_DISCOVERY_PORT))?;
+    socket.send_to(&probe, destination)?;
 
     let deadline = std::time::Instant::now() + timeout;
     let mut peers = std::collections::HashMap::<[u8; 16], LanPeer>::new();
@@ -507,7 +519,11 @@ mod tests {
         let advertiser = LanAdvertiser::start(device_id, 7878).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(20));
 
-        let peers = discover_lan_peers(std::time::Duration::from_millis(250)).unwrap();
+        let peers = discover_lan_peers_at(
+            std::time::Duration::from_millis(250),
+            SocketAddr::new(Ipv4Addr::LOCALHOST.into(), LAN_DISCOVERY_PORT),
+        )
+        .unwrap();
         drop(advertiser);
 
         assert!(
