@@ -44,3 +44,15 @@ jobs:
           SHARELY_UPLOAD_STORE_PASSWORD: ${{ secrets.SHARELY_UPLOAD_STORE_PASSWORD }}
           SHARELY_UPLOAD_KEY_PASSWORD: ${{ secrets.SHARELY_UPLOAD_KEY_PASSWORD }}
       - run: scripts/verify-android-release.sh apps/android/app/build/outputs/apk/release/app-release.apk
+      - run: |
+          sha256sum apps/android/app/build/outputs/apk/release/app-release.apk > app-release.apk.sha256
+          git rev-parse HEAD > app-release.commit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sharely-release-${{ github.sha }}
+          if-no-files-found: error
+          retention-days: 90
+          path: |
+            apps/android/app/build/outputs/apk/release/app-release.apk
+            app-release.apk.sha256
+            app-release.commit

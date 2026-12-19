@@ -117,6 +117,8 @@ Status: **procedural only**
 
 The signing procedure exists, but no production key, Play App Signing configuration or
 release-signed artifact is recorded.
+The repository now validates signing evidence structure and workflow artifacts, but
+protected secrets and Play closed-track execution remain external.
 
 Required:
 
