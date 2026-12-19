@@ -17,3 +17,5 @@ Do not change a status to `Pass` based only on repository automation. Attach the
 exact commit, artifact hash or workflow run and the external executor or reviewer.
 
 Submission instructions: `docs/release/EVIDENCE_SUBMISSION.md`.
+
+Owner checklist: `docs/release/EXTERNAL_HANDOFF_CHECKLIST.md`.
