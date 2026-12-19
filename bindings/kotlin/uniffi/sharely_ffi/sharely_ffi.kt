@@ -771,9 +771,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_add_contact(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_approve_device(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_cache_entitlement(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_checkout_url(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_clear_server_clipboard(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_clipboard_last_seq(
     ): Int
@@ -801,6 +805,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_delete_share_link(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_describe_join_request(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_device_info(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_discover_peers(
@@ -812,6 +818,10 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_folder_files(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_get_entitlement(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_join_account(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_join_request(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_link_layout(
     ): Int
@@ -843,6 +853,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_put_folder_files(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_receive_clipboard(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_from_contacts(
@@ -864,6 +876,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_save_peer_as_contact(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_seal_clipboard(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_clipboard(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_file(
     ): Int
@@ -888,6 +902,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_submit_purchase(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_sync_cursor(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_sync_documents(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_verify_contact(
     ): Int
@@ -941,10 +957,14 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_add_contact(`ptr`: Long,`name`: RustBuffer.ByValue,`publicKey`: RustBuffer.ByValue,`verified`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_approve_device(`ptr`: Long,`request`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_cache_entitlement(`ptr`: Long,`accountId`: RustBuffer.ByValue,`entitlement`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_checkout_url(`ptr`: Long,`accountId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_clear_server_clipboard(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_clipboard_last_seq(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_clipboard_sync_enabled(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -971,6 +991,8 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_delete_share_link(`ptr`: Long,`linkId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_describe_join_request(`ptr`: Long,`request`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_device_info(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_discover_peers(`ptr`: Long,`timeoutMs`: Int,uniffi_out_err: Pointer, 
@@ -982,6 +1004,10 @@ internal object UniffiLib {
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_folder_files(`ptr`: Long,`docId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_get_entitlement(`ptr`: Long,`accountId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_join_account(`ptr`: Long,`userId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_join_request(`ptr`: Long,`userId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_link_layout(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1013,6 +1039,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_put_folder_files(`ptr`: Long,`docId`: RustBuffer.ByValue,`files`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_receive_clipboard(`ptr`: Long,`waitSeconds`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_receive_file(`ptr`: Long,`outputDirectory`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_receive_file_from_contacts(`ptr`: Long,`outputDirectory`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1035,6 +1063,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_seal_clipboard(`ptr`: Long,`mime`: RustBuffer.ByValue,`data`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_clipboard(`ptr`: Long,`mime`: RustBuffer.ByValue,`data`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_file(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`shareId`: RustBuffer.ByValue,`peerAddress`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_file_to_contact(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`shareId`: RustBuffer.ByValue,`peerAddress`: RustBuffer.ByValue,`contactId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1059,6 +1089,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_sync_cursor(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_sync_documents(`ptr`: Long,`waitSeconds`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_verify_contact(`ptr`: Long,`contactId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_sharely_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
@@ -1195,10 +1227,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_add_contact() and 0xFFFF) != 3212) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_approve_device() and 0xFFFF) != 30106) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_cache_entitlement() and 0xFFFF) != 26062) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_checkout_url() and 0xFFFF) != 47637) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_clear_server_clipboard() and 0xFFFF) != 11644) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_clipboard_last_seq() and 0xFFFF) != 54657) {
@@ -1240,6 +1278,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_delete_share_link() and 0xFFFF) != 8270) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_describe_join_request() and 0xFFFF) != 51471) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_device_info() and 0xFFFF) != 63685) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1256,6 +1297,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_get_entitlement() and 0xFFFF) != 59537) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_join_account() and 0xFFFF) != 38104) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_join_request() and 0xFFFF) != 55326) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_link_layout() and 0xFFFF) != 51402) {
@@ -1303,6 +1350,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_put_folder_files() and 0xFFFF) != 24512) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_receive_clipboard() and 0xFFFF) != 24798) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file() and 0xFFFF) != 41032) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1334,6 +1384,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_seal_clipboard() and 0xFFFF) != 52008) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_clipboard() and 0xFFFF) != 14118) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_file() and 0xFFFF) != 45485) {
@@ -1370,6 +1423,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_sync_cursor() and 0xFFFF) != 22478) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_sync_documents() and 0xFFFF) != 44444) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_verify_contact() and 0xFFFF) != 53965) {
@@ -2249,9 +2305,22 @@ public interface SharelyClientInterface {
      */
     fun `addContact`(`name`: kotlin.String, `publicKey`: kotlin.ByteArray, `verified`: kotlin.Boolean): ContactInfo
     
+    /**
+     * Step 2, on a device already in the account: add the requesting device to
+     * the account's chain and upload it. Approve only after the user compared
+     * fingerprints. Documents are re-sent as snapshots the new device can read.
+     */
+    fun `approveDevice`(`request`: kotlin.String): AccountInfo
+    
     fun `cacheEntitlement`(`accountId`: kotlin.String, `entitlement`: EntitlementInfo)
     
     fun `checkoutUrl`(`accountId`: kotlin.String): kotlin.String
+    
+    /**
+     * Remove the account's clipboard item from the server, for example when the
+     * user turns clipboard sync off.
+     */
+    fun `clearServerClipboard`()
     
     /**
      * Newest clipboard sequence applied: the `after` for `GET /v1/clipboard`.
@@ -2318,6 +2387,11 @@ public interface SharelyClientInterface {
      */
     fun `deleteShareLink`(`linkId`: kotlin.ByteArray)
     
+    /**
+     * Read a join request on the approving device, to show what it would add.
+     */
+    fun `describeJoinRequest`(`request`: kotlin.String): JoinRequestInfo
+    
     fun `deviceInfo`(): DeviceInfo
     
     fun `discoverPeers`(`timeoutMs`: kotlin.UInt): List<PeerInfo>
@@ -2333,6 +2407,20 @@ public interface SharelyClientInterface {
     fun `folderFiles`(`docId`: kotlin.ByteArray): List<FolderFile>
     
     fun `getEntitlement`(`accountId`: kotlin.String): EntitlementInfo?
+    
+    /**
+     * Step 3, on the new device once its request was approved: fetch the
+     * account's chain, which must list this device, and join the account.
+     */
+    fun `joinAccount`(`userId`: kotlin.ByteArray): AccountInfo
+    
+    /**
+     * Step 1 of adding this device to an existing account: a request to carry to
+     * a device already in the account (as a QR code, or pasted). `user_id` is the
+     * account's id, shown on that device. Show `device_info().fingerprint` next to
+     * it so the user can compare.
+     */
+    fun `joinRequest`(`userId`: kotlin.ByteArray): kotlin.String
     
     /**
      * Chunk count and ciphertext size of a file for a share link.
@@ -2395,6 +2483,13 @@ public interface SharelyClientInterface {
      */
     fun `putFolderFiles`(`docId`: kotlin.ByteArray, `files`: List<FolderFile>)
     
+    /**
+     * Wait up to `wait_seconds` (at most 20) for a clipboard item from another of
+     * the account's devices, and apply it. `None` when sync is off or nothing new
+     * arrived; call again in a loop while the app is in the foreground.
+     */
+    fun `receiveClipboard`(`waitSeconds`: kotlin.ULong): ClipboardClip?
+    
     fun `receiveFile`(`outputDirectory`: kotlin.String, `deviceId`: kotlin.ByteArray): ShareSummary
     
     /**
@@ -2443,6 +2538,12 @@ public interface SharelyClientInterface {
      * result as the body of `POST /v1/clipboard`.
      */
     fun `sealClipboard`(`mime`: kotlin.String, `data`: kotlin.ByteArray): kotlin.ByteArray
+    
+    /**
+     * Encrypt a copied item and send it to the account's other devices through
+     * the server. Returns its server sequence. Fails when clipboard sync is off.
+     */
+    fun `sendClipboard`(`mime`: kotlin.String, `data`: kotlin.ByteArray): kotlin.ULong
     
     fun `sendFile`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray, `peerAddress`: kotlin.String): ShareSummary
     
@@ -2502,6 +2603,14 @@ public interface SharelyClientInterface {
      * The `after` for `GET /v1/sync/changes`.
      */
     fun `syncCursor`(): kotlin.ULong
+    
+    /**
+     * Post this device's document edits, then wait up to `wait_seconds` (at most
+     * 20; none if anything was posted) for edits from other devices and apply
+     * them. Call after local edits, on a `sync_doc` push, and in a loop while a
+     * document is open.
+     */
+    fun `syncDocuments`(`waitSeconds`: kotlin.ULong): DocumentSyncReport
     
     /**
      * Record that the user compared this contact's fingerprint on both screens.
@@ -2694,6 +2803,26 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     
 
     
+    /**
+     * Step 2, on a device already in the account: add the requesting device to
+     * the account's chain and upload it. Approve only after the user compared
+     * fingerprints. Documents are re-sent as snapshots the new device can read.
+     */
+    @Throws(SharelyException::class)override fun `approveDevice`(`request`: kotlin.String): AccountInfo {
+            return FfiConverterTypeAccountInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_approve_device(
+        it,
+        
+        FfiConverterString.lower(`request`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(SharelyException::class)override fun `cacheEntitlement`(`accountId`: kotlin.String, `entitlement`: EntitlementInfo)
         = 
     callWithHandle {
@@ -2721,6 +2850,23 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     }
     )
     }
+    
+
+    
+    /**
+     * Remove the account's clipboard item from the server, for example when the
+     * user turns clipboard sync off.
+     */
+    @Throws(SharelyException::class)override fun `clearServerClipboard`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_clear_server_clipboard(
+        it,
+        _status)
+}
+    }
+    
     
 
     
@@ -2957,6 +3103,24 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     
     
 
+    
+    /**
+     * Read a join request on the approving device, to show what it would add.
+     */
+    @Throws(SharelyException::class)override fun `describeJoinRequest`(`request`: kotlin.String): JoinRequestInfo {
+            return FfiConverterTypeJoinRequestInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_describe_join_request(
+        it,
+        
+        FfiConverterString.lower(`request`),_status)
+}
+    }
+    )
+    }
+    
+
     override fun `deviceInfo`(): DeviceInfo {
             return FfiConverterTypeDeviceInfo.lift(
     callWithHandle {
@@ -3042,6 +3206,46 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         it,
         
         FfiConverterString.lower(`accountId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Step 3, on the new device once its request was approved: fetch the
+     * account's chain, which must list this device, and join the account.
+     */
+    @Throws(SharelyException::class)override fun `joinAccount`(`userId`: kotlin.ByteArray): AccountInfo {
+            return FfiConverterTypeAccountInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_join_account(
+        it,
+        
+        FfiConverterByteArray.lower(`userId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Step 1 of adding this device to an existing account: a request to carry to
+     * a device already in the account (as a QR code, or pasted). `user_id` is the
+     * account's id, shown on that device. Show `device_info().fingerprint` next to
+     * it so the user can compare.
+     */
+    @Throws(SharelyException::class)override fun `joinRequest`(`userId`: kotlin.ByteArray): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_join_request(
+        it,
+        
+        FfiConverterByteArray.lower(`userId`),_status)
 }
     }
     )
@@ -3305,6 +3509,26 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     
 
     
+    /**
+     * Wait up to `wait_seconds` (at most 20) for a clipboard item from another of
+     * the account's devices, and apply it. `None` when sync is off or nothing new
+     * arrived; call again in a loop while the app is in the foreground.
+     */
+    @Throws(SharelyException::class)override fun `receiveClipboard`(`waitSeconds`: kotlin.ULong): ClipboardClip? {
+            return FfiConverterOptionalTypeClipboardClip.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_receive_clipboard(
+        it,
+        
+        FfiConverterULong.lower(`waitSeconds`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(SharelyException::class)override fun `receiveFile`(`outputDirectory`: kotlin.String, `deviceId`: kotlin.ByteArray): ShareSummary {
             return FfiConverterTypeShareSummary.lift(
     callWithHandle {
@@ -3493,6 +3717,26 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     callWithHandle {
     uniffiRustCallWithError(SharelyException) { _status ->
     UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_seal_clipboard(
+        it,
+        
+        FfiConverterString.lower(`mime`),
+        FfiConverterByteArray.lower(`data`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Encrypt a copied item and send it to the account's other devices through
+     * the server. Returns its server sequence. Fails when clipboard sync is off.
+     */
+    @Throws(SharelyException::class)override fun `sendClipboard`(`mime`: kotlin.String, `data`: kotlin.ByteArray): kotlin.ULong {
+            return FfiConverterULong.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_send_clipboard(
         it,
         
         FfiConverterString.lower(`mime`),
@@ -3721,6 +3965,27 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_sync_cursor(
         it,
         _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Post this device's document edits, then wait up to `wait_seconds` (at most
+     * 20; none if anything was posted) for edits from other devices and apply
+     * them. Call after local edits, on a `sync_doc` push, and in a loop while a
+     * document is open.
+     */
+    @Throws(SharelyException::class)override fun `syncDocuments`(`waitSeconds`: kotlin.ULong): DocumentSyncReport {
+            return FfiConverterTypeDocumentSyncReport.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_sync_documents(
+        it,
+        
+        FfiConverterULong.lower(`waitSeconds`),_status)
 }
     }
     )
@@ -4197,6 +4462,69 @@ public object FfiConverterTypeDocumentSummary: FfiConverterRustBuffer<DocumentSu
 
 
 
+/**
+ * What one `sync_documents` call did.
+ */
+data class DocumentSyncReport (
+    /**
+     * Ops this device posted.
+     */
+    var `posted`: kotlin.UInt
+    , 
+    /**
+     * Ops from other devices applied here.
+     */
+    var `applied`: kotlin.UInt
+    , 
+    /**
+     * Ops that could not be used; their documents recover at the next snapshot.
+     */
+    var `skipped`: List<SkippedOp>
+    , 
+    /**
+     * Documents that changed here; refresh any open view of them.
+     */
+    var `changedDocIds`: List<kotlin.ByteArray>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDocumentSyncReport: FfiConverterRustBuffer<DocumentSyncReport> {
+    override fun read(buf: ByteBuffer): DocumentSyncReport {
+        return DocumentSyncReport(
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterSequenceTypeSkippedOp.read(buf),
+            FfiConverterSequenceByteArray.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DocumentSyncReport) = (
+            FfiConverterUInt.allocationSize(value.`posted`) +
+            FfiConverterUInt.allocationSize(value.`applied`) +
+            FfiConverterSequenceTypeSkippedOp.allocationSize(value.`skipped`) +
+            FfiConverterSequenceByteArray.allocationSize(value.`changedDocIds`)
+    )
+
+    override fun write(value: DocumentSyncReport, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`posted`, buf)
+            FfiConverterUInt.write(value.`applied`, buf)
+            FfiConverterSequenceTypeSkippedOp.write(value.`skipped`, buf)
+            FfiConverterSequenceByteArray.write(value.`changedDocIds`, buf)
+    }
+}
+
+
+
 data class EntitlementInfo (
     var `planId`: kotlin.String
     , 
@@ -4325,6 +4653,61 @@ public object FfiConverterTypeFolderFile: FfiConverterRustBuffer<FolderFile> {
             FfiConverterByteArray.write(value.`contentHash`, buf)
             FfiConverterOptionalByteArray.write(value.`shareId`, buf)
             FfiConverterULong.write(value.`modified`, buf)
+    }
+}
+
+
+
+/**
+ * The device a join request is for. Show its name and fingerprint, and approve
+ * only if the fingerprint matches the one on the new device's screen.
+ */
+data class JoinRequestInfo (
+    var `deviceId`: kotlin.ByteArray
+    , 
+    var `name`: kotlin.String
+    , 
+    var `fingerprint`: kotlin.String
+    , 
+    /**
+     * The account it asks to join.
+     */
+    var `userId`: kotlin.ByteArray
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeJoinRequestInfo: FfiConverterRustBuffer<JoinRequestInfo> {
+    override fun read(buf: ByteBuffer): JoinRequestInfo {
+        return JoinRequestInfo(
+            FfiConverterByteArray.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterByteArray.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: JoinRequestInfo) = (
+            FfiConverterByteArray.allocationSize(value.`deviceId`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`fingerprint`) +
+            FfiConverterByteArray.allocationSize(value.`userId`)
+    )
+
+    override fun write(value: JoinRequestInfo, buf: ByteBuffer) {
+            FfiConverterByteArray.write(value.`deviceId`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`fingerprint`, buf)
+            FfiConverterByteArray.write(value.`userId`, buf)
     }
 }
 
@@ -4890,6 +5273,44 @@ public object FfiConverterTypeShareSummary: FfiConverterRustBuffer<ShareSummary>
             FfiConverterString.write(value.`peerFingerprint`, buf)
             FfiConverterByteArray.write(value.`peerDeviceId`, buf)
             FfiConverterOptionalString.write(value.`peerContactName`, buf)
+    }
+}
+
+
+
+data class SkippedOp (
+    var `docId`: kotlin.ByteArray
+    , 
+    var `reason`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSkippedOp: FfiConverterRustBuffer<SkippedOp> {
+    override fun read(buf: ByteBuffer): SkippedOp {
+        return SkippedOp(
+            FfiConverterByteArray.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SkippedOp) = (
+            FfiConverterByteArray.allocationSize(value.`docId`) +
+            FfiConverterString.allocationSize(value.`reason`)
+    )
+
+    override fun write(value: SkippedOp, buf: ByteBuffer) {
+            FfiConverterByteArray.write(value.`docId`, buf)
+            FfiConverterString.write(value.`reason`, buf)
     }
 }
 
@@ -5773,6 +6194,34 @@ public object FfiConverterSequenceTypeShareLinkInfo: FfiConverterRustBuffer<List
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeShareLinkInfo.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeSkippedOp: FfiConverterRustBuffer<List<SkippedOp>> {
+    override fun read(buf: ByteBuffer): List<SkippedOp> {
+        val len = buf.getInt()
+        return List<SkippedOp>(len) {
+            FfiConverterTypeSkippedOp.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SkippedOp>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSkippedOp.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SkippedOp>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSkippedOp.write(it, buf)
         }
     }
 }

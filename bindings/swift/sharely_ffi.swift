@@ -917,9 +917,22 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      */
     func addContact(name: String, publicKey: Data, verified: Bool) throws  -> ContactInfo
     
+    /**
+     * Step 2, on a device already in the account: add the requesting device to
+     * the account's chain and upload it. Approve only after the user compared
+     * fingerprints. Documents are re-sent as snapshots the new device can read.
+     */
+    func approveDevice(request: String) throws  -> AccountInfo
+    
     func cacheEntitlement(accountId: String, entitlement: EntitlementInfo) throws 
     
     func checkoutUrl(accountId: String) throws  -> String
+    
+    /**
+     * Remove the account's clipboard item from the server, for example when the
+     * user turns clipboard sync off.
+     */
+    func clearServerClipboard() throws 
     
     /**
      * Newest clipboard sequence applied: the `after` for `GET /v1/clipboard`.
@@ -986,6 +999,11 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      */
     func deleteShareLink(linkId: Data) throws 
     
+    /**
+     * Read a join request on the approving device, to show what it would add.
+     */
+    func describeJoinRequest(request: String) throws  -> JoinRequestInfo
+    
     func deviceInfo()  -> DeviceInfo
     
     func discoverPeers(timeoutMs: UInt32) throws  -> [PeerInfo]
@@ -1001,6 +1019,20 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func folderFiles(docId: Data) throws  -> [FolderFile]
     
     func getEntitlement(accountId: String) throws  -> EntitlementInfo?
+    
+    /**
+     * Step 3, on the new device once its request was approved: fetch the
+     * account's chain, which must list this device, and join the account.
+     */
+    func joinAccount(userId: Data) throws  -> AccountInfo
+    
+    /**
+     * Step 1 of adding this device to an existing account: a request to carry to
+     * a device already in the account (as a QR code, or pasted). `user_id` is the
+     * account's id, shown on that device. Show `device_info().fingerprint` next to
+     * it so the user can compare.
+     */
+    func joinRequest(userId: Data) throws  -> String
     
     /**
      * Chunk count and ciphertext size of a file for a share link.
@@ -1063,6 +1095,13 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      */
     func putFolderFiles(docId: Data, files: [FolderFile]) throws 
     
+    /**
+     * Wait up to `wait_seconds` (at most 20) for a clipboard item from another of
+     * the account's devices, and apply it. `None` when sync is off or nothing new
+     * arrived; call again in a loop while the app is in the foreground.
+     */
+    func receiveClipboard(waitSeconds: UInt64) throws  -> ClipboardClip?
+    
     func receiveFile(outputDirectory: String, deviceId: Data) throws  -> ShareSummary
     
     /**
@@ -1111,6 +1150,12 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * result as the body of `POST /v1/clipboard`.
      */
     func sealClipboard(mime: String, data: Data) throws  -> Data
+    
+    /**
+     * Encrypt a copied item and send it to the account's other devices through
+     * the server. Returns its server sequence. Fails when clipboard sync is off.
+     */
+    func sendClipboard(mime: String, data: Data) throws  -> UInt64
     
     func sendFile(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String) throws  -> ShareSummary
     
@@ -1170,6 +1215,14 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * The `after` for `GET /v1/sync/changes`.
      */
     func syncCursor() throws  -> UInt64
+    
+    /**
+     * Post this device's document edits, then wait up to `wait_seconds` (at most
+     * 20; none if anything was posted) for edits from other devices and apply
+     * them. Call after local edits, on a `sync_doc` push, and in a loop while a
+     * document is open.
+     */
+    func syncDocuments(waitSeconds: UInt64) throws  -> DocumentSyncReport
     
     /**
      * Record that the user compared this contact's fingerprint on both screens.
@@ -1305,6 +1358,21 @@ open func addContact(name: String, publicKey: Data, verified: Bool)throws  -> Co
 })
 }
     
+    /**
+     * Step 2, on a device already in the account: add the requesting device to
+     * the account's chain and upload it. Approve only after the user compared
+     * fingerprints. Documents are re-sent as snapshots the new device can read.
+     */
+open func approveDevice(request: String)throws  -> AccountInfo  {
+    return try  FfiConverterTypeAccountInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_approve_device(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(request),uniffiCallStatus
+    )
+})
+}
+    
 open func cacheEntitlement(accountId: String, entitlement: EntitlementInfo)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
     uniffi_sharely_ffi_fn_method_sharelyclient_cache_entitlement(
@@ -1323,6 +1391,18 @@ open func checkoutUrl(accountId: String)throws  -> String  {
         FfiConverterString.lower(accountId),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Remove the account's clipboard item from the server, for example when the
+     * user turns clipboard sync off.
+     */
+open func clearServerClipboard()throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_clear_server_clipboard(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -1494,6 +1574,19 @@ open func deleteShareLink(linkId: Data)throws   {try rustCallWithError(FfiConver
 }
 }
     
+    /**
+     * Read a join request on the approving device, to show what it would add.
+     */
+open func describeJoinRequest(request: String)throws  -> JoinRequestInfo  {
+    return try  FfiConverterTypeJoinRequestInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_describe_join_request(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(request),uniffiCallStatus
+    )
+})
+}
+    
 open func deviceInfo() -> DeviceInfo  {
     return try!  FfiConverterTypeDeviceInfo_lift(try! rustCall() {
         uniffiCallStatus in
@@ -1552,6 +1645,36 @@ open func getEntitlement(accountId: String)throws  -> EntitlementInfo?  {
     uniffi_sharely_ffi_fn_method_sharelyclient_get_entitlement(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(accountId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Step 3, on the new device once its request was approved: fetch the
+     * account's chain, which must list this device, and join the account.
+     */
+open func joinAccount(userId: Data)throws  -> AccountInfo  {
+    return try  FfiConverterTypeAccountInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_join_account(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(userId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Step 1 of adding this device to an existing account: a request to carry to
+     * a device already in the account (as a QR code, or pasted). `user_id` is the
+     * account's id, shown on that device. Show `device_info().fingerprint` next to
+     * it so the user can compare.
+     */
+open func joinRequest(userId: Data)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_join_request(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(userId),uniffiCallStatus
     )
 })
 }
@@ -1737,6 +1860,21 @@ open func putFolderFiles(docId: Data, files: [FolderFile])throws   {try rustCall
 }
 }
     
+    /**
+     * Wait up to `wait_seconds` (at most 20) for a clipboard item from another of
+     * the account's devices, and apply it. `None` when sync is off or nothing new
+     * arrived; call again in a loop while the app is in the foreground.
+     */
+open func receiveClipboard(waitSeconds: UInt64)throws  -> ClipboardClip?  {
+    return try  FfiConverterOptionTypeClipboardClip.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_receive_clipboard(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(waitSeconds),uniffiCallStatus
+    )
+})
+}
+    
 open func receiveFile(outputDirectory: String, deviceId: Data)throws  -> ShareSummary  {
     return try  FfiConverterTypeShareSummary_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
@@ -1874,6 +2012,21 @@ open func sealClipboard(mime: String, data: Data)throws  -> Data  {
     return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
     uniffi_sharely_ffi_fn_method_sharelyclient_seal_clipboard(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(mime),
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Encrypt a copied item and send it to the account's other devices through
+     * the server. Returns its server sequence. Fails when clipboard sync is off.
+     */
+open func sendClipboard(mime: String, data: Data)throws  -> UInt64  {
+    return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_send_clipboard(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(mime),
         FfiConverterData.lower(data),uniffiCallStatus
@@ -2041,6 +2194,22 @@ open func syncCursor()throws  -> UInt64  {
         uniffiCallStatus in
     uniffi_sharely_ffi_fn_method_sharelyclient_sync_cursor(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Post this device's document edits, then wait up to `wait_seconds` (at most
+     * 20; none if anything was posted) for edits from other devices and apply
+     * them. Call after local edits, on a `sync_doc` push, and in a loop while a
+     * document is open.
+     */
+open func syncDocuments(waitSeconds: UInt64)throws  -> DocumentSyncReport  {
+    return try  FfiConverterTypeDocumentSyncReport_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_sync_documents(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(waitSeconds),uniffiCallStatus
     )
 })
 }
@@ -2638,6 +2807,95 @@ public func FfiConverterTypeDocumentSummary_lift(_ buf: RustBuffer) throws -> Do
 }
 
 
+/**
+ * What one `sync_documents` call did.
+ */
+public struct DocumentSyncReport: Equatable, Hashable {
+    /**
+     * Ops this device posted.
+     */
+    public var posted: UInt32
+    /**
+     * Ops from other devices applied here.
+     */
+    public var applied: UInt32
+    /**
+     * Ops that could not be used; their documents recover at the next snapshot.
+     */
+    public var skipped: [SkippedOp]
+    /**
+     * Documents that changed here; refresh any open view of them.
+     */
+    public var changedDocIds: [Data]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Ops this device posted.
+         */posted: UInt32, 
+        /**
+         * Ops from other devices applied here.
+         */applied: UInt32, 
+        /**
+         * Ops that could not be used; their documents recover at the next snapshot.
+         */skipped: [SkippedOp], 
+        /**
+         * Documents that changed here; refresh any open view of them.
+         */changedDocIds: [Data]) {
+        self.posted = posted
+        self.applied = applied
+        self.skipped = skipped
+        self.changedDocIds = changedDocIds
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DocumentSyncReport: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDocumentSyncReport: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DocumentSyncReport {
+        return
+            try DocumentSyncReport(
+                posted: FfiConverterUInt32.read(from: &buf), 
+                applied: FfiConverterUInt32.read(from: &buf), 
+                skipped: FfiConverterSequenceTypeSkippedOp.read(from: &buf), 
+                changedDocIds: FfiConverterSequenceData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DocumentSyncReport, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.posted, into: &buf)
+        FfiConverterUInt32.write(value.applied, into: &buf)
+        FfiConverterSequenceTypeSkippedOp.write(value.skipped, into: &buf)
+        FfiConverterSequenceData.write(value.changedDocIds, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDocumentSyncReport_lift(_ buf: RustBuffer) throws -> DocumentSyncReport {
+    return try FfiConverterTypeDocumentSyncReport.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDocumentSyncReport_lower(_ value: DocumentSyncReport) -> RustBuffer {
+    return FfiConverterTypeDocumentSyncReport.lower(value)
+}
+
+
 public struct EntitlementInfo: Equatable, Hashable {
     public var planId: String
     public var mailboxShareBytes: UInt64
@@ -2800,6 +3058,78 @@ public func FfiConverterTypeFolderFile_lift(_ buf: RustBuffer) throws -> FolderF
 #endif
 @Sendable public func FfiConverterTypeFolderFile_lower(_ value: FolderFile) -> RustBuffer {
     return FfiConverterTypeFolderFile.lower(value)
+}
+
+
+/**
+ * The device a join request is for. Show its name and fingerprint, and approve
+ * only if the fingerprint matches the one on the new device's screen.
+ */
+public struct JoinRequestInfo: Equatable, Hashable {
+    public var deviceId: Data
+    public var name: String
+    public var fingerprint: String
+    /**
+     * The account it asks to join.
+     */
+    public var userId: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(deviceId: Data, name: String, fingerprint: String, 
+        /**
+         * The account it asks to join.
+         */userId: Data) {
+        self.deviceId = deviceId
+        self.name = name
+        self.fingerprint = fingerprint
+        self.userId = userId
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension JoinRequestInfo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeJoinRequestInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> JoinRequestInfo {
+        return
+            try JoinRequestInfo(
+                deviceId: FfiConverterData.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                fingerprint: FfiConverterString.read(from: &buf), 
+                userId: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: JoinRequestInfo, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.deviceId, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.fingerprint, into: &buf)
+        FfiConverterData.write(value.userId, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeJoinRequestInfo_lift(_ buf: RustBuffer) throws -> JoinRequestInfo {
+    return try FfiConverterTypeJoinRequestInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeJoinRequestInfo_lower(_ value: JoinRequestInfo) -> RustBuffer {
+    return FfiConverterTypeJoinRequestInfo.lower(value)
 }
 
 
@@ -3562,6 +3892,60 @@ public func FfiConverterTypeShareSummary_lift(_ buf: RustBuffer) throws -> Share
 #endif
 @Sendable public func FfiConverterTypeShareSummary_lower(_ value: ShareSummary) -> RustBuffer {
     return FfiConverterTypeShareSummary.lower(value)
+}
+
+
+public struct SkippedOp: Equatable, Hashable {
+    public var docId: Data
+    public var reason: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(docId: Data, reason: String) {
+        self.docId = docId
+        self.reason = reason
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SkippedOp: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSkippedOp: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SkippedOp {
+        return
+            try SkippedOp(
+                docId: FfiConverterData.read(from: &buf), 
+                reason: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SkippedOp, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.docId, into: &buf)
+        FfiConverterString.write(value.reason, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSkippedOp_lift(_ buf: RustBuffer) throws -> SkippedOp {
+    return try FfiConverterTypeSkippedOp.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeSkippedOp_lower(_ value: SkippedOp) -> RustBuffer {
+    return FfiConverterTypeSkippedOp.lower(value)
 }
 
 
@@ -4394,6 +4778,31 @@ fileprivate struct FfiConverterSequenceTypeShareLinkInfo: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeSkippedOp: FfiConverterRustBuffer {
+    typealias SwiftType = [SkippedOp]
+
+    public static func write(_ value: [SkippedOp], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSkippedOp.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SkippedOp] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SkippedOp]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSkippedOp.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeSyncOpUpload: FfiConverterRustBuffer {
     typealias SwiftType = [SyncOpUpload]
 
@@ -4446,10 +4855,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_add_contact() != 3212) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_approve_device() != 30106) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_cache_entitlement() != 26062) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_checkout_url() != 47637) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_clear_server_clipboard() != 11644) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_clipboard_last_seq() != 54657) {
@@ -4491,6 +4906,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_delete_share_link() != 8270) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_describe_join_request() != 51471) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_device_info() != 63685) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4507,6 +4925,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_get_entitlement() != 59537) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_join_account() != 38104) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_join_request() != 55326) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_link_layout() != 51402) {
@@ -4554,6 +4978,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_put_folder_files() != 24512) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_clipboard() != 24798) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file() != 41032) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4585,6 +5012,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_seal_clipboard() != 52008) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_clipboard() != 14118) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_file() != 45485) {
@@ -4621,6 +5051,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_sync_cursor() != 22478) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_sync_documents() != 44444) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_verify_contact() != 53965) {

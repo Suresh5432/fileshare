@@ -138,6 +138,36 @@ pub enum SyncOpResult {
     },
 }
 
+/// The device a join request is for. Show its name and fingerprint, and approve
+/// only if the fingerprint matches the one on the new device's screen.
+#[derive(Debug, uniffi::Record)]
+pub struct JoinRequestInfo {
+    pub device_id: Vec<u8>,
+    pub name: String,
+    pub fingerprint: String,
+    /// The account it asks to join.
+    pub user_id: Vec<u8>,
+}
+
+/// What one `sync_documents` call did.
+#[derive(Debug, uniffi::Record)]
+pub struct DocumentSyncReport {
+    /// Ops this device posted.
+    pub posted: u32,
+    /// Ops from other devices applied here.
+    pub applied: u32,
+    /// Ops that could not be used; their documents recover at the next snapshot.
+    pub skipped: Vec<SkippedOp>,
+    /// Documents that changed here; refresh any open view of them.
+    pub changed_doc_ids: Vec<Vec<u8>>,
+}
+
+#[derive(Debug, uniffi::Record)]
+pub struct SkippedOp {
+    pub doc_id: Vec<u8>,
+    pub reason: String,
+}
+
 /// A share link as its owner sees it.
 #[derive(Debug, uniffi::Record)]
 pub struct ShareLinkInfo {
@@ -377,6 +407,75 @@ impl SharelyClient {
         let server = self.server()?;
         let user_id = self.own_user_id()?;
         let (chain, _) = server.fetch_chain(&user_id).map_err(network_error)?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        let set = engine
+            .set_own_chain(&self.device.keys, &chain)
+            .map_err(operation_error)?;
+        Ok(account_info(&set, &self.device))
+    }
+
+    /// Step 1 of adding this device to an existing account: a request to carry to
+    /// a device already in the account (as a QR code, or pasted). `user_id` is the
+    /// account's id, shown on that device. Show `device_info().fingerprint` next to
+    /// it so the user can compare.
+    pub fn join_request(&self, user_id: Vec<u8>) -> Result<String, SharelyError> {
+        let user_id: [u8; 32] = user_id
+            .try_into()
+            .map_err(|_| SharelyError::Operation("user id must be 32 bytes".into()))?;
+        sharely_core::account::join_request(&self.device.keys, &self.device.name, &user_id)
+            .map_err(operation_error)
+    }
+
+    /// Read a join request on the approving device, to show what it would add.
+    pub fn describe_join_request(&self, request: String) -> Result<JoinRequestInfo, SharelyError> {
+        let (user_id, device, _) =
+            sharely_core::account::read_join_request(&request).map_err(operation_error)?;
+        Ok(JoinRequestInfo {
+            fingerprint: sharely_core::account::device_fingerprint(&device),
+            device_id: device.device_id.to_vec(),
+            name: device.name,
+            user_id: user_id.to_vec(),
+        })
+    }
+
+    /// Step 2, on a device already in the account: add the requesting device to
+    /// the account's chain and upload it. Approve only after the user compared
+    /// fingerprints. Documents are re-sent as snapshots the new device can read.
+    pub fn approve_device(&self, request: String) -> Result<AccountInfo, SharelyError> {
+        let server = self.server()?;
+        let user_id = self.own_user_id()?;
+        // Pick up devices added elsewhere first, so the new chain extends the
+        // server's.
+        self.refresh_account()?;
+        let (chain, _) = self
+            .engine
+            .lock()
+            .map_err(operation_error)?
+            .approve_join(&self.device.keys, &request, unix_now())
+            .map_err(operation_error)?;
+        server
+            .update_chain(&user_id, &chain)
+            .map_err(network_error)?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        let set = engine
+            .set_own_chain(&self.device.keys, &chain)
+            .map_err(operation_error)?;
+        Ok(account_info(&set, &self.device))
+    }
+
+    /// Step 3, on the new device once its request was approved: fetch the
+    /// account's chain, which must list this device, and join the account.
+    pub fn join_account(&self, user_id: Vec<u8>) -> Result<AccountInfo, SharelyError> {
+        let user_id: [u8; 32] = user_id
+            .try_into()
+            .map_err(|_| SharelyError::Operation("user id must be 32 bytes".into()))?;
+        let server = self.server()?;
+        let (chain, set) = server.fetch_chain(&user_id).map_err(network_error)?;
+        if !set.is_active(&self.device.keys.public().device_id()) {
+            return Err(SharelyError::Operation(
+                "this device has not been approved yet".into(),
+            ));
+        }
         let engine = self.engine.lock().map_err(operation_error)?;
         let set = engine
             .set_own_chain(&self.device.keys, &chain)
@@ -924,6 +1023,89 @@ impl SharelyClient {
             created_at: clip.created_at,
             seq: clip.seq,
         }))
+    }
+
+    /// Encrypt a copied item and send it to the account's other devices through
+    /// the server. Returns its server sequence. Fails when clipboard sync is off.
+    pub fn send_clipboard(&self, mime: String, data: Vec<u8>) -> Result<u64, SharelyError> {
+        let server = self.server()?;
+        sharely_core::remote::send_clip(
+            || self.engine_guard(),
+            &self.device.keys,
+            &RemoteSync {
+                client: self,
+                server: &server,
+            },
+            &mime,
+            &data,
+        )
+        .map_err(engine_error)
+    }
+
+    /// Wait up to `wait_seconds` (at most 20) for a clipboard item from another of
+    /// the account's devices, and apply it. `None` when sync is off or nothing new
+    /// arrived; call again in a loop while the app is in the foreground.
+    pub fn receive_clipboard(
+        &self,
+        wait_seconds: u64,
+    ) -> Result<Option<ClipboardClip>, SharelyError> {
+        let server = self.server()?;
+        let clip = sharely_core::remote::receive_clip(
+            || self.engine_guard(),
+            &self.device.keys,
+            &RemoteSync {
+                client: self,
+                server: &server,
+            },
+            wait_seconds,
+        )
+        .map_err(engine_error)?;
+        Ok(clip.map(|clip| ClipboardClip {
+            mime: clip.mime,
+            data: clip.data.to_vec(),
+            sender_device_id: clip.sender.to_vec(),
+            created_at: clip.created_at,
+            seq: clip.seq,
+        }))
+    }
+
+    /// Remove the account's clipboard item from the server, for example when the
+    /// user turns clipboard sync off.
+    pub fn clear_server_clipboard(&self) -> Result<(), SharelyError> {
+        self.server()?
+            .clear_clipboard(&self.device.keys)
+            .map_err(network_error)
+    }
+
+    /// Post this device's document edits, then wait up to `wait_seconds` (at most
+    /// 20; none if anything was posted) for edits from other devices and apply
+    /// them. Call after local edits, on a `sync_doc` push, and in a loop while a
+    /// document is open.
+    pub fn sync_documents(&self, wait_seconds: u64) -> Result<DocumentSyncReport, SharelyError> {
+        let server = self.server()?;
+        let report = sharely_core::remote::sync_documents(
+            || self.engine_guard(),
+            &self.device.keys,
+            &RemoteSync {
+                client: self,
+                server: &server,
+            },
+            wait_seconds,
+        )
+        .map_err(engine_error)?;
+        Ok(DocumentSyncReport {
+            posted: report.posted,
+            applied: report.applied,
+            skipped: report
+                .skipped
+                .into_iter()
+                .map(|(doc_id, reason)| SkippedOp {
+                    doc_id: doc_id.to_vec(),
+                    reason,
+                })
+                .collect(),
+            changed_doc_ids: report.changed.iter().map(|id| id.to_vec()).collect(),
+        })
     }
 
     /// Create a synced note; returns its document id.
@@ -1568,7 +1750,61 @@ fn chain_error(error: anyhow::Error) -> SharelyError {
     }
 }
 
+/// `SyncServer` over the HTTP client, for `sharely_core::remote`.
+struct RemoteSync<'a> {
+    client: &'a SharelyClient,
+    server: &'a sharely_net::ServerClient,
+}
+
+impl sharely_core::remote::SyncServer for RemoteSync<'_> {
+    fn post_clip(&self, item: &[u8]) -> anyhow::Result<u64> {
+        Ok(self.server.post_clipboard(&self.client.device.keys, item)?)
+    }
+
+    fn poll_clip(&self, after: u64, wait: u64) -> anyhow::Result<Option<(u64, Vec<u8>)>> {
+        Ok(self
+            .server
+            .poll_clipboard(&self.client.device.keys, after, wait)?)
+    }
+
+    fn post_op(
+        &self,
+        doc_id: &[u8; 16],
+        item: &[u8],
+        snapshot_through: Option<u64>,
+    ) -> anyhow::Result<u64> {
+        Ok(self
+            .server
+            .post_sync_op(&self.client.device.keys, doc_id, item, snapshot_through)?)
+    }
+
+    fn changes(&self, after: u64, wait: u64) -> anyhow::Result<(Vec<[u8; 16]>, u64)> {
+        Ok(self
+            .server
+            .sync_changes(&self.client.device.keys, after, wait)?)
+    }
+
+    fn ops(&self, doc_id: &[u8; 16], after: u64) -> anyhow::Result<sharely_core::remote::OpPage> {
+        Ok(self
+            .server
+            .sync_ops(&self.client.device.keys, doc_id, after)?)
+    }
+
+    fn refresh_chain(&self) -> anyhow::Result<()> {
+        self.client
+            .refresh_account()
+            .map(|_| ())
+            .map_err(|error| anyhow::anyhow!(error.to_string()))
+    }
+}
+
 impl SharelyClient {
+    fn engine_guard(&self) -> anyhow::Result<std::sync::MutexGuard<'_, ShareEngine>> {
+        self.engine
+            .lock()
+            .map_err(|_| anyhow::anyhow!("engine lock poisoned"))
+    }
+
     fn server(&self) -> Result<Arc<sharely_net::ServerClient>, SharelyError> {
         self.server
             .lock()

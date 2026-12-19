@@ -340,6 +340,18 @@ impl ServerClient {
         token: Option<&str>,
         body: Body,
     ) -> Result<Vec<u8>> {
+        self.exchange_reply(method, path, token, body)
+            .map(|reply| reply.body)
+    }
+
+    /// `exchange`, keeping the status and the clipboard sequence header.
+    fn exchange_reply(
+        &self,
+        method: &str,
+        path: &str,
+        token: Option<&str>,
+        body: Body,
+    ) -> Result<Reply> {
         let url = format!("{}{path}", self.base);
         let transport = |error: ureq::Error| NetError::Transport(error.to_string());
         let bearer = token.map(|token| format!("Bearer {token}"));
@@ -376,6 +388,11 @@ impl ServerClient {
             _ => return Err(NetError::Protocol("unsupported request".into())),
         };
         let status = response.status().as_u16();
+        let clipboard_seq = response
+            .headers()
+            .get(CLIPBOARD_SEQ_HEADER)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
         let bytes = response
             .body_mut()
             .with_config()
@@ -389,7 +406,11 @@ impl ServerClient {
                 .unwrap_or_else(|| "no detail".into());
             return Err(NetError::Api { status, message });
         }
-        Ok(bytes)
+        Ok(Reply {
+            status,
+            clipboard_seq,
+            body: bytes,
+        })
     }
 
     /// `exchange` as the signed-in device, signing in again once on a 401.
@@ -400,11 +421,22 @@ impl ServerClient {
         path: &str,
         body: Body,
     ) -> Result<Vec<u8>> {
+        self.authorized_reply(keys, method, path, body)
+            .map(|reply| reply.body)
+    }
+
+    fn authorized_reply(
+        &self,
+        keys: &DeviceKeys,
+        method: &str,
+        path: &str,
+        body: Body,
+    ) -> Result<Reply> {
         let token = self.token(keys)?;
-        match self.exchange(method, path, Some(&token), body) {
+        match self.exchange_reply(method, path, Some(&token), body) {
             Err(error) if error.status() == Some(401) => {
                 let token = self.new_session(keys)?;
-                self.exchange(method, path, Some(&token), body)
+                self.exchange_reply(method, path, Some(&token), body)
             }
             other => other,
         }
@@ -604,6 +636,153 @@ impl ServerClient {
         .map(|_| ())
     }
 
+    // --- Clipboard ----------------------------------------------------------------
+
+    /// `POST /v1/clipboard`: an item sealed by `ShareEngine::seal_clip`. Returns
+    /// its sequence.
+    pub fn post_clipboard(&self, keys: &DeviceKeys, item: &[u8]) -> Result<u64> {
+        let reply = self.authorized_exchange(keys, "POST", "/v1/clipboard", Body::Bytes(item))?;
+        sequence(&reply)
+    }
+
+    /// `GET /v1/clipboard?after=&wait=`: the newest item for this device newer than
+    /// `after`, as `(seq, item)`, waiting up to `wait_seconds` (at most
+    /// `MAX_WAIT_SECONDS`) for one.
+    pub fn poll_clipboard(
+        &self,
+        keys: &DeviceKeys,
+        after: u64,
+        wait_seconds: u64,
+    ) -> Result<Option<(u64, Vec<u8>)>> {
+        let reply = self.authorized_reply(
+            keys,
+            "GET",
+            &format!(
+                "/v1/clipboard?after={after}&wait={}",
+                wait_seconds.min(MAX_WAIT_SECONDS)
+            ),
+            Body::None,
+        )?;
+        if reply.status == 204 {
+            return Ok(None);
+        }
+        let seq = reply
+            .clipboard_seq
+            .and_then(|seq| seq.parse().ok())
+            .ok_or_else(|| NetError::Protocol("clipboard item has no sequence".into()))?;
+        Ok(Some((seq, reply.body)))
+    }
+
+    /// `DELETE /v1/clipboard`: drop the account's item from the server.
+    pub fn clear_clipboard(&self, keys: &DeviceKeys) -> Result<()> {
+        self.authorized_exchange(keys, "DELETE", "/v1/clipboard", Body::None)
+            .map(|_| ())
+    }
+
+    // --- Synced documents ------------------------------------------------------------
+
+    /// `POST /v1/sync/docs/{id}/ops`: an op queued by the engine. A snapshot passes
+    /// the sequence it replaces. Returns the op's sequence.
+    pub fn post_sync_op(
+        &self,
+        keys: &DeviceKeys,
+        doc_id: &[u8; 16],
+        item: &[u8],
+        snapshot_through: Option<u64>,
+    ) -> Result<u64> {
+        let query =
+            snapshot_through.map_or_else(String::new, |seq| format!("?snapshot_through={seq}"));
+        let reply = self.authorized_exchange(
+            keys,
+            "POST",
+            &format!("/v1/sync/docs/{}/ops{query}", hex(doc_id)),
+            Body::Bytes(item),
+        )?;
+        sequence(&reply)
+    }
+
+    /// `GET /v1/sync/docs/{id}/ops?after=`: one page of ops in order, and whether
+    /// more follow.
+    pub fn sync_ops(&self, keys: &DeviceKeys, doc_id: &[u8; 16], after: u64) -> Result<OpPage> {
+        #[derive(Deserialize)]
+        struct Op {
+            seq: i64,
+            op: String,
+        }
+        #[derive(Deserialize)]
+        struct Page {
+            ops: Vec<Op>,
+            more: bool,
+        }
+        let page: Page = self.authorized(
+            keys,
+            "GET",
+            &format!("/v1/sync/docs/{}/ops?after={after}&limit=200", hex(doc_id)),
+            None,
+        )?;
+        let ops = page
+            .ops
+            .into_iter()
+            .map(|op| {
+                let seq = u64::try_from(op.seq)
+                    .map_err(|_| NetError::Protocol("negative op sequence".into()))?;
+                let bytes = unhex(&op.op).ok_or_else(|| NetError::Protocol("invalid op".into()))?;
+                Ok((seq, bytes))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        Ok((ops, page.more))
+    }
+
+    /// `GET /v1/sync/changes?after=&wait=`: documents with ops newer than `after`
+    /// and the cursor to pass next, waiting up to `wait_seconds` (at most
+    /// `MAX_WAIT_SECONDS`) when nothing changed.
+    pub fn sync_changes(
+        &self,
+        keys: &DeviceKeys,
+        after: u64,
+        wait_seconds: u64,
+    ) -> Result<(Vec<[u8; 16]>, u64)> {
+        #[derive(Deserialize)]
+        struct Doc {
+            doc_id: String,
+        }
+        #[derive(Deserialize)]
+        struct Changes {
+            docs: Vec<Doc>,
+            cursor: i64,
+        }
+        let changes: Changes = self.authorized(
+            keys,
+            "GET",
+            &format!(
+                "/v1/sync/changes?after={after}&wait={}",
+                wait_seconds.min(MAX_WAIT_SECONDS)
+            ),
+            None,
+        )?;
+        let docs = changes
+            .docs
+            .iter()
+            .map(|doc| {
+                unhex_array(&doc.doc_id).ok_or_else(|| NetError::Protocol("invalid doc_id".into()))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let cursor = u64::try_from(changes.cursor)
+            .map_err(|_| NetError::Protocol("negative sync cursor".into()))?;
+        Ok((docs, cursor))
+    }
+
+    /// `DELETE /v1/sync/docs/{id}`: free a deleted document's ops on the server.
+    pub fn delete_sync_doc(&self, keys: &DeviceKeys, doc_id: &[u8; 16]) -> Result<()> {
+        self.authorized_exchange(
+            keys,
+            "DELETE",
+            &format!("/v1/sync/docs/{}", hex(doc_id)),
+            Body::None,
+        )
+        .map(|_| ())
+    }
+
     /// `GET /v1/public/links/{id}`: a live link's layout. No login needed.
     pub fn public_link(&self, link_id: &[u8; 16]) -> Result<PublicLink> {
         let record: PublicLinkRecord = self.request(
@@ -772,6 +951,30 @@ struct EntitlementRecord {
     limits: Value,
     #[serde(default)]
     valid_until_unix: Option<i64>,
+}
+
+/// One page of a document's ops as `(seq, item)`, and whether more follow.
+pub type OpPage = (Vec<(u64, Vec<u8>)>, bool);
+
+/// Longest long poll a client asks for; below the request timeout.
+pub const MAX_WAIT_SECONDS: u64 = 20;
+const CLIPBOARD_SEQ_HEADER: &str = "sharely-clipboard-seq";
+
+struct Reply {
+    status: u16,
+    clipboard_seq: Option<String>,
+    body: Vec<u8>,
+}
+
+/// The `{"seq": N}` the server returns for a posted clipboard item or op.
+fn sequence(body: &[u8]) -> Result<u64> {
+    #[derive(Deserialize)]
+    struct Posted {
+        seq: i64,
+    }
+    let posted: Posted = serde_json::from_slice(body)
+        .map_err(|error| NetError::Protocol(format!("unexpected response: {error}")))?;
+    u64::try_from(posted.seq).map_err(|_| NetError::Protocol("negative sequence".into()))
 }
 
 fn chain_body(chain: &[ChainEntry]) -> Result<Value> {

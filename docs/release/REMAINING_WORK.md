@@ -23,7 +23,7 @@ were not run as part of the audit.
 
 `crates/net` (`sharely-net`) is the client side of the server API: a blocking HTTP
 client with challenge-response sign-in. Accounts, sign-in, entitlements, the
-mailbox and share links are wired through to the UniFFI facade and the CLI and tested against the
+mailbox, share links, clipboard and document sync, and device pairing are wired through to the UniFFI facade and the CLI and tested against the
 real server and PostgreSQL. The rest of the server API has no client yet, and no app
 screen calls any of it.
 
@@ -43,7 +43,15 @@ screen calls any of it.
       `list_share_links`, `delete_share_link`, and `open_share_link` to download a
       link inside the app; `sharely link create|list|delete|open`. A CLI-made link
       was opened and decrypted by the web page in a browser.
-- [ ] Clipboard sync and document sync against the server (`/v1/sync/...`).
+- [x] Clipboard sync and document sync against the server (`/v1/clipboard`,
+      `/v1/sync/...`): `send_clipboard`, `receive_clipboard` (long poll),
+      `sync_documents`; `sharely clipboard ...` and `sharely docs ...`. An item from
+      a device not yet in the cached chain refreshes the chain once; one from a
+      revoked device is skipped so it cannot stall sync.
+- [x] Adding a device to an account from the clients: `join_request`,
+      `describe_join_request` (fingerprint to compare), `approve_device`,
+      `join_account`; `sharely account join-request|approve|join`.
+- [ ] Device revocation from the clients (the chain supports it; no client call yet).
 - [x] Entitlement fetch from `/billing/entitlement` instead of the local cache only
       (`fetch_entitlement`).
 - [ ] Expose the remaining endpoints through the UniFFI facade. The Kotlin and Swift
@@ -66,7 +74,8 @@ screen calls any of it.
       apps currently store the device key seed unsealed (ADR 0003).
 - [ ] Contact, verification and contact-only transfer screens; `send_file` and
       `receive_file` trust whichever device answers (ADR 0009).
-- [ ] Device pairing flow (add a second device to an account) in the apps.
+- [ ] Device pairing screens in the apps (QR code for the join request; the facade
+      calls exist).
 
 ### 1.4 Payments
 

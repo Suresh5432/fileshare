@@ -396,3 +396,139 @@ fn a_share_link_opens_once_for_anyone_with_it() {
     );
     let _ = std::fs::remove_dir_all(&directory);
 }
+
+/// `joiner` asks to join `approver`'s account and is approved.
+fn pair(approver: &SharelyClient, joiner: &SharelyClient) {
+    let user_id = approver.own_account().unwrap().unwrap().user_id;
+    let request = joiner.join_request(user_id.clone()).unwrap();
+    // Not approved yet.
+    assert!(joiner.join_account(user_id.clone()).is_err());
+    let shown = approver.describe_join_request(request.clone()).unwrap();
+    assert_eq!(shown.fingerprint, joiner.device_info().fingerprint);
+    assert_eq!(shown.user_id, user_id);
+    approver.approve_device(request.clone()).unwrap();
+    // The same request cannot add the device twice.
+    assert!(approver.approve_device(request).is_err());
+    let joined = joiner.join_account(user_id.clone()).unwrap();
+    assert_eq!(joined.user_id, user_id);
+}
+
+#[test]
+fn paired_devices_sync_clipboard_and_notes() {
+    let Some((_runtime, url)) = start_server() else {
+        return;
+    };
+    let phone = registered("sync-phone", &url);
+    let laptop = SharelyClient::new(database("sync-laptop")).unwrap();
+    laptop.connect_server(url.clone()).unwrap();
+
+    // A request for one account cannot be approved by another.
+    let stranger = registered("sync-stranger", &url);
+    let user_id = phone.own_account().unwrap().unwrap().user_id;
+    let request = laptop.join_request(user_id).unwrap();
+    assert!(stranger.approve_device(request).is_err());
+    assert!(
+        stranger
+            .approve_device("sharely-join:garbage".into())
+            .is_err()
+    );
+
+    pair(&phone, &laptop);
+    assert_eq!(phone.own_account().unwrap().unwrap().devices.len(), 2);
+
+    // Clipboard: off by default, so nothing is sent or applied.
+    assert!(
+        phone
+            .send_clipboard("text/plain".into(), b"x".to_vec())
+            .is_err()
+    );
+    assert_eq!(laptop.receive_clipboard(0).unwrap().map(|c| c.data), None);
+    phone.set_clipboard_sync(true).unwrap();
+    laptop.set_clipboard_sync(true).unwrap();
+    phone
+        .send_clipboard("text/plain".into(), b"first".to_vec())
+        .unwrap();
+    phone
+        .send_clipboard("text/plain".into(), b"second".to_vec())
+        .unwrap();
+    let clip = laptop.receive_clipboard(0).unwrap().expect("a clip");
+    assert_eq!(clip.data, b"second", "only the newest item is delivered");
+    assert_eq!(clip.mime, "text/plain");
+    assert_eq!(laptop.receive_clipboard(0).unwrap().map(|c| c.data), None);
+    // The sender does not get its own item back.
+    assert_eq!(phone.receive_clipboard(0).unwrap().map(|c| c.data), None);
+
+    // A long poll returns as soon as an item arrives.
+    let started = std::time::Instant::now();
+    std::thread::scope(|scope| {
+        let waiter = scope.spawn(|| laptop.receive_clipboard(15).unwrap());
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        phone
+            .send_clipboard("text/plain".into(), b"third".to_vec())
+            .unwrap();
+        assert_eq!(waiter.join().unwrap().unwrap().data, b"third");
+    });
+    assert!(started.elapsed() < std::time::Duration::from_secs(10));
+    laptop.clear_server_clipboard().unwrap();
+
+    // Notes: created on the phone, edited on both, merged.
+    let note = phone.create_note("Groceries".into()).unwrap();
+    phone.set_note_text(note.clone(), "milk\n".into()).unwrap();
+    let report = phone.sync_documents(0).unwrap();
+    assert_eq!(report.posted, 2);
+    let report = laptop.sync_documents(0).unwrap();
+    assert!(report.applied >= 2, "{report:?}");
+    assert!(report.skipped.is_empty(), "{report:?}");
+    assert_eq!(report.changed_doc_ids, vec![note.clone()]);
+    assert_eq!(laptop.note_text(note.clone()).unwrap(), "milk\n");
+    let titles: Vec<String> = laptop
+        .list_documents()
+        .unwrap()
+        .into_iter()
+        .map(|d| d.title)
+        .collect();
+    assert_eq!(titles, vec!["Groceries".to_string()]);
+
+    // Concurrent edits on both devices merge.
+    laptop
+        .splice_note(note.clone(), 5, 0, "eggs\n".into())
+        .unwrap();
+    phone
+        .splice_note(note.clone(), 0, 0, "bread\n".into())
+        .unwrap();
+    laptop.sync_documents(0).unwrap();
+    phone.sync_documents(0).unwrap();
+    laptop.sync_documents(0).unwrap();
+    let merged = phone.note_text(note.clone()).unwrap();
+    assert_eq!(merged, laptop.note_text(note.clone()).unwrap());
+    assert_eq!(merged, "bread\nmilk\neggs\n");
+    // Nothing left: a sync with nothing to do returns empty.
+    let idle = phone.sync_documents(0).unwrap();
+    assert_eq!((idle.posted, idle.applied), (0, 0));
+
+    // A third device added by the laptop: the phone learns of it from its ops,
+    // refreshing its chain on the way, and the tablet reads the existing note
+    // from the snapshot the laptop sent when adding it.
+    let tablet = SharelyClient::new(database("sync-tablet")).unwrap();
+    tablet.connect_server(url.clone()).unwrap();
+    pair(&laptop, &tablet);
+    laptop.sync_documents(0).unwrap();
+    tablet.sync_documents(0).unwrap();
+    assert_eq!(
+        tablet.note_text(note.clone()).unwrap(),
+        "bread\nmilk\neggs\n"
+    );
+    tablet.set_note_text(note.clone(), "done".into()).unwrap();
+    tablet.sync_documents(0).unwrap();
+    assert_eq!(phone.own_account().unwrap().unwrap().devices.len(), 2);
+    let report = phone.sync_documents(0).unwrap();
+    assert!(report.skipped.is_empty(), "{report:?}");
+    assert_eq!(phone.note_text(note.clone()).unwrap(), "done");
+    assert_eq!(phone.own_account().unwrap().unwrap().devices.len(), 3);
+
+    // Deleting a note removes it everywhere.
+    phone.delete_document(note).unwrap();
+    phone.sync_documents(0).unwrap();
+    laptop.sync_documents(0).unwrap();
+    assert!(laptop.list_documents().unwrap().is_empty());
+}

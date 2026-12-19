@@ -72,6 +72,24 @@ enum Command {
         #[arg(long, default_value = "sharely.sqlite", global = true)]
         database: PathBuf,
     },
+    /// Clipboard sync with the account's other devices.
+    Clipboard {
+        #[command(subcommand)]
+        command: ClipboardCommand,
+        #[arg(long, global = true)]
+        server: Option<String>,
+        #[arg(long, default_value = "sharely.sqlite", global = true)]
+        database: PathBuf,
+    },
+    /// Notes synced across the account's devices.
+    Docs {
+        #[command(subcommand)]
+        command: DocsCommand,
+        #[arg(long, global = true)]
+        server: Option<String>,
+        #[arg(long, default_value = "sharely.sqlite", global = true)]
+        database: PathBuf,
+    },
     /// Share links: a file anyone with the link can download in a browser.
     Link {
         #[command(subcommand)]
@@ -173,6 +191,68 @@ enum AccountCommand {
     Create,
     /// Sign in, refresh the device list from the server and print the plan.
     Show,
+    /// On a new device: print a request to join the account `user_id`. Carry it
+    /// to a device already in the account and run `account approve` there.
+    JoinRequest {
+        #[arg(long)]
+        user_id: String,
+    },
+    /// On a device in the account: add the device a join request is for.
+    Approve {
+        request: String,
+        /// Skip the fingerprint confirmation.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// On the new device, after approval: join the account.
+    Join {
+        #[arg(long)]
+        user_id: String,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum ClipboardCommand {
+    /// Turn clipboard sync on for this device.
+    On,
+    /// Turn it off.
+    Off,
+    /// Send text (or a file's bytes) to the account's other devices.
+    Copy {
+        text: Option<String>,
+        #[arg(long, conflicts_with = "text")]
+        file: Option<PathBuf>,
+        #[arg(long, default_value = "text/plain")]
+        mime: String,
+    },
+    /// Print the newest item from another device, waiting up to `--wait` seconds.
+    Paste {
+        #[arg(long, default_value = "0")]
+        wait: u64,
+        /// Write the bytes here instead of printing them.
+        #[arg(long)]
+        output: Option<PathBuf>,
+    },
+    /// Remove the account's item from the server.
+    Clear,
+}
+
+#[derive(Debug, Subcommand)]
+enum DocsCommand {
+    /// List synced documents.
+    List,
+    /// Create a note; prints its id.
+    NewNote { title: String },
+    /// Print a note's text.
+    Show { doc_id: String },
+    /// Replace a note's text.
+    Write { doc_id: String, text: String },
+    /// Post this device's edits and apply other devices', waiting up to `--wait`
+    /// seconds for changes.
+    Sync {
+        #[arg(long, default_value = "0")]
+        wait: u64,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -285,6 +365,60 @@ fn main() -> Result<()> {
                     }
                 }
                 AccountCommand::Show => {}
+                AccountCommand::JoinRequest { user_id } => {
+                    let user_id: [u8; 32] = hex_decode(&user_id)?
+                        .try_into()
+                        .map_err(|_| anyhow::anyhow!("user id must be 64 hex characters"))?;
+                    println!("fingerprint={}", fingerprint(&me.keys.public()));
+                    println!(
+                        "{}",
+                        sharely_core::account::join_request(&me.keys, &me.name, &user_id)?
+                    );
+                    return Ok(());
+                }
+                AccountCommand::Approve { request, yes } => {
+                    let (_, device, _) = sharely_core::account::read_join_request(&request)?;
+                    println!(
+                        "device={} name={} fingerprint={}",
+                        hex(&device.device_id),
+                        device.name,
+                        sharely_core::account::device_fingerprint(&device)
+                    );
+                    if !yes {
+                        eprint!(
+                            "Add this device if the fingerprint matches its screen. Add? [y/N] "
+                        );
+                        let mut answer = String::new();
+                        std::io::stdin().read_line(&mut answer)?;
+                        if !answer.trim().eq_ignore_ascii_case("y") {
+                            bail!("not approved");
+                        }
+                    }
+                    let user_id = engine
+                        .own_devices()?
+                        .context("this device has no account")?
+                        .user_id;
+                    let (latest, _) = server.fetch_chain(&user_id)?;
+                    engine.set_own_chain(&me.keys, &latest)?;
+                    let now = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)?
+                        .as_secs();
+                    let (chain, _) = engine.approve_join(&me.keys, &request, now)?;
+                    server.update_chain(&user_id, &chain)?;
+                    engine.set_own_chain(&me.keys, &chain)?;
+                    println!("approved");
+                }
+                AccountCommand::Join { user_id } => {
+                    let user_id: [u8; 32] = hex_decode(&user_id)?
+                        .try_into()
+                        .map_err(|_| anyhow::anyhow!("user id must be 64 hex characters"))?;
+                    let (chain, set) = server.fetch_chain(&user_id)?;
+                    if !set.is_active(&me.keys.public().device_id()) {
+                        bail!("this device has not been approved yet");
+                    }
+                    engine.set_own_chain(&me.keys, &chain)?;
+                    println!("joined");
+                }
             }
             let user_id = engine
                 .own_devices()?
@@ -299,6 +433,137 @@ fn main() -> Result<()> {
                 println!("device={} name={}", hex(&device.device_id), device.name);
             }
             println!("plan={}", entitlement.plan_id);
+        }
+        Command::Clipboard {
+            command,
+            server,
+            database,
+        } => {
+            let engine = ShareEngine::open(&database)?;
+            let me = identity(&engine)?;
+            match command {
+                ClipboardCommand::On => {
+                    engine.set_clipboard_sync(true)?;
+                    println!("clipboard sync on");
+                    return Ok(());
+                }
+                ClipboardCommand::Off => {
+                    engine.set_clipboard_sync(false)?;
+                    println!("clipboard sync off");
+                    return Ok(());
+                }
+                _ => {}
+            }
+            let server = sharely_net::ServerClient::new(&server.context("--server is required")?)?;
+            let remote = CliSync {
+                server: &server,
+                engine: &engine,
+                keys: &me.keys,
+            };
+            match command {
+                ClipboardCommand::Copy { text, file, mime } => {
+                    let data = match (text, file) {
+                        (Some(text), None) => text.into_bytes(),
+                        (None, Some(file)) => std::fs::read(file)?,
+                        _ => bail!("give text or --file"),
+                    };
+                    let seq = sharely_core::remote::send_clip(
+                        || Ok(&engine),
+                        &me.keys,
+                        &remote,
+                        &mime,
+                        &data,
+                    )?;
+                    println!("sent seq={seq}");
+                }
+                ClipboardCommand::Paste { wait, output } => {
+                    match sharely_core::remote::receive_clip(
+                        || Ok(&engine),
+                        &me.keys,
+                        &remote,
+                        wait,
+                    )? {
+                        None => eprintln!("nothing new"),
+                        Some(clip) => match output {
+                            Some(path) => {
+                                std::fs::write(&path, &*clip.data)?;
+                                println!("saved={} mime={}", path.display(), clip.mime);
+                            }
+                            None if clip.mime.starts_with("text/") => {
+                                println!("{}", String::from_utf8_lossy(&clip.data))
+                            }
+                            None => bail!("{} item; use --output FILE", clip.mime),
+                        },
+                    }
+                }
+                ClipboardCommand::Clear => {
+                    server.clear_clipboard(&me.keys)?;
+                    println!("cleared");
+                }
+                ClipboardCommand::On | ClipboardCommand::Off => unreachable!("handled above"),
+            }
+        }
+        Command::Docs {
+            command,
+            server,
+            database,
+        } => {
+            let engine = ShareEngine::open(&database)?;
+            let me = identity(&engine)?;
+            let doc_id = |text: &str| -> Result<[u8; 16]> {
+                hex_decode(text)?
+                    .try_into()
+                    .map_err(|_| anyhow::anyhow!("document id must be 32 hex characters"))
+            };
+            match command {
+                DocsCommand::List => {
+                    for doc in engine.documents()? {
+                        println!(
+                            "doc_id={} kind={} title={}",
+                            hex(&doc.doc_id),
+                            doc.kind.map_or("pending", |kind| kind.as_str()),
+                            doc.title
+                        );
+                    }
+                }
+                DocsCommand::NewNote { title } => {
+                    let id = engine.create_document(
+                        &me.keys,
+                        sharely_core::documents::DocKind::Note,
+                        &title,
+                    )?;
+                    println!("{}", hex(&id));
+                }
+                DocsCommand::Show { doc_id: id } => {
+                    print!("{}", engine.document(&doc_id(&id)?)?.text()?);
+                }
+                DocsCommand::Write { doc_id: id, text } => {
+                    engine.edit_document(&me.keys, &doc_id(&id)?, |doc| doc.set_text(&text))?;
+                    println!("saved; run `sharely docs sync` to send it");
+                }
+                DocsCommand::Sync { wait } => {
+                    let server =
+                        sharely_net::ServerClient::new(&server.context("--server is required")?)?;
+                    let remote = CliSync {
+                        server: &server,
+                        engine: &engine,
+                        keys: &me.keys,
+                    };
+                    let report = sharely_core::remote::sync_documents(
+                        || Ok(&engine),
+                        &me.keys,
+                        &remote,
+                        wait,
+                    )?;
+                    println!("posted={} applied={}", report.posted, report.applied);
+                    for id in report.changed {
+                        println!("changed={}", hex(&id));
+                    }
+                    for (id, reason) in report.skipped {
+                        println!("skipped={} reason={reason}", hex(&id));
+                    }
+                }
+            }
         }
         Command::Link {
             command: LinkCommand::Open { url, output },
@@ -812,6 +1077,46 @@ async fn listen_iroh(
 
 /// The CLI is a development tool with no platform keystore, so its key seed is
 /// stored in its own database without sealing. Native apps seal it (ADR 0003).
+/// `SyncServer` over the HTTP client.
+struct CliSync<'a> {
+    server: &'a sharely_net::ServerClient,
+    engine: &'a ShareEngine,
+    keys: &'a crypto::keys::DeviceKeys,
+}
+
+impl sharely_core::remote::SyncServer for CliSync<'_> {
+    fn post_clip(&self, item: &[u8]) -> Result<u64> {
+        Ok(self.server.post_clipboard(self.keys, item)?)
+    }
+
+    fn poll_clip(&self, after: u64, wait: u64) -> Result<Option<(u64, Vec<u8>)>> {
+        Ok(self.server.poll_clipboard(self.keys, after, wait)?)
+    }
+
+    fn post_op(&self, doc_id: &[u8; 16], item: &[u8], through: Option<u64>) -> Result<u64> {
+        Ok(self.server.post_sync_op(self.keys, doc_id, item, through)?)
+    }
+
+    fn changes(&self, after: u64, wait: u64) -> Result<(Vec<[u8; 16]>, u64)> {
+        Ok(self.server.sync_changes(self.keys, after, wait)?)
+    }
+
+    fn ops(&self, doc_id: &[u8; 16], after: u64) -> Result<sharely_core::remote::OpPage> {
+        Ok(self.server.sync_ops(self.keys, doc_id, after)?)
+    }
+
+    fn refresh_chain(&self) -> Result<()> {
+        let user_id = self
+            .engine
+            .own_devices()?
+            .context("this device has no account")?
+            .user_id;
+        let (chain, _) = self.server.fetch_chain(&user_id)?;
+        self.engine.set_own_chain(self.keys, &chain)?;
+        Ok(())
+    }
+}
+
 fn identity(engine: &ShareEngine) -> Result<LocalDevice> {
     let name = std::env::var("HOSTNAME").unwrap_or_else(|_| "sharely-cli".into());
     engine.load_or_create_identity(

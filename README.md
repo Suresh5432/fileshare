@@ -11,7 +11,7 @@ greenfield Phase 1 workspace described in `docs/build-design.md`.
 - `transport`: transport and in-memory connection adapters
 - `core`: share engine and resume state
 - `cli`: `sharely send`, `receive`, `peers` and `bench`
-- `net`: blocking client for the server API (accounts, device sign-in, entitlements, mailbox, share links)
+- `net`: blocking client for the server API (accounts, device sign-in and pairing, entitlements, mailbox, share links, clipboard and document sync)
 - `ffi`: UniFFI facade for Kotlin and other native clients
 - `server`: Axum service bootstrap, PostgreSQL migrations, and health endpoints
 
@@ -137,6 +137,18 @@ Make a share link anyone can open in a browser, and open one from the command li
 ```sh
 cargo run -p sharely -- link create report.pdf --max-downloads 5 --server https://api.example.org
 cargo run -p sharely -- link open 'https://api.example.org/l/<id>#k=…&n=…' --output ~/Downloads
+```
+
+Add a second device to the account, then sync the clipboard and notes between them
+(each command takes `--server` and `--database`):
+
+```sh
+sharely account join-request --user-id <id>   # on the new device; prints a request
+sharely account approve '<request>'            # on a device in the account; compare fingerprints
+sharely account join --user-id <id>            # on the new device
+sharely clipboard on && sharely clipboard copy "hello"
+sharely clipboard paste --wait 20              # on the other device
+sharely docs new-note "Plans" && sharely docs sync
 ```
 
 `GET /healthz` is a liveness check; `GET /readyz` also checks the database connection.
