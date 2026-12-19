@@ -5,11 +5,23 @@
 - Liveness: `GET /healthz`
 - Readiness: `GET /readyz`
 - Billing: `/billing/*`
-- Mailbox: `/v1/mailbox/*`
+- Accounts and login: `/v1/accounts/*`, `/v1/auth/*`
+- Mailbox: `/v1/mailbox/*` (signed chunk URLs under `/v1/mailbox/blobs/*` need no token)
+- Push registration: `/v1/push/registration`
 - Presence/signaling: `/v1/presence/*`, `/v1/signals/*`
 - Metrics: `/metrics`
 
 `/healthz` must not require PostgreSQL. `/readyz` must fail until PostgreSQL is reachable.
+
+## Configuration
+
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | PostgreSQL connection |
+| `LISTEN_ADDR` | Bind address, default `127.0.0.1:8080` |
+| `SHARELY_URL_SIGNING_KEY` | 64 hex characters. Signs mailbox chunk URLs; every instance behind one address must share it. Without it each process picks a random key and URLs stop working on restart. |
+| `SHARELY_CHECKOUT_WEBHOOK_SECRET` | At least 32 bytes. Without it checkout webhooks are refused. |
+| `SHARELY_PAYMENTS_SANDBOX` | `1` accepts unverified purchases and store webhooks. Development only. |
 
 ## Deployment
 
@@ -74,7 +86,9 @@ Search by provider and event ID only when needed for provider reconciliation.
 - enable PostgreSQL point-in-time recovery;
 - test restore at least per release train;
 - store encrypted backup credentials outside application repositories;
-- document mailbox ciphertext retention and deletion;
+- mailbox ciphertext is deleted when the last recipient reports the download, when
+  the owner deletes the share, or by the five-minute retention job once the share
+  expires (ADR 0010);
 - verify billing provider events are retained for replay.
 
 ## Incident response

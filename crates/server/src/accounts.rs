@@ -28,11 +28,11 @@ const AUTH_AUDIENCE: &[u8] = b"sharely-server-auth/v1";
 
 type ApiResult<T> = Result<T, (StatusCode, Json<ApiError>)>;
 
-fn error(status: StatusCode, message: &'static str) -> (StatusCode, Json<ApiError>) {
+pub(crate) fn error(status: StatusCode, message: &'static str) -> (StatusCode, Json<ApiError>) {
     (status, Json(ApiError { error: message }))
 }
 
-fn database_error<E>(_: E) -> (StatusCode, Json<ApiError>) {
+pub(crate) fn database_error<E>(_: E) -> (StatusCode, Json<ApiError>) {
     error(StatusCode::SERVICE_UNAVAILABLE, "database unavailable")
 }
 
@@ -50,7 +50,7 @@ pub fn unhex(text: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
-fn unhex_array<const N: usize>(text: &str) -> Option<[u8; N]> {
+pub(crate) fn unhex_array<const N: usize>(text: &str) -> Option<[u8; N]> {
     unhex(text)?.try_into().ok()
 }
 
