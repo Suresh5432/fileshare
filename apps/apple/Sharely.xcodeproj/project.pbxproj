@@ -20,6 +20,7 @@
 		A10000000000000000000107 /* NearbyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000117 /* NearbyView.swift */; };
 		A10000000000000000000108 /* PeopleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000118 /* PeopleView.swift */; };
 		A10000000000000000000109 /* FoldersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000119 /* FoldersView.swift */; };
+		A1000000000000000000010A /* Qr.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000011A /* Qr.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -39,6 +40,7 @@
 		A10000000000000000000117 /* NearbyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NearbyView.swift; sourceTree = "<group>"; };
 		A10000000000000000000118 /* PeopleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeopleView.swift; sourceTree = "<group>"; };
 		A10000000000000000000119 /* FoldersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoldersView.swift; sourceTree = "<group>"; };
+		A1000000000000000000011A /* Qr.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Qr.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -88,6 +90,7 @@
 				A10000000000000000000117 /* NearbyView.swift */,
 				A10000000000000000000118 /* PeopleView.swift */,
 				A10000000000000000000119 /* FoldersView.swift */,
+				A1000000000000000000011A /* Qr.swift */,
 				A10000000000000000000013 /* sharely_ffi.swift */,
 				A10000000000000000000015 /* Info.plist */,
 				A10000000000000000000016 /* Sharely.entitlements */,
@@ -160,6 +163,7 @@
 				A10000000000000000000107 /* NearbyView.swift in Sources */,
 				A10000000000000000000108 /* PeopleView.swift in Sources */,
 				A10000000000000000000109 /* FoldersView.swift in Sources */,
+				A1000000000000000000010A /* Qr.swift in Sources */,
 				A10000000000000000000003 /* sharely_ffi.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
