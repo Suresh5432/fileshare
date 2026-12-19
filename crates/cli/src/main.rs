@@ -72,6 +72,16 @@ enum Command {
         #[arg(long, default_value = "sharely.sqlite", global = true)]
         database: PathBuf,
     },
+    /// Share links: a file anyone with the link can download in a browser.
+    Link {
+        #[command(subcommand)]
+        command: LinkCommand,
+        /// Needed for create, list and delete; `open` uses the server in the link.
+        #[arg(long, global = true)]
+        server: Option<String>,
+        #[arg(long, default_value = "sharely.sqlite", global = true)]
+        database: PathBuf,
+    },
     /// Print this device's id, public key and fingerprint.
     Id {
         #[arg(long, default_value = "sharely.sqlite")]
@@ -107,6 +117,32 @@ enum Command {
         save_as: Option<String>,
         #[arg(long)]
         iroh: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum LinkCommand {
+    /// Encrypt and upload a file, then print its link. The key is only in the link.
+    Create {
+        file: PathBuf,
+        /// Capped by the plan; defaults to the plan's maximum.
+        #[arg(long)]
+        expires_days: Option<u32>,
+        /// Unlimited until expiry when left out.
+        #[arg(long)]
+        max_downloads: Option<u32>,
+        #[arg(long, default_value = "1048576")]
+        chunk_size: u32,
+    },
+    /// List this account's live links (without their keys).
+    List,
+    /// Revoke a link and delete its ciphertext.
+    Delete { link_id: String },
+    /// Download and decrypt a link.
+    Open {
+        url: String,
+        #[arg(long, default_value = ".")]
+        output: PathBuf,
     },
 }
 
@@ -263,6 +299,125 @@ fn main() -> Result<()> {
                 println!("device={} name={}", hex(&device.device_id), device.name);
             }
             println!("plan={}", entitlement.plan_id);
+        }
+        Command::Link {
+            command: LinkCommand::Open { url, output },
+            ..
+        } => {
+            let link = sharely_core::link::parse_link_url(&url)?;
+            let origin = url
+                .split_once('#')
+                .map_or(url.as_str(), |(before, _)| before)
+                .rsplit_once("/l/")
+                .map(|(origin, _)| origin)
+                .context("not a share link")?;
+            let server = sharely_net::ServerClient::new(origin)?;
+            let layout = server.public_link(&link.link_id)?;
+            std::fs::create_dir_all(&output)?;
+            let partial = output.join(format!(".{}.part", hex(&link.link_id)));
+            let size = sharely_core::link::download_link(
+                &link,
+                layout.cipher,
+                layout.chunk_size,
+                layout.chunk_count,
+                &partial,
+                |index| Ok(server.public_link_chunk(&link.link_id, index)?),
+            )
+            .inspect_err(|_| {
+                let _ = std::fs::remove_file(&partial);
+            })?;
+            let path = sharely_core::link::unused_path(
+                &output,
+                &sharely_core::link::safe_file_name(&link.file_name),
+            );
+            std::fs::rename(&partial, &path)?;
+            println!("saved={} bytes={size}", path.display());
+        }
+        Command::Link {
+            command,
+            server,
+            database,
+        } => {
+            let server = server.context("--server is required")?;
+            let server = sharely_net::ServerClient::new(&server)?;
+            let engine = ShareEngine::open(&database)?;
+            let me = identity(&engine)?;
+            let keys = &me.keys;
+            match command {
+                LinkCommand::Create {
+                    file,
+                    expires_days,
+                    max_downloads,
+                    chunk_size,
+                } => {
+                    let reserved = std::cell::Cell::new(None);
+                    let work = std::env::temp_dir()
+                        .join(format!("sharely-link-{}", hex(&crypto::random_key()[..8])));
+                    let result = sharely_core::link::upload_link(
+                        &file,
+                        chunk_size,
+                        &work,
+                        |chunk_count, size_bytes| {
+                            let link = server.create_link(
+                                keys,
+                                &sharely_net::LinkRequest {
+                                    size_bytes,
+                                    chunk_size,
+                                    chunk_count,
+                                    cipher: sharely_core::link::LINK_CIPHER.id(),
+                                    expires_days,
+                                    max_downloads,
+                                },
+                            )?;
+                            reserved.set(Some(link.link_id));
+                            Ok(link.link_id)
+                        },
+                        |link_id, index, ciphertext| {
+                            Ok(server.upload_link_chunk(keys, link_id, index, ciphertext)?)
+                        },
+                        |link_id| {
+                            server.complete_link(keys, link_id)?;
+                            Ok(())
+                        },
+                    );
+                    let uploaded = result.inspect_err(|_| {
+                        if let Some(link_id) = reserved.get() {
+                            let _ = server.delete_link(keys, &link_id);
+                        }
+                    })?;
+                    println!(
+                        "{}",
+                        sharely_core::link::link_url(
+                            server.base_url(),
+                            &uploaded.link_id,
+                            &uploaded.key,
+                            &uploaded.file_name,
+                        )
+                    );
+                }
+                LinkCommand::List => {
+                    for link in server.list_links(keys)? {
+                        println!(
+                            "link_id={} bytes={} downloads={}/{} expires={} complete={}",
+                            hex(&link.link_id),
+                            link.size_bytes,
+                            link.download_count,
+                            link.max_downloads
+                                .map_or_else(|| "unlimited".into(), |max| max.to_string()),
+                            link.expires_at,
+                            link.completed
+                        );
+                    }
+                }
+                LinkCommand::Delete { link_id } => {
+                    let link_id: [u8; 16] = hex_decode(&link_id)?
+                        .try_into()
+                        .map_err(|_| anyhow::anyhow!("link id must be 32 hex characters"))?;
+                    server.delete_link(keys, &link_id)?;
+                    println!("deleted");
+                }
+                LinkCommand::Open { .. } => unreachable!("handled above"),
+            }
         }
         Command::Mailbox {
             command,

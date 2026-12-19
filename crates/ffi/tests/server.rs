@@ -252,3 +252,147 @@ fn chunks_up_to_the_server_maximum_get_through() {
     // 32 MiB of test files; do not leave them in the temp directory.
     let _ = std::fs::remove_dir_all(&directory);
 }
+
+#[test]
+fn a_share_link_opens_once_for_anyone_with_it() {
+    let Some((_runtime, url)) = start_server() else {
+        return;
+    };
+    let alice = registered("alice-link", &url);
+    let directory = std::env::temp_dir().join(format!("sharely-ffi-link-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).unwrap();
+    let work = directory.join("cache").to_string_lossy().into_owned();
+    let source = directory.join("photo of us.jpg");
+    let bytes: Vec<u8> = (0..200_000u32).map(|i| (i * 13 % 256) as u8).collect();
+    std::fs::write(&source, &bytes).unwrap();
+
+    let link = alice
+        .create_share_link(
+            source.to_string_lossy().into_owned(),
+            65_536,
+            Some(2),
+            Some(1),
+            work.clone(),
+        )
+        .unwrap();
+    let link_url = link.url.clone().unwrap();
+    assert!(link_url.starts_with(&format!("{url}/l/")), "{link_url}");
+    assert!(
+        !link_url.split('#').next().unwrap().contains("photo"),
+        "name stays in the fragment"
+    );
+    assert_eq!(link.chunk_count, 4);
+    assert_eq!(link.max_downloads, Some(1));
+    assert!(
+        !std::path::Path::new(&work)
+            .read_dir()
+            .unwrap()
+            .any(|_| true),
+        "staging is cleaned"
+    );
+
+    // Someone with no account and no server set opens it.
+    let stranger = SharelyClient::new(database("link-stranger")).unwrap();
+    let downloads = directory.join("downloads");
+    let opened = stranger
+        .open_share_link(link_url.clone(), downloads.to_string_lossy().into_owned())
+        .unwrap();
+    assert_eq!(opened.file_name, "photo of us.jpg");
+    assert_eq!(opened.size_bytes, bytes.len() as u64);
+    assert_eq!(
+        opened.path,
+        downloads.join("photo of us.jpg").to_string_lossy()
+    );
+    assert_eq!(std::fs::read(&opened.path).unwrap(), bytes);
+
+    // The one allowed download is used up.
+    assert!(
+        stranger
+            .open_share_link(link_url.clone(), downloads.to_string_lossy().into_owned())
+            .is_err()
+    );
+    let listed = alice.list_share_links().unwrap();
+    let mine = listed.iter().find(|l| l.link_id == link.link_id).unwrap();
+    assert_eq!(mine.download_count, 1);
+    assert_eq!(mine.url, None);
+
+    // A link with an altered key fails without leaving a partial file behind.
+    let second = alice
+        .create_share_link(
+            source.to_string_lossy().into_owned(),
+            65_536,
+            None,
+            None,
+            work.clone(),
+        )
+        .unwrap();
+    let good = second.url.unwrap();
+    let (before, fragment) = good.split_once("#k=").unwrap();
+    let flipped = if fragment.starts_with('A') { 'B' } else { 'A' };
+    let bad = format!("{before}#k={flipped}{}", &fragment[1..]);
+    let tampered_dir = directory.join("tampered");
+    assert!(
+        stranger
+            .open_share_link(bad, tampered_dir.to_string_lossy().into_owned())
+            .is_err()
+    );
+    assert_eq!(std::fs::read_dir(&tampered_dir).unwrap().count(), 0);
+    // A second open of the good link does not overwrite the first file.
+    let again = stranger
+        .open_share_link(good, downloads.to_string_lossy().into_owned())
+        .unwrap();
+    assert_eq!(
+        again.path,
+        downloads.join("photo of us (1).jpg").to_string_lossy()
+    );
+
+    // The free plan allows three live links.
+    alice
+        .create_share_link(
+            source.to_string_lossy().into_owned(),
+            65_536,
+            None,
+            None,
+            work.clone(),
+        )
+        .unwrap();
+    let error = alice
+        .create_share_link(
+            source.to_string_lossy().into_owned(),
+            65_536,
+            None,
+            None,
+            work.clone(),
+        )
+        .unwrap_err();
+    assert!(error.to_string().contains("active link limit"), "{error}");
+
+    // Deleting one frees a slot, and its link stops working.
+    alice.delete_share_link(link.link_id.clone()).unwrap();
+    assert!(
+        alice
+            .list_share_links()
+            .unwrap()
+            .iter()
+            .all(|l| l.link_id != link.link_id)
+    );
+    alice
+        .create_share_link(
+            source.to_string_lossy().into_owned(),
+            65_536,
+            None,
+            None,
+            work,
+        )
+        .unwrap();
+
+    // Links on plain-http servers other than localhost are refused.
+    let insecure = link_url.replace(&url, "http://example.org");
+    assert!(
+        stranger
+            .open_share_link(insecure, downloads.to_string_lossy().into_owned())
+            .is_err()
+    );
+    let _ = std::fs::remove_dir_all(&directory);
+}

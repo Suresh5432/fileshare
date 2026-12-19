@@ -967,11 +967,24 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func createRecipientGroup(name: String, deviceIds: [Data]) throws  -> RecipientGroupInfo
     
     /**
+     * Encrypt a file and upload it as a share link anyone with the link can open
+     * in a browser. Chunks are staged in `work_directory` (an app cache
+     * directory) and removed as they are uploaded. `expires_days` is capped by the
+     * plan; `max_downloads` of `None` means unlimited until expiry.
+     */
+    func createShareLink(sourcePath: String, chunkSize: UInt32, expiresDays: UInt32?, maxDownloads: UInt32?, workDirectory: String) throws  -> ShareLinkInfo
+    
+    /**
      * Delete a document on every device of the account.
      */
     func deleteDocument(docId: Data) throws 
     
     func deleteRecipientGroup(groupId: Data) throws  -> Bool
+    
+    /**
+     * Revoke a share link. Its ciphertext is deleted from the server.
+     */
+    func deleteShareLink(linkId: Data) throws 
     
     func deviceInfo()  -> DeviceInfo
     
@@ -1001,6 +1014,12 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func listRecipientGroups() throws  -> [RecipientGroupInfo]
     
     /**
+     * This account's unexpired share links. Their URLs are not available: the
+     * key exists only in the link given out when it was created.
+     */
+    func listShareLinks() throws  -> [ShareLinkInfo]
+    
+    /**
      * Mailbox shares waiting for this device.
      */
     func mailboxInbox() throws  -> [MailboxEntry]
@@ -1012,6 +1031,14 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func missingRanges(shareId: Data, chunkCount: UInt32) throws  -> [ChunkRange]
     
     func noteText(docId: Data) throws  -> String
+    
+    /**
+     * Download and decrypt a share link into `output_directory`, under the name
+     * in the link made safe for the file system and never overwriting a file.
+     * Works for links from any Sharely server, which must be `https`. Opening a
+     * link counts against its download limit.
+     */
+    func openShareLink(url: String, outputDirectory: String) throws  -> OpenedLink
     
     /**
      * The account this device belongs to, if it has joined one.
@@ -1414,6 +1441,26 @@ open func createRecipientGroup(name: String, deviceIds: [Data])throws  -> Recipi
 }
     
     /**
+     * Encrypt a file and upload it as a share link anyone with the link can open
+     * in a browser. Chunks are staged in `work_directory` (an app cache
+     * directory) and removed as they are uploaded. `expires_days` is capped by the
+     * plan; `max_downloads` of `None` means unlimited until expiry.
+     */
+open func createShareLink(sourcePath: String, chunkSize: UInt32, expiresDays: UInt32?, maxDownloads: UInt32?, workDirectory: String)throws  -> ShareLinkInfo  {
+    return try  FfiConverterTypeShareLinkInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_create_share_link(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sourcePath),
+        FfiConverterUInt32.lower(chunkSize),
+        FfiConverterOptionUInt32.lower(expiresDays),
+        FfiConverterOptionUInt32.lower(maxDownloads),
+        FfiConverterString.lower(workDirectory),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Delete a document on every device of the account.
      */
 open func deleteDocument(docId: Data)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
@@ -1433,6 +1480,18 @@ open func deleteRecipientGroup(groupId: Data)throws  -> Bool  {
         FfiConverterData.lower(groupId),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Revoke a share link. Its ciphertext is deleted from the server.
+     */
+open func deleteShareLink(linkId: Data)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_delete_share_link(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(linkId),uniffiCallStatus
+    )
+}
 }
     
 open func deviceInfo() -> DeviceInfo  {
@@ -1539,6 +1598,19 @@ open func listRecipientGroups()throws  -> [RecipientGroupInfo]  {
 }
     
     /**
+     * This account's unexpired share links. Their URLs are not available: the
+     * key exists only in the link given out when it was created.
+     */
+open func listShareLinks()throws  -> [ShareLinkInfo]  {
+    return try  FfiConverterSequenceTypeShareLinkInfo.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_list_share_links(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Mailbox shares waiting for this device.
      */
 open func mailboxInbox()throws  -> [MailboxEntry]  {
@@ -1587,6 +1659,23 @@ open func noteText(docId: Data)throws  -> String  {
     uniffi_sharely_ffi_fn_method_sharelyclient_note_text(
             self.uniffiCloneHandle(),
         FfiConverterData.lower(docId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Download and decrypt a share link into `output_directory`, under the name
+     * in the link made safe for the file system and never overwriting a file.
+     * Works for links from any Sharely server, which must be `https`. Opening a
+     * link counts against its download limit.
+     */
+open func openShareLink(url: String, outputDirectory: String)throws  -> OpenedLink  {
+    return try  FfiConverterTypeOpenedLink_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_open_share_link(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(url),
+        FfiConverterString.lower(outputDirectory),uniffiCallStatus
     )
 })
 }
@@ -3023,6 +3112,79 @@ public func FfiConverterTypeMailboxSendInfo_lift(_ buf: RustBuffer) throws -> Ma
 }
 
 
+/**
+ * A share link downloaded by `open_share_link`.
+ */
+public struct OpenedLink: Equatable, Hashable {
+    /**
+     * Where the file was saved.
+     */
+    public var path: String
+    /**
+     * The name the sender gave it, before it was made safe for the file system.
+     */
+    public var fileName: String
+    public var sizeBytes: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Where the file was saved.
+         */path: String, 
+        /**
+         * The name the sender gave it, before it was made safe for the file system.
+         */fileName: String, sizeBytes: UInt64) {
+        self.path = path
+        self.fileName = fileName
+        self.sizeBytes = sizeBytes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension OpenedLink: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOpenedLink: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OpenedLink {
+        return
+            try OpenedLink(
+                path: FfiConverterString.read(from: &buf), 
+                fileName: FfiConverterString.read(from: &buf), 
+                sizeBytes: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: OpenedLink, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.path, into: &buf)
+        FfiConverterString.write(value.fileName, into: &buf)
+        FfiConverterUInt64.write(value.sizeBytes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOpenedLink_lift(_ buf: RustBuffer) throws -> OpenedLink {
+    return try FfiConverterTypeOpenedLink.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeOpenedLink_lower(_ value: OpenedLink) -> RustBuffer {
+    return FfiConverterTypeOpenedLink.lower(value)
+}
+
+
 public struct PeerInfo: Equatable, Hashable {
     public var deviceId: Data
     public var address: String
@@ -3221,6 +3383,97 @@ public func FfiConverterTypeRecipientStatusInfo_lift(_ buf: RustBuffer) throws -
 #endif
 @Sendable public func FfiConverterTypeRecipientStatusInfo_lower(_ value: RecipientStatusInfo) -> RustBuffer {
     return FfiConverterTypeRecipientStatusInfo.lower(value)
+}
+
+
+/**
+ * A share link as its owner sees it.
+ */
+public struct ShareLinkInfo: Equatable, Hashable {
+    public var linkId: Data
+    /**
+     * The full link, key included. Only `create_share_link` returns it: the key
+     * is never stored, so a lost link cannot be rebuilt, only deleted.
+     */
+    public var url: String?
+    public var sizeBytes: UInt64
+    public var chunkCount: UInt32
+    /**
+     * As the server formats it, for display.
+     */
+    public var expiresAt: String
+    public var downloadCount: UInt32
+    public var maxDownloads: UInt32?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(linkId: Data, 
+        /**
+         * The full link, key included. Only `create_share_link` returns it: the key
+         * is never stored, so a lost link cannot be rebuilt, only deleted.
+         */url: String?, sizeBytes: UInt64, chunkCount: UInt32, 
+        /**
+         * As the server formats it, for display.
+         */expiresAt: String, downloadCount: UInt32, maxDownloads: UInt32?) {
+        self.linkId = linkId
+        self.url = url
+        self.sizeBytes = sizeBytes
+        self.chunkCount = chunkCount
+        self.expiresAt = expiresAt
+        self.downloadCount = downloadCount
+        self.maxDownloads = maxDownloads
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ShareLinkInfo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeShareLinkInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ShareLinkInfo {
+        return
+            try ShareLinkInfo(
+                linkId: FfiConverterData.read(from: &buf), 
+                url: FfiConverterOptionString.read(from: &buf), 
+                sizeBytes: FfiConverterUInt64.read(from: &buf), 
+                chunkCount: FfiConverterUInt32.read(from: &buf), 
+                expiresAt: FfiConverterString.read(from: &buf), 
+                downloadCount: FfiConverterUInt32.read(from: &buf), 
+                maxDownloads: FfiConverterOptionUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ShareLinkInfo, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.linkId, into: &buf)
+        FfiConverterOptionString.write(value.url, into: &buf)
+        FfiConverterUInt64.write(value.sizeBytes, into: &buf)
+        FfiConverterUInt32.write(value.chunkCount, into: &buf)
+        FfiConverterString.write(value.expiresAt, into: &buf)
+        FfiConverterUInt32.write(value.downloadCount, into: &buf)
+        FfiConverterOptionUInt32.write(value.maxDownloads, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeShareLinkInfo_lift(_ buf: RustBuffer) throws -> ShareLinkInfo {
+    return try FfiConverterTypeShareLinkInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeShareLinkInfo_lower(_ value: ShareLinkInfo) -> RustBuffer {
+    return FfiConverterTypeShareLinkInfo.lower(value)
 }
 
 
@@ -4116,6 +4369,31 @@ fileprivate struct FfiConverterSequenceTypeRecipientStatusInfo: FfiConverterRust
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeShareLinkInfo: FfiConverterRustBuffer {
+    typealias SwiftType = [ShareLinkInfo]
+
+    public static func write(_ value: [ShareLinkInfo], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeShareLinkInfo.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ShareLinkInfo] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ShareLinkInfo]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeShareLinkInfo.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeSyncOpUpload: FfiConverterRustBuffer {
     typealias SwiftType = [SyncOpUpload]
 
@@ -4201,10 +4479,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_create_recipient_group() != 11997) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_create_share_link() != 19686) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_delete_document() != 18628) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_delete_recipient_group() != 38560) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_delete_share_link() != 8270) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_device_info() != 63685) {
@@ -4237,6 +4521,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_list_recipient_groups() != 12419) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_list_share_links() != 33397) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_mailbox_inbox() != 35603) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4250,6 +4537,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_note_text() != 41966) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_open_share_link() != 36839) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_own_account() != 10211) {

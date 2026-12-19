@@ -538,6 +538,176 @@ impl ServerClient {
         u64::try_from(record.remaining)
             .map_err(|_| NetError::Protocol("negative remaining count".into()))
     }
+
+    // --- Share links -------------------------------------------------------------
+
+    /// `POST /v1/links`: reserve a link id for a file of this layout.
+    pub fn create_link(&self, keys: &DeviceKeys, request: &LinkRequest) -> Result<LinkInfo> {
+        let record: LinkRecord = self.authorized(
+            keys,
+            "POST",
+            "/v1/links",
+            Some(json!({
+                "size_bytes": request.size_bytes,
+                "chunk_size": request.chunk_size,
+                "chunk_count": request.chunk_count,
+                "cipher": request.cipher,
+                "expires_days": request.expires_days,
+                "max_downloads": request.max_downloads,
+            })),
+        )?;
+        record.into_info()
+    }
+
+    /// `PUT /v1/links/{id}/chunks/{index}`: one ciphertext chunk.
+    pub fn upload_link_chunk(
+        &self,
+        keys: &DeviceKeys,
+        link_id: &[u8; 16],
+        index: u32,
+        ciphertext: &[u8],
+    ) -> Result<()> {
+        self.authorized_exchange(
+            keys,
+            "PUT",
+            &format!("/v1/links/{}/chunks/{index}", hex(link_id)),
+            Body::Bytes(ciphertext),
+        )
+        .map(|_| ())
+    }
+
+    /// `POST /v1/links/{id}/complete`: every chunk is uploaded; the link goes live.
+    pub fn complete_link(&self, keys: &DeviceKeys, link_id: &[u8; 16]) -> Result<LinkInfo> {
+        let record: LinkRecord = self.authorized(
+            keys,
+            "POST",
+            &format!("/v1/links/{}/complete", hex(link_id)),
+            None,
+        )?;
+        record.into_info()
+    }
+
+    /// `GET /v1/links`: this account's unexpired links.
+    pub fn list_links(&self, keys: &DeviceKeys) -> Result<Vec<LinkInfo>> {
+        let records: Vec<LinkRecord> = self.authorized(keys, "GET", "/v1/links", None)?;
+        records.into_iter().map(LinkRecord::into_info).collect()
+    }
+
+    /// `DELETE /v1/links/{id}`: revoke a link; its ciphertext goes with it.
+    pub fn delete_link(&self, keys: &DeviceKeys, link_id: &[u8; 16]) -> Result<()> {
+        self.authorized_exchange(
+            keys,
+            "DELETE",
+            &format!("/v1/links/{}", hex(link_id)),
+            Body::None,
+        )
+        .map(|_| ())
+    }
+
+    /// `GET /v1/public/links/{id}`: a live link's layout. No login needed.
+    pub fn public_link(&self, link_id: &[u8; 16]) -> Result<PublicLink> {
+        let record: PublicLinkRecord = self.request(
+            "GET",
+            &format!("/v1/public/links/{}", hex(link_id)),
+            None,
+            None,
+        )?;
+        let number = |value: i64, what: &str| {
+            u32::try_from(value).map_err(|_| NetError::Protocol(format!("invalid link {what}")))
+        };
+        Ok(PublicLink {
+            cipher: u16::try_from(record.cipher)
+                .map_err(|_| NetError::Protocol("invalid link cipher".into()))?,
+            chunk_size: number(record.chunk_size, "chunk size")?,
+            chunk_count: number(record.chunk_count, "chunk count")?,
+            size_bytes: u64::try_from(record.size_bytes)
+                .map_err(|_| NetError::Protocol("invalid link size".into()))?,
+        })
+    }
+
+    /// `GET /v1/public/links/{id}/chunks/{index}`. Fetching chunk 0 starts a
+    /// download and counts against the link's download limit.
+    pub fn public_link_chunk(&self, link_id: &[u8; 16], index: u32) -> Result<Vec<u8>> {
+        self.exchange(
+            "GET",
+            &format!("/v1/public/links/{}/chunks/{index}", hex(link_id)),
+            None,
+            Body::None,
+        )
+    }
+}
+
+/// What `POST /v1/links` reserves.
+#[derive(Debug, Clone)]
+pub struct LinkRequest {
+    pub size_bytes: u64,
+    pub chunk_size: u32,
+    pub chunk_count: u32,
+    pub cipher: u16,
+    /// Clamped by the server to the plan's maximum; `None` takes that maximum.
+    pub expires_days: Option<u32>,
+    /// `None` allows unlimited downloads until the link expires.
+    pub max_downloads: Option<u32>,
+}
+
+/// A link as its owner sees it. The key is not here: it exists only in the URL.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkInfo {
+    pub link_id: [u8; 16],
+    pub size_bytes: u64,
+    pub chunk_count: u32,
+    /// As the server formats it, for display.
+    pub expires_at: String,
+    pub completed: bool,
+    pub download_count: u32,
+    pub max_downloads: Option<u32>,
+}
+
+/// A live link's layout, as anyone with the link sees it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublicLink {
+    pub cipher: u16,
+    pub chunk_size: u32,
+    pub chunk_count: u32,
+    pub size_bytes: u64,
+}
+
+#[derive(Deserialize)]
+struct LinkRecord {
+    link_id: String,
+    size_bytes: i64,
+    chunk_count: i64,
+    expires_at: String,
+    completed: bool,
+    download_count: i64,
+    max_downloads: Option<i64>,
+}
+
+impl LinkRecord {
+    fn into_info(self) -> Result<LinkInfo> {
+        let bad = |what: &str| NetError::Protocol(format!("invalid link {what}"));
+        Ok(LinkInfo {
+            link_id: unhex_array(&self.link_id).ok_or_else(|| bad("id"))?,
+            size_bytes: u64::try_from(self.size_bytes).map_err(|_| bad("size"))?,
+            chunk_count: u32::try_from(self.chunk_count).map_err(|_| bad("chunk count"))?,
+            expires_at: self.expires_at,
+            completed: self.completed,
+            download_count: u32::try_from(self.download_count)
+                .map_err(|_| bad("download count"))?,
+            max_downloads: self
+                .max_downloads
+                .map(|max| u32::try_from(max).map_err(|_| bad("download limit")))
+                .transpose()?,
+        })
+    }
+}
+
+#[derive(Deserialize)]
+struct PublicLinkRecord {
+    cipher: i64,
+    chunk_size: i64,
+    chunk_count: i64,
+    size_bytes: i64,
 }
 
 #[derive(Clone, Copy)]

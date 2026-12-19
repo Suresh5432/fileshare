@@ -138,6 +138,31 @@ pub enum SyncOpResult {
     },
 }
 
+/// A share link as its owner sees it.
+#[derive(Debug, uniffi::Record)]
+pub struct ShareLinkInfo {
+    pub link_id: Vec<u8>,
+    /// The full link, key included. Only `create_share_link` returns it: the key
+    /// is never stored, so a lost link cannot be rebuilt, only deleted.
+    pub url: Option<String>,
+    pub size_bytes: u64,
+    pub chunk_count: u32,
+    /// As the server formats it, for display.
+    pub expires_at: String,
+    pub download_count: u32,
+    pub max_downloads: Option<u32>,
+}
+
+/// A share link downloaded by `open_share_link`.
+#[derive(Debug, uniffi::Record)]
+pub struct OpenedLink {
+    /// Where the file was saved.
+    pub path: String,
+    /// The name the sender gave it, before it was made safe for the file system.
+    pub file_name: String,
+    pub size_bytes: u64,
+}
+
 /// A file uploaded to the server mailbox.
 #[derive(Debug, uniffi::Record)]
 pub struct MailboxSendInfo {
@@ -480,6 +505,142 @@ impl SharelyClient {
         };
         self.remember(peer)?;
         Ok(summary)
+    }
+
+    /// Encrypt a file and upload it as a share link anyone with the link can open
+    /// in a browser. Chunks are staged in `work_directory` (an app cache
+    /// directory) and removed as they are uploaded. `expires_days` is capped by the
+    /// plan; `max_downloads` of `None` means unlimited until expiry.
+    pub fn create_share_link(
+        &self,
+        source_path: String,
+        chunk_size: u32,
+        expires_days: Option<u32>,
+        max_downloads: Option<u32>,
+        work_directory: String,
+    ) -> Result<ShareLinkInfo, SharelyError> {
+        let server = self.server()?;
+        let keys = &self.device.keys;
+        let reserved = std::cell::Cell::new(None);
+        let work = Path::new(&work_directory)
+            .join(format!("sharely-link-{}", hex(&crypto::random_key()[..8])));
+        let result = sharely_core::link::upload_link(
+            Path::new(&source_path),
+            chunk_size,
+            &work,
+            |chunk_count, size_bytes| {
+                let link = server.create_link(
+                    keys,
+                    &sharely_net::LinkRequest {
+                        size_bytes,
+                        chunk_size,
+                        chunk_count,
+                        cipher: sharely_core::link::LINK_CIPHER.id(),
+                        expires_days,
+                        max_downloads,
+                    },
+                )?;
+                reserved.set(Some(link.link_id));
+                Ok(link.link_id)
+            },
+            |link_id, index, ciphertext| {
+                Ok(server.upload_link_chunk(keys, link_id, index, ciphertext)?)
+            },
+            |link_id| {
+                server.complete_link(keys, link_id)?;
+                Ok(())
+            },
+        );
+        let uploaded = match result {
+            Ok(uploaded) => uploaded,
+            Err(error) => {
+                // Free the plan's link slot. If this fails too, the link expires.
+                if let Some(link_id) = reserved.get() {
+                    let _ = server.delete_link(keys, &link_id);
+                }
+                return Err(engine_error(error));
+            }
+        };
+        let info = server
+            .list_links(keys)
+            .map_err(network_error)?
+            .into_iter()
+            .find(|link| link.link_id == uploaded.link_id)
+            .ok_or_else(|| SharelyError::Operation("the new link is not listed".into()))?;
+        let url = sharely_core::link::link_url(
+            server.base_url(),
+            &uploaded.link_id,
+            &uploaded.key,
+            &uploaded.file_name,
+        );
+        Ok(share_link_info(info, Some(url)))
+    }
+
+    /// This account's unexpired share links. Their URLs are not available: the
+    /// key exists only in the link given out when it was created.
+    pub fn list_share_links(&self) -> Result<Vec<ShareLinkInfo>, SharelyError> {
+        let server = self.server()?;
+        Ok(server
+            .list_links(&self.device.keys)
+            .map_err(network_error)?
+            .into_iter()
+            .filter(|link| link.completed)
+            .map(|link| share_link_info(link, None))
+            .collect())
+    }
+
+    /// Revoke a share link. Its ciphertext is deleted from the server.
+    pub fn delete_share_link(&self, link_id: Vec<u8>) -> Result<(), SharelyError> {
+        let link_id = id16(link_id, "link id")?;
+        self.server()?
+            .delete_link(&self.device.keys, &link_id)
+            .map_err(network_error)
+    }
+
+    /// Download and decrypt a share link into `output_directory`, under the name
+    /// in the link made safe for the file system and never overwriting a file.
+    /// Works for links from any Sharely server, which must be `https`. Opening a
+    /// link counts against its download limit.
+    pub fn open_share_link(
+        &self,
+        url: String,
+        output_directory: String,
+    ) -> Result<OpenedLink, SharelyError> {
+        let link = sharely_core::link::parse_link_url(&url).map_err(operation_error)?;
+        let origin = url
+            .split_once('#')
+            .map_or(url.as_str(), |(before, _)| before)
+            .rsplit_once("/l/")
+            .map(|(origin, _)| origin)
+            .ok_or_else(|| SharelyError::Operation("not a share link".into()))?;
+        let server = sharely_net::ServerClient::new(origin).map_err(network_error)?;
+        let layout = server.public_link(&link.link_id).map_err(network_error)?;
+        let directory = PathBuf::from(output_directory);
+        std::fs::create_dir_all(&directory).map_err(operation_error)?;
+        let name = sharely_core::link::safe_file_name(&link.file_name);
+        let partial = directory.join(format!(".{}.part", hex(&link.link_id)));
+        let result = sharely_core::link::download_link(
+            &link,
+            layout.cipher,
+            layout.chunk_size,
+            layout.chunk_count,
+            &partial,
+            |index| Ok(server.public_link_chunk(&link.link_id, index)?),
+        );
+        let size_bytes = match result {
+            Ok(size) => size,
+            Err(error) => {
+                let _ = std::fs::remove_file(&partial);
+                return Err(engine_error(error));
+            }
+        };
+        let path = sharely_core::link::unused_path(&directory, &name);
+        std::fs::rename(&partial, &path).map_err(operation_error)?;
+        Ok(OpenedLink {
+            path: path.to_string_lossy().into_owned(),
+            file_name: link.file_name.clone(),
+            size_bytes,
+        })
     }
 
     pub fn device_info(&self) -> DeviceInfo {
@@ -1479,6 +1640,18 @@ impl SharelyClient {
                 Err(engine_error(error))
             }
         }
+    }
+}
+
+fn share_link_info(link: sharely_net::LinkInfo, url: Option<String>) -> ShareLinkInfo {
+    ShareLinkInfo {
+        link_id: link.link_id.to_vec(),
+        url,
+        size_bytes: link.size_bytes,
+        chunk_count: link.chunk_count,
+        expires_at: link.expires_at,
+        download_count: link.download_count,
+        max_downloads: link.max_downloads,
     }
 }
 

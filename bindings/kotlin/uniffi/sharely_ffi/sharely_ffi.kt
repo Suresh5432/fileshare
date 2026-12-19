@@ -793,9 +793,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_create_recipient_group(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_create_share_link(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_delete_document(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_delete_recipient_group(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_delete_share_link(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_device_info(
     ): Int
@@ -817,6 +821,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_list_recipient_groups(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_list_share_links(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_mailbox_inbox(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_manage_url(
@@ -826,6 +832,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_missing_ranges(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_note_text(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_open_share_link(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_own_account(
     ): Int
@@ -955,10 +963,14 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_create_recipient_group(`ptr`: Long,`name`: RustBuffer.ByValue,`deviceIds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_create_share_link(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`expiresDays`: RustBuffer.ByValue,`maxDownloads`: RustBuffer.ByValue,`workDirectory`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_delete_document(`ptr`: Long,`docId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_delete_recipient_group(`ptr`: Long,`groupId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_delete_share_link(`ptr`: Long,`linkId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_device_info(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_discover_peers(`ptr`: Long,`timeoutMs`: Int,uniffi_out_err: Pointer, 
@@ -979,6 +991,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_list_recipient_groups(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_list_share_links(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_mailbox_inbox(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_manage_url(`ptr`: Long,`accountId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -988,6 +1002,8 @@ internal object UniffiLib {
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_missing_ranges(`ptr`: Long,`shareId`: RustBuffer.ByValue,`chunkCount`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_note_text(`ptr`: Long,`docId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_open_share_link(`ptr`: Long,`url`: RustBuffer.ByValue,`outputDirectory`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_own_account(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1212,10 +1228,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_create_recipient_group() and 0xFFFF) != 11997) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_create_share_link() and 0xFFFF) != 19686) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_delete_document() and 0xFFFF) != 18628) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_delete_recipient_group() and 0xFFFF) != 38560) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_delete_share_link() and 0xFFFF) != 8270) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_device_info() and 0xFFFF) != 63685) {
@@ -1248,6 +1270,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_list_recipient_groups() and 0xFFFF) != 12419) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_list_share_links() and 0xFFFF) != 33397) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_mailbox_inbox() and 0xFFFF) != 35603) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1261,6 +1286,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_note_text() and 0xFFFF) != 41966) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_open_share_link() and 0xFFFF) != 36839) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_own_account() and 0xFFFF) != 10211) {
@@ -2271,11 +2299,24 @@ public interface SharelyClientInterface {
     fun `createRecipientGroup`(`name`: kotlin.String, `deviceIds`: List<kotlin.ByteArray>): RecipientGroupInfo
     
     /**
+     * Encrypt a file and upload it as a share link anyone with the link can open
+     * in a browser. Chunks are staged in `work_directory` (an app cache
+     * directory) and removed as they are uploaded. `expires_days` is capped by the
+     * plan; `max_downloads` of `None` means unlimited until expiry.
+     */
+    fun `createShareLink`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `expiresDays`: kotlin.UInt?, `maxDownloads`: kotlin.UInt?, `workDirectory`: kotlin.String): ShareLinkInfo
+    
+    /**
      * Delete a document on every device of the account.
      */
     fun `deleteDocument`(`docId`: kotlin.ByteArray)
     
     fun `deleteRecipientGroup`(`groupId`: kotlin.ByteArray): kotlin.Boolean
+    
+    /**
+     * Revoke a share link. Its ciphertext is deleted from the server.
+     */
+    fun `deleteShareLink`(`linkId`: kotlin.ByteArray)
     
     fun `deviceInfo`(): DeviceInfo
     
@@ -2305,6 +2346,12 @@ public interface SharelyClientInterface {
     fun `listRecipientGroups`(): List<RecipientGroupInfo>
     
     /**
+     * This account's unexpired share links. Their URLs are not available: the
+     * key exists only in the link given out when it was created.
+     */
+    fun `listShareLinks`(): List<ShareLinkInfo>
+    
+    /**
      * Mailbox shares waiting for this device.
      */
     fun `mailboxInbox`(): List<MailboxEntry>
@@ -2316,6 +2363,14 @@ public interface SharelyClientInterface {
     fun `missingRanges`(`shareId`: kotlin.ByteArray, `chunkCount`: kotlin.UInt): List<ChunkRange>
     
     fun `noteText`(`docId`: kotlin.ByteArray): kotlin.String
+    
+    /**
+     * Download and decrypt a share link into `output_directory`, under the name
+     * in the link made safe for the file system and never overwriting a file.
+     * Works for links from any Sharely server, which must be `https`. Opening a
+     * link counts against its download limit.
+     */
+    fun `openShareLink`(`url`: kotlin.String, `outputDirectory`: kotlin.String): OpenedLink
     
     /**
      * The account this device belongs to, if it has joined one.
@@ -2830,6 +2885,31 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
 
     
     /**
+     * Encrypt a file and upload it as a share link anyone with the link can open
+     * in a browser. Chunks are staged in `work_directory` (an app cache
+     * directory) and removed as they are uploaded. `expires_days` is capped by the
+     * plan; `max_downloads` of `None` means unlimited until expiry.
+     */
+    @Throws(SharelyException::class)override fun `createShareLink`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `expiresDays`: kotlin.UInt?, `maxDownloads`: kotlin.UInt?, `workDirectory`: kotlin.String): ShareLinkInfo {
+            return FfiConverterTypeShareLinkInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_create_share_link(
+        it,
+        
+        FfiConverterString.lower(`sourcePath`),
+        FfiConverterUInt.lower(`chunkSize`),
+        FfiConverterOptionalUInt.lower(`expiresDays`),
+        FfiConverterOptionalUInt.lower(`maxDownloads`),
+        FfiConverterString.lower(`workDirectory`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Delete a document on every device of the account.
      */
     @Throws(SharelyException::class)override fun `deleteDocument`(`docId`: kotlin.ByteArray)
@@ -2858,6 +2938,23 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     }
     )
     }
+    
+
+    
+    /**
+     * Revoke a share link. Its ciphertext is deleted from the server.
+     */
+    @Throws(SharelyException::class)override fun `deleteShareLink`(`linkId`: kotlin.ByteArray)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_delete_share_link(
+        it,
+        
+        FfiConverterByteArray.lower(`linkId`),_status)
+}
+    }
+    
     
 
     override fun `deviceInfo`(): DeviceInfo {
@@ -3014,6 +3111,24 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
 
     
     /**
+     * This account's unexpired share links. Their URLs are not available: the
+     * key exists only in the link given out when it was created.
+     */
+    @Throws(SharelyException::class)override fun `listShareLinks`(): List<ShareLinkInfo> {
+            return FfiConverterSequenceTypeShareLinkInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_list_share_links(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Mailbox shares waiting for this device.
      */
     @Throws(SharelyException::class)override fun `mailboxInbox`(): List<MailboxEntry> {
@@ -3084,6 +3199,28 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         it,
         
         FfiConverterByteArray.lower(`docId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Download and decrypt a share link into `output_directory`, under the name
+     * in the link made safe for the file system and never overwriting a file.
+     * Works for links from any Sharely server, which must be `https`. Opening a
+     * link counts against its download limit.
+     */
+    @Throws(SharelyException::class)override fun `openShareLink`(`url`: kotlin.String, `outputDirectory`: kotlin.String): OpenedLink {
+            return FfiConverterTypeOpenedLink.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_open_share_link(
+        it,
+        
+        FfiConverterString.lower(`url`),
+        FfiConverterString.lower(`outputDirectory`),_status)
 }
     }
     )
@@ -4422,6 +4559,58 @@ public object FfiConverterTypeMailboxSendInfo: FfiConverterRustBuffer<MailboxSen
 
 
 
+/**
+ * A share link downloaded by `open_share_link`.
+ */
+data class OpenedLink (
+    /**
+     * Where the file was saved.
+     */
+    var `path`: kotlin.String
+    , 
+    /**
+     * The name the sender gave it, before it was made safe for the file system.
+     */
+    var `fileName`: kotlin.String
+    , 
+    var `sizeBytes`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeOpenedLink: FfiConverterRustBuffer<OpenedLink> {
+    override fun read(buf: ByteBuffer): OpenedLink {
+        return OpenedLink(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: OpenedLink) = (
+            FfiConverterString.allocationSize(value.`path`) +
+            FfiConverterString.allocationSize(value.`fileName`) +
+            FfiConverterULong.allocationSize(value.`sizeBytes`)
+    )
+
+    override fun write(value: OpenedLink, buf: ByteBuffer) {
+            FfiConverterString.write(value.`path`, buf)
+            FfiConverterString.write(value.`fileName`, buf)
+            FfiConverterULong.write(value.`sizeBytes`, buf)
+    }
+}
+
+
+
 data class PeerInfo (
     var `deviceId`: kotlin.ByteArray
     , 
@@ -4564,6 +4753,79 @@ public object FfiConverterTypeRecipientStatusInfo: FfiConverterRustBuffer<Recipi
             FfiConverterString.write(value.`state`, buf)
             FfiConverterOptionalString.write(value.`reason`, buf)
             FfiConverterULong.write(value.`updatedAt`, buf)
+    }
+}
+
+
+
+/**
+ * A share link as its owner sees it.
+ */
+data class ShareLinkInfo (
+    var `linkId`: kotlin.ByteArray
+    , 
+    /**
+     * The full link, key included. Only `create_share_link` returns it: the key
+     * is never stored, so a lost link cannot be rebuilt, only deleted.
+     */
+    var `url`: kotlin.String?
+    , 
+    var `sizeBytes`: kotlin.ULong
+    , 
+    var `chunkCount`: kotlin.UInt
+    , 
+    /**
+     * As the server formats it, for display.
+     */
+    var `expiresAt`: kotlin.String
+    , 
+    var `downloadCount`: kotlin.UInt
+    , 
+    var `maxDownloads`: kotlin.UInt?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeShareLinkInfo: FfiConverterRustBuffer<ShareLinkInfo> {
+    override fun read(buf: ByteBuffer): ShareLinkInfo {
+        return ShareLinkInfo(
+            FfiConverterByteArray.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ShareLinkInfo) = (
+            FfiConverterByteArray.allocationSize(value.`linkId`) +
+            FfiConverterOptionalString.allocationSize(value.`url`) +
+            FfiConverterULong.allocationSize(value.`sizeBytes`) +
+            FfiConverterUInt.allocationSize(value.`chunkCount`) +
+            FfiConverterString.allocationSize(value.`expiresAt`) +
+            FfiConverterUInt.allocationSize(value.`downloadCount`) +
+            FfiConverterOptionalUInt.allocationSize(value.`maxDownloads`)
+    )
+
+    override fun write(value: ShareLinkInfo, buf: ByteBuffer) {
+            FfiConverterByteArray.write(value.`linkId`, buf)
+            FfiConverterOptionalString.write(value.`url`, buf)
+            FfiConverterULong.write(value.`sizeBytes`, buf)
+            FfiConverterUInt.write(value.`chunkCount`, buf)
+            FfiConverterString.write(value.`expiresAt`, buf)
+            FfiConverterUInt.write(value.`downloadCount`, buf)
+            FfiConverterOptionalUInt.write(value.`maxDownloads`, buf)
     }
 }
 
@@ -5483,6 +5745,34 @@ public object FfiConverterSequenceTypeRecipientStatusInfo: FfiConverterRustBuffe
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeRecipientStatusInfo.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeShareLinkInfo: FfiConverterRustBuffer<List<ShareLinkInfo>> {
+    override fun read(buf: ByteBuffer): List<ShareLinkInfo> {
+        val len = buf.getInt()
+        return List<ShareLinkInfo>(len) {
+            FfiConverterTypeShareLinkInfo.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ShareLinkInfo>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeShareLinkInfo.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ShareLinkInfo>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeShareLinkInfo.write(it, buf)
         }
     }
 }

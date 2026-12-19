@@ -22,8 +22,8 @@ were not run as part of the audit.
 ### 1.1 Client-to-server networking
 
 `crates/net` (`sharely-net`) is the client side of the server API: a blocking HTTP
-client with challenge-response sign-in. Accounts, sign-in, entitlements and the
-mailbox are wired through to the UniFFI facade and the CLI and tested against the
+client with challenge-response sign-in. Accounts, sign-in, entitlements, the
+mailbox and share links are wired through to the UniFFI facade and the CLI and tested against the
 real server and PostgreSQL. The rest of the server API has no client yet, and no app
 screen calls any of it.
 
@@ -39,7 +39,10 @@ screen calls any of it.
       service (`BackgroundUploader`), so a send survives the app being suspended.
 - [ ] Mailbox as one more source for the receiver-driven LAN transfer, instead of a
       separate path.
-- [ ] Share-link creation and upload from the apps (`/v1/links`).
+- [x] Share-link creation and upload (`/v1/links`): `create_share_link`,
+      `list_share_links`, `delete_share_link`, and `open_share_link` to download a
+      link inside the app; `sharely link create|list|delete|open`. A CLI-made link
+      was opened and decrypted by the web page in a browser.
 - [ ] Clipboard sync and document sync against the server (`/v1/sync/...`).
 - [x] Entitlement fetch from `/billing/entitlement` instead of the local cache only
       (`fetch_entitlement`).

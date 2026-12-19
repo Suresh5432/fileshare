@@ -20,6 +20,14 @@ The page at `/l/<link_id>` downloads and decrypts a share link in the browser.
 - `test/link.test.mjs`: runs the page module against the WebAssembly build and
   `test/vectors.json`, which a `sharely-core` test checks against the native code.
 
+## Making links
+
+The apps call `create_share_link` (UniFFI) and the CLI runs `sharely link create`;
+both reserve the link, encrypt and upload through `sharely_core::link::upload_link`,
+and return the URL. `open_share_link` and `sharely link open` download a link without
+a browser. File names from links are made safe (`safe_file_name`) before they are
+written, and an existing file is never overwritten.
+
 ## Build and test
 
 ```bash

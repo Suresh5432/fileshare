@@ -11,7 +11,7 @@ greenfield Phase 1 workspace described in `docs/build-design.md`.
 - `transport`: transport and in-memory connection adapters
 - `core`: share engine and resume state
 - `cli`: `sharely send`, `receive`, `peers` and `bench`
-- `net`: blocking client for the server API (accounts, device sign-in, entitlements, mailbox)
+- `net`: blocking client for the server API (accounts, device sign-in, entitlements, mailbox, share links)
 - `ffi`: UniFFI facade for Kotlin and other native clients
 - `server`: Axum service bootstrap, PostgreSQL migrations, and health endpoints
 
@@ -130,6 +130,13 @@ then list and receive it on their device:
 cargo run -p sharely -- mailbox send report.pdf --to bob --server https://api.example.org
 cargo run -p sharely -- mailbox inbox --server https://api.example.org
 cargo run -p sharely -- mailbox receive <share-id> --output ~/Downloads --server https://api.example.org
+```
+
+Make a share link anyone can open in a browser, and open one from the command line:
+
+```sh
+cargo run -p sharely -- link create report.pdf --max-downloads 5 --server https://api.example.org
+cargo run -p sharely -- link open 'https://api.example.org/l/<id>#k=…&n=…' --output ~/Downloads
 ```
 
 `GET /healthz` is a liveness check; `GET /readyz` also checks the database connection.
