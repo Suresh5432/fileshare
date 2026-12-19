@@ -18,7 +18,7 @@ outside the application host. Backups must exclude command-line credentials from
 3. Restore with:
 
 ```sh
-DATABASE_URL='postgres://...' scripts/restore-postgres.sh /protected/backups/sharely.dump
+SHARELY_CONFIRM_RESTORE=1 DATABASE_URL='postgres://...' scripts/restore-postgres.sh /protected/backups/sharely.dump
 ```
 
 4. Run migrations only through the server process.

@@ -22,6 +22,14 @@
 7. Increase traffic only when error, latency and database metrics remain normal.
 8. Roll back the deployment if readiness or error budgets fail.
 
+Run the read-only production smoke test after deployment:
+
+```sh
+scripts/check-production-smoke.sh https://sharely.example
+```
+
+The smoke test requires `/healthz`, `/readyz` and `/metrics` to be reachable.
+
 ## Database migrations
 
 The server applies migrations at startup. Before deployment:
