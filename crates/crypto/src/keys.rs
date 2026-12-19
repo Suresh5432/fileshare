@@ -217,6 +217,18 @@ impl std::fmt::Debug for DeviceKeys {
     }
 }
 
+const AUTH_AUDIENCE: &[u8] = b"sharely-server-auth/v1";
+
+/// The message a device signs, under `SignContext::AuthChallenge`, to log in to the
+/// server. Shared by the server and its clients so the two cannot drift.
+pub fn auth_message(nonce: &[u8], device_id: &[u8; 16]) -> Vec<u8> {
+    let mut message = Vec::with_capacity(AUTH_AUDIENCE.len() + nonce.len() + 16);
+    message.extend_from_slice(AUTH_AUDIENCE);
+    message.extend_from_slice(nonce);
+    message.extend_from_slice(device_id);
+    message
+}
+
 pub fn verify(
     signing_public: &[u8; PUBLIC_KEY_LEN],
     context: SignContext,

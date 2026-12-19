@@ -11,6 +11,7 @@ greenfield Phase 1 workspace described in `docs/build-design.md`.
 - `transport`: transport and in-memory connection adapters
 - `core`: share engine and resume state
 - `cli`: `sharely send`, `receive`, `peers` and `bench`
+- `net`: blocking client for the server API (accounts, device sign-in and pairing, entitlements, mailbox, share links, clipboard and document sync)
 - `ffi`: UniFFI facade for Kotlin and other native clients
 - `server`: Axum service bootstrap, PostgreSQL migrations, and health endpoints
 
@@ -99,6 +100,8 @@ See `docs/android-transfers.md` for the transfer flow and current security limit
 
 Release and store materials are maintained under `docs/release/`, including listing,
 privacy disclosures, Android signing and the release checklist.
+Work still to be built before a Play Store, web, macOS or Windows release is listed in
+`docs/release/REMAINING_WORK.md`.
 
 ## Server
 
@@ -109,6 +112,43 @@ The server requires PostgreSQL and applies its migrations at startup:
 ```sh
 DATABASE_URL=postgres://sharely:sharely@localhost/sharely \
   cargo run -p sharely-server
+```
+
+Register this device's account with a running server and print its plan:
+
+```sh
+cargo run -p sharely -- account create --server http://127.0.0.1:8080
+cargo run -p sharely -- account show --server http://127.0.0.1:8080
+```
+
+The server URL must be `https`; plain `http` is accepted only for localhost.
+
+Send a file through the server mailbox to a saved contact who need not be online,
+then list and receive it on their device:
+
+```sh
+cargo run -p sharely -- mailbox send report.pdf --to bob --server https://api.example.org
+cargo run -p sharely -- mailbox inbox --server https://api.example.org
+cargo run -p sharely -- mailbox receive <share-id> --output ~/Downloads --server https://api.example.org
+```
+
+Make a share link anyone can open in a browser, and open one from the command line:
+
+```sh
+cargo run -p sharely -- link create report.pdf --max-downloads 5 --server https://api.example.org
+cargo run -p sharely -- link open 'https://api.example.org/l/<id>#k=…&n=…' --output ~/Downloads
+```
+
+Add a second device to the account, then sync the clipboard and notes between them
+(each command takes `--server` and `--database`):
+
+```sh
+sharely account join-request --user-id <id>   # on the new device; prints a request
+sharely account approve '<request>'            # on a device in the account; compare fingerprints
+sharely account join --user-id <id>            # on the new device
+sharely clipboard on && sharely clipboard copy "hello"
+sharely clipboard paste --wait 20              # on the other device
+sharely docs new-note "Plans" && sharely docs sync
 ```
 
 `GET /healthz` is a liveness check; `GET /readyz` also checks the database connection.

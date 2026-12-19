@@ -20,6 +20,8 @@ pub mod contacts;
 pub mod documents;
 pub mod envelope;
 pub mod link;
+pub mod mailbox;
+pub mod remote;
 mod sim;
 pub use envelope::TrustPolicy;
 pub use sim::{SimConfig, SimResult, run_simulation};

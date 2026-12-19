@@ -14,6 +14,9 @@ The repository has automated launch gates and release-preparation artifacts, but
 not yet have cryptographic review sign-off, real-device records or store/provider execution.
 No public launch should be approved from the current evidence alone.
 
+This audit covers external evidence only. Product and engineering work still to be
+built for each target is listed in `REMAINING_WORK.md`.
+
 ## Automated evidence
 
 | Gate | Status | Evidence |

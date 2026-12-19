@@ -1,0 +1,425 @@
+//! Sending and receiving a file through the server mailbox (ADR 0010).
+//!
+//! This module has no network code. The caller passes closures that talk to the
+//! server, so the same logic runs over HTTP in the apps and over a map in tests.
+//!
+//! What protects the content:
+//!
+//! - The header is sealed to the recipients' keys and signed by the sending device.
+//!   A receiver accepts a share only from a device it already knows (one of its own
+//!   account's devices or a saved contact's), so there is no trust on first use.
+//! - Each chunk is authenticated by its AEAD tag, with the share id, chunk index and
+//!   last-chunk flag in the associated data, and the chunk count is fixed by the
+//!   signed header. The server holds no key, so it cannot forge, reorder, swap or
+//!   truncate chunks; it can only withhold them.
+
+use anyhow::{Context, Result, ensure};
+use crypto::keys::DevicePublicKeys;
+use crypto::{decrypt_chunk, encrypt_chunk};
+use proto::{CipherId, DeviceId, DeviceRecord, ShareHeader, ShareId, ShareKind};
+use std::fs::OpenOptions;
+use std::io::{Seek, SeekFrom, Write};
+use std::path::Path;
+
+use crate::{LocalDevice, ReceivedShare, ShareEngine, TrustPolicy, envelope};
+
+/// The largest chunk the server stores, less the AEAD tag and some headroom.
+const MAX_CHUNK_SIZE: u32 = 16 * 1024 * 1024 - 64;
+const MAX_CHUNKS: u32 = 1_000_000;
+
+/// A share uploaded to the mailbox.
+#[derive(Debug, Clone)]
+pub struct MailboxShare {
+    /// The sealed, signed header the server holds.
+    pub header: ShareHeader,
+    /// Total ciphertext bytes uploaded.
+    pub size_bytes: u64,
+}
+
+impl ShareEngine {
+    /// Encrypt `source` for `recipients` and upload it: `create` registers the
+    /// sealed header and total ciphertext size, `upload` stores each chunk, and
+    /// `complete` makes the share visible to the recipients.
+    #[allow(clippy::too_many_arguments)]
+    pub fn send_via_mailbox(
+        &self,
+        source: &Path,
+        chunk_size: u32,
+        share_id: ShareId,
+        me: &LocalDevice,
+        recipients: &[DevicePublicKeys],
+        create: impl FnOnce(&ShareHeader, u64) -> Result<()>,
+        mut upload: impl FnMut(u32, &[u8]) -> Result<()>,
+        complete: impl FnOnce() -> Result<()>,
+    ) -> Result<MailboxShare> {
+        ensure!(
+            chunk_size > 0 && chunk_size <= MAX_CHUNK_SIZE,
+            "chunk size must be between 1 byte and 16 MiB"
+        );
+        ensure!(
+            !recipients.is_empty(),
+            "a share needs at least one recipient"
+        );
+        let prepared = self.create_file_header(source, chunk_size, share_id, me)?;
+        ensure!(
+            prepared.header.chunk_count <= MAX_CHUNKS,
+            "file has too many chunks"
+        );
+        let mut header = prepared.header.clone();
+        envelope::seal_header(&mut header, &me.keys, recipients, &prepared.key)?;
+
+        let data = std::fs::read(source)?;
+        let chunks: Vec<&[u8]> = data.chunks(chunk_size as usize).collect();
+        ensure!(
+            chunks.len() == prepared.hashes.len(),
+            "source size changed since the share was prepared"
+        );
+        let size_bytes = data.len() as u64 + 16 * chunks.len() as u64;
+        create(&header, size_bytes)?;
+        for (index, chunk) in chunks.iter().enumerate() {
+            let index = index as u32;
+            let is_last = index + 1 == header.chunk_count;
+            let (ciphertext, hash) =
+                encrypt_chunk(&prepared.key, &header.id, index, is_last, chunk)
+                    .map_err(anyhow::Error::msg)?;
+            ensure!(
+                prepared.hashes.get(index as usize) == Some(&hash),
+                "source changed while uploading the share"
+            );
+            upload(index, &ciphertext).with_context(|| format!("upload chunk {index}"))?;
+        }
+        complete()?;
+        Ok(MailboxShare { header, size_bytes })
+    }
+
+    /// Download a mailbox share to `output`. `fetch` returns chunk `index`'s
+    /// ciphertext. The share must come from a device this one knows; see
+    /// `known_device`. Resumes from the chunks already written if the share was
+    /// started before and `output` is still there.
+    pub fn receive_via_mailbox(
+        &self,
+        header: &ShareHeader,
+        output: &Path,
+        me: &LocalDevice,
+        mut fetch: impl FnMut(u32) -> Result<Vec<u8>>,
+    ) -> Result<ReceivedShare> {
+        ensure!(header.kind == ShareKind::File, "share is not a file");
+        ensure!(
+            header.cipher == CipherId::ChaCha20Poly1305,
+            "unsupported chunk cipher"
+        );
+        ensure!(
+            header.chunk_size > 0 && header.chunk_size <= MAX_CHUNK_SIZE,
+            "invalid chunk size"
+        );
+        ensure!(header.chunk_count <= MAX_CHUNKS, "too many chunks");
+        let sender = self.known_device(&header.sender)?.context(
+            "share is from a device that is neither one of this account's nor a contact's",
+        )?;
+        let key = envelope::open_header(header, &me.keys, &envelope::public_keys(&sender)?)?;
+        let my_wrapped_key = envelope::wrapped_key_for(header, &me.keys.public().device_id())?;
+
+        // Chunks recorded as held are only usable if the file they went into is.
+        let resuming = output.is_file();
+        if !resuming {
+            self.store.reset_bitmap(&header.id)?;
+        }
+        self.store.save_share(
+            header,
+            "received",
+            my_wrapped_key,
+            output.to_string_lossy().as_ref(),
+        )?;
+        let bitmap = self.resume_bitmap_for(&header.id, header.chunk_count)?;
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(header.chunk_count == 0)
+            .open(output)?;
+        for (start, end) in bitmap.missing_ranges(header.chunk_count) {
+            for index in start..end {
+                let ciphertext = fetch(index).with_context(|| format!("download chunk {index}"))?;
+                ensure!(
+                    ciphertext.len() <= header.chunk_size as usize + 16,
+                    "chunk {index} is larger than the header allows"
+                );
+                let is_last = index + 1 == header.chunk_count;
+                let plaintext = decrypt_chunk(&key, &header.id, index, is_last, &ciphertext)
+                    .map_err(|_| anyhow::anyhow!("chunk {index} failed authentication"))?;
+                ensure!(
+                    is_last || plaintext.len() == header.chunk_size as usize,
+                    "chunk {index} has the wrong size"
+                );
+                ensure!(!plaintext.is_empty(), "chunk {index} is empty");
+                file.seek(SeekFrom::Start(
+                    u64::from(index) * u64::from(header.chunk_size),
+                ))?;
+                file.write_all(&plaintext)?;
+                if is_last {
+                    file.set_len(
+                        u64::from(index) * u64::from(header.chunk_size) + plaintext.len() as u64,
+                    )?;
+                }
+                // Record the chunk only once its bytes are on disk.
+                file.sync_data()?;
+                self.mark_chunk_received(&header.id, index, header.chunk_count)?;
+            }
+        }
+        file.sync_all()?;
+        Ok(ReceivedShare {
+            header: header.clone(),
+            sender,
+        })
+    }
+
+    /// A device this one trusts to send it shares: an active device of its own
+    /// account, or a non-revoked device of a saved contact.
+    pub fn known_device(&self, device_id: &DeviceId) -> Result<Option<DeviceRecord>> {
+        if let Some(record) = self
+            .own_devices()?
+            .and_then(|set| set.active.get(device_id).cloned())
+        {
+            return Ok(Some(record));
+        }
+        Ok(self.contact_for_device(device_id)?.and_then(|contact| {
+            contact
+                .devices
+                .into_iter()
+                .find(|device| device.record.device_id == *device_id && !device.revoked)
+                .map(|device| device.record)
+        }))
+    }
+
+    /// The keys to seal a share to for a contact: its non-revoked devices.
+    pub fn contact_recipients(
+        &self,
+        contact_id: &crate::ContactId,
+    ) -> Result<Vec<DevicePublicKeys>> {
+        match self.trust_for_contact(contact_id)? {
+            TrustPolicy::Known(devices) => Ok(devices),
+            TrustPolicy::FirstUse => unreachable!("contacts always name their devices"),
+        }
+    }
+
+    /// The keys to seal a share to for this account's other devices.
+    pub fn own_other_devices(&self, me: &LocalDevice) -> Result<Vec<DevicePublicKeys>> {
+        let set = self.own_devices()?.context("this device has no account")?;
+        let my_id = me.keys.public().device_id();
+        Ok(set
+            .active
+            .keys()
+            .filter(|device_id| **device_id != my_id)
+            .filter_map(|device_id| set.public_keys(device_id))
+            .collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Verification;
+    use std::cell::{Cell, RefCell};
+    use std::collections::HashMap;
+    use zeroize::Zeroizing;
+
+    struct Side {
+        engine: ShareEngine,
+        device: LocalDevice,
+        directory: std::path::PathBuf,
+    }
+
+    impl Drop for Side {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.directory);
+        }
+    }
+
+    fn side(name: &str) -> Side {
+        let directory = std::env::temp_dir().join(format!(
+            "sharely-mailbox-{}-{}-{name}",
+            std::process::id(),
+            crypto::random_key()[0]
+        ));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let engine = ShareEngine::open(directory.join("client.sqlite")).unwrap();
+        let device = engine
+            .load_or_create_identity(
+                name,
+                |seed| Ok(seed.to_vec()),
+                |sealed| Ok(Zeroizing::new(sealed.to_vec())),
+            )
+            .unwrap();
+        Side {
+            engine,
+            device,
+            directory,
+        }
+    }
+
+    fn befriend(a: &Side, b: &Side) {
+        a.engine
+            .add_device_contact(&b.device.name, b.device.record(), Verification::Fingerprint)
+            .unwrap();
+        b.engine
+            .add_device_contact(&a.device.name, a.device.record(), Verification::Fingerprint)
+            .unwrap();
+    }
+
+    type Server = RefCell<(Option<(ShareHeader, u64)>, HashMap<u32, Vec<u8>>, bool)>;
+
+    fn send(from: &Side, to: &Side, bytes: &[u8], chunk_size: u32) -> (ShareHeader, Server) {
+        let source = from.directory.join("source.bin");
+        std::fs::write(&source, bytes).unwrap();
+        let server: Server = RefCell::default();
+        let recipients = vec![crate::envelope::public_keys(&to.device.record()).unwrap()];
+        let share = from
+            .engine
+            .send_via_mailbox(
+                &source,
+                chunk_size,
+                crypto::random_key()[..16].try_into().unwrap(),
+                &from.device,
+                &recipients,
+                |header, size| {
+                    server.borrow_mut().0 = Some((header.clone(), size));
+                    Ok(())
+                },
+                |index, ciphertext| {
+                    server.borrow_mut().1.insert(index, ciphertext.to_vec());
+                    Ok(())
+                },
+                || {
+                    server.borrow_mut().2 = true;
+                    Ok(())
+                },
+            )
+            .unwrap();
+        {
+            let state = server.borrow();
+            let (header, size) = state.0.clone().unwrap();
+            assert_eq!(header, share.header);
+            assert_eq!(size, share.size_bytes);
+            let uploaded: usize = state.1.values().map(Vec::len).sum();
+            assert_eq!(uploaded as u64, size);
+            assert!(state.2, "completed");
+        }
+        (share.header, server)
+    }
+
+    #[test]
+    fn a_contact_receives_the_file_and_resumes_after_a_failure() {
+        let alice = side("alice");
+        let bob = side("bob");
+        befriend(&alice, &bob);
+        let bytes: Vec<u8> = (0..10_000u32).map(|i| (i % 251) as u8).collect();
+        let (header, server) = send(&alice, &bob, &bytes, 1024);
+        assert_eq!(header.chunk_count, 10);
+        let output = bob.directory.join("received.bin");
+
+        // The connection drops after three chunks.
+        let fetched = Cell::new(0);
+        let error = bob
+            .engine
+            .receive_via_mailbox(&header, &output, &bob.device, |index| {
+                anyhow::ensure!(fetched.get() < 3, "connection lost");
+                fetched.set(fetched.get() + 1);
+                Ok(server.borrow().1[&index].clone())
+            })
+            .unwrap_err();
+        assert!(
+            format!("{error:#}").contains("connection lost"),
+            "{error:#}"
+        );
+
+        // The retry fetches only the seven chunks it does not have.
+        let mut asked = Vec::new();
+        let received = bob
+            .engine
+            .receive_via_mailbox(&header, &output, &bob.device, |index| {
+                asked.push(index);
+                Ok(server.borrow().1[&index].clone())
+            })
+            .unwrap();
+        assert_eq!(asked, (3..10).collect::<Vec<_>>());
+        assert_eq!(received.sender.device_id, alice.device.record().device_id);
+        assert_eq!(std::fs::read(&output).unwrap(), bytes);
+    }
+
+    #[test]
+    fn a_lost_output_file_is_downloaded_again_in_full() {
+        let alice = side("alice-lost");
+        let bob = side("bob-lost");
+        befriend(&alice, &bob);
+        let bytes = vec![7u8; 3000];
+        let (header, server) = send(&alice, &bob, &bytes, 1024);
+        let output = bob.directory.join("received.bin");
+        let fetch = |index: u32| Ok(server.borrow().1[&index].clone());
+        bob.engine
+            .receive_via_mailbox(&header, &output, &bob.device, fetch)
+            .unwrap();
+        std::fs::remove_file(&output).unwrap();
+        let mut asked = 0;
+        bob.engine
+            .receive_via_mailbox(&header, &output, &bob.device, |index| {
+                asked += 1;
+                fetch(index)
+            })
+            .unwrap();
+        assert_eq!(asked, 3);
+        assert_eq!(std::fs::read(&output).unwrap(), bytes);
+    }
+
+    #[test]
+    fn shares_from_strangers_and_altered_chunks_are_refused() {
+        let alice = side("alice-x");
+        let bob = side("bob-x");
+        let mallory = side("mallory-x");
+        // Bob knows Alice but not Mallory; Mallory knows Bob.
+        befriend(&alice, &bob);
+        mallory
+            .engine
+            .add_device_contact("bob", bob.device.record(), Verification::Fingerprint)
+            .unwrap();
+
+        let (header, _) = send(&mallory, &bob, b"hello", 4);
+        let error = bob
+            .engine
+            .receive_via_mailbox(&header, &bob.directory.join("m.bin"), &bob.device, |_| {
+                unreachable!("nothing is fetched from a stranger")
+            })
+            .unwrap_err();
+        assert!(error.to_string().contains("neither"), "{error}");
+
+        let (header, server) = send(&alice, &bob, b"hello world", 4);
+        // A chunk from another position, a flipped bit, and a header the server
+        // changed all fail.
+        let swapped = bob.engine.receive_via_mailbox(
+            &header,
+            &bob.directory.join("a.bin"),
+            &bob.device,
+            |index| Ok(server.borrow().1[&((index + 1) % 3)].clone()),
+        );
+        assert!(swapped.is_err());
+        let flipped = bob.engine.receive_via_mailbox(
+            &header,
+            &bob.directory.join("b.bin"),
+            &bob.device,
+            |index| {
+                let mut chunk = server.borrow().1[&index].clone();
+                chunk[0] ^= 1;
+                Ok(chunk)
+            },
+        );
+        assert!(flipped.is_err());
+        let mut altered = header.clone();
+        altered.manifest = "other.txt".into();
+        let altered = bob.engine.receive_via_mailbox(
+            &altered,
+            &bob.directory.join("c.bin"),
+            &bob.device,
+            |index| Ok(server.borrow().1[&index].clone()),
+        );
+        assert!(altered.is_err());
+    }
+}
