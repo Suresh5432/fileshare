@@ -449,3 +449,4 @@ pass:
 - real-device matrix results are recorded and regressions found on devices are replayed in
   `core::sim`; use `docs/release/DEVICE_MATRIX.md` and
   `docs/release/device-results/` for evidence.
+- final launch status is maintained in `docs/release/LAUNCH_AUDIT.md`.

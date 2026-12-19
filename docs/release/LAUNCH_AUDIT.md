@@ -1,0 +1,131 @@
+# Launch readiness audit
+
+Audit date: 2026-12-19
+Repository: `Suresh5432/fileshare`
+Audit commit: `19df13a`
+
+## Decision
+
+**Launch status: blocked on external evidence.**
+
+The repository has automated launch gates and release-preparation artifacts, but it does
+not yet have cryptographic review sign-off, real-device records or store/provider execution.
+No public launch should be approved from the current evidence alone.
+
+## Automated evidence
+
+| Gate | Status | Evidence |
+|---|---|---|
+| Rust formatting | Pass | CI runs `cargo fmt --all -- --check` |
+| Strict Clippy | Pass | CI runs workspace Clippy with `-D warnings` |
+| Workspace tests | Pass | CI runs `cargo test --workspace` |
+| 1 GiB benchmark | Pass | Release benchmark passed at 248 MiB/s |
+| 1 GiB restart simulation | Pass | `one_gib_transfer_resumes_from_restart` test passes |
+| Simulator replay key | Pass | Deterministic replay test passes |
+| Android debug build | Configured | `assembleDebug` in Android CI |
+| Android release build | Configured | `assembleRelease` in Android CI |
+| Kotlin/Swift binding drift | Configured | CI generation and drift checks |
+| WebAssembly crypto target | Configured | CI checks `crypto` for `wasm32-unknown-unknown` |
+| Payment reconciliation fixtures | Pass | Renew, cancel, refund and chargeback unit fixtures |
+
+## Implemented packages
+
+- external cryptographic review package;
+- SHA-256 review handoff manifest;
+- review findings and sign-off templates;
+- 1 GiB benchmark and resume simulation;
+- webhook reconciliation and provider-event fixtures;
+- Android store listing and privacy templates;
+- Android signing and release checklist;
+- real-device matrix and result template.
+
+## Launch blockers
+
+### 1. External cryptographic review
+
+Status: **blocked**
+
+The handoff package exists, but no external reviewer, report or sign-off is recorded.
+The example finding row and unchecked sign-off fields must not be treated as completion.
+
+Required:
+
+- assign an independent reviewer;
+- review the reviewed commit;
+- record and remediate findings;
+- run re-review;
+- complete `docs/security/SIGNOFF.md`.
+
+### 2. Real-device validation
+
+Status: **blocked**
+
+No physical-device result record exists under `docs/release/device-results/`.
+
+Required:
+
+- execute at least the minimum Android API 26 and API 35 matrix;
+- perform 1 GB LAN transfer;
+- kill and restart the receiver;
+- validate source/received hashes;
+- exercise multicast-blocked and disconnection cases;
+- add a simulator seed and regression test for every real-device failure.
+
+### 3. iOS release
+
+Status: **not present**
+
+The repository contains an iOS app README and Swift bindings, but no iOS release build,
+signing setup or real-device evidence is present.
+
+Required:
+
+- create or establish the iOS app project;
+- run macOS Xcode build/archive;
+- configure signing and provisioning;
+- test key lifecycle and transfer behavior;
+- record device evidence.
+
+### 4. Store and payment execution
+
+Status: **blocked**
+
+Store listing, privacy and signing documents exist, but real provider accounts and
+sandbox/store execution have not been completed.
+
+Required:
+
+- configure StoreKit, Play Billing and checkout sandbox providers;
+- create and approve products;
+- execute purchase, restore, refund and cancel flows;
+- verify signed webhook intake and reconciliation;
+- publish privacy-policy and support URLs;
+- complete Data Safety disclosures.
+
+### 5. Release signing
+
+Status: **procedural only**
+
+The signing procedure exists, but no production key, Play App Signing configuration or
+release-signed artifact is recorded.
+
+Required:
+
+- configure protected signing credentials;
+- generate a release-signed APK/AAB;
+- verify certificate identity;
+- upload to a closed/internal track.
+
+## Release decision rules
+
+No item marked blocked may be downgraded for a public release.
+
+Launch approval requires:
+
+- reviewer sign-off;
+- no unresolved launch-blocking findings;
+- real-device evidence;
+- iOS scope decision or Android-only release scope;
+- payment/provider sandbox execution;
+- protected release signing;
+- current commit matching the reviewed and signed release candidate.
