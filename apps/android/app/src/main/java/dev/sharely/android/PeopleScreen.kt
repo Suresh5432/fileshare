@@ -55,6 +55,26 @@ fun PeopleScreen(sharely: Sharely) {
         accountId = loaded.third?.userId?.toHex()
     }
 
+    val scanNewContact = rememberQrScanner(state) { scanned ->
+        val name = newName.trim()
+        scope.perform(state, "Adding…") {
+            val contact = io { sharely.client.addContactFromQr(name, scanned) }
+            newName = ""
+            reload()
+            "Added ${contact.name} (${contact.devices.size} device(s)), verified by QR."
+        }
+    }
+    var verifying by remember { mutableStateOf<ContactInfo?>(null) }
+    val scanToVerify = rememberQrScanner(state) { scanned ->
+        val contact = verifying ?: return@rememberQrScanner
+        verifying = null
+        scope.perform(state, "Checking…") {
+            io { sharely.client.verifyContactByQr(contact.contactId, scanned) }
+            reload()
+            "${contact.name} is verified by QR."
+        }
+    }
+
     LaunchedEffect(Unit) {
         runCatching {
             val device = io { sharely.client.deviceInfo() }
@@ -68,6 +88,8 @@ fun PeopleScreen(sharely: Sharely) {
         SectionTitle("Your details")
         InfoCard {
             val id = accountId
+            Text("Let the other person scan this on their People tab:")
+            QrImage(id ?: deviceKey)
             if (id != null) {
                 Text("Account ID — give this to people who want to send to all your devices:")
                 Text(id, style = MaterialTheme.typography.bodySmall)
@@ -96,6 +118,8 @@ fun PeopleScreen(sharely: Sharely) {
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
             modifier = Modifier.fillMaxWidth(),
         )
+        WideButton("Scan their QR code", enabled = !state.busy && newName.isNotBlank()) { scanNewContact() }
+        Text("Or paste their code:", style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(
             value = newCode,
             onValueChange = { newCode = it },
@@ -160,6 +184,12 @@ fun PeopleScreen(sharely: Sharely) {
                     }
                 }
                 Row {
+                    if (contact.verification != "qr") {
+                        TextButton(enabled = !state.busy, onClick = {
+                            verifying = contact
+                            scanToVerify()
+                        }) { Text("Verify by QR") }
+                    }
                     TextButton(enabled = !state.busy, onClick = { renaming = contact }) { Text("Rename") }
                     TextButton(enabled = !state.busy, onClick = { removing = contact }) { Text("Remove") }
                 }

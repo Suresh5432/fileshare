@@ -88,8 +88,11 @@ screen calls any of it.
 - [x] Show and scan the account ID and the join request as QR codes (`qr_code`
       in the core; Google Play services code scanner on Android, VisionKit on
       iOS). Pasting the text still works.
-- [ ] QR codes for adding contacts (account ID or device key), recorded as
-      `qr` verification.
+- [x] QR codes for contacts: the People tab shows this account's ID (or the
+      device key) as a QR code; scanning one adds the contact
+      (`add_contact_from_qr`) or upgrades an existing one
+      (`verify_contact_by_qr`, which refuses another person's code), recorded
+      as `qr` verification.
 
 ### 1.4 Payments
 
