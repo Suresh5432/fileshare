@@ -36,6 +36,7 @@ fun AccountScreen(sharely: Sharely) {
     var approveText by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<JoinRequestInfo?>(null) }
     var removing by remember { mutableStateOf<AccountDeviceInfo?>(null) }
+    var deleting by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         runCatching { io { sharely.client.deviceInfo().fingerprint to sharely.client.ownAccount() } }
@@ -181,8 +182,34 @@ fun AccountScreen(sharely: Sharely) {
                     }
                 }
             }
+
+            SectionTitle("Delete account")
+            Text(
+                "Deletes the account and everything it stored on the server. " +
+                    "Contacts, received files and notes stay on this device.",
+            )
+            TextButton(enabled = !state.busy, onClick = { deleting = true }) { Text("Delete account…") }
         }
         StatusLine(state)
+    }
+
+    if (deleting) {
+        ConfirmDialog(
+            title = "Delete your account?",
+            text = "This removes the account and all its devices, shares, links, clipboard, synced " +
+                "documents and plan from the server. It cannot be undone, and your other devices " +
+                "will be signed out. A subscription bought in Google Play must be cancelled there.",
+            confirm = "Delete account",
+            onConfirm = {
+                scope.perform(state, "Deleting the account…") {
+                    io { sharely.client.deleteAccount() }
+                    account = null
+                    plan = null
+                    "Your account was deleted."
+                }
+            },
+            onDismiss = { deleting = false },
+        )
     }
 
     removing?.let { device ->
