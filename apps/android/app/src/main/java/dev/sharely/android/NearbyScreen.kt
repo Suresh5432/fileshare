@@ -113,19 +113,32 @@ fun NearbyScreen(sharely: Sharely) {
                 peers = io { context.withMulticastLock { sharely.client.discoverPeers(750u) } }
                 selectedPeer = null
                 if (peers.isEmpty()) "No devices found. On the other device, tap Receive and keep Sharely open."
-                else "Choose a device below."
+                else {
+                    val named = peers.count { it.name != null }
+                    "Found ${peers.size} device(s), $named of them yours or a contact's. Choose one below."
+                }
             }
         }
-        peers.forEach { peer ->
+        // Known devices first; they proved who they are to this search.
+        peers.sortedBy { it.name == null }.forEach { peer ->
+            val label = peer.name?.let { name -> if (peer.isOwnDevice) "$name (my device)" else name }
+                ?: "Unknown device · ${peer.address}"
             OutlinedButton(
                 onClick = {
                     selectedPeer = peer.address
-                    state.show("Selected ${peer.address}.")
+                    // Send to whoever the device proved to be.
+                    val contactId = peer.contactId
+                    when {
+                        peer.isOwnDevice && hasAccount -> target = Target.Own
+                        contactId != null ->
+                            contacts.firstOrNull { it.contactId.contentEquals(contactId) }?.let { target = Target.ToContact(it) }
+                    }
+                    state.show("Selected $label.")
                 },
                 enabled = !state.busy,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(if (selectedPeer == peer.address) "Selected: ${peer.address}" else peer.address)
+                Text(if (selectedPeer == peer.address) "Selected: $label" else label)
             }
         }
         WideButton("Send", enabled = picked != null && selectedPeer != null && target != null && !state.busy) {
