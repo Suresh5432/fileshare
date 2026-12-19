@@ -12,4 +12,4 @@ Do not remove an entry after resolution; preserve the final evidence.
 
 | ID | Severity | Status | Summary | Attacker prerequisites | Regression test | Fix/branch | Launch blocking |
 |---|---|---|---|---|---|---|---|
-| Example-F-001 | Critical/High/Medium/Low | Open | Replace with reviewer finding | Replace | Replace | Replace | Yes/No |
+| None recorded | — | Open | External reviewer findings have not been submitted yet. | N/A | N/A | N/A | N/A |

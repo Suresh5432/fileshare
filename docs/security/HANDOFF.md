@@ -3,7 +3,7 @@
 ## Review target
 
 - Repository: `Suresh5432/fileshare`
-- Handoff commit: `8a9a35e0a9383f00b4abc6378169366f4460ecc9`
+- Handoff commit: `774a23fde91a89d309c165e835916965e7c7ba69`
 - Review package: `docs/external-security-review.md`
 - Review type: external cryptographic protocol and implementation review
 
@@ -39,7 +39,7 @@ Review:
 - workspace formatting passes;
 - strict workspace Clippy passes;
 - workspace tests pass;
-- 1 GiB benchmark has passed at 248 MiB/s;
+- 1 GiB benchmark has passed at 807.89 MiB/s;
 - replay and 1 GiB restart simulator test passes.
 
 ## Reviewer deliverables
