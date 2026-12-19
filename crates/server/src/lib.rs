@@ -8,7 +8,9 @@ use axum::{
     routing::{delete, get, post, put},
 };
 pub mod accounts;
+pub mod mailbox;
 pub mod payments;
+pub mod workers;
 
 use accounts::AuthDevice;
 use serde::Deserialize;
@@ -85,6 +87,8 @@ pub struct AppState {
     pool: PgPool,
     metrics: Arc<ServerMetrics>,
     payments: payments::PaymentConfig,
+    /// Signs mailbox chunk URLs.
+    url_key: Arc<[u8; 32]>,
 }
 
 impl AppState {
@@ -93,7 +97,15 @@ impl AppState {
             pool,
             metrics: Arc::new(ServerMetrics::default()),
             payments: payments::PaymentConfig::default(),
+            url_key: Arc::new(crypto::random_key()),
         }
+    }
+
+    /// The key mailbox chunk URLs are signed with. Instances behind one address must
+    /// share it; by default each process picks a random one.
+    pub fn with_url_key(mut self, key: [u8; 32]) -> Self {
+        self.url_key = Arc::new(key);
+        self
     }
 
     /// Payment verification settings. Without them purchases and webhooks are refused.
@@ -129,13 +141,34 @@ pub fn router(state: AppState) -> Router {
         .route("/webhooks/{provider}", post(receive_provider_webhook))
         .route(
             "/v1/mailbox/shares/{share_id}",
-            put(create_mailbox_share)
-                .get(get_mailbox_share)
-                .delete(delete_mailbox_share),
+            put(mailbox::create_share)
+                .get(mailbox::get_share)
+                .delete(mailbox::delete_share),
         )
         .route(
             "/v1/mailbox/shares/{share_id}/chunks/{chunk_index}",
-            put(upload_mailbox_chunk).get(download_mailbox_chunk),
+            put(mailbox::upload_chunk).get(mailbox::download_chunk),
+        )
+        .route(
+            "/v1/mailbox/shares/{share_id}/complete",
+            post(mailbox::complete_share),
+        )
+        .route(
+            "/v1/mailbox/shares/{share_id}/downloaded",
+            post(mailbox::mark_downloaded),
+        )
+        .route(
+            "/v1/mailbox/shares/{share_id}/chunk-urls",
+            post(mailbox::chunk_urls),
+        )
+        .route(
+            "/v1/mailbox/blobs/{share_id}/{chunk_index}",
+            put(mailbox::put_blob).get(mailbox::get_blob),
+        )
+        .route("/v1/mailbox/inbox", get(mailbox::inbox))
+        .route(
+            "/v1/push/registration",
+            put(mailbox::register_push).delete(mailbox::unregister_push),
         )
         .route(
             "/v1/presence/{device_id}",
@@ -277,32 +310,19 @@ fn required_provider_event_string(payload: &serde_json::Value, field: &str) -> O
         .map(str::to_owned)
 }
 
-#[derive(Debug, Deserialize)]
-pub struct MailboxShareRequest {
-    pub size_bytes: u64,
-    pub expires_days: Option<u32>,
-}
-
-#[derive(Debug, Serialize)]
-pub struct MailboxShareRecord {
-    pub share_id: String,
-    pub owner_id: String,
-    pub size_bytes: i64,
-    pub expires_at: String,
-}
-
 pub trait EntitlementService {
     fn limits_for(&self, plan_id: &str) -> Option<serde_json::Value>;
 }
 
 #[derive(Debug, Clone, Copy)]
-struct MailboxLimits {
-    mailbox_share_bytes: u64,
-    mailbox_quota_bytes: u64,
-    share_expiry_days: u32,
+pub(crate) struct MailboxLimits {
+    pub mailbox_share_bytes: u64,
+    pub mailbox_quota_bytes: u64,
+    pub share_expiry_days: u32,
+    pub recipients_per_share: u32,
 }
 
-async fn mailbox_limits_for_owner(
+pub(crate) async fn mailbox_limits_for_owner(
     pool: &PgPool,
     owner_id: &str,
 ) -> Result<MailboxLimits, sqlx::Error> {
@@ -337,6 +357,11 @@ async fn mailbox_limits_for_owner(
             .and_then(serde_json::Value::as_u64)
             .and_then(|days| u32::try_from(days).ok())
             .unwrap_or(7),
+        recipients_per_share: limits
+            .get("recipients_per_share")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|count| u32::try_from(count).ok())
+            .unwrap_or(10),
     })
 }
 
@@ -898,7 +923,7 @@ async fn get_entitlement(
     }))
 }
 
-fn decode_share_id(share_id: &str) -> Option<Vec<u8>> {
+pub(crate) fn decode_share_id(share_id: &str) -> Option<Vec<u8>> {
     if share_id.len() != 32
         || !share_id
             .bytes()
@@ -910,314 +935,6 @@ fn decode_share_id(share_id: &str) -> Option<Vec<u8>> {
         .step_by(2)
         .map(|index| u8::from_str_radix(&share_id[index..index + 2], 16).ok())
         .collect()
-}
-
-async fn create_mailbox_share(
-    auth: AuthDevice,
-    State(state): State<AppState>,
-    Path(share_id): Path<String>,
-    Json(request): Json<MailboxShareRequest>,
-) -> Result<(StatusCode, Json<MailboxShareRecord>), (StatusCode, Json<ApiError>)> {
-    let share_id_bytes = decode_share_id(&share_id).ok_or({
-        (
-            StatusCode::BAD_REQUEST,
-            Json(ApiError {
-                error: "invalid share_id",
-            }),
-        )
-    })?;
-    if auth.user_id.is_empty() || auth.user_id.len() > 128 {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            Json(ApiError {
-                error: "invalid owner_id",
-            }),
-        ));
-    }
-    let limits = mailbox_limits_for_owner(&state.pool, &auth.user_id)
-        .await
-        .map_err(|_| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(ApiError {
-                    error: "database unavailable",
-                }),
-            )
-        })?;
-    if request.size_bytes > limits.mailbox_share_bytes {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            Json(ApiError {
-                error: "mailbox share is too large",
-            }),
-        ));
-    }
-    let size_bytes = i64::try_from(request.size_bytes).map_err(|_| {
-        (
-            StatusCode::BAD_REQUEST,
-            Json(ApiError {
-                error: "invalid size_bytes",
-            }),
-        )
-    })?;
-    let expires_days = request
-        .expires_days
-        .unwrap_or(limits.share_expiry_days)
-        .clamp(1, limits.share_expiry_days);
-
-    sqlx::query("DELETE FROM mailbox_shares WHERE expires_at <= now()")
-        .execute(&state.pool)
-        .await
-        .map_err(|_| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(ApiError {
-                    error: "database unavailable",
-                }),
-            )
-        })?;
-
-    let quota_used: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(SUM(size_bytes), 0)::BIGINT FROM mailbox_shares WHERE owner_id = $1",
-    )
-    .bind(&auth.user_id)
-    .fetch_one(&state.pool)
-    .await
-    .map_err(|_| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(ApiError {
-                error: "database unavailable",
-            }),
-        )
-    })?;
-    if quota_used.saturating_add(size_bytes) > limits.mailbox_quota_bytes as i64 {
-        return Err((
-            StatusCode::PAYMENT_REQUIRED,
-            Json(ApiError {
-                error: "mailbox quota exceeded",
-            }),
-        ));
-    }
-
-    let row = sqlx::query(
-        r#"INSERT INTO mailbox_shares (share_id, owner_id, size_bytes, expires_at)
-           VALUES ($1, $2, $3, now() + ($4 * interval '1 day'))
-           RETURNING expires_at::text AS expires_at"#,
-    )
-    .bind(&share_id_bytes)
-    .bind(&auth.user_id)
-    .bind(size_bytes)
-    .bind(i64::from(expires_days))
-    .fetch_one(&state.pool)
-    .await
-    .map_err(|_| {
-        (
-            StatusCode::CONFLICT,
-            Json(ApiError {
-                error: "share already exists",
-            }),
-        )
-    })?;
-    use sqlx::Row;
-    let expires_at = row.try_get("expires_at").unwrap_or_default();
-    Ok((
-        StatusCode::CREATED,
-        Json(MailboxShareRecord {
-            share_id,
-            owner_id: auth.user_id.clone(),
-            size_bytes,
-            expires_at,
-        }),
-    ))
-}
-
-async fn get_mailbox_share(
-    _auth: AuthDevice,
-    State(state): State<AppState>,
-    Path(share_id): Path<String>,
-) -> Result<Json<MailboxShareRecord>, (StatusCode, Json<ApiError>)> {
-    let share_id_bytes = decode_share_id(&share_id).ok_or({
-        (
-            StatusCode::BAD_REQUEST,
-            Json(ApiError {
-                error: "invalid share_id",
-            }),
-        )
-    })?;
-    let row = sqlx::query(
-        r#"SELECT owner_id, size_bytes, expires_at::text AS expires_at
-           FROM mailbox_shares
-           WHERE share_id = $1 AND expires_at > now()"#,
-    )
-    .bind(&share_id_bytes)
-    .fetch_optional(&state.pool)
-    .await
-    .map_err(|_| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(ApiError {
-                error: "database unavailable",
-            }),
-        )
-    })?;
-    use sqlx::Row;
-    match row {
-        Some(row) => Ok(Json(MailboxShareRecord {
-            share_id,
-            owner_id: row.try_get("owner_id").unwrap_or_default(),
-            size_bytes: row.try_get("size_bytes").unwrap_or_default(),
-            expires_at: row.try_get("expires_at").unwrap_or_default(),
-        })),
-        None => Err((
-            StatusCode::NOT_FOUND,
-            Json(ApiError {
-                error: "share not found",
-            }),
-        )),
-    }
-}
-
-async fn delete_mailbox_share(
-    auth: AuthDevice,
-    State(state): State<AppState>,
-    Path(share_id): Path<String>,
-) -> Result<StatusCode, (StatusCode, Json<ApiError>)> {
-    let share_id_bytes = decode_share_id(&share_id).ok_or({
-        (
-            StatusCode::BAD_REQUEST,
-            Json(ApiError {
-                error: "invalid share_id",
-            }),
-        )
-    })?;
-    let result = sqlx::query("DELETE FROM mailbox_shares WHERE share_id = $1 AND owner_id = $2")
-        .bind(&share_id_bytes)
-        .bind(&auth.user_id)
-        .execute(&state.pool)
-        .await
-        .map_err(|_| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(ApiError {
-                    error: "database unavailable",
-                }),
-            )
-        })?;
-    if result.rows_affected() == 0 {
-        return Err((
-            StatusCode::NOT_FOUND,
-            Json(ApiError {
-                error: "share not found",
-            }),
-        ));
-    }
-    Ok(StatusCode::NO_CONTENT)
-}
-
-async fn upload_mailbox_chunk(
-    auth: AuthDevice,
-    State(state): State<AppState>,
-    Path((share_id, chunk_index)): Path<(String, u32)>,
-    bytes: Bytes,
-) -> Result<StatusCode, (StatusCode, Json<ApiError>)> {
-    let share_id_bytes = decode_share_id(&share_id).ok_or({
-        (
-            StatusCode::BAD_REQUEST,
-            Json(ApiError {
-                error: "invalid share_id",
-            }),
-        )
-    })?;
-    if bytes.len() > 16 * 1024 * 1024 {
-        return Err((
-            StatusCode::PAYLOAD_TOO_LARGE,
-            Json(ApiError {
-                error: "chunk is too large",
-            }),
-        ));
-    }
-    let exists: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM mailbox_shares WHERE share_id = $1 AND owner_id = $2 AND expires_at > now())",
-    )
-    .bind(&share_id_bytes)
-    .bind(&auth.user_id)
-    .fetch_one(&state.pool)
-    .await
-    .map_err(|_| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(ApiError {
-                error: "database unavailable",
-            }),
-        )
-    })?;
-    if !exists {
-        return Err((
-            StatusCode::NOT_FOUND,
-            Json(ApiError {
-                error: "share not found",
-            }),
-        ));
-    }
-    sqlx::query(
-        r#"INSERT INTO mailbox_chunks (share_id, chunk_index, ciphertext)
-           VALUES ($1, $2, $3)
-           ON CONFLICT (share_id, chunk_index) DO UPDATE SET ciphertext = EXCLUDED.ciphertext"#,
-    )
-    .bind(&share_id_bytes)
-    .bind(i64::from(chunk_index))
-    .bind(bytes.as_ref())
-    .execute(&state.pool)
-    .await
-    .map_err(|_| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(ApiError {
-                error: "database unavailable",
-            }),
-        )
-    })?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-async fn download_mailbox_chunk(
-    _auth: AuthDevice,
-    State(state): State<AppState>,
-    Path((share_id, chunk_index)): Path<(String, u32)>,
-) -> Result<Bytes, (StatusCode, Json<ApiError>)> {
-    let share_id_bytes = decode_share_id(&share_id).ok_or({
-        (
-            StatusCode::BAD_REQUEST,
-            Json(ApiError {
-                error: "invalid share_id",
-            }),
-        )
-    })?;
-    let ciphertext: Option<Vec<u8>> = sqlx::query_scalar(
-        r#"SELECT c.ciphertext
-           FROM mailbox_chunks c
-           JOIN mailbox_shares s ON s.share_id = c.share_id
-           WHERE c.share_id = $1 AND c.chunk_index = $2 AND s.expires_at > now()"#,
-    )
-    .bind(&share_id_bytes)
-    .bind(i64::from(chunk_index))
-    .fetch_optional(&state.pool)
-    .await
-    .map_err(|_| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(ApiError {
-                error: "database unavailable",
-            }),
-        )
-    })?;
-    ciphertext.map(Bytes::from).ok_or((
-        StatusCode::NOT_FOUND,
-        Json(ApiError {
-            error: "chunk not found",
-        }),
-    ))
 }
 
 fn valid_payment_provider(provider: &str) -> bool {

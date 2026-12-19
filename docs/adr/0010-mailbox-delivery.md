@@ -1,0 +1,56 @@
+# ADR-0010: Mailbox delivery
+
+The mailbox holds ciphertext for recipients who are offline. It stores what the
+sender gives it, checks who may read it, and forgets it as soon as it can.
+
+## Creating a share
+
+The sender uploads its signed share header (`PUT /v1/mailbox/shares/{id}`). The
+server checks that:
+
+- the header's id is the share id in the path;
+- the header's sender is the calling device, and the signature verifies with that
+  device's enrolled key (same signing bytes as `sharely_core::envelope`);
+- the recipient count, declared size and expiry fit the owner's plan, and the
+  declared size is no more than the header's chunks can hold.
+
+The header's recipients become the share's recipient list. The server never
+receives a content key.
+
+## Moving chunks
+
+Chunks are uploaded by the owner and downloaded by the owner or a recipient, either
+with the bearer token or through signed URLs from `POST …/chunk-urls`. A signed URL
+binds method, share, chunk index and expiry with HMAC-SHA256 under
+`SHARELY_URL_SIGNING_KEY`, and lasts 15 minutes. URLs need no token, so a platform's
+background transfer service can use them. Replacing the Postgres chunk table with an
+object store would hand out the store's own presigned URLs from the same endpoint.
+
+Uploads stop at the size the owner declared (and was charged quota for). `complete`
+requires every chunk and makes the share immutable.
+
+Recipients cannot see a share, even its existence, until it is complete. Anyone
+else gets 404.
+
+## Notifying recipients
+
+Completing a share queues one push notification per recipient device. It carries
+only the share id: no file name, size or sender. The push worker delivers due
+notifications through a `PushSender` (APNs, FCM), retries temporary failures with
+backoff up to 8 attempts, and forgets tokens the provider rejects. No provider is
+wired in yet, so devices find shares by polling `GET /v1/mailbox/inbox`, which
+they also call when woken.
+
+## Deleting
+
+A recipient reports `POST …/downloaded` once it has the whole share. When the last
+recipient has, the share and its chunks are deleted and the owner's quota is
+released (build design 2.4). Otherwise the owner can delete it, or the retention job
+removes it on expiry. Retention also clears expired presence, signals, login
+challenges, tokens and old push rows.
+
+## Known gap
+
+The signed header includes the file name (`manifest`) in clear, so the server learns
+the names of mailbox files. Fixing it means sealing the manifest to the recipients,
+which changes the share header and is a protocol change for crypto review.
