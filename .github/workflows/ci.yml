@@ -18,6 +18,7 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
       - run: scripts/check-security-review-manifest.sh
+      - run: scripts/check-real-device-evidence.sh
       - run: cargo run --release -p sharely -- bench --bytes 1073741824 --chunk-size 1048576 --min-mib-per-sec 50
         if: runner.os == 'Linux'
       - run: cargo test -p transport --features iroh-transport

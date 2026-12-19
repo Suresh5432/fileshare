@@ -65,6 +65,8 @@ Required:
 Status: **blocked**
 
 No physical-device result record exists under `docs/release/device-results/`.
+The repository now validates record structure and source/receiver hash equality, but
+CI cannot replace physical execution.
 
 Required:
 
