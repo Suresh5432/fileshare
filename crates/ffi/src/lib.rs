@@ -903,6 +903,35 @@ impl SharelyClient {
         })
     }
 
+    /// Send only if the device at `peer_address` is another active device of
+    /// this account.
+    pub fn send_file_to_own_device(
+        &self,
+        source_path: String,
+        chunk_size: u32,
+        share_id: Vec<u8>,
+        peer_address: String,
+    ) -> Result<ShareSummary, SharelyError> {
+        let share_id: [u8; 16] = id16(share_id, "share id")?;
+        let device = &self.device;
+        self.send_with_trust(source_path, chunk_size, share_id, peer_address, |engine| {
+            engine.trust_for_own_devices(device)
+        })
+    }
+
+    /// Receive one share, accepting it only from another device of this account
+    /// or a device of a saved contact.
+    pub fn receive_file_from_known_devices(
+        &self,
+        output_directory: String,
+        device_id: Vec<u8>,
+    ) -> Result<ShareSummary, SharelyError> {
+        let device = &self.device;
+        self.receive_with_trust(output_directory, device_id, |engine| {
+            engine.trust_for_known_devices(device)
+        })
+    }
+
     pub fn receive_file(
         &self,
         output_directory: String,
@@ -2483,6 +2512,106 @@ mod tests {
         assert_eq!(received.peer_fingerprint, sender.device_info().fingerprint);
         assert_eq!(std::fs::read(received_path).unwrap(), payload);
         drop(sender);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn nearby_transfers_reach_own_devices_and_contacts_only() {
+        use crypto::chain::{append, device_record, genesis, possession_proof, verify_chain};
+        let directory =
+            std::env::temp_dir().join(format!("sharely-ffi-own-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let source = directory.join("source.bin");
+        std::fs::write(&source, b"to my laptop").unwrap();
+        let path = |name: &str| directory.join(name).to_string_lossy().into_owned();
+        let phone = SharelyClient::new(path("phone.sqlite")).unwrap();
+        let laptop = SharelyClient::new(path("laptop.sqlite")).unwrap();
+        let stranger = SharelyClient::new(path("stranger.sqlite")).unwrap();
+
+        // One account with the phone and the laptop.
+        let mut chain = vec![genesis(&phone.device.keys, "phone", 1).unwrap()];
+        let user_id = verify_chain(&chain).unwrap().user_id;
+        let record = device_record(&laptop.device.keys, "laptop");
+        let possession = possession_proof(&laptop.device.keys, &user_id, &record).unwrap();
+        let add = proto::ChainOp::Add {
+            device: record,
+            possession,
+        };
+        let entry = append(&chain, &phone.device.keys, add, 2).unwrap();
+        chain.push(entry);
+        for client in [&phone, &laptop] {
+            client
+                .engine
+                .lock()
+                .unwrap()
+                .set_own_chain(&client.device.keys, &chain)
+                .unwrap();
+        }
+
+        // Without an account there is nobody to send to, before any connection.
+        assert!(
+            stranger
+                .send_file_to_own_device(
+                    source.to_string_lossy().into_owned(),
+                    64,
+                    vec![9; 16],
+                    "127.0.0.1:9".into(),
+                )
+                .is_err()
+        );
+
+        let run = |receiver: &SharelyClient,
+                   known_only: bool,
+                   sender: &SharelyClient,
+                   own: bool,
+                   share: u8| {
+            let server = TcpTransport::listen("127.0.0.1:0").unwrap();
+            let address = server.local_addr().unwrap().to_string();
+            std::thread::scope(|scope| {
+                let receiving = scope.spawn(|| {
+                    let engine = receiver.engine.lock().unwrap();
+                    let trust = if known_only {
+                        engine.trust_for_known_devices(&receiver.device).unwrap()
+                    } else {
+                        TrustPolicy::FirstUse
+                    };
+                    receive_file_from_server(
+                        &engine,
+                        &receiver.device,
+                        directory.join(format!("in-{share}")),
+                        &server,
+                        &trust,
+                    )
+                    .map(|(summary, _)| summary)
+                });
+                let file = source.to_string_lossy().into_owned();
+                let sent = if own {
+                    sender.send_file_to_own_device(file, 64, vec![share; 16], address)
+                } else {
+                    sender.send_file(file, 64, vec![share; 16], address)
+                };
+                (sent, receiving.join().unwrap())
+            })
+        };
+
+        // 1. Phone to laptop, both trusting only known devices.
+        let (sent, received) = run(&laptop, true, &phone, true, 1);
+        sent.unwrap();
+        received.unwrap();
+        // 2. "To my devices" refuses a device outside the account.
+        let (sent, _) = run(&stranger, false, &phone, true, 2);
+        assert!(sent.unwrap_err().to_string().contains("not trusted"));
+        // 3. Receiving from known devices refuses a stranger...
+        let (sent, received) = run(&laptop, true, &stranger, false, 3);
+        assert!(sent.is_err() && received.is_err());
+        // 4. ...until the stranger is a contact.
+        laptop
+            .add_contact("Sam".into(), stranger.device_info().public_key, true)
+            .unwrap();
+        let (sent, received) = run(&laptop, true, &stranger, false, 4);
+        sent.unwrap();
+        assert_eq!(received.unwrap().peer_contact_name.as_deref(), Some("Sam"));
         std::fs::remove_dir_all(directory).unwrap();
     }
 
