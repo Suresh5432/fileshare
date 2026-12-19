@@ -1462,7 +1462,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_constructor_sharelyclient_new() and 0xFFFF) != 43306) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sharely_ffi_checksum_constructor_sharelyclient_with_keystore() and 0xFFFF) != 32833) {
+    if ((lib.uniffi_sharely_ffi_checksum_constructor_sharelyclient_with_keystore() and 0xFFFF) != 58478) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -4162,6 +4162,9 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         
     /**
      * Opens the client with the device key seed sealed by the platform keystore.
+     * A database made by `new` has its seed sealed on first open and can no
+     * longer be opened with `new`. If the keystore has lost its key (a restored
+     * backup, a cleared keystore) this fails: the device's keys are gone.
      */
     @Throws(SharelyException::class) fun `withKeystore`(`databasePath`: kotlin.String, `deviceName`: kotlin.String, `keystore`: KeyStore): SharelyClient {
             return FfiConverterTypeSharelyClient.lift(

@@ -26,6 +26,10 @@ mod sim;
 pub use envelope::TrustPolicy;
 pub use sim::{SimConfig, SimResult, run_simulation};
 
+/// Prefix of a device seed sealed by the platform keystore. A stored seed
+/// without it was saved unsealed.
+const SEALED_SEED_MAGIC: &[u8] = b"sharely-sealed-seed/1\0";
+
 pub struct ShareEngine {
     store: Store,
 }
@@ -87,9 +91,9 @@ impl ShareEngine {
         self.store.load_entitlement(account_id)
     }
 
-    /// Load this device's keys, or create and persist them on first run. `seal` and
-    /// `unseal` are the platform keystore (ADR 0003); the store only ever holds the
-    /// sealed seed.
+    /// Load this device's keys, or create and persist them on first run, with the
+    /// seed kept unsealed in the store. Apps use `load_or_create_sealed_identity`;
+    /// this is for tools and tests. `seal` and `unseal` wrap what is stored.
     pub fn load_or_create_identity(
         &self,
         name: &str,
@@ -97,19 +101,76 @@ impl ShareEngine {
         unseal: impl Fn(&[u8]) -> Result<Zeroizing<Vec<u8>>>,
     ) -> Result<LocalDevice> {
         if let Some(identity) = self.store.load_identity()? {
-            let seed = unseal(&identity.sealed_seed)?;
-            let keys = DeviceKeys::from_seed(&seed).map_err(|error| anyhow::anyhow!("{error}"))?;
             anyhow::ensure!(
-                keys.public().device_id() == identity.device_id,
-                "stored identity does not match its keys"
+                !identity.sealed_seed.starts_with(SEALED_SEED_MAGIC),
+                "this device's key is sealed by the platform keystore; open it with one"
             );
-            return Ok(LocalDevice {
-                keys,
-                name: identity.device_name,
-            });
+            let seed = unseal(&identity.sealed_seed)?;
+            return self.device_from_seed(&seed, &identity.device_id, identity.device_name);
         }
         let keys = DeviceKeys::generate();
         let sealed_seed = seal(&keys.to_seed()[..])?;
+        self.save_new_identity(keys, sealed_seed, name)
+    }
+
+    /// Load this device's keys, or create them on first run, with the seed sealed
+    /// by the platform keystore (ADR 0003): the store only ever holds the sealed
+    /// seed. A seed stored unsealed by an earlier version is sealed now, once.
+    pub fn load_or_create_sealed_identity(
+        &self,
+        name: &str,
+        seal: impl Fn(&[u8]) -> Result<Vec<u8>>,
+        unseal: impl Fn(&[u8]) -> Result<Zeroizing<Vec<u8>>>,
+    ) -> Result<LocalDevice> {
+        let seal_marked = |seed: &[u8]| -> Result<Vec<u8>> {
+            let sealed = seal(seed)?;
+            anyhow::ensure!(
+                sealed.as_slice() != seed,
+                "the keystore returned the seed unsealed"
+            );
+            Ok([SEALED_SEED_MAGIC, sealed.as_slice()].concat())
+        };
+        let Some(identity) = self.store.load_identity()? else {
+            let keys = DeviceKeys::generate();
+            let sealed_seed = seal_marked(&keys.to_seed()[..])?;
+            return self.save_new_identity(keys, sealed_seed, name);
+        };
+        if let Some(sealed) = identity.sealed_seed.strip_prefix(SEALED_SEED_MAGIC) {
+            let seed = unseal(sealed)?;
+            return self.device_from_seed(&seed, &identity.device_id, identity.device_name);
+        }
+        // Stored unsealed before the app used a keystore: seal it in place.
+        let seed = Zeroizing::new(identity.sealed_seed.clone());
+        let device = self.device_from_seed(&seed, &identity.device_id, identity.device_name)?;
+        let sealed_seed = seal_marked(&seed)?;
+        anyhow::ensure!(
+            *unseal(&sealed_seed[SEALED_SEED_MAGIC.len()..])? == *seed,
+            "the keystore did not give back the sealed seed"
+        );
+        self.store.set_identity_seed(&sealed_seed)?;
+        Ok(device)
+    }
+
+    fn device_from_seed(
+        &self,
+        seed: &[u8],
+        device_id: &[u8; 16],
+        name: String,
+    ) -> Result<LocalDevice> {
+        let keys = DeviceKeys::from_seed(seed).map_err(|error| anyhow::anyhow!("{error}"))?;
+        anyhow::ensure!(
+            keys.public().device_id() == *device_id,
+            "stored identity does not match its keys"
+        );
+        Ok(LocalDevice { keys, name })
+    }
+
+    fn save_new_identity(
+        &self,
+        keys: DeviceKeys,
+        sealed_seed: Vec<u8>,
+        name: &str,
+    ) -> Result<LocalDevice> {
         self.store.save_identity(&store::Identity {
             device_id: keys.public().device_id(),
             sealed_seed,

@@ -22,6 +22,7 @@ transport = { path = "../transport" }
 zeroize = { workspace = true }
 
 [dev-dependencies]
+rusqlite = { workspace = true }
 axum = "0.8"
 sharely-server = { path = "../server" }
 sqlx = { version = "0.8", features = ["postgres", "runtime-tokio-rustls"] }
