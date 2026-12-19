@@ -702,3 +702,39 @@ fn an_account_contact_and_a_group_reach_every_device() {
         .unwrap();
     assert_eq!(again.recipient_devices, 2);
 }
+
+#[test]
+fn a_deleted_account_is_gone_from_the_server_and_this_device() {
+    let Some((_runtime, url)) = start_server() else {
+        return;
+    };
+    let phone = registered("delete-phone", &url);
+    let laptop = SharelyClient::new(database("delete-laptop")).unwrap();
+    laptop.connect_server(url.clone()).unwrap();
+    pair(&phone, &laptop);
+    let user_id = phone.own_account().unwrap().unwrap().user_id;
+    let note = phone.create_note("Keep".into()).unwrap();
+    phone.set_note_text(note.clone(), "mine".into()).unwrap();
+    phone.sync_documents(0).unwrap();
+    laptop.sync_documents(0).unwrap();
+
+    phone.delete_account().unwrap();
+
+    // This device has no account any more, but keeps its own copy of the note.
+    assert!(phone.own_account().unwrap().is_none());
+    assert_eq!(phone.note_text(note.clone()).unwrap(), "mine");
+    assert!(phone.delete_account().is_err());
+    // The other device is cut off: it can neither sign in nor refresh the chain.
+    assert!(laptop.sign_in().is_err());
+    assert!(laptop.refresh_account().is_err());
+    assert!(laptop.sync_documents(0).is_err());
+    // The account id is free on the server: joining it is refused.
+    let tablet = SharelyClient::new(database("delete-tablet")).unwrap();
+    tablet.connect_server(url).unwrap();
+    assert!(tablet.join_account(user_id).is_err());
+    // The phone can start a new account, and its note goes with it.
+    let fresh = phone.create_account().unwrap();
+    assert_eq!(fresh.devices.len(), 1);
+    phone.sync_documents(0).unwrap();
+    assert_eq!(phone.note_text(note).unwrap(), "mine");
+}

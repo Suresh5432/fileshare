@@ -997,6 +997,16 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func createShareLink(sourcePath: String, chunkSize: UInt32, expiresDays: UInt32?, maxDownloads: UInt32?, workDirectory: String) throws  -> ShareLinkInfo
     
     /**
+     * Delete the account and everything it stored on the server: its devices,
+     * shares and links, clipboard, synced documents and plan. It cannot be
+     * undone. This device then has no account; its contacts, received files and
+     * local copies of documents stay. The account's other devices can no longer
+     * sign in. A subscription bought through an app store must be cancelled
+     * there.
+     */
+    func deleteAccount() throws 
+    
+    /**
      * Delete a document on every device of the account.
      */
     func deleteDocument(docId: Data) throws 
@@ -1586,6 +1596,22 @@ open func createShareLink(sourcePath: String, chunkSize: UInt32, expiresDays: UI
         FfiConverterString.lower(workDirectory),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Delete the account and everything it stored on the server: its devices,
+     * shares and links, clipboard, synced documents and plan. It cannot be
+     * undone. This device then has no account; its contacts, received files and
+     * local copies of documents stay. The account's other devices can no longer
+     * sign in. A subscription bought through an app store must be cancelled
+     * there.
+     */
+open func deleteAccount()throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_delete_account(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -4992,6 +5018,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_create_share_link() != 19686) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_delete_account() != 43589) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_delete_document() != 18628) {

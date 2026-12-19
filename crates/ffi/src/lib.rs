@@ -488,6 +488,25 @@ impl SharelyClient {
         Ok(account_info(&set, &self.device))
     }
 
+    /// Delete the account and everything it stored on the server: its devices,
+    /// shares and links, clipboard, synced documents and plan. It cannot be
+    /// undone. This device then has no account; its contacts, received files and
+    /// local copies of documents stay. The account's other devices can no longer
+    /// sign in. A subscription bought through an app store must be cancelled
+    /// there.
+    pub fn delete_account(&self) -> Result<(), SharelyError> {
+        let server = self.server()?;
+        let user_id = self.own_user_id()?;
+        server
+            .delete_account(&self.device.keys, &user_id)
+            .map_err(network_error)?;
+        self.engine
+            .lock()
+            .map_err(operation_error)?
+            .forget_own_account()
+            .map_err(operation_error)
+    }
+
     /// Step 3, on the new device once its request was approved: fetch the
     /// account's chain, which must list this device, and join the account.
     pub fn join_account(&self, user_id: Vec<u8>) -> Result<AccountInfo, SharelyError> {

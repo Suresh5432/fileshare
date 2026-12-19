@@ -433,7 +433,7 @@ pub struct DeletionRequest {
     pub signature: String,
 }
 
-/// `DELETE /v1/accounts/{user_id}`: delete the account and everything the server
+/// `POST /v1/accounts/{user_id}/delete`: delete the account and everything the server
 /// holds for it. Needs a token from one of its active devices and that device's
 /// signature over a fresh challenge, so a leaked token alone cannot do it.
 ///

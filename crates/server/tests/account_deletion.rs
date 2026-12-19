@@ -182,7 +182,7 @@ async fn deleting_an_account_needs_a_signed_challenge_and_removes_its_data() {
     let bob_token = login(&app, &bob).await.1.unwrap();
     fill(&pool, &alice_user, &alice_device, &bob_device).await;
     fill(&pool, &bob_user, &bob_device, &alice_device).await;
-    let uri = format!("/v1/accounts/{}", hex(&alice_user));
+    let uri = format!("/v1/accounts/{}/delete", hex(&alice_user));
     let confirm = |nonce: &[u8], keys: &DeviceKeys, user: &[u8; 32]| {
         json!({
             "nonce": hex(nonce),
@@ -201,7 +201,7 @@ async fn deleting_an_account_needs_a_signed_challenge_and_removes_its_data() {
     );
     let (status, _) = call(
         &app,
-        Method::DELETE,
+        Method::POST,
         &uri,
         Some(&alice_token),
         Some(json!({ "nonce": hex(&nonce), "signature": hex(&sign_in_signature) })),
@@ -211,7 +211,7 @@ async fn deleting_an_account_needs_a_signed_challenge_and_removes_its_data() {
     // That challenge is used up, even with a good signature now.
     let (status, _) = call(
         &app,
-        Method::DELETE,
+        Method::POST,
         &uri,
         Some(&alice_token),
         Some(confirm(&nonce, &alice, &alice_user)),
@@ -222,7 +222,7 @@ async fn deleting_an_account_needs_a_signed_challenge_and_removes_its_data() {
     let nonce = challenge(&app, &bob).await;
     let (status, _) = call(
         &app,
-        Method::DELETE,
+        Method::POST,
         &uri,
         Some(&bob_token),
         Some(confirm(&nonce, &bob, &alice_user)),
@@ -233,7 +233,7 @@ async fn deleting_an_account_needs_a_signed_challenge_and_removes_its_data() {
     let nonce = challenge(&app, &alice).await;
     let (status, _) = call(
         &app,
-        Method::DELETE,
+        Method::POST,
         &uri,
         None,
         Some(confirm(&nonce, &alice, &alice_user)),
@@ -251,7 +251,7 @@ async fn deleting_an_account_needs_a_signed_challenge_and_removes_its_data() {
     let bob_before = rows(&pool, &bob_user, &bob_device).await;
     let (status, _) = call(
         &app,
-        Method::DELETE,
+        Method::POST,
         &uri,
         Some(&alice_token),
         Some(confirm(&nonce, &alice, &alice_user)),
@@ -291,6 +291,13 @@ async fn deleting_an_account_needs_a_signed_challenge_and_removes_its_data() {
     )
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
-    let (status, _) = call(&app, Method::GET, &format!("{uri}/chain"), None, None).await;
+    let (status, _) = call(
+        &app,
+        Method::GET,
+        &format!("/v1/accounts/{}/chain", hex(&alice_user)),
+        None,
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
