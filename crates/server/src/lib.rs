@@ -1,12 +1,15 @@
 use axum::{
     Json, Router,
     body::{Body, Bytes},
-    extract::{Path, Query, State},
+    extract::{Path, State},
     http::{Request, StatusCode},
     middleware::{Next, from_fn_with_state},
     response::Response,
     routing::{delete, get, post, put},
 };
+pub mod accounts;
+
+use accounts::AuthDevice;
 use serde::Deserialize;
 use serde::Serialize;
 use sqlx::PgPool;
@@ -102,6 +105,13 @@ pub fn router(state: AppState) -> Router {
         .route("/healthz", get(liveness))
         .route("/readyz", get(readiness))
         .route("/metrics", get(metrics_handler))
+        .route("/v1/accounts", post(accounts::create_account))
+        .route(
+            "/v1/accounts/{user_id}/chain",
+            get(accounts::get_chain).put(accounts::update_chain),
+        )
+        .route("/v1/auth/challenge", post(accounts::create_challenge))
+        .route("/v1/auth/token", post(accounts::issue_token))
         .route("/billing/plans", get(list_plans))
         .route("/billing/entitlement", get(get_entitlement))
         .route("/billing/purchases", post(submit_purchase))
@@ -209,7 +219,6 @@ impl PaymentProvider for ConfiguredPaymentProvider {
 pub struct PurchaseRequest {
     pub provider: String,
     pub token: String,
-    pub user_id: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -261,7 +270,6 @@ fn required_provider_event_string(payload: &serde_json::Value, field: &str) -> O
 
 #[derive(Debug, Deserialize)]
 pub struct MailboxShareRequest {
-    pub owner_id: String,
     pub size_bytes: u64,
     pub expires_days: Option<u32>,
 }
@@ -332,7 +340,6 @@ struct PresenceRecord {
 
 #[derive(Debug, Deserialize)]
 pub struct SignalRequest {
-    sender_device_id: String,
     kind: String,
     payload: serde_json::Value,
 }
@@ -347,8 +354,8 @@ struct SignalRecord {
 }
 
 #[derive(Debug, Serialize)]
-struct ApiError {
-    error: &'static str,
+pub struct ApiError {
+    pub error: &'static str,
 }
 
 fn valid_device_id(device_id: &str) -> bool {
@@ -385,6 +392,7 @@ fn valid_endpoints(endpoints: &[String]) -> bool {
 }
 
 async fn register_presence(
+    auth: AuthDevice,
     State(state): State<AppState>,
     Path(device_id): Path<String>,
     Json(request): Json<PresenceRequest>,
@@ -394,6 +402,14 @@ async fn register_presence(
             StatusCode::BAD_REQUEST,
             Json(ApiError {
                 error: "invalid device_id",
+            }),
+        ));
+    }
+    if device_id != auth.device_id {
+        return Err((
+            StatusCode::FORBIDDEN,
+            Json(ApiError {
+                error: "device may only act as itself",
             }),
         ));
     }
@@ -477,6 +493,7 @@ async fn register_presence(
 }
 
 async fn get_presence(
+    _auth: AuthDevice,
     State(state): State<AppState>,
     Path(device_id): Path<String>,
 ) -> Result<Json<PresenceRecord>, (StatusCode, Json<ApiError>)> {
@@ -527,6 +544,7 @@ async fn get_presence(
 }
 
 async fn remove_presence(
+    auth: AuthDevice,
     State(state): State<AppState>,
     Path(device_id): Path<String>,
 ) -> Result<StatusCode, (StatusCode, Json<ApiError>)> {
@@ -535,6 +553,14 @@ async fn remove_presence(
             StatusCode::BAD_REQUEST,
             Json(ApiError {
                 error: "invalid device_id",
+            }),
+        ));
+    }
+    if device_id != auth.device_id {
+        return Err((
+            StatusCode::FORBIDDEN,
+            Json(ApiError {
+                error: "device may only act as itself",
             }),
         ));
     }
@@ -554,11 +580,12 @@ async fn remove_presence(
 }
 
 async fn send_signal(
+    auth: AuthDevice,
     State(state): State<AppState>,
     Path(recipient_device_id): Path<String>,
     Json(request): Json<SignalRequest>,
 ) -> Result<(StatusCode, Json<serde_json::Value>), (StatusCode, Json<ApiError>)> {
-    if !valid_device_id(&recipient_device_id) || !valid_device_id(&request.sender_device_id) {
+    if !valid_device_id(&recipient_device_id) {
         return Err((
             StatusCode::BAD_REQUEST,
             Json(ApiError {
@@ -627,7 +654,7 @@ async fn send_signal(
            RETURNING signal_id"#,
     )
     .bind(&recipient_device_id)
-    .bind(&request.sender_device_id)
+    .bind(&auth.device_id)
     .bind(&request.kind)
     .bind(&request.payload)
     .fetch_one(&state.pool)
@@ -650,6 +677,7 @@ async fn send_signal(
 }
 
 async fn list_signals(
+    auth: AuthDevice,
     State(state): State<AppState>,
     Path(recipient_device_id): Path<String>,
 ) -> Result<Json<Vec<SignalRecord>>, (StatusCode, Json<ApiError>)> {
@@ -658,6 +686,14 @@ async fn list_signals(
             StatusCode::BAD_REQUEST,
             Json(ApiError {
                 error: "invalid device_id",
+            }),
+        ));
+    }
+    if recipient_device_id != auth.device_id {
+        return Err((
+            StatusCode::FORBIDDEN,
+            Json(ApiError {
+                error: "device may only act as itself",
             }),
         ));
     }
@@ -708,6 +744,7 @@ async fn list_signals(
 }
 
 async fn acknowledge_signal(
+    auth: AuthDevice,
     State(state): State<AppState>,
     Path((recipient_device_id, signal_id)): Path<(String, i64)>,
 ) -> Result<StatusCode, (StatusCode, Json<ApiError>)> {
@@ -716,6 +753,14 @@ async fn acknowledge_signal(
             StatusCode::BAD_REQUEST,
             Json(ApiError {
                 error: "invalid device_id",
+            }),
+        ));
+    }
+    if recipient_device_id != auth.device_id {
+        return Err((
+            StatusCode::FORBIDDEN,
+            Json(ApiError {
+                error: "device may only act as itself",
             }),
         ));
     }
@@ -742,11 +787,6 @@ async fn acknowledge_signal(
         ));
     }
     Ok(StatusCode::NO_CONTENT)
-}
-
-#[derive(Debug, Deserialize)]
-struct EntitlementQuery {
-    user_id: Option<String>,
 }
 
 async fn list_plans(
@@ -784,9 +824,9 @@ async fn list_plans(
 
 async fn get_entitlement(
     State(state): State<AppState>,
-    Query(query): Query<EntitlementQuery>,
+    auth: AuthDevice,
 ) -> Result<Json<EntitlementRecord>, (StatusCode, Json<ApiError>)> {
-    let plan_id = match query.user_id {
+    let plan_id = match Some(auth.user_id.clone()) {
         Some(user_id) if !user_id.is_empty() => {
             let row = sqlx::query(
                 r#"SELECT e.plan_id, p.limits_json, e.valid_until::text AS valid_until
@@ -864,6 +904,7 @@ fn decode_share_id(share_id: &str) -> Option<Vec<u8>> {
 }
 
 async fn create_mailbox_share(
+    auth: AuthDevice,
     State(state): State<AppState>,
     Path(share_id): Path<String>,
     Json(request): Json<MailboxShareRequest>,
@@ -876,7 +917,7 @@ async fn create_mailbox_share(
             }),
         )
     })?;
-    if request.owner_id.is_empty() || request.owner_id.len() > 128 {
+    if auth.user_id.is_empty() || auth.user_id.len() > 128 {
         return Err((
             StatusCode::BAD_REQUEST,
             Json(ApiError {
@@ -884,7 +925,7 @@ async fn create_mailbox_share(
             }),
         ));
     }
-    let limits = mailbox_limits_for_owner(&state.pool, &request.owner_id)
+    let limits = mailbox_limits_for_owner(&state.pool, &auth.user_id)
         .await
         .map_err(|_| {
             (
@@ -928,9 +969,9 @@ async fn create_mailbox_share(
         })?;
 
     let quota_used: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(SUM(size_bytes), 0) FROM mailbox_shares WHERE owner_id = $1",
+        "SELECT COALESCE(SUM(size_bytes), 0)::BIGINT FROM mailbox_shares WHERE owner_id = $1",
     )
-    .bind(&request.owner_id)
+    .bind(&auth.user_id)
     .fetch_one(&state.pool)
     .await
     .map_err(|_| {
@@ -956,7 +997,7 @@ async fn create_mailbox_share(
            RETURNING expires_at::text AS expires_at"#,
     )
     .bind(&share_id_bytes)
-    .bind(&request.owner_id)
+    .bind(&auth.user_id)
     .bind(size_bytes)
     .bind(i64::from(expires_days))
     .fetch_one(&state.pool)
@@ -975,7 +1016,7 @@ async fn create_mailbox_share(
         StatusCode::CREATED,
         Json(MailboxShareRecord {
             share_id,
-            owner_id: request.owner_id,
+            owner_id: auth.user_id.clone(),
             size_bytes,
             expires_at,
         }),
@@ -983,6 +1024,7 @@ async fn create_mailbox_share(
 }
 
 async fn get_mailbox_share(
+    _auth: AuthDevice,
     State(state): State<AppState>,
     Path(share_id): Path<String>,
 ) -> Result<Json<MailboxShareRecord>, (StatusCode, Json<ApiError>)> {
@@ -1028,6 +1070,7 @@ async fn get_mailbox_share(
 }
 
 async fn delete_mailbox_share(
+    auth: AuthDevice,
     State(state): State<AppState>,
     Path(share_id): Path<String>,
 ) -> Result<StatusCode, (StatusCode, Json<ApiError>)> {
@@ -1039,8 +1082,9 @@ async fn delete_mailbox_share(
             }),
         )
     })?;
-    let result = sqlx::query("DELETE FROM mailbox_shares WHERE share_id = $1")
+    let result = sqlx::query("DELETE FROM mailbox_shares WHERE share_id = $1 AND owner_id = $2")
         .bind(&share_id_bytes)
+        .bind(&auth.user_id)
         .execute(&state.pool)
         .await
         .map_err(|_| {
@@ -1063,6 +1107,7 @@ async fn delete_mailbox_share(
 }
 
 async fn upload_mailbox_chunk(
+    auth: AuthDevice,
     State(state): State<AppState>,
     Path((share_id, chunk_index)): Path<(String, u32)>,
     bytes: Bytes,
@@ -1084,9 +1129,10 @@ async fn upload_mailbox_chunk(
         ));
     }
     let exists: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM mailbox_shares WHERE share_id = $1 AND expires_at > now())",
+        "SELECT EXISTS(SELECT 1 FROM mailbox_shares WHERE share_id = $1 AND owner_id = $2 AND expires_at > now())",
     )
     .bind(&share_id_bytes)
+    .bind(&auth.user_id)
     .fetch_one(&state.pool)
     .await
     .map_err(|_| {
@@ -1127,6 +1173,7 @@ async fn upload_mailbox_chunk(
 }
 
 async fn download_mailbox_chunk(
+    _auth: AuthDevice,
     State(state): State<AppState>,
     Path((share_id, chunk_index)): Path<(String, u32)>,
 ) -> Result<Bytes, (StatusCode, Json<ApiError>)> {
@@ -1169,6 +1216,7 @@ fn valid_payment_provider(provider: &str) -> bool {
 }
 
 async fn submit_purchase(
+    auth: AuthDevice,
     State(state): State<AppState>,
     Json(request): Json<PurchaseRequest>,
 ) -> Result<(StatusCode, Json<EntitlementRecord>), (StatusCode, Json<ApiError>)> {
@@ -1180,7 +1228,7 @@ async fn submit_purchase(
             }),
         ));
     }
-    if request.user_id.is_empty() || request.token.len() < 8 || request.token.len() > 4096 {
+    if request.token.len() < 8 || request.token.len() > 4096 {
         return Err((
             StatusCode::BAD_REQUEST,
             Json(ApiError {
@@ -1210,7 +1258,7 @@ async fn submit_purchase(
                state = 'active',
                period_end = now() + interval '30 days'"#,
     )
-    .bind(&request.user_id)
+    .bind(&auth.user_id)
     .bind(&request.provider)
     .bind(&request.token)
     .execute(&state.pool)
@@ -1233,7 +1281,7 @@ async fn submit_purchase(
                source_subscription = EXCLUDED.source_subscription,
                updated_at = now()"#,
     )
-    .bind(&request.user_id)
+    .bind(&auth.user_id)
     .bind(&plan_id)
     .bind(&request.token)
     .execute(&state.pool)
@@ -1268,10 +1316,10 @@ async fn submit_purchase(
 }
 
 async fn create_checkout_session(
-    Json(request): Json<CheckoutRequest>,
+    auth: AuthDevice,
 ) -> Result<Json<PaymentUrlRecord>, (StatusCode, Json<ApiError>)> {
     let url = ConfiguredPaymentProvider
-        .checkout_url(&request.user_id)
+        .checkout_url(&auth.user_id)
         .map_err(|_| {
             (
                 StatusCode::BAD_REQUEST,
@@ -1284,10 +1332,10 @@ async fn create_checkout_session(
 }
 
 async fn create_portal_session(
-    Json(request): Json<CheckoutRequest>,
+    auth: AuthDevice,
 ) -> Result<Json<PaymentUrlRecord>, (StatusCode, Json<ApiError>)> {
     let url = ConfiguredPaymentProvider
-        .portal_url(&request.user_id)
+        .portal_url(&auth.user_id)
         .map_err(|_| {
             (
                 StatusCode::BAD_REQUEST,
