@@ -1,0 +1,282 @@
+//! Share links against a real PostgreSQL. Needs TEST_DATABASE_URL.
+
+use axum::http::{Method, StatusCode};
+use crypto::keys::DeviceKeys;
+use serde_json::json;
+use sharely_core::link::{LINK_CIPHER, link_url, parse_link_url, prepare_link_upload};
+use sharely_server::{AppState, router};
+use tower::ServiceExt;
+
+mod common;
+use common::*;
+
+#[tokio::test]
+async fn a_link_is_created_uploaded_and_downloaded_without_the_key_reaching_the_server() {
+    let Some(pool) = pool().await else { return };
+    let page_dir = std::env::temp_dir().join(format!("sharely-page-{}", std::process::id()));
+    std::fs::create_dir_all(&page_dir).unwrap();
+    std::fs::write(
+        page_dir.join("index.html"),
+        "<!doctype html><title>link</title>",
+    )
+    .unwrap();
+    std::fs::write(page_dir.join("link.js"), "export {};").unwrap();
+    let app = router(AppState::new(pool.clone()).with_web_link_dir(&page_dir));
+    let alice = DeviceKeys::generate();
+    let bob = DeviceKeys::generate();
+    new_account(&app, &alice).await;
+    new_account(&app, &bob).await;
+    let alice_token = login(&app, &alice).await.1.unwrap();
+    let bob_token = login(&app, &bob).await.1.unwrap();
+
+    // Encrypt a file the way an app would.
+    let work = std::env::temp_dir().join(format!("sharely-link-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work).unwrap();
+    let source = work.join("photo.jpg");
+    let data: Vec<u8> = (0..5000u32).map(|i| (i * 7 % 256) as u8).collect();
+    std::fs::write(&source, &data).unwrap();
+    let (chunk_count, size_bytes) = sharely_core::link::link_layout(5000, 2048).unwrap();
+
+    let (status, link) = call(
+        &app,
+        Method::POST,
+        "/v1/links",
+        Some(&alice_token),
+        Some(json!({
+            "size_bytes": size_bytes, "chunk_size": 2048, "chunk_count": chunk_count,
+            "cipher": LINK_CIPHER.id(), "max_downloads": 2
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{link}");
+    let link_hex = link["link_id"].as_str().unwrap().to_owned();
+    let link_id: [u8; 16] = sharely_server::accounts::unhex(&link_hex)
+        .unwrap()
+        .try_into()
+        .unwrap();
+    let upload = prepare_link_upload(&source, 2048, &link_id, &work.join("chunks")).unwrap();
+    assert_eq!(
+        (upload.chunk_count, upload.size_bytes),
+        (chunk_count, size_bytes)
+    );
+    let base = format!("/v1/links/{link_hex}");
+
+    // Not live until complete; only the owner uploads.
+    let public = format!("/v1/public/links/{link_hex}");
+    assert_eq!(
+        call(&app, Method::GET, &public, None, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let first = std::fs::read(&upload.chunk_paths[0]).unwrap();
+    assert_eq!(
+        call_bytes(
+            &app,
+            Method::PUT,
+            &format!("{base}/chunks/0"),
+            Some(&bob_token),
+            first.clone()
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    for (index, path) in upload.chunk_paths.iter().enumerate() {
+        let (status, _) = call_bytes(
+            &app,
+            Method::PUT,
+            &format!("{base}/chunks/{index}"),
+            Some(&alice_token),
+            std::fs::read(path).unwrap(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+    let (status, done) = call(
+        &app,
+        Method::POST,
+        &format!("{base}/complete"),
+        Some(&alice_token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    assert_eq!(
+        call_bytes(
+            &app,
+            Method::PUT,
+            &format!("{base}/chunks/0"),
+            Some(&alice_token),
+            first.clone()
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+
+    // The server holds no key and no name.
+    let row: (Vec<u8>, i64) =
+        sqlx::query_as("SELECT link_id, size_bytes FROM link_shares WHERE link_id = $1")
+            .bind(link_id.as_slice())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(row.1 as u64, size_bytes);
+
+    // Anyone with the link downloads and decrypts.
+    let url = link_url("https://share.example", &link_id, &upload.key, "photo.jpg");
+    let parsed = parse_link_url(&url).unwrap();
+    let (status, meta) = call(&app, Method::GET, &public, None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(meta["chunk_count"], json!(chunk_count));
+    assert!(meta.get("owner_id").is_none() && meta.get("name").is_none());
+    let (link_ref, parsed_ref) = (&link_hex, &parsed);
+    let download = |app: axum::Router| async move {
+        let mut plain = Vec::new();
+        for index in 0..chunk_count {
+            let (status, ciphertext) = call_bytes(
+                &app,
+                Method::GET,
+                &format!("/v1/public/links/{link_ref}/chunks/{index}"),
+                None,
+                Vec::new(),
+            )
+            .await;
+            if status != StatusCode::OK {
+                return Err(status);
+            }
+            plain.extend_from_slice(
+                &crypto::decrypt_chunk_with(
+                    LINK_CIPHER,
+                    &parsed_ref.key,
+                    &parsed_ref.link_id,
+                    index,
+                    index + 1 == chunk_count,
+                    &ciphertext,
+                )
+                .unwrap(),
+            );
+        }
+        Ok(plain)
+    };
+    assert_eq!(download(app.clone()).await.unwrap(), data);
+    assert_eq!(download(app.clone()).await.unwrap(), data);
+    // max_downloads = 2: a third download cannot start.
+    assert_eq!(
+        download(app.clone()).await.unwrap_err(),
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&app, Method::GET, &public, None, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+
+    // The page is served with a strict policy; unknown assets are not.
+    let response = app
+        .clone()
+        .oneshot(
+            axum::http::Request::get(format!("/l/{link_hex}"))
+                .body(axum::body::Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let csp = response.headers()["content-security-policy"]
+        .to_str()
+        .unwrap();
+    assert!(csp.contains("default-src 'none'") && csp.contains("connect-src 'self'"));
+    assert_eq!(response.headers()["referrer-policy"], "no-referrer");
+    assert_eq!(
+        call(&app, Method::GET, "/l/assets/link.js", None, None)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        call(&app, Method::GET, "/l/assets/..%2Fsecret", None, None)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&app, Method::GET, "/l/not-a-link", None, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+
+    // Listing and revoking.
+    let (_, links) = call(&app, Method::GET, "/v1/links", Some(&alice_token), None).await;
+    assert!(
+        links
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|l| l["link_id"] == json!(link_hex))
+    );
+    assert_eq!(
+        call(&app, Method::DELETE, &base, Some(&bob_token), None)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&app, Method::DELETE, &base, Some(&alice_token), None)
+            .await
+            .0,
+        StatusCode::NO_CONTENT
+    );
+    let _ = std::fs::remove_dir_all(work);
+    let _ = std::fs::remove_dir_all(page_dir);
+}
+
+#[tokio::test]
+async fn link_limits_follow_the_plan() {
+    let Some(pool) = pool().await else { return };
+    let app = router(AppState::new(pool.clone()));
+    let alice = DeviceKeys::generate();
+    new_account(&app, &alice).await;
+    let token = login(&app, &alice).await.1.unwrap();
+    let request = |size: u64| json!({ "size_bytes": size, "chunk_size": 1 << 20, "chunk_count": 4096, "cipher": 1 });
+
+    // Free plan: 2 GB per link, 3 active links.
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        "/v1/links",
+        Some(&token),
+        Some(request(3 << 30)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    for _ in 0..3 {
+        let (status, body) = call(
+            &app,
+            Method::POST,
+            "/v1/links",
+            Some(&token),
+            Some(request(10)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+    }
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        "/v1/links",
+        Some(&token),
+        Some(request(10)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::PAYMENT_REQUIRED);
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        "/v1/links",
+        Some(&token),
+        Some(json!({"size_bytes": 10, "chunk_size": 1024, "chunk_count": 1, "cipher": 7})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = call(&app, Method::POST, "/v1/links", None, Some(request(10))).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}

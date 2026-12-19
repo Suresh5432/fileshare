@@ -75,14 +75,22 @@ async fn main() -> Result<()> {
             "SHARELY_CHECKOUT_WEBHOOK_SECRET is unset or shorter than 32 bytes; checkout webhooks will be refused"
         );
     }
-    axum::serve(
-        listener,
-        router(
-            AppState::new(pool)
-                .with_payments(payments)
-                .with_url_key(mailbox::url_key_from_env()),
-        ),
-    )
-    .await
-    .context("serve HTTP requests")
+    let mut state = AppState::new(pool)
+        .with_payments(payments)
+        .with_url_key(mailbox::url_key_from_env());
+    let web_link_dir = env::var("SHARELY_WEB_LINK_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| "apps/web-link/dist".into());
+    if web_link_dir.join("index.html").is_file() {
+        tracing::info!(dir = %web_link_dir.display(), "serving the share-link page at /l/");
+        state = state.with_web_link_dir(web_link_dir);
+    } else {
+        tracing::warn!(
+            dir = %web_link_dir.display(),
+            "share-link page not found; run scripts/build-web-link.sh or set SHARELY_WEB_LINK_DIR"
+        );
+    }
+    axum::serve(listener, router(state))
+        .await
+        .context("serve HTTP requests")
 }

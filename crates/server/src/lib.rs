@@ -8,6 +8,7 @@ use axum::{
     routing::{delete, get, post, put},
 };
 pub mod accounts;
+pub mod links;
 pub mod mailbox;
 pub mod payments;
 pub mod workers;
@@ -89,6 +90,8 @@ pub struct AppState {
     payments: payments::PaymentConfig,
     /// Signs mailbox chunk URLs.
     url_key: Arc<[u8; 32]>,
+    /// Built share-link page (`scripts/build-web-link.sh`), if installed.
+    web_link_dir: Option<Arc<std::path::PathBuf>>,
 }
 
 impl AppState {
@@ -98,6 +101,7 @@ impl AppState {
             metrics: Arc::new(ServerMetrics::default()),
             payments: payments::PaymentConfig::default(),
             url_key: Arc::new(crypto::random_key()),
+            web_link_dir: None,
         }
     }
 
@@ -105,6 +109,13 @@ impl AppState {
     /// share it; by default each process picks a random one.
     pub fn with_url_key(mut self, key: [u8; 32]) -> Self {
         self.url_key = Arc::new(key);
+        self
+    }
+
+    /// Serve the share-link page from this directory (the output of
+    /// `scripts/build-web-link.sh`).
+    pub fn with_web_link_dir(mut self, dir: impl Into<std::path::PathBuf>) -> Self {
+        self.web_link_dir = Some(Arc::new(dir.into()));
         self
     }
 
@@ -166,6 +177,20 @@ pub fn router(state: AppState) -> Router {
             put(mailbox::put_blob).get(mailbox::get_blob),
         )
         .route("/v1/mailbox/inbox", get(mailbox::inbox))
+        .route("/v1/links", post(links::create_link).get(links::list_links))
+        .route("/v1/links/{link_id}", delete(links::delete_link))
+        .route(
+            "/v1/links/{link_id}/chunks/{chunk_index}",
+            put(links::upload_chunk),
+        )
+        .route("/v1/links/{link_id}/complete", post(links::complete_link))
+        .route("/v1/public/links/{link_id}", get(links::public_link))
+        .route(
+            "/v1/public/links/{link_id}/chunks/{chunk_index}",
+            get(links::public_chunk),
+        )
+        .route("/l/{link_id}", get(links::page))
+        .route("/l/assets/{file}", get(links::asset))
         .route(
             "/v1/push/registration",
             put(mailbox::register_push).delete(mailbox::unregister_push),
@@ -320,6 +345,9 @@ pub(crate) struct MailboxLimits {
     pub mailbox_quota_bytes: u64,
     pub share_expiry_days: u32,
     pub recipients_per_share: u32,
+    pub link_share_bytes: u64,
+    /// `None` means unlimited.
+    pub active_share_links: Option<u32>,
 }
 
 pub(crate) async fn mailbox_limits_for_owner(
@@ -362,6 +390,21 @@ pub(crate) async fn mailbox_limits_for_owner(
             .and_then(serde_json::Value::as_u64)
             .and_then(|count| u32::try_from(count).ok())
             .unwrap_or(10),
+        link_share_bytes: limits
+            .get("link_share_bytes")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(2 * 1024 * 1024 * 1024),
+        // A plan without the key gets the free plan's 3; an explicit null is unlimited.
+        active_share_links: match limits.get("active_share_links") {
+            Some(serde_json::Value::Null) => None,
+            Some(value) => Some(
+                value
+                    .as_u64()
+                    .and_then(|n| u32::try_from(n).ok())
+                    .unwrap_or(3),
+            ),
+            None => Some(3),
+        },
     })
 }
 

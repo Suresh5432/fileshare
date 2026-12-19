@@ -16,6 +16,7 @@ use zeroize::Zeroizing;
 
 pub mod contacts;
 pub mod envelope;
+pub mod link;
 mod sim;
 pub use envelope::TrustPolicy;
 pub use sim::{SimConfig, SimResult, run_simulation};
