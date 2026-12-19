@@ -22,6 +22,21 @@ android {
         compose = true
     }
 
+    val uploadKeystore = System.getenv("SHARELY_UPLOAD_KEYSTORE")
+    val uploadAlias = System.getenv("SHARELY_UPLOAD_KEY_ALIAS")
+    val uploadStorePassword = System.getenv("SHARELY_UPLOAD_STORE_PASSWORD")
+    val uploadKeyPassword = System.getenv("SHARELY_UPLOAD_KEY_PASSWORD")
+    if (listOf(uploadKeystore, uploadAlias, uploadStorePassword, uploadKeyPassword).all { !it.isNullOrBlank() }) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(uploadKeystore!!)
+                storePassword = uploadStorePassword
+                keyAlias = uploadAlias
+                keyPassword = uploadKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -30,6 +45,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 

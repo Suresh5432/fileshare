@@ -1,0 +1,46 @@
+name: android-signed-release
+
+on:
+  workflow_dispatch:
+
+jobs:
+  signed-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - run: cargo install cargo-ndk --locked
+      - run: scripts/build-android-native.sh
+      - run: |
+          test -n "$SHARELY_UPLOAD_KEYSTORE_BASE64"
+          test -n "$SHARELY_UPLOAD_KEY_ALIAS"
+          test -n "$SHARELY_UPLOAD_STORE_PASSWORD"
+          test -n "$SHARELY_UPLOAD_KEY_PASSWORD"
+          printf '%s' "$SHARELY_UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/sharely-upload.jks"
+        shell: bash
+        env:
+          SHARELY_UPLOAD_KEYSTORE_BASE64: ${{ secrets.SHARELY_UPLOAD_KEYSTORE_BASE64 }}
+          SHARELY_UPLOAD_KEY_ALIAS: ${{ secrets.SHARELY_UPLOAD_KEY_ALIAS }}
+          SHARELY_UPLOAD_STORE_PASSWORD: ${{ secrets.SHARELY_UPLOAD_STORE_PASSWORD }}
+          SHARELY_UPLOAD_KEY_PASSWORD: ${{ secrets.SHARELY_UPLOAD_KEY_PASSWORD }}
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - run: gradle assembleRelease
+        working-directory: apps/android
+        env:
+          SHARELY_UPLOAD_KEYSTORE: ${{ runner.temp }}/sharely-upload.jks
+          SHARELY_UPLOAD_KEY_ALIAS: ${{ secrets.SHARELY_UPLOAD_KEY_ALIAS }}
+          SHARELY_UPLOAD_STORE_PASSWORD: ${{ secrets.SHARELY_UPLOAD_STORE_PASSWORD }}
+          SHARELY_UPLOAD_KEY_PASSWORD: ${{ secrets.SHARELY_UPLOAD_KEY_PASSWORD }}
+      - run: scripts/verify-android-release.sh apps/android/app/build/outputs/apk/release/app-release.apk
