@@ -133,6 +133,13 @@ Required:
 - verify certificate identity;
 - upload to a closed/internal track.
 
+## External blocker enforcement
+
+Run `scripts/check-external-launch-blockers.sh` before any public-launch approval.
+The command intentionally exits non-zero until external reviewer, physical-device,
+provider, iOS and release-signing evidence records exist. Repository automation,
+unit tests and simulator evidence do not close these blockers.
+
 ## Release decision rules
 
 No item marked blocked may be downgraded for a public release.

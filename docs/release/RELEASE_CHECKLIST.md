@@ -50,3 +50,7 @@
 - [ ] Release AAB uploaded to a closed/internal track.
 - [ ] In-app purchase products created and approved.
 - [ ] Support contact and incident process published.
+
+## Final blocker gate
+
+- [ ] `scripts/check-external-launch-blockers.sh` returns success.
