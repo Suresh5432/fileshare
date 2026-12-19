@@ -215,6 +215,9 @@ pub struct MailboxEntry {
     pub sender_name: Option<String>,
     pub size_bytes: u64,
     pub chunk_count: u32,
+    /// Set when the share carries a file of a synced folder: that folder's title.
+    /// Apps open such files from the folder, not the inbox.
+    pub folder_title: Option<String>,
 }
 
 /// How a file splits for a share link, so the app can reserve the link
@@ -581,10 +584,12 @@ impl SharelyClient {
             .mailbox_inbox(&self.device.keys)
             .map_err(network_error)?;
         let engine = self.engine.lock().map_err(operation_error)?;
+        let folder_shares = folder_shares(&engine)?;
         entries
             .into_iter()
             .map(|entry| {
                 Ok(MailboxEntry {
+                    folder_title: folder_shares.get(&entry.share_id).cloned(),
                     share_id: entry.share_id.to_vec(),
                     sender_device_id: entry.sender_device.to_vec(),
                     sender_name: sender_name(&engine, &entry.sender_device)?,
@@ -1341,6 +1346,122 @@ impl SharelyClient {
         })
     }
 
+    /// Add a file to a synced folder at `path` (relative, `/`-separated), or
+    /// replace the file there. A copy of the body is kept in `body_directory`
+    /// (an app folder, the same for every call), and the body is uploaded through
+    /// the mailbox for this account's other devices. With no other device yet the
+    /// entry has no share: call `resend_folder_file` once there is one.
+    pub fn add_folder_file(
+        &self,
+        doc_id: Vec<u8>,
+        source_path: String,
+        path: String,
+        body_directory: String,
+        chunk_size: u32,
+    ) -> Result<FolderFile, SharelyError> {
+        sharely_core::documents::check_path(&path).map_err(operation_error)?;
+        {
+            // Fail before uploading if this is not a folder.
+            let engine = self.engine.lock().map_err(operation_error)?;
+            let doc_id = id16(doc_id.clone(), "document id")?;
+            engine
+                .document(&doc_id)
+                .and_then(|doc| doc.files())
+                .map_err(operation_error)?;
+        }
+        let (content_hash, size) = hash_file(Path::new(&source_path))?;
+        let body = body_path(&body_directory, &content_hash)?;
+        if !body.exists() {
+            let partial = body.with_extension("partial");
+            std::fs::copy(&source_path, &partial).map_err(operation_error)?;
+            std::fs::rename(&partial, &body).map_err(operation_error)?;
+        }
+        let file = FolderFile {
+            path,
+            size,
+            content_hash: content_hash.to_vec(),
+            share_id: self.send_folder_body(&body, chunk_size)?,
+            modified: unix_now(),
+        };
+        self.put_folder_files(doc_id, vec![file.clone()])?;
+        Ok(file)
+    }
+
+    /// The local path of a folder file's body, downloading it from the mailbox
+    /// into `body_directory` first if this device does not have it. The download
+    /// is checked against the content hash in the folder.
+    pub fn fetch_folder_file(
+        &self,
+        doc_id: Vec<u8>,
+        path: String,
+        body_directory: String,
+    ) -> Result<String, SharelyError> {
+        let file = self.folder_file(doc_id, &path)?;
+        let content_hash: [u8; 32] = file
+            .content_hash
+            .as_slice()
+            .try_into()
+            .map_err(operation_error)?;
+        let body = body_path(&body_directory, &content_hash)?;
+        if body.exists() && hash_file(&body)?.0 == content_hash {
+            return Ok(body.to_string_lossy().into_owned());
+        }
+        let share_id = file.share_id.ok_or_else(|| {
+            SharelyError::Operation(
+                "this file was added before this device joined; resend it from a device that has it"
+                    .into(),
+            )
+        })?;
+        let incoming = PathBuf::from(&body_directory).join("incoming");
+        let summary = self
+            .receive_from_mailbox(share_id, incoming.to_string_lossy().into_owned())
+            .map_err(|error| match error {
+                SharelyError::Network(message) => SharelyError::Network(format!(
+                    "{message} (if this device already downloaded it, or it expired, resend it from a device that has it)"
+                )),
+                other => other,
+            })?;
+        let received = incoming.join(format!("share-{}", hex(&summary.share_id)));
+        if hash_file(&received)?.0 != content_hash {
+            let _ = std::fs::remove_file(&received);
+            return Err(SharelyError::Operation(
+                "the downloaded file does not match the folder entry".into(),
+            ));
+        }
+        std::fs::rename(&received, &body).map_err(operation_error)?;
+        Ok(body.to_string_lossy().into_owned())
+    }
+
+    /// Upload a folder file's body again for this account's other devices, for
+    /// devices added since, or after the mailbox copy expired. This device must
+    /// hold the body (see `fetch_folder_file`).
+    pub fn resend_folder_file(
+        &self,
+        doc_id: Vec<u8>,
+        path: String,
+        body_directory: String,
+        chunk_size: u32,
+    ) -> Result<FolderFile, SharelyError> {
+        let mut file = self.folder_file(doc_id.clone(), &path)?;
+        let content_hash: [u8; 32] = file
+            .content_hash
+            .as_slice()
+            .try_into()
+            .map_err(operation_error)?;
+        let body = body_path(&body_directory, &content_hash)?;
+        if !body.exists() || hash_file(&body)?.0 != content_hash {
+            return Err(SharelyError::Operation(
+                "this device does not have the file; open it first".into(),
+            ));
+        }
+        file.share_id =
+            Some(self.send_folder_body(&body, chunk_size)?.ok_or_else(|| {
+                SharelyError::Operation("this account has no other devices".into())
+            })?);
+        self.put_folder_files(doc_id, vec![file.clone()])?;
+        Ok(file)
+    }
+
     /// Document ops waiting to be posted, oldest first. Post each, then call
     /// `mark_sync_op_posted` with its id.
     pub fn pending_sync_ops(&self) -> Result<Vec<SyncOpUpload>, SharelyError> {
@@ -1686,6 +1807,38 @@ fn sender_name(engine: &ShareEngine, device_id: &[u8; 16]) -> Result<Option<Stri
     ))
 }
 
+/// Which mailbox shares carry synced-folder files, with the folder's title.
+fn folder_shares(engine: &ShareEngine) -> Result<HashMap<[u8; 16], String>, SharelyError> {
+    let mut shares = HashMap::new();
+    for info in engine.documents().map_err(operation_error)? {
+        if info.kind != Some(sharely_core::documents::DocKind::Folder) {
+            continue;
+        }
+        let doc = engine.document(&info.doc_id).map_err(operation_error)?;
+        for (_, entry) in doc.files().map_err(operation_error)? {
+            if let Some(share_id) = entry.share_id {
+                shares.insert(share_id, info.title.clone());
+            }
+        }
+    }
+    Ok(shares)
+}
+
+/// BLAKE3 and length of a file, read in pieces.
+fn hash_file(path: &Path) -> Result<([u8; 32], u64), SharelyError> {
+    let mut file = std::fs::File::open(path).map_err(operation_error)?;
+    let mut hasher = blake3::Hasher::new();
+    let size = std::io::copy(&mut file, &mut hasher).map_err(operation_error)?;
+    Ok((hasher.finalize().into(), size))
+}
+
+/// Where a folder body is kept: named by its content hash.
+fn body_path(body_directory: &str, content_hash: &[u8; 32]) -> Result<PathBuf, SharelyError> {
+    let directory = PathBuf::from(body_directory);
+    std::fs::create_dir_all(&directory).map_err(operation_error)?;
+    Ok(directory.join(hex(content_hash)))
+}
+
 fn verification(verified: bool) -> Verification {
     if verified {
         Verification::Fingerprint
@@ -1829,6 +1982,34 @@ impl SharelyClient {
             .create_document(&self.device.keys, kind, title)
             .map(|doc_id| doc_id.to_vec())
             .map_err(operation_error)
+    }
+
+    fn folder_file(&self, doc_id: Vec<u8>, path: &str) -> Result<FolderFile, SharelyError> {
+        self.folder_files(doc_id)?
+            .into_iter()
+            .find(|file| file.path == path)
+            .ok_or_else(|| SharelyError::Operation(format!("no file {path:?} in this folder")))
+    }
+
+    /// Upload a folder body for this account's other devices; `None` if there are none.
+    fn send_folder_body(
+        &self,
+        body: &Path,
+        chunk_size: u32,
+    ) -> Result<Option<Vec<u8>>, SharelyError> {
+        let others = {
+            let engine = self.engine.lock().map_err(operation_error)?;
+            engine
+                .own_other_devices(&self.device)
+                .map_err(operation_error)?
+                .len()
+        };
+        if others == 0 {
+            return Ok(None);
+        }
+        let sent =
+            self.send_to_own_devices_via_mailbox(body.to_string_lossy().into_owned(), chunk_size)?;
+        Ok(Some(sent.share_id))
     }
 
     fn edit_document<T>(

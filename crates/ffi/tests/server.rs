@@ -702,3 +702,121 @@ fn an_account_contact_and_a_group_reach_every_device() {
         .unwrap();
     assert_eq!(again.recipient_devices, 2);
 }
+
+#[test]
+fn a_folder_file_reaches_the_other_devices_and_can_be_resent() {
+    let Some((_runtime, url)) = start_server() else {
+        return;
+    };
+    let phone = registered("phone-folder", &url);
+    let laptop = SharelyClient::new(database("laptop-folder")).unwrap();
+    laptop.connect_server(url.clone()).unwrap();
+    pair(&phone, &laptop);
+
+    let directory = std::env::temp_dir().join(format!("sharely-ffi-folder-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).unwrap();
+    let bodies = |name: &str| directory.join(name).to_string_lossy().into_owned();
+    let source = directory.join("holiday.jpg");
+    let bytes: Vec<u8> = (0..200_000u32).map(|i| (i * 13 % 256) as u8).collect();
+    std::fs::write(&source, &bytes).unwrap();
+
+    let folder = phone.create_folder("Photos".into()).unwrap();
+    assert!(
+        phone
+            .add_folder_file(
+                folder.clone(),
+                source.to_string_lossy().into_owned(),
+                "../escape".into(),
+                bodies("phone"),
+                65_536,
+            )
+            .is_err()
+    );
+    let added = phone
+        .add_folder_file(
+            folder.clone(),
+            source.to_string_lossy().into_owned(),
+            "2026/holiday.jpg".into(),
+            bodies("phone"),
+            65_536,
+        )
+        .unwrap();
+    assert_eq!(added.size, bytes.len() as u64);
+    assert!(added.share_id.is_some());
+    phone.sync_documents(0).unwrap();
+
+    // The laptop gets the entry by document sync and the body from the mailbox,
+    // which it does not list as an ordinary inbox share.
+    laptop.sync_documents(0).unwrap();
+    assert_eq!(
+        laptop.folder_files(folder.clone()).unwrap(),
+        vec![added.clone()]
+    );
+    let inbox = laptop.mailbox_inbox().unwrap();
+    assert_eq!(inbox.len(), 1);
+    assert_eq!(inbox[0].folder_title.as_deref(), Some("Photos"));
+    let fetched = laptop
+        .fetch_folder_file(folder.clone(), "2026/holiday.jpg".into(), bodies("laptop"))
+        .unwrap();
+    assert_eq!(std::fs::read(&fetched).unwrap(), bytes);
+    // Once fetched it is served from the local copy.
+    assert_eq!(
+        laptop
+            .fetch_folder_file(folder.clone(), "2026/holiday.jpg".into(), bodies("laptop"))
+            .unwrap(),
+        fetched
+    );
+    // The phone has its own copy without downloading.
+    assert_eq!(
+        std::fs::read(
+            phone
+                .fetch_folder_file(folder.clone(), "2026/holiday.jpg".into(), bodies("phone"))
+                .unwrap()
+        )
+        .unwrap(),
+        bytes
+    );
+
+    // A tablet that joins later cannot fetch it until a device resends it.
+    let tablet = SharelyClient::new(database("tablet-folder")).unwrap();
+    tablet.connect_server(url.clone()).unwrap();
+    pair(&phone, &tablet);
+    laptop.refresh_account().unwrap();
+    phone.sync_documents(0).unwrap();
+    tablet.sync_documents(0).unwrap();
+    assert_eq!(tablet.folder_files(folder.clone()).unwrap().len(), 1);
+    assert!(
+        tablet
+            .fetch_folder_file(folder.clone(), "2026/holiday.jpg".into(), bodies("tablet"))
+            .is_err()
+    );
+    let resent = laptop
+        .resend_folder_file(
+            folder.clone(),
+            "2026/holiday.jpg".into(),
+            bodies("laptop"),
+            65_536,
+        )
+        .unwrap();
+    assert_ne!(resent.share_id, added.share_id);
+    laptop.sync_documents(0).unwrap();
+    tablet.sync_documents(0).unwrap();
+    let fetched = tablet
+        .fetch_folder_file(folder.clone(), "2026/holiday.jpg".into(), bodies("tablet"))
+        .unwrap();
+    assert_eq!(std::fs::read(fetched).unwrap(), bytes);
+
+    // Removing it reaches the others. (The phone first picks up the resend: a
+    // removal made at the same time as an edit loses to the edit.)
+    phone.sync_documents(0).unwrap();
+    assert_eq!(
+        phone
+            .remove_folder_files(folder.clone(), vec!["2026/holiday.jpg".into()])
+            .unwrap(),
+        1
+    );
+    phone.sync_documents(0).unwrap();
+    laptop.sync_documents(0).unwrap();
+    assert!(laptop.folder_files(folder).unwrap().is_empty());
+}
