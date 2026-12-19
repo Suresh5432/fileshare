@@ -1344,7 +1344,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_device_info() and 0xFFFF) != 63685) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_discover_peers() and 0xFFFF) != 62047) {
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_discover_peers() and 0xFFFF) != 63950) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_document_last_seq() and 0xFFFF) != 11257) {
@@ -2504,6 +2504,11 @@ public interface SharelyClientInterface {
     
     fun `deviceInfo`(): DeviceInfo
     
+    /**
+     * Find receivers on the local network. Each search sends a fresh challenge;
+     * receivers sign it, and those that are this account's devices or contacts'
+     * devices come back named. Others show only their address.
+     */
     fun `discoverPeers`(`timeoutMs`: kotlin.UInt): List<PeerInfo>
     
     fun `documentLastSeq`(`docId`: kotlin.ByteArray): kotlin.ULong
@@ -3370,6 +3375,11 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     
 
     
+    /**
+     * Find receivers on the local network. Each search sends a fresh challenge;
+     * receivers sign it, and those that are this account's devices or contacts'
+     * devices come back named. Others show only their address.
+     */
     @Throws(SharelyException::class)override fun `discoverPeers`(`timeoutMs`: kotlin.UInt): List<PeerInfo> {
             return FfiConverterSequenceTypePeerInfo.lift(
     callWithHandle {
@@ -5408,9 +5418,21 @@ public object FfiConverterTypeOpenedLink: FfiConverterRustBuffer<OpenedLink> {
 
 
 data class PeerInfo (
+    /**
+     * A random id the receiver picked for this session; it names no device.
+     */
     var `deviceId`: kotlin.ByteArray
     , 
     var `address`: kotlin.String
+    , 
+    /**
+     * Who it is, when it proved to be one of this account's other devices or a
+     * contact's device: the device name, or the contact's name. A hint for
+     * choosing; the transfer itself checks the device again.
+     */
+    var `name`: kotlin.String?
+    , 
+    var `isOwnDevice`: kotlin.Boolean
     
 ){
     
@@ -5429,17 +5451,23 @@ public object FfiConverterTypePeerInfo: FfiConverterRustBuffer<PeerInfo> {
         return PeerInfo(
             FfiConverterByteArray.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
     override fun allocationSize(value: PeerInfo) = (
             FfiConverterByteArray.allocationSize(value.`deviceId`) +
-            FfiConverterString.allocationSize(value.`address`)
+            FfiConverterString.allocationSize(value.`address`) +
+            FfiConverterOptionalString.allocationSize(value.`name`) +
+            FfiConverterBoolean.allocationSize(value.`isOwnDevice`)
     )
 
     override fun write(value: PeerInfo, buf: ByteBuffer) {
             FfiConverterByteArray.write(value.`deviceId`, buf)
             FfiConverterString.write(value.`address`, buf)
+            FfiConverterOptionalString.write(value.`name`, buf)
+            FfiConverterBoolean.write(value.`isOwnDevice`, buf)
     }
 }
 

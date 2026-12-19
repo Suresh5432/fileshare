@@ -9,7 +9,10 @@ use std::{
     time::Duration,
 };
 use thiserror::Error;
-use transport::{LanAdvertiser, TcpConnection, TcpServer, TcpTransport, discover_lan_peers};
+use transport::{
+    LanAdvertiser, TcpConnection, TcpServer, TcpTransport, discover_lan_peers_with_challenge,
+    lan_presence_message,
+};
 use zeroize::Zeroizing;
 
 uniffi::setup_scaffolding!();
@@ -283,8 +286,14 @@ pub struct ChunkRange {
 
 #[derive(Debug, uniffi::Record)]
 pub struct PeerInfo {
+    /// A random id the receiver picked for this session; it names no device.
     pub device_id: Vec<u8>,
     pub address: String,
+    /// Who it is, when it proved to be one of this account's other devices or a
+    /// contact's device: the device name, or the contact's name. A hint for
+    /// choosing; the transfer itself checks the device again.
+    pub name: Option<String>,
+    pub is_own_device: bool,
 }
 
 #[derive(Debug, uniffi::Record)]
@@ -857,19 +866,28 @@ impl SharelyClient {
             .collect())
     }
 
+    /// Find receivers on the local network. Each search sends a fresh challenge;
+    /// receivers sign it, and those that are this account's devices or contacts'
+    /// devices come back named. Others show only their address.
     pub fn discover_peers(&self, timeout_ms: u32) -> Result<Vec<PeerInfo>, SharelyError> {
         let timeout = Duration::from_millis(u64::from(timeout_ms.min(10_000)));
-        discover_lan_peers(timeout)
-            .map(|peers| {
-                peers
-                    .into_iter()
-                    .map(|peer| PeerInfo {
-                        device_id: peer.device_id.to_vec(),
-                        address: peer.address.to_string(),
-                    })
-                    .collect()
+        let mut challenge = [0u8; 16];
+        challenge.copy_from_slice(&crypto::random_key()[..16]);
+        let peers =
+            discover_lan_peers_with_challenge(timeout, challenge).map_err(operation_error)?;
+        let known = self.known_nearby_devices()?;
+        Ok(peers
+            .into_iter()
+            .map(|peer| {
+                let found = recognise(&challenge, &peer, &known);
+                PeerInfo {
+                    device_id: peer.device_id.to_vec(),
+                    address: peer.address.to_string(),
+                    name: found.map(|device| device.name.clone()),
+                    is_own_device: found.is_some_and(|device| device.own),
+                }
             })
-            .map_err(operation_error)
+            .collect())
     }
 
     pub fn send_file(
@@ -1881,6 +1899,47 @@ impl SharelyClient {
         Ok(summary)
     }
 
+    /// Devices discovery can name: this account's other active devices and
+    /// contacts' active devices.
+    fn known_nearby_devices(&self) -> Result<Vec<NearbyDevice>, SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        let my_id = self.device.keys.public().device_id();
+        let mut known = Vec::new();
+        if let Some(set) = engine.own_devices().map_err(operation_error)? {
+            for record in set
+                .active
+                .values()
+                .filter(|record| record.device_id != my_id)
+            {
+                known.push(NearbyDevice {
+                    signing: record.signing_public,
+                    name: record.name.clone(),
+                    own: true,
+                });
+            }
+        }
+        for contact in engine.contacts().map_err(operation_error)? {
+            let several = contact
+                .devices
+                .iter()
+                .filter(|device| !device.revoked)
+                .count()
+                > 1;
+            for device in contact.devices.iter().filter(|device| !device.revoked) {
+                known.push(NearbyDevice {
+                    signing: device.record.signing_public,
+                    name: if several {
+                        format!("{} ({})", contact.name, device.record.name)
+                    } else {
+                        contact.name.clone()
+                    },
+                    own: false,
+                });
+            }
+        }
+        Ok(known)
+    }
+
     fn remember(&self, peer: proto::DeviceRecord) -> Result<(), SharelyError> {
         self.recent_peers
             .lock()
@@ -1902,6 +1961,31 @@ fn sender_name(engine: &ShareEngine, device_id: &[u8; 16]) -> Result<Option<Stri
             .map_err(operation_error)?
             .map_or(device.name, |contact| contact.name),
     ))
+}
+
+/// The known device whose key signed this peer's answer to `challenge`, if any.
+fn recognise<'a>(
+    challenge: &[u8; 16],
+    peer: &transport::LanPeer,
+    known: &'a [NearbyDevice],
+) -> Option<&'a NearbyDevice> {
+    let signature = peer.presence?;
+    let message = lan_presence_message(challenge, &peer.device_id, peer.address.port());
+    known.iter().find(|device| {
+        crypto::keys::verify(
+            &device.signing,
+            crypto::keys::SignContext::LanPresence,
+            &message,
+            &signature,
+        )
+        .is_ok()
+    })
+}
+
+struct NearbyDevice {
+    signing: [u8; 32],
+    name: String,
+    own: bool,
 }
 
 enum ContactCode {
@@ -2058,7 +2142,13 @@ fn receive_file(
 ) -> anyhow::Result<(ShareSummary, proto::DeviceRecord)> {
     let server = TcpTransport::listen("0.0.0.0:0")?;
     let address = server.local_addr()?;
-    let _advertiser = LanAdvertiser::start(device_id, address.port())?;
+    // A copy of the keys for the advertiser's thread, to sign presence answers.
+    let keys = crypto::keys::DeviceKeys::from_seed(&device.keys.to_seed()[..])?;
+    let _advertiser = LanAdvertiser::start_with_presence(
+        device_id,
+        address.port(),
+        Box::new(move |message| keys.sign(crypto::keys::SignContext::LanPresence, message)),
+    )?;
     receive_file_from_server(engine, device, output_directory, &server, trust)
 }
 
@@ -2513,6 +2603,45 @@ mod tests {
         assert_eq!(std::fs::read(received_path).unwrap(), payload);
         drop(sender);
         std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn discovery_names_only_known_devices_that_answered_this_challenge() {
+        use crypto::keys::{DeviceKeys, SignContext};
+        let laptop = DeviceKeys::generate();
+        let stranger = DeviceKeys::generate();
+        let known = vec![NearbyDevice {
+            signing: laptop.public().signing,
+            name: "laptop".into(),
+            own: true,
+        }];
+        let challenge = [4u8; 16];
+        let answer = |keys: &DeviceKeys, challenge: &[u8; 16], port: u16| transport::LanPeer {
+            device_id: [9; 16],
+            address: format!("192.168.1.20:{port}").parse().unwrap(),
+            presence: Some(keys.sign(
+                SignContext::LanPresence,
+                &lan_presence_message(challenge, &[9; 16], port),
+            )),
+        };
+        let found = recognise(&challenge, &answer(&laptop, &challenge, 4000), &known);
+        assert_eq!(found.map(|device| device.name.as_str()), Some("laptop"));
+        // A stranger's answer, a replayed answer to an older challenge, an answer
+        // moved to another port, and no answer at all are not named.
+        assert!(recognise(&challenge, &answer(&stranger, &challenge, 4000), &known).is_none());
+        assert!(recognise(&challenge, &answer(&laptop, &[3; 16], 4000), &known).is_none());
+        let mut moved = answer(&laptop, &challenge, 4000);
+        moved.address.set_port(4001);
+        assert!(recognise(&challenge, &moved, &known).is_none());
+        moved.presence = None;
+        assert!(recognise(&challenge, &moved, &known).is_none());
+        // A signature for another purpose does not pass as presence.
+        let mut other = answer(&laptop, &challenge, 4000);
+        other.presence = Some(laptop.sign(
+            SignContext::Pairing,
+            &lan_presence_message(&challenge, &[9; 16], 4000),
+        ));
+        assert!(recognise(&challenge, &other, &known).is_none());
     }
 
     #[test]
