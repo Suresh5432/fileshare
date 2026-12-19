@@ -14,11 +14,16 @@ use crypto::keys::{DeviceKeys, SignContext};
 use proto::{ChainEntry, ChainOp};
 use serde_json::{Value, json};
 use sharely_server::accounts::{auth_message, hex, unhex};
+use sharely_server::payments::{PaymentConfig, sign_webhook};
 use sharely_server::{AppState, migrate, router};
 use sqlx::postgres::PgPoolOptions;
 use tower::ServiceExt;
 
 async fn app() -> Option<Router> {
+    app_with(PaymentConfig::default()).await
+}
+
+async fn app_with(payments: PaymentConfig) -> Option<Router> {
     let Ok(url) = std::env::var("TEST_DATABASE_URL") else {
         eprintln!("TEST_DATABASE_URL not set; skipping database integration test");
         return None;
@@ -29,7 +34,7 @@ async fn app() -> Option<Router> {
         .await
         .expect("connect to TEST_DATABASE_URL");
     migrate(&pool).await.expect("migrations apply");
-    Some(router(AppState::new(pool)))
+    Some(router(AppState::new(pool).with_payments(payments)))
 }
 
 async fn call(
@@ -379,4 +384,116 @@ async fn chain_updates_extend_only_and_revocation_ends_sessions() {
         .map(|entry| proto::decode(&unhex(entry.as_str().unwrap()).unwrap()).unwrap())
         .collect();
     assert_eq!(fetched, chain);
+}
+
+async fn raw(app: &Router, uri: &str, signature: Option<&str>, body: &str) -> StatusCode {
+    let mut request = Request::builder()
+        .method(Method::POST)
+        .uri(uri)
+        .header("content-type", "application/json");
+    if let Some(signature) = signature {
+        request = request.header("sharely-signature", signature);
+    }
+    let request = request.body(Body::from(body.to_owned())).unwrap();
+    app.clone().oneshot(request).await.unwrap().status()
+}
+
+fn unix_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64
+}
+
+#[tokio::test]
+async fn payments_fail_closed_and_only_signed_webhooks_change_plans() {
+    let secret = vec![42u8; 32];
+    let Some(app) = app_with(PaymentConfig {
+        checkout_webhook_secret: Some(secret.clone()),
+        sandbox: false,
+    })
+    .await
+    else {
+        return;
+    };
+    let phone = DeviceKeys::generate();
+    let chain = new_account(&app, &phone).await;
+    let user_id = hex(&verify_chain(&chain).unwrap().user_id);
+    let token = login(&app, &phone).await.1.unwrap();
+
+    // A client-submitted token cannot buy a plan while store verification is missing.
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        "/billing/purchases",
+        Some(&token),
+        Some(json!({ "provider": "play", "token": "any-token-at-all" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+
+    let event = json!({
+        "event_id": format!("evt-{user_id}"),
+        "type": "renew",
+        "user_id": user_id,
+        "provider_ref": format!("sub-{user_id}"),
+    })
+    .to_string();
+
+    // Unsigned, wrongly signed and unconfigured-provider webhooks are refused.
+    assert_eq!(
+        raw(&app, "/webhooks/checkout", None, &event).await,
+        StatusCode::UNAUTHORIZED
+    );
+    let forged = sign_webhook(&[1u8; 32], event.as_bytes(), unix_now());
+    assert_eq!(
+        raw(&app, "/webhooks/checkout", Some(&forged), &event).await,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        raw(&app, "/webhooks/storekit", None, &event).await,
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    let (_, entitlement) = call(
+        &app,
+        Method::GET,
+        "/billing/entitlement",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(entitlement["plan_id"], json!("free"), "{entitlement}");
+
+    // A correctly signed event upgrades the account, once.
+    let signed = sign_webhook(&secret, event.as_bytes(), unix_now());
+    assert_eq!(
+        raw(&app, "/webhooks/checkout", Some(&signed), &event).await,
+        StatusCode::ACCEPTED
+    );
+    assert_eq!(
+        raw(&app, "/webhooks/checkout", Some(&signed), &event).await,
+        StatusCode::ACCEPTED
+    );
+    let (_, entitlement) = call(
+        &app,
+        Method::GET,
+        "/billing/entitlement",
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(entitlement["plan_id"], json!("paid"), "{entitlement}");
+}
+
+#[tokio::test]
+async fn a_server_without_payment_settings_refuses_every_webhook() {
+    let Some(app) = app().await else { return };
+    let event = json!({ "event_id": "x", "type": "renew", "user_id": "u", "provider_ref": "r" })
+        .to_string();
+    for provider in ["checkout", "storekit", "play"] {
+        assert_eq!(
+            raw(&app, &format!("/webhooks/{provider}"), None, &event).await,
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+    }
 }

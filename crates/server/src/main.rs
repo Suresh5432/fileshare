@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, bail};
-use sharely_server::{AppState, migrate, router};
+use sharely_server::{AppState, migrate, payments::PaymentConfig, router};
 use sqlx::postgres::PgPoolOptions;
 use std::{env, net::SocketAddr, time::Duration};
 use tokio::net::TcpListener;
@@ -82,7 +82,21 @@ async fn main() -> Result<()> {
         .await
         .with_context(|| format!("bind to {}", config.listen))?;
     tracing::info!(address = %config.listen, "Sharely server listening");
-    axum::serve(listener, router(AppState::new(pool)))
-        .await
-        .context("serve HTTP requests")
+    let payments = PaymentConfig::from_env();
+    if payments.sandbox {
+        tracing::warn!(
+            "SHARELY_PAYMENTS_SANDBOX=1: unverified purchases and store webhooks are accepted; never use this in production"
+        );
+    }
+    if payments.checkout_webhook_secret.is_none() {
+        tracing::warn!(
+            "SHARELY_CHECKOUT_WEBHOOK_SECRET is unset or shorter than 32 bytes; checkout webhooks will be refused"
+        );
+    }
+    axum::serve(
+        listener,
+        router(AppState::new(pool).with_payments(payments)),
+    )
+    .await
+    .context("serve HTTP requests")
 }

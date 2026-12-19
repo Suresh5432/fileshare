@@ -8,6 +8,7 @@ use axum::{
     routing::{delete, get, post, put},
 };
 pub mod accounts;
+pub mod payments;
 
 use accounts::AuthDevice;
 use serde::Deserialize;
@@ -83,6 +84,7 @@ async fn observe_request(
 pub struct AppState {
     pool: PgPool,
     metrics: Arc<ServerMetrics>,
+    payments: payments::PaymentConfig,
 }
 
 impl AppState {
@@ -90,7 +92,14 @@ impl AppState {
         Self {
             pool,
             metrics: Arc::new(ServerMetrics::default()),
+            payments: payments::PaymentConfig::default(),
         }
+    }
+
+    /// Payment verification settings. Without them purchases and webhooks are refused.
+    pub fn with_payments(mut self, payments: payments::PaymentConfig) -> Self {
+        self.payments = payments;
+        self
     }
 }
 
@@ -1236,6 +1245,14 @@ async fn submit_purchase(
             }),
         ));
     }
+    if !payments::purchases_allowed(&state.payments) {
+        return Err((
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(ApiError {
+                error: "purchase verification is not configured",
+            }),
+        ));
+    }
 
     let plan_id = ConfiguredPaymentProvider
         .verify_purchase(&request.token)
@@ -1350,7 +1367,8 @@ async fn create_portal_session(
 async fn receive_provider_webhook(
     State(state): State<AppState>,
     Path(provider): Path<String>,
-    Json(payload): Json<serde_json::Value>,
+    headers: axum::http::HeaderMap,
+    body: Bytes,
 ) -> Result<StatusCode, (StatusCode, Json<ApiError>)> {
     if !valid_payment_provider(&provider) {
         return Err((
@@ -1360,6 +1378,40 @@ async fn receive_provider_webhook(
             }),
         ));
     }
+    let signature = headers
+        .get(payments::SIGNATURE_HEADER)
+        .and_then(|value| value.to_str().ok());
+    let now_unix = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs() as i64)
+        .unwrap_or_default();
+    match payments::check_webhook(&state.payments, &provider, signature, &body, now_unix) {
+        payments::WebhookCheck::Verified | payments::WebhookCheck::Sandbox => {}
+        payments::WebhookCheck::BadSignature => {
+            return Err((
+                StatusCode::UNAUTHORIZED,
+                Json(ApiError {
+                    error: "invalid webhook signature",
+                }),
+            ));
+        }
+        payments::WebhookCheck::NotConfigured => {
+            return Err((
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(ApiError {
+                    error: "webhook verification is not configured",
+                }),
+            ));
+        }
+    }
+    let payload: serde_json::Value = serde_json::from_slice(&body).map_err(|_| {
+        (
+            StatusCode::BAD_REQUEST,
+            Json(ApiError {
+                error: "webhook body must be JSON",
+            }),
+        )
+    })?;
     let event_id = payload
         .get("event_id")
         .and_then(serde_json::Value::as_str)
