@@ -3,7 +3,7 @@
 ## Review target
 
 - Repository: `Suresh5432/fileshare`
-- Handoff commit: `774a23fde91a89d309c165e835916965e7c7ba69`
+- Handoff commit: `4bbdffd032bc6b487d9cd297419b1b8fea61e406`
 - Review package: `docs/external-security-review.md`
 - Review type: external cryptographic protocol and implementation review
 
@@ -32,7 +32,7 @@ Review:
 | `crates/store/src/lib.rs` | `ea023b37ad30298997562cf7cf7716e513995b24ad1e084fb844e6e4ce9d34c8` |
 | `crates/transport/src/lib.rs` | `a7d80cca605aaa22cc90c4111bc5fceb1fdbf13027283b41b377f491bae215f8` |
 | `crates/transport/src/iroh_transport.rs` | `23f950b6cf81995a3b56984fc46873decc41189de1a9b436b6e7286055b837f7` |
-| `crates/ffi/src/lib.rs` | `905debe414f737befafb66ddcf5f9fb55b026e778030e5bf613d9e068f227c48` |
+| `crates/ffi/src/lib.rs` | `4c9f280042699e77300a85e678c725ab44354afc01ba2be68afbb7fb21f1a1bd` |
 
 ## Validation baseline
 
