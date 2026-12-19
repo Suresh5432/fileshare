@@ -1,6 +1,14 @@
 use serde::{Deserialize, Serialize};
 
 pub type ShareId = [u8; 16];
+pub type GroupId = [u8; 16];
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecipientGroup {
+    pub id: GroupId,
+    pub name: String,
+    pub device_ids: Vec<[u8; 16]>,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CipherId {

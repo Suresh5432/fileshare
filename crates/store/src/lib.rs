@@ -1,5 +1,5 @@
 use anyhow::{Context, Result};
-use proto::{Bitmap, ShareHeader, ShareState};
+use proto::{Bitmap, GroupId, RecipientGroup, ShareHeader, ShareState};
 use rusqlite::{Connection, params};
 use std::path::Path;
 
@@ -78,6 +78,18 @@ impl Store {
                  state TEXT NOT NULL,
                  reason TEXT,
                  PRIMARY KEY (share_id, recipient_id)
+             );
+             CREATE TABLE IF NOT EXISTS recipient_groups (
+                 group_id BLOB PRIMARY KEY,
+                 name TEXT NOT NULL UNIQUE,
+                 created_at INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS recipient_group_devices (
+                 group_id BLOB NOT NULL,
+                 device_id BLOB NOT NULL,
+                 position INTEGER NOT NULL,
+                 PRIMARY KEY (group_id, device_id),
+                 FOREIGN KEY (group_id) REFERENCES recipient_groups(group_id) ON DELETE CASCADE
              );",
         )?;
         Ok(Self { connection })
@@ -162,6 +174,89 @@ impl Store {
         )?;
         Ok(())
     }
+
+    pub fn save_recipient_group(&self, group: &RecipientGroup) -> Result<()> {
+        let transaction = self.connection.unchecked_transaction()?;
+        transaction.execute(
+            "INSERT INTO recipient_groups (group_id, name, created_at)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(group_id) DO UPDATE SET name=excluded.name",
+            params!(group.id.as_slice(), group.name, 0i64),
+        )?;
+        transaction.execute(
+            "DELETE FROM recipient_group_devices WHERE group_id=?1",
+            params!(group.id.as_slice()),
+        )?;
+        for (position, device_id) in group.device_ids.iter().enumerate() {
+            transaction.execute(
+                "INSERT INTO recipient_group_devices (group_id, device_id, position)
+                 VALUES (?1, ?2, ?3)",
+                params!(group.id.as_slice(), device_id.as_slice(), position as i64),
+            )?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    pub fn load_recipient_group(&self, group_id: &GroupId) -> Result<Option<RecipientGroup>> {
+        let row: Option<(String,)> = self
+            .connection
+            .query_row(
+                "SELECT name FROM recipient_groups WHERE group_id=?1",
+                params!(group_id.as_slice()),
+                |row| Ok((row.get(0)?,)),
+            )
+            .optional()?;
+        let Some((name,)) = row else {
+            return Ok(None);
+        };
+        let mut statement = self.connection.prepare(
+            "SELECT device_id FROM recipient_group_devices
+             WHERE group_id=?1 ORDER BY position",
+        )?;
+        let device_ids = statement
+            .query_map(params!(group_id.as_slice()), |row| {
+                let bytes: Vec<u8> = row.get(0)?;
+                let mut device_id = [0u8; 16];
+                if bytes.len() == 16 {
+                    device_id.copy_from_slice(&bytes);
+                }
+                Ok(device_id)
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(Some(RecipientGroup {
+            id: *group_id,
+            name,
+            device_ids,
+        }))
+    }
+
+    pub fn list_recipient_groups(&self) -> Result<Vec<RecipientGroup>> {
+        let mut statement = self
+            .connection
+            .prepare("SELECT group_id FROM recipient_groups ORDER BY name")?;
+        let ids = statement
+            .query_map([], |row| {
+                let bytes: Vec<u8> = row.get(0)?;
+                let mut group_id = [0u8; 16];
+                if bytes.len() == 16 {
+                    group_id.copy_from_slice(&bytes);
+                }
+                Ok(group_id)
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        ids.into_iter()
+            .filter_map(|id| self.load_recipient_group(&id).transpose())
+            .collect()
+    }
+
+    pub fn delete_recipient_group(&self, group_id: &GroupId) -> Result<bool> {
+        let deleted = self.connection.execute(
+            "DELETE FROM recipient_groups WHERE group_id=?1",
+            params!(group_id.as_slice()),
+        )?;
+        Ok(deleted > 0)
+    }
 }
 
 trait OptionalExtension<T> {
@@ -181,6 +276,31 @@ impl<T> OptionalExtension<T> for rusqlite::Result<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn persists_recipient_groups() {
+        let dir = std::env::temp_dir();
+        let path = dir.join(format!("sharely-groups-{}.sqlite", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let store = Store::open(&path).unwrap();
+        let group = RecipientGroup {
+            id: [7u8; 16],
+            name: "Family".into(),
+            device_ids: vec![[1u8; 16], [2u8; 16]],
+        };
+
+        store.save_recipient_group(&group).unwrap();
+        assert_eq!(
+            store.load_recipient_group(&group.id).unwrap(),
+            Some(group.clone())
+        );
+        assert_eq!(store.list_recipient_groups().unwrap(), vec![group.clone()]);
+        assert!(store.delete_recipient_group(&group.id).unwrap());
+        assert_eq!(store.load_recipient_group(&group.id).unwrap(), None);
+
+        drop(store);
+        let _ = std::fs::remove_file(path);
+    }
 
     #[test]
     fn persists_receiver_bitmap() {
