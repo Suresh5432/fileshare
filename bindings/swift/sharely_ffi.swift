@@ -482,7 +482,13 @@ fileprivate final class UniffiHandleMap<T>: @unchecked Sendable {
 
 
 // Public interface members begin here.
-
+// Magic number for the Rust proxy to call using the same mechanism as every other method,
+// to free the callback once it's dropped by Rust.
+private let IDX_CALLBACK_FREE: Int32 = 0
+// Callback return codes
+private let UNIFFI_CALLBACK_SUCCESS: Int32 = 0
+private let UNIFFI_CALLBACK_ERROR: Int32 = 1
+private let UNIFFI_CALLBACK_UNEXPECTED_ERROR: Int32 = 2
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -607,6 +613,257 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
 
 
 
+/**
+ * The platform keystore (Keychain, Android Keystore, DPAPI, Secret Service).
+ * It seals the device's 64-byte key seed; the core never stores it unsealed when
+ * a keystore is supplied (ADR 0003).
+ */
+public protocol KeyStore: AnyObject, Sendable {
+    
+    func seal(plaintext: Data) throws  -> Data
+    
+    func unseal(sealed: Data) throws  -> Data
+    
+}
+/**
+ * The platform keystore (Keychain, Android Keystore, DPAPI, Secret Service).
+ * It seals the device's 64-byte key seed; the core never stores it unsealed when
+ * a keystore is supplied (ADR 0003).
+ */
+open class KeyStoreImpl: KeyStore, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_sharely_ffi_fn_clone_keystore(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_sharely_ffi_fn_free_keystore(handle, $0) }
+    }
+
+    
+
+    
+open func seal(plaintext: Data)throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_keystore_seal(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(plaintext),uniffiCallStatus
+    )
+})
+}
+    
+open func unseal(sealed: Data)throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_keystore_unseal(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(sealed),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceKeyStore {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceKeyStore = UniffiVTableCallbackInterfaceKeyStore(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeKeyStore.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface KeyStore: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeKeyStore.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface KeyStore: handle missing in uniffiClone")
+            }
+        },
+        seal: { (
+            uniffiHandle: UInt64,
+            plaintext: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            nonisolated(unsafe) let plaintext = plaintext
+
+            let makeCall: @Sendable () throws -> Data = {
+                () throws -> Data in
+                guard let uniffiObj = try? FfiConverterTypeKeyStore.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.seal(
+                     plaintext: try FfiConverterData.lift(plaintext)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterData.lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeSharelyError_lower
+            )
+        },
+        unseal: { (
+            uniffiHandle: UInt64,
+            sealed: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            nonisolated(unsafe) let sealed = sealed
+
+            let makeCall: @Sendable () throws -> Data = {
+                () throws -> Data in
+                guard let uniffiObj = try? FfiConverterTypeKeyStore.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.unseal(
+                     sealed: try FfiConverterData.lift(sealed)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterData.lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeSharelyError_lower
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceKeyStore> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceKeyStore>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitKeyStore() {
+    uniffi_sharely_ffi_fn_init_callback_vtable_keystore(UniffiCallbackInterfaceKeyStore.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeKeyStore: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<KeyStore>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = KeyStore
+
+    public static func lift(_ handle: UInt64) throws -> KeyStore {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return KeyStoreImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: KeyStore) -> UInt64 {
+         if let rustImpl = value as? KeyStoreImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> KeyStore {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: KeyStore, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeKeyStore_lift(_ handle: UInt64) throws -> KeyStore {
+    return try FfiConverterTypeKeyStore.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeKeyStore_lower(_ value: KeyStore) -> UInt64 {
+    return FfiConverterTypeKeyStore.lower(value)
+}
+
+
+
+
+
+
 public protocol SharelyClientProtocol: AnyObject, Sendable {
     
     func cacheEntitlement(accountId: String, entitlement: EntitlementInfo) throws 
@@ -618,6 +875,8 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func createRecipientGroup(name: String, deviceIds: [Data]) throws  -> RecipientGroupInfo
     
     func deleteRecipientGroup(groupId: Data) throws  -> Bool
+    
+    func deviceInfo()  -> DeviceInfo
     
     func discoverPeers(timeoutMs: UInt32) throws  -> [PeerInfo]
     
@@ -675,6 +934,10 @@ open class SharelyClient: SharelyClientProtocol, @unchecked Sendable {
     public func uniffiCloneHandle() -> UInt64 {
         return try! rustCall { uniffi_sharely_ffi_fn_clone_sharelyclient(self.handle, $0) }
     }
+    /**
+     * Opens the client without a platform keystore: the device key seed is kept
+     * unsealed in the app's private database. Apps should move to `with_keystore`.
+     */
 public convenience init(databasePath: String)throws  {
     let handle =
         try rustCallWithError(FfiConverterTypeSharelyError_lift) {
@@ -695,6 +958,20 @@ public convenience init(databasePath: String)throws  {
         try! rustCall { uniffi_sharely_ffi_fn_free_sharelyclient(handle, $0) }
     }
 
+    
+    /**
+     * Opens the client with the device key seed sealed by the platform keystore.
+     */
+public static func withKeystore(databasePath: String, deviceName: String, keystore: KeyStore)throws  -> SharelyClient  {
+    return try  FfiConverterTypeSharelyClient_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_constructor_sharelyclient_with_keystore(
+        FfiConverterString.lower(databasePath),
+        FfiConverterString.lower(deviceName),
+        FfiConverterTypeKeyStore_lower(keystore),uniffiCallStatus
+    )
+})
+}
     
 
     
@@ -747,6 +1024,15 @@ open func deleteRecipientGroup(groupId: Data)throws  -> Bool  {
     uniffi_sharely_ffi_fn_method_sharelyclient_delete_recipient_group(
             self.uniffiCloneHandle(),
         FfiConverterData.lower(groupId),uniffiCallStatus
+    )
+})
+}
+    
+open func deviceInfo() -> DeviceInfo  {
+    return try!  FfiConverterTypeDeviceInfo_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_device_info(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -936,6 +1222,74 @@ public func FfiConverterTypeChunkRange_lift(_ buf: RustBuffer) throws -> ChunkRa
 #endif
 @Sendable public func FfiConverterTypeChunkRange_lower(_ value: ChunkRange) -> RustBuffer {
     return FfiConverterTypeChunkRange.lower(value)
+}
+
+
+public struct DeviceInfo: Equatable, Hashable {
+    public var deviceId: Data
+    /**
+     * Ed25519 signing key followed by X25519 encryption key, 64 bytes.
+     */
+    public var publicKey: Data
+    public var fingerprint: String
+    public var name: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(deviceId: Data, 
+        /**
+         * Ed25519 signing key followed by X25519 encryption key, 64 bytes.
+         */publicKey: Data, fingerprint: String, name: String) {
+        self.deviceId = deviceId
+        self.publicKey = publicKey
+        self.fingerprint = fingerprint
+        self.name = name
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DeviceInfo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDeviceInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DeviceInfo {
+        return
+            try DeviceInfo(
+                deviceId: FfiConverterData.read(from: &buf), 
+                publicKey: FfiConverterData.read(from: &buf), 
+                fingerprint: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DeviceInfo, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.deviceId, into: &buf)
+        FfiConverterData.write(value.publicKey, into: &buf)
+        FfiConverterString.write(value.fingerprint, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeviceInfo_lift(_ buf: RustBuffer) throws -> DeviceInfo {
+    return try FfiConverterTypeDeviceInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDeviceInfo_lower(_ value: DeviceInfo) -> RustBuffer {
+    return FfiConverterTypeDeviceInfo.lower(value)
 }
 
 
@@ -1132,12 +1486,22 @@ public func FfiConverterTypeRecipientGroupInfo_lift(_ buf: RustBuffer) throws ->
 public struct ShareSummary: Equatable, Hashable {
     public var shareId: Data
     public var chunkCount: UInt32
+    /**
+     * Fingerprint of the device on the other end, for the user to compare with
+     * what that device shows. Empty when no transfer took place.
+     */
+    public var peerFingerprint: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(shareId: Data, chunkCount: UInt32) {
+    public init(shareId: Data, chunkCount: UInt32, 
+        /**
+         * Fingerprint of the device on the other end, for the user to compare with
+         * what that device shows. Empty when no transfer took place.
+         */peerFingerprint: String) {
         self.shareId = shareId
         self.chunkCount = chunkCount
+        self.peerFingerprint = peerFingerprint
     }
 
     
@@ -1157,13 +1521,15 @@ public struct FfiConverterTypeShareSummary: FfiConverterRustBuffer {
         return
             try ShareSummary(
                 shareId: FfiConverterData.read(from: &buf), 
-                chunkCount: FfiConverterUInt32.read(from: &buf)
+                chunkCount: FfiConverterUInt32.read(from: &buf), 
+                peerFingerprint: FfiConverterString.read(from: &buf)
         )
     }
 
     public static func write(_ value: ShareSummary, into buf: inout [UInt8]) {
         FfiConverterData.write(value.shareId, into: &buf)
         FfiConverterUInt32.write(value.chunkCount, into: &buf)
+        FfiConverterString.write(value.peerFingerprint, into: &buf)
     }
 }
 
@@ -1444,6 +1810,12 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_keystore_seal() != 57397) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_keystore_unseal() != 37818) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_cache_entitlement() != 26062) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -1457,6 +1829,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_delete_recipient_group() != 38560) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_device_info() != 63685) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_discover_peers() != 62047) {
@@ -1483,10 +1858,14 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_submit_purchase() != 262) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sharely_ffi_checksum_constructor_sharelyclient_new() != 19255) {
+    if (uniffi_sharely_ffi_checksum_constructor_sharelyclient_new() != 43306) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_constructor_sharelyclient_with_keystore() != 32833) {
         return InitializationResult.apiChecksumMismatch
     }
 
+    uniffiCallbackInitKeyStore()
     return InitializationResult.ok
 }()
 

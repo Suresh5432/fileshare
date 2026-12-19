@@ -18,4 +18,5 @@ sharely-core = { path = "../core" }
 crypto = { path = "../crypto" }
 proto = { path = "../proto" }
 transport = { path = "../transport" }
+zeroize = { workspace = true }
 tokio = { workspace = true, optional = true }

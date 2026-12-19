@@ -494,6 +494,7 @@ mod tests {
             cipher: proto::CipherId::ChaCha20Poly1305,
             chunk_size: 1024,
             chunk_count: 128,
+            sender: [0u8; 16],
             recipients: vec![],
             created_at: 0,
             expires_at: 0,
