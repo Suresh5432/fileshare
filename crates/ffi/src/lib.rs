@@ -1017,6 +1017,62 @@ impl SharelyClient {
         engine.remove_contact(&contact_id).map_err(operation_error)
     }
 
+    /// Add a contact from a code scanned off their screen: an account id (hex,
+    /// as the People and Account screens show it) or a device key. Recorded as
+    /// verified by QR. For someone who is already a contact, use
+    /// `verify_contact_by_qr` instead.
+    pub fn add_contact_from_qr(
+        &self,
+        name: String,
+        code: String,
+    ) -> Result<ContactInfo, SharelyError> {
+        match parse_contact_code(&code)? {
+            ContactCode::Account(user_id) => {
+                self.add_account_contact_with(name, user_id, Verification::Qr)
+            }
+            ContactCode::Device(mut record) => {
+                record.name = name.clone();
+                let engine = self.engine.lock().map_err(operation_error)?;
+                engine
+                    .add_device_contact(&name, record, Verification::Qr)
+                    .map_err(operation_error)
+                    .and_then(|contact| contact_info(&contact))
+            }
+        }
+    }
+
+    /// Mark a contact verified by QR after scanning a code off their screen. The
+    /// code must be this contact's account id, or the key of one of its current
+    /// devices; anything else is refused, so a wrong scan verifies nothing.
+    pub fn verify_contact_by_qr(
+        &self,
+        contact_id: Vec<u8>,
+        code: String,
+    ) -> Result<ContactInfo, SharelyError> {
+        let contact_id = id16(contact_id, "contact id")?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        let contact = engine.contact(&contact_id).map_err(operation_error)?;
+        let matches = match parse_contact_code(&code)? {
+            ContactCode::Account(user_id) => contact.user_id == Some(user_id),
+            ContactCode::Device(record) => contact.devices.iter().any(|device| {
+                !device.revoked
+                    && device.record.device_id == record.device_id
+                    && device.record.signing_public == record.signing_public
+                    && device.record.encryption_public == record.encryption_public
+            }),
+        };
+        if !matches {
+            return Err(SharelyError::Operation(format!(
+                "that code does not belong to {}",
+                contact.name
+            )));
+        }
+        engine
+            .mark_contact_verified(&contact_id, Verification::Qr)
+            .map_err(operation_error)
+            .and_then(|contact| contact_info(&contact))
+    }
+
     /// Add another person's account as a contact, from the account id their
     /// Account screen shows. The server sends the account's device chain, which
     /// must hash to that id, so it cannot hand over someone else's devices. Set
@@ -1031,18 +1087,7 @@ impl SharelyClient {
         let user_id: [u8; 32] = user_id
             .try_into()
             .map_err(|_| SharelyError::Operation("account id must be 32 bytes".into()))?;
-        if self.own_user_id().ok() == Some(user_id) {
-            return Err(SharelyError::Operation(
-                "that is this device's own account".into(),
-            ));
-        }
-        let server = self.server()?;
-        let (chain, _) = server.fetch_chain(&user_id).map_err(network_error)?;
-        let engine = self.engine.lock().map_err(operation_error)?;
-        engine
-            .add_account_contact(&name, &chain, verification(verified))
-            .map_err(operation_error)
-            .and_then(|contact| contact_info(&contact))
+        self.add_account_contact_with(name, user_id, verification(verified))
     }
 
     /// Fetch an account contact's device chain again, picking up devices they
@@ -1830,6 +1875,45 @@ fn sender_name(engine: &ShareEngine, device_id: &[u8; 16]) -> Result<Option<Stri
     ))
 }
 
+enum ContactCode {
+    Account([u8; 32]),
+    Device(proto::DeviceRecord),
+}
+
+/// A scanned contact code: an account id (32 bytes) or a device key (64 bytes),
+/// in hex.
+fn parse_contact_code(code: &str) -> Result<ContactCode, SharelyError> {
+    let not_a_code = || SharelyError::Operation("that is not a Sharely contact code".into());
+    let code = code.trim();
+    if !code.len().is_multiple_of(2) || !code.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(not_a_code());
+    }
+    let bytes: Vec<u8> = (0..code.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&code[i..i + 2], 16).map_err(|_| not_a_code()))
+        .collect::<Result<_, _>>()?;
+    match bytes.len() {
+        32 => Ok(ContactCode::Account(bytes.try_into().expect("32 bytes"))),
+        64 => {
+            let mut signing = [0u8; 32];
+            let mut encryption = [0u8; 32];
+            signing.copy_from_slice(&bytes[..32]);
+            encryption.copy_from_slice(&bytes[32..]);
+            let keys = crypto::keys::DevicePublicKeys {
+                signing,
+                encryption,
+            };
+            Ok(ContactCode::Device(proto::DeviceRecord {
+                device_id: keys.device_id(),
+                signing_public: signing,
+                encryption_public: encryption,
+                name: String::new(),
+            }))
+        }
+        _ => Err(not_a_code()),
+    }
+}
+
 /// Which mailbox shares carry synced-folder files, with the folder's title.
 fn folder_shares(engine: &ShareEngine) -> Result<HashMap<[u8; 16], String>, SharelyError> {
     let mut shares = HashMap::new();
@@ -2005,6 +2089,26 @@ impl SharelyClient {
             .create_document(&self.device.keys, kind, title)
             .map(|doc_id| doc_id.to_vec())
             .map_err(operation_error)
+    }
+
+    fn add_account_contact_with(
+        &self,
+        name: String,
+        user_id: [u8; 32],
+        verification: Verification,
+    ) -> Result<ContactInfo, SharelyError> {
+        if self.own_user_id().ok() == Some(user_id) {
+            return Err(SharelyError::Operation(
+                "that is this device's own account".into(),
+            ));
+        }
+        let server = self.server()?;
+        let (chain, _) = server.fetch_chain(&user_id).map_err(network_error)?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine
+            .add_account_contact(&name, &chain, verification)
+            .map_err(operation_error)
+            .and_then(|contact| contact_info(&contact))
     }
 
     fn folder_file(&self, doc_id: Vec<u8>, path: &str) -> Result<FolderFile, SharelyError> {

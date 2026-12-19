@@ -332,6 +332,11 @@ RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_add_account_contact(uint64
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_add_contact(uint64_t ptr, RustBuffer name, RustBuffer public_key, int8_t verified, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_ADD_CONTACT_FROM_QR
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_ADD_CONTACT_FROM_QR
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_add_contact_from_qr(uint64_t ptr, RustBuffer name, RustBuffer code, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_ADD_FOLDER_FILE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_ADD_FOLDER_FILE
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_add_folder_file(uint64_t ptr, RustBuffer doc_id, RustBuffer source_path, RustBuffer path, RustBuffer body_directory, uint32_t chunk_size, RustCallStatus *_Nonnull out_status
@@ -702,6 +707,11 @@ RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_sync_documents(uint64_t pt
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_verify_contact(uint64_t ptr, RustBuffer contact_id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_VERIFY_CONTACT_BY_QR
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_VERIFY_CONTACT_BY_QR
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_verify_contact_by_qr(uint64_t ptr, RustBuffer contact_id, RustBuffer code, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_FUNC_QR_CODE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_FUNC_QR_CODE
 RustBuffer uniffi_sharely_ffi_fn_func_qr_code(RustBuffer text, RustCallStatus *_Nonnull out_status
@@ -1006,6 +1016,12 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_add_account_contact(vo
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_ADD_CONTACT
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_ADD_CONTACT
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_add_contact(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_ADD_CONTACT_FROM_QR
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_ADD_CONTACT_FROM_QR
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_add_contact_from_qr(void
     
 );
 #endif
@@ -1450,6 +1466,12 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_sync_documents(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_VERIFY_CONTACT
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_VERIFY_CONTACT
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_verify_contact(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_VERIFY_CONTACT_BY_QR
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_VERIFY_CONTACT_BY_QR
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_verify_contact_by_qr(void
     
 );
 #endif

@@ -820,3 +820,75 @@ fn a_folder_file_reaches_the_other_devices_and_can_be_resent() {
     laptop.sync_documents(0).unwrap();
     assert!(laptop.folder_files(folder).unwrap().is_empty());
 }
+
+#[test]
+fn contacts_are_added_and_verified_by_scanned_codes() {
+    let Some((_runtime, url)) = start_server() else {
+        return;
+    };
+    let alice = registered("alice-qr", &url);
+    let bob = registered("bob-qr", &url);
+    let carol = SharelyClient::new(database("carol-qr")).unwrap();
+    let hex = |bytes: &[u8]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let alice_code = hex(&alice.own_account().unwrap().unwrap().user_id);
+    let carol_code = hex(&carol.device_info().public_key);
+
+    // An account code adds every device of the account, verified by QR.
+    let added = bob
+        .add_contact_from_qr("Alice".into(), alice_code.clone())
+        .unwrap();
+    assert_eq!(added.verification, "qr");
+    assert_eq!(added.devices.len(), 1);
+    assert!(
+        bob.add_contact_from_qr("Alice".into(), alice_code.clone())
+            .is_err()
+    );
+    // A device key adds one device.
+    let carol_contact = bob
+        .add_contact_from_qr("Carol".into(), carol_code.clone())
+        .unwrap();
+    assert_eq!(carol_contact.verification, "qr");
+    assert_eq!(carol_contact.devices[0].name, "Carol");
+    // Anything else is refused.
+    for bad in ["", "sharely-join:abc", "zz", &alice_code[..40]] {
+        assert!(
+            bob.add_contact_from_qr("X".into(), bad.into()).is_err(),
+            "{bad}"
+        );
+    }
+
+    // A contact added by pasting is upgraded by scanning its own code, and only
+    // its own.
+    let first_use = alice
+        .add_account_contact(
+            "Bob".into(),
+            bob.own_account().unwrap().unwrap().user_id,
+            false,
+        )
+        .unwrap();
+    assert_eq!(first_use.verification, "first_use");
+    assert!(
+        alice
+            .verify_contact_by_qr(first_use.contact_id.clone(), carol_code.clone())
+            .is_err()
+    );
+    let bob_code = hex(&bob.own_account().unwrap().unwrap().user_id);
+    assert_eq!(
+        alice
+            .verify_contact_by_qr(first_use.contact_id.clone(), bob_code)
+            .unwrap()
+            .verification,
+        "qr"
+    );
+    // A device key of the contact's account verifies it too.
+    let carol_only = alice
+        .add_contact("Carol".into(), carol.device_info().public_key, false)
+        .unwrap();
+    assert_eq!(
+        alice
+            .verify_contact_by_qr(carol_only.contact_id, carol_code)
+            .unwrap()
+            .verification,
+        "qr"
+    );
+}

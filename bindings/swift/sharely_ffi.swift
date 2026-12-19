@@ -927,6 +927,14 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func addContact(name: String, publicKey: Data, verified: Bool) throws  -> ContactInfo
     
     /**
+     * Add a contact from a code scanned off their screen: an account id (hex,
+     * as the People and Account screens show it) or a device key. Recorded as
+     * verified by QR. For someone who is already a contact, use
+     * `verify_contact_by_qr` instead.
+     */
+    func addContactFromQr(name: String, code: String) throws  -> ContactInfo
+    
+    /**
      * Add a file to a synced folder at `path` (relative, `/`-separated), or
      * replace the file there. A copy of the body is kept in `body_directory`
      * (an app folder, the same for every call), and the body is uploaded through
@@ -1281,6 +1289,13 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      */
     func verifyContact(contactId: Data) throws  -> ContactInfo
     
+    /**
+     * Mark a contact verified by QR after scanning a code off their screen. The
+     * code must be this contact's account id, or the key of one of its current
+     * devices; anything else is refused, so a wrong scan verifies nothing.
+     */
+    func verifyContactByQr(contactId: Data, code: String) throws  -> ContactInfo
+    
 }
 open class SharelyClient: SharelyClientProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
@@ -1425,6 +1440,23 @@ open func addContact(name: String, publicKey: Data, verified: Bool)throws  -> Co
         FfiConverterString.lower(name),
         FfiConverterData.lower(publicKey),
         FfiConverterBool.lower(verified),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Add a contact from a code scanned off their screen: an account id (hex,
+     * as the People and Account screens show it) or a device key. Recorded as
+     * verified by QR. For someone who is already a contact, use
+     * `verify_contact_by_qr` instead.
+     */
+open func addContactFromQr(name: String, code: String)throws  -> ContactInfo  {
+    return try  FfiConverterTypeContactInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_add_contact_from_qr(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(name),
+        FfiConverterString.lower(code),uniffiCallStatus
     )
 })
 }
@@ -2396,6 +2428,22 @@ open func verifyContact(contactId: Data)throws  -> ContactInfo  {
     uniffi_sharely_ffi_fn_method_sharelyclient_verify_contact(
             self.uniffiCloneHandle(),
         FfiConverterData.lower(contactId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Mark a contact verified by QR after scanning a code off their screen. The
+     * code must be this contact's account id, or the key of one of its current
+     * devices; anything else is refused, so a wrong scan verifies nothing.
+     */
+open func verifyContactByQr(contactId: Data, code: String)throws  -> ContactInfo  {
+    return try  FfiConverterTypeContactInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_verify_contact_by_qr(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(contactId),
+        FfiConverterString.lower(code),uniffiCallStatus
     )
 })
 }
@@ -5141,6 +5189,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_add_contact() != 3212) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_add_contact_from_qr() != 37223) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_add_folder_file() != 31469) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5361,6 +5412,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_verify_contact() != 53965) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_verify_contact_by_qr() != 36752) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_constructor_sharelyclient_new() != 43306) {

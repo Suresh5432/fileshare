@@ -775,6 +775,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_add_contact(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_add_contact_from_qr(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_add_folder_file(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_approve_device(
@@ -923,6 +925,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_verify_contact(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_verify_contact_by_qr(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_constructor_sharelyclient_new(
     ): Int
     external fun uniffi_sharely_ffi_checksum_constructor_sharelyclient_with_keystore(
@@ -974,6 +978,8 @@ internal object UniffiLib {
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_add_account_contact(`ptr`: Long,`name`: RustBuffer.ByValue,`userId`: RustBuffer.ByValue,`verified`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_add_contact(`ptr`: Long,`name`: RustBuffer.ByValue,`publicKey`: RustBuffer.ByValue,`verified`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_add_contact_from_qr(`ptr`: Long,`name`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_add_folder_file(`ptr`: Long,`docId`: RustBuffer.ByValue,`sourcePath`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,`bodyDirectory`: RustBuffer.ByValue,`chunkSize`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1123,6 +1129,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_verify_contact(`ptr`: Long,`contactId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_verify_contact_by_qr(`ptr`: Long,`contactId`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_func_qr_code(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_sharely_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
@@ -1263,6 +1271,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_add_contact() and 0xFFFF) != 3212) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_add_contact_from_qr() and 0xFFFF) != 37223) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_add_folder_file() and 0xFFFF) != 31469) {
@@ -1485,6 +1496,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_verify_contact() and 0xFFFF) != 53965) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_verify_contact_by_qr() and 0xFFFF) != 36752) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_constructor_sharelyclient_new() and 0xFFFF) != 43306) {
@@ -2371,6 +2385,14 @@ public interface SharelyClientInterface {
     fun `addContact`(`name`: kotlin.String, `publicKey`: kotlin.ByteArray, `verified`: kotlin.Boolean): ContactInfo
     
     /**
+     * Add a contact from a code scanned off their screen: an account id (hex,
+     * as the People and Account screens show it) or a device key. Recorded as
+     * verified by QR. For someone who is already a contact, use
+     * `verify_contact_by_qr` instead.
+     */
+    fun `addContactFromQr`(`name`: kotlin.String, `code`: kotlin.String): ContactInfo
+    
+    /**
      * Add a file to a synced folder at `path` (relative, `/`-separated), or
      * replace the file there. A copy of the body is kept in `body_directory`
      * (an app folder, the same for every call), and the body is uploaded through
@@ -2725,6 +2747,13 @@ public interface SharelyClientInterface {
      */
     fun `verifyContact`(`contactId`: kotlin.ByteArray): ContactInfo
     
+    /**
+     * Mark a contact verified by QR after scanning a code off their screen. The
+     * code must be this contact's account id, or the key of one of its current
+     * devices; anything else is refused, so a wrong scan verifies nothing.
+     */
+    fun `verifyContactByQr`(`contactId`: kotlin.ByteArray, `code`: kotlin.String): ContactInfo
+    
     companion object
 }
 
@@ -2928,6 +2957,28 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         FfiConverterString.lower(`name`),
         FfiConverterByteArray.lower(`publicKey`),
         FfiConverterBoolean.lower(`verified`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Add a contact from a code scanned off their screen: an account id (hex,
+     * as the People and Account screens show it) or a device key. Recorded as
+     * verified by QR. For someone who is already a contact, use
+     * `verify_contact_by_qr` instead.
+     */
+    @Throws(SharelyException::class)override fun `addContactFromQr`(`name`: kotlin.String, `code`: kotlin.String): ContactInfo {
+            return FfiConverterTypeContactInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_add_contact_from_qr(
+        it,
+        
+        FfiConverterString.lower(`name`),
+        FfiConverterString.lower(`code`),_status)
 }
     }
     )
@@ -4268,6 +4319,27 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         it,
         
         FfiConverterByteArray.lower(`contactId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Mark a contact verified by QR after scanning a code off their screen. The
+     * code must be this contact's account id, or the key of one of its current
+     * devices; anything else is refused, so a wrong scan verifies nothing.
+     */
+    @Throws(SharelyException::class)override fun `verifyContactByQr`(`contactId`: kotlin.ByteArray, `code`: kotlin.String): ContactInfo {
+            return FfiConverterTypeContactInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_verify_contact_by_qr(
+        it,
+        
+        FfiConverterByteArray.lower(`contactId`),
+        FfiConverterString.lower(`code`),_status)
 }
     }
     )
