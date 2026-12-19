@@ -85,7 +85,11 @@ screen calls any of it.
       `receive_file` still trust whichever device answers (ADR 0009).
 - [x] Device pairing screens in the apps: the join request is copied or shared as
       text, and approval shows the fingerprint to compare.
-- [ ] Show and scan the join request as a QR code.
+- [x] Show and scan the account ID and the join request as QR codes (`qr_code`
+      in the core; Google Play services code scanner on Android, VisionKit on
+      iOS). Pasting the text still works.
+- [ ] QR codes for adding contacts (account ID or device key), recorded as
+      `qr` verification.
 
 ### 1.4 Payments
 

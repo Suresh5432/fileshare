@@ -37,6 +37,27 @@ fun AccountScreen(sharely: Sharely) {
     var pending by remember { mutableStateOf<JoinRequestInfo?>(null) }
     var removing by remember { mutableStateOf<AccountDeviceInfo?>(null) }
 
+    fun checkRequest(request: String) {
+        scope.perform(state, "Reading the request…") {
+            pending = io { sharely.client.describeJoinRequest(request.trim()) }
+            "Compare the fingerprint with the new device's screen."
+        }
+    }
+
+    val scanAccountId = rememberQrScanner(state) { scanned ->
+        if (scanned.hexToBytes()?.size == 32) {
+            joinUserId = scanned
+            state.show("Account ID scanned. Now make the join request.")
+        } else {
+            state.show("That QR code is not a Sharely account ID.", error = true)
+        }
+    }
+    val scanJoinRequest = rememberQrScanner(state) { scanned ->
+        approveText = scanned
+        pending = null
+        checkRequest(scanned)
+    }
+
     LaunchedEffect(Unit) {
         runCatching { io { sharely.client.deviceInfo().fingerprint to sharely.client.ownAccount() } }
             .onSuccess { (device, own) ->
@@ -75,7 +96,8 @@ fun AccountScreen(sharely: Sharely) {
                 }
             }
             SectionTitle("Join an existing account")
-            Text("On a device already in the account, open Account and copy its account ID.")
+            Text("On a device already in the account, open Account: scan the QR code it shows under Add a device, or copy its account ID.")
+            WideButton("Scan account ID", enabled = !state.busy) { scanAccountId() }
             OutlinedTextField(
                 value = joinUserId,
                 onValueChange = { joinUserId = it },
@@ -93,6 +115,8 @@ fun AccountScreen(sharely: Sharely) {
             joinRequest?.let { request ->
                 InfoCard {
                     Text("Join request", style = MaterialTheme.typography.titleSmall)
+                    Text("On the other device, tap Scan join request and point it here.")
+                    QrImage(request)
                     Text(request, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
                     Text("The other device will show this fingerprint: $fingerprint")
                     Row {
@@ -150,7 +174,11 @@ fun AccountScreen(sharely: Sharely) {
             }
 
             SectionTitle("Add a device")
-            Text("On the new device, choose Join an existing account, then paste its request here.")
+            Text("1. On the new device, open Account, tap Scan account ID and scan this:")
+            QrImage(userIdHex)
+            Text("2. Make the join request there, then scan the code it shows:")
+            WideButton("Scan join request", enabled = !state.busy) { scanJoinRequest() }
+            Text("Or paste the request:", style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(
                 value = approveText,
                 onValueChange = {
@@ -161,10 +189,7 @@ fun AccountScreen(sharely: Sharely) {
                 modifier = Modifier.fillMaxWidth(),
             )
             WideButton("Check request", enabled = !state.busy && approveText.isNotBlank()) {
-                scope.perform(state, "Reading the request…") {
-                    pending = io { sharely.client.describeJoinRequest(approveText.trim()) }
-                    "Compare the fingerprint with the new device's screen."
-                }
+                checkRequest(approveText)
             }
             pending?.let { request ->
                 InfoCard {

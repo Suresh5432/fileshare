@@ -21,6 +21,15 @@ production account-key implementation is enabled.
 LAN discovery uses UDP port 46821 and direct TCP connections. Server endpoints receive
 presence, signaling, mailbox metadata and ciphertext according to the selected route.
 
+## Camera and QR scanning
+
+Pairing a device can use QR codes. On Android the scanner is Google Play services'
+code scanner: it runs in Play services, so the app requests no camera permission and
+receives only the decoded text. Google's ML Kit terms apply to that component,
+including any usage data it sends to Google; list it among third-party SDKs. On iOS
+the app uses the camera through VisionKit on the device (`NSCameraUsageDescription`)
+and keeps no images.
+
 ## Payments
 
 Store or hosted-checkout providers collect purchase and billing information under their
