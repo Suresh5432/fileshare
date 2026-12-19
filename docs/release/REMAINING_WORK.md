@@ -146,7 +146,16 @@ provider sandbox evidence and release-signing evidence.
       (`send_to_group_via_mailbox`).
 - [ ] A group stores device IDs, so it misses devices a contact adds later; store
       contacts in groups instead, or update groups when a contact is refreshed.
-- [ ] Screens for synced folders.
+- [x] Synced-folder screens (Folders tab): create and delete folders, add, open,
+      resend and remove files. Bodies move through the mailbox
+      (`add_folder_file`, `fetch_folder_file`, `resend_folder_file`) and are
+      checked against the folder's content hash.
+- [ ] Folder bodies rely on a mailbox share that each device downloads once and
+      that expires; a device added later, or one that lost its copy, needs another
+      device to resend. Keep bodies on the server for as long as the folder lists
+      them, under a storage quota.
+- [ ] Syncing a real directory on disk (watching it and sending changed files);
+      the apps keep folder files inside the app.
 - [ ] Clipboard and notes sync only while their tab is open; background sync needs
       push notifications (FCM) and a worker.
 - [ ] Runtime permissions as needed (notifications on API 33+, nearby devices).
