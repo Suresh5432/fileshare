@@ -190,7 +190,7 @@ class MainActivity : ComponentActivity() {
                     val accountId = deviceAccountId()
                     SharelyClient(databasePath()).use { client ->
                         planMessage = client.getEntitlement(accountId)?.let {
-                            "Plan: ${it.planId}\nMailbox: ${it.mailboxQuotaBytes / 1_073_741_824} GB"
+                            "Plan: ${it.planId}\nMailbox: ${it.mailboxQuotaBytes / 1_073_741_824uL} GB"
                         } ?: "Plan: Free\nMailbox: 5 GB"
                     }
                 },
