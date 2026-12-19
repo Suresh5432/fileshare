@@ -61,6 +61,8 @@ pub enum SignContext {
     DeviceChain,
     AuthChallenge,
     Pairing,
+    /// A receiver answering a nearby-discovery probe (`transport`).
+    LanPresence,
 }
 
 impl SignContext {
@@ -72,6 +74,7 @@ impl SignContext {
             Self::DeviceChain => b"device-chain",
             Self::AuthChallenge => b"auth-challenge",
             Self::Pairing => b"pairing",
+            Self::LanPresence => b"lan-presence",
         }
     }
 }

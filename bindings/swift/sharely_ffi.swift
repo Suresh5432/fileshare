@@ -1032,6 +1032,11 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     
     func deviceInfo()  -> DeviceInfo
     
+    /**
+     * Find receivers on the local network. Each search sends a fresh challenge;
+     * receivers sign it, and those that are this account's devices or contacts'
+     * devices come back named. Others show only their address.
+     */
     func discoverPeers(timeoutMs: UInt32) throws  -> [PeerInfo]
     
     func documentLastSeq(docId: Data) throws  -> UInt64
@@ -1732,6 +1737,11 @@ open func deviceInfo() -> DeviceInfo  {
 })
 }
     
+    /**
+     * Find receivers on the local network. Each search sends a fresh challenge;
+     * receivers sign it, and those that are this account's devices or contacts'
+     * devices come back named. Others show only their address.
+     */
 open func discoverPeers(timeoutMs: UInt32)throws  -> [PeerInfo]  {
     return try  FfiConverterSequenceTypePeerInfo.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
@@ -3793,14 +3803,34 @@ public func FfiConverterTypeOpenedLink_lift(_ buf: RustBuffer) throws -> OpenedL
 
 
 public struct PeerInfo: Equatable, Hashable {
+    /**
+     * A random id the receiver picked for this session; it names no device.
+     */
     public var deviceId: Data
     public var address: String
+    /**
+     * Who it is, when it proved to be one of this account's other devices or a
+     * contact's device: the device name, or the contact's name. A hint for
+     * choosing; the transfer itself checks the device again.
+     */
+    public var name: String?
+    public var isOwnDevice: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(deviceId: Data, address: String) {
+    public init(
+        /**
+         * A random id the receiver picked for this session; it names no device.
+         */deviceId: Data, address: String, 
+        /**
+         * Who it is, when it proved to be one of this account's other devices or a
+         * contact's device: the device name, or the contact's name. A hint for
+         * choosing; the transfer itself checks the device again.
+         */name: String?, isOwnDevice: Bool) {
         self.deviceId = deviceId
         self.address = address
+        self.name = name
+        self.isOwnDevice = isOwnDevice
     }
 
     
@@ -3820,13 +3850,17 @@ public struct FfiConverterTypePeerInfo: FfiConverterRustBuffer {
         return
             try PeerInfo(
                 deviceId: FfiConverterData.read(from: &buf), 
-                address: FfiConverterString.read(from: &buf)
+                address: FfiConverterString.read(from: &buf), 
+                name: FfiConverterOptionString.read(from: &buf), 
+                isOwnDevice: FfiConverterBool.read(from: &buf)
         )
     }
 
     public static func write(_ value: PeerInfo, into buf: inout [UInt8]) {
         FfiConverterData.write(value.deviceId, into: &buf)
         FfiConverterString.write(value.address, into: &buf)
+        FfiConverterOptionString.write(value.name, into: &buf)
+        FfiConverterBool.write(value.isOwnDevice, into: &buf)
     }
 }
 
@@ -5296,7 +5330,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_device_info() != 63685) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sharely_ffi_checksum_method_sharelyclient_discover_peers() != 62047) {
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_discover_peers() != 63950) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_document_last_seq() != 11257) {
