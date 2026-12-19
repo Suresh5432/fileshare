@@ -425,6 +425,7 @@ fn receive_file_from_server(
 
     let mut output = OpenOptions::new()
         .create(true)
+        .truncate(false)
         .read(true)
         .write(true)
         .open(&output_path)?;

@@ -431,3 +431,17 @@ review of in-app purchases is tied to the public release anyway.
 Present: Rust 1.100, Docker, Postgres client, Node, JDK. Missing for later steps: `cmake`
 and `clang` (needed by `aws-lc-rs`, step 2), the Android SDK and NDK (step 8), GTK4
 development headers (phase 8). The directory is not yet a git repository.
+
+## 11. Launch readiness
+
+Launch is a release gate, not a feature phase. It is complete only when all of the following
+pass:
+
+- strict formatting, clippy, workspace tests and platform binding checks pass in CI;
+- a 64 MiB encryption/hash benchmark passes a 50 MiB/s loopback CI gate;
+- Android and iOS release builds use no unrestricted backup or cleartext transport;
+- the protocol and device-chain documents receive external cryptographic review;
+- 1 GB LAN transfer, kill/resume, payment sandbox and provider reconciliation scenarios pass;
+- store review materials, privacy disclosures and the release signing process are complete;
+- real-device matrix results are recorded and regressions found on devices are replayed in
+  `core::sim`.
