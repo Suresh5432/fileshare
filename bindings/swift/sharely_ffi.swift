@@ -927,6 +927,23 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func addContact(name: String, publicKey: Data, verified: Bool) throws  -> ContactInfo
     
     /**
+     * Add a contact from a code scanned off their screen: an account id (hex,
+     * as the People and Account screens show it) or a device key. Recorded as
+     * verified by QR. For someone who is already a contact, use
+     * `verify_contact_by_qr` instead.
+     */
+    func addContactFromQr(name: String, code: String) throws  -> ContactInfo
+    
+    /**
+     * Add a file to a synced folder at `path` (relative, `/`-separated), or
+     * replace the file there. A copy of the body is kept in `body_directory`
+     * (an app folder, the same for every call), and the body is uploaded through
+     * the mailbox for this account's other devices. With no other device yet the
+     * entry has no share: call `resend_folder_file` once there is one.
+     */
+    func addFolderFile(docId: Data, sourcePath: String, path: String, bodyDirectory: String, chunkSize: UInt32) throws  -> FolderFile
+    
+    /**
      * Step 2, on a device already in the account: add the requesting device to
      * the account's chain and upload it. Approve only after the user compared
      * fingerprints. Documents are re-sent as snapshots the new device can read.
@@ -1025,6 +1042,11 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     
     func deviceInfo()  -> DeviceInfo
     
+    /**
+     * Find receivers on the local network. Each search sends a fresh challenge;
+     * receivers sign it, and those that are this account's devices or contacts'
+     * devices come back named. Others show only their address.
+     */
     func discoverPeers(timeoutMs: UInt32) throws  -> [PeerInfo]
     
     func documentLastSeq(docId: Data) throws  -> UInt64
@@ -1034,6 +1056,13 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * the cached copy offline with `get_entitlement` and the hex user id.
      */
     func fetchEntitlement() throws  -> EntitlementInfo
+    
+    /**
+     * The local path of a folder file's body, downloading it from the mailbox
+     * into `body_directory` first if this device does not have it. The download
+     * is checked against the content hash in the folder.
+     */
+    func fetchFolderFile(docId: Data, path: String, bodyDirectory: String) throws  -> String
     
     func folderFiles(docId: Data) throws  -> [FolderFile]
     
@@ -1129,6 +1158,12 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func receiveFileFromContacts(outputDirectory: String, deviceId: Data) throws  -> ShareSummary
     
     /**
+     * Receive one share, accepting it only from another device of this account
+     * or a device of a saved contact.
+     */
+    func receiveFileFromKnownDevices(outputDirectory: String, deviceId: Data) throws  -> ShareSummary
+    
+    /**
      * Download a mailbox share into `output_directory` as `share-<share id hex>`,
      * verify it, and tell the server it arrived. Only shares from this account's
      * devices or a contact's are accepted. Calling it again after a failure
@@ -1166,6 +1201,13 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func renameDocument(docId: Data, title: String) throws 
     
     /**
+     * Upload a folder file's body again for this account's other devices, for
+     * devices added since, or after the mailbox copy expired. This device must
+     * hold the body (see `fetch_folder_file`).
+     */
+    func resendFolderFile(docId: Data, path: String, bodyDirectory: String, chunkSize: UInt32) throws  -> FolderFile
+    
+    /**
      * Remove another device from the account, for example a lost phone. It can
      * no longer sign in, and nothing sent after this reaches it; what it already
      * received stays on it. Unsent document edits are re-sealed for the devices
@@ -1196,6 +1238,12 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * Send only if the device at `peer_address` is one of the contact's devices.
      */
     func sendFileToContact(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String, contactId: Data) throws  -> ShareSummary
+    
+    /**
+     * Send only if the device at `peer_address` is another active device of
+     * this account.
+     */
+    func sendFileToOwnDevice(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String) throws  -> ShareSummary
     
     /**
      * Upload a file to the server mailbox for every device of a contact. The
@@ -1267,6 +1315,13 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * Record that the user compared this contact's fingerprint on both screens.
      */
     func verifyContact(contactId: Data) throws  -> ContactInfo
+    
+    /**
+     * Mark a contact verified by QR after scanning a code off their screen. The
+     * code must be this contact's account id, or the key of one of its current
+     * devices; anything else is refused, so a wrong scan verifies nothing.
+     */
+    func verifyContactByQr(contactId: Data, code: String) throws  -> ContactInfo
     
 }
 open class SharelyClient: SharelyClientProtocol, @unchecked Sendable {
@@ -1412,6 +1467,44 @@ open func addContact(name: String, publicKey: Data, verified: Bool)throws  -> Co
         FfiConverterString.lower(name),
         FfiConverterData.lower(publicKey),
         FfiConverterBool.lower(verified),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Add a contact from a code scanned off their screen: an account id (hex,
+     * as the People and Account screens show it) or a device key. Recorded as
+     * verified by QR. For someone who is already a contact, use
+     * `verify_contact_by_qr` instead.
+     */
+open func addContactFromQr(name: String, code: String)throws  -> ContactInfo  {
+    return try  FfiConverterTypeContactInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_add_contact_from_qr(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(name),
+        FfiConverterString.lower(code),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Add a file to a synced folder at `path` (relative, `/`-separated), or
+     * replace the file there. A copy of the body is kept in `body_directory`
+     * (an app folder, the same for every call), and the body is uploaded through
+     * the mailbox for this account's other devices. With no other device yet the
+     * entry has no share: call `resend_folder_file` once there is one.
+     */
+open func addFolderFile(docId: Data, sourcePath: String, path: String, bodyDirectory: String, chunkSize: UInt32)throws  -> FolderFile  {
+    return try  FfiConverterTypeFolderFile_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_add_folder_file(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(docId),
+        FfiConverterString.lower(sourcePath),
+        FfiConverterString.lower(path),
+        FfiConverterString.lower(bodyDirectory),
+        FfiConverterUInt32.lower(chunkSize),uniffiCallStatus
     )
 })
 }
@@ -1670,6 +1763,11 @@ open func deviceInfo() -> DeviceInfo  {
 })
 }
     
+    /**
+     * Find receivers on the local network. Each search sends a fresh challenge;
+     * receivers sign it, and those that are this account's devices or contacts'
+     * devices come back named. Others show only their address.
+     */
 open func discoverPeers(timeoutMs: UInt32)throws  -> [PeerInfo]  {
     return try  FfiConverterSequenceTypePeerInfo.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
@@ -1699,6 +1797,23 @@ open func fetchEntitlement()throws  -> EntitlementInfo  {
         uniffiCallStatus in
     uniffi_sharely_ffi_fn_method_sharelyclient_fetch_entitlement(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The local path of a folder file's body, downloading it from the mailbox
+     * into `body_directory` first if this device does not have it. The download
+     * is checked against the content hash in the folder.
+     */
+open func fetchFolderFile(docId: Data, path: String, bodyDirectory: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_fetch_folder_file(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(docId),
+        FfiConverterString.lower(path),
+        FfiConverterString.lower(bodyDirectory),uniffiCallStatus
     )
 })
 }
@@ -1975,6 +2090,21 @@ open func receiveFileFromContacts(outputDirectory: String, deviceId: Data)throws
 }
     
     /**
+     * Receive one share, accepting it only from another device of this account
+     * or a device of a saved contact.
+     */
+open func receiveFileFromKnownDevices(outputDirectory: String, deviceId: Data)throws  -> ShareSummary  {
+    return try  FfiConverterTypeShareSummary_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_receive_file_from_known_devices(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(outputDirectory),
+        FfiConverterData.lower(deviceId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Download a mailbox share into `output_directory` as `share-<share id hex>`,
      * verify it, and tell the server it arrived. Only shares from this account's
      * devices or a contact's are accepted. Calling it again after a failure
@@ -2078,6 +2208,24 @@ open func renameDocument(docId: Data, title: String)throws   {try rustCallWithEr
 }
     
     /**
+     * Upload a folder file's body again for this account's other devices, for
+     * devices added since, or after the mailbox copy expired. This device must
+     * hold the body (see `fetch_folder_file`).
+     */
+open func resendFolderFile(docId: Data, path: String, bodyDirectory: String, chunkSize: UInt32)throws  -> FolderFile  {
+    return try  FfiConverterTypeFolderFile_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_resend_folder_file(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(docId),
+        FfiConverterString.lower(path),
+        FfiConverterString.lower(bodyDirectory),
+        FfiConverterUInt32.lower(chunkSize),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Remove another device from the account, for example a lost phone. It can
      * no longer sign in, and nothing sent after this reaches it; what it already
      * received stays on it. Unsent document edits are re-sealed for the devices
@@ -2164,6 +2312,23 @@ open func sendFileToContact(sourcePath: String, chunkSize: UInt32, shareId: Data
         FfiConverterData.lower(shareId),
         FfiConverterString.lower(peerAddress),
         FfiConverterData.lower(contactId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Send only if the device at `peer_address` is another active device of
+     * this account.
+     */
+open func sendFileToOwnDevice(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String)throws  -> ShareSummary  {
+    return try  FfiConverterTypeShareSummary_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_send_file_to_own_device(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sourcePath),
+        FfiConverterUInt32.lower(chunkSize),
+        FfiConverterData.lower(shareId),
+        FfiConverterString.lower(peerAddress),uniffiCallStatus
     )
 })
 }
@@ -2343,6 +2508,22 @@ open func verifyContact(contactId: Data)throws  -> ContactInfo  {
     uniffi_sharely_ffi_fn_method_sharelyclient_verify_contact(
             self.uniffiCloneHandle(),
         FfiConverterData.lower(contactId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Mark a contact verified by QR after scanning a code off their screen. The
+     * code must be this contact's account id, or the key of one of its current
+     * devices; anything else is refused, so a wrong scan verifies nothing.
+     */
+open func verifyContactByQr(contactId: Data, code: String)throws  -> ContactInfo  {
+    return try  FfiConverterTypeContactInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_verify_contact_by_qr(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(contactId),
+        FfiConverterString.lower(code),uniffiCallStatus
     )
 })
 }
@@ -3420,6 +3601,11 @@ public struct MailboxEntry: Equatable, Hashable {
     public var senderName: String?
     public var sizeBytes: UInt64
     public var chunkCount: UInt32
+    /**
+     * Set when the share carries a file of a synced folder: that folder's title.
+     * Apps open such files from the folder, not the inbox.
+     */
+    public var folderTitle: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -3428,12 +3614,17 @@ public struct MailboxEntry: Equatable, Hashable {
          * Who sent it: the contact's name, or the device's name when it is one of
          * this account's own devices. `None` when it is neither: such a share cannot
          * be received until the sender is added as a contact.
-         */senderName: String?, sizeBytes: UInt64, chunkCount: UInt32) {
+         */senderName: String?, sizeBytes: UInt64, chunkCount: UInt32, 
+        /**
+         * Set when the share carries a file of a synced folder: that folder's title.
+         * Apps open such files from the folder, not the inbox.
+         */folderTitle: String?) {
         self.shareId = shareId
         self.senderDeviceId = senderDeviceId
         self.senderName = senderName
         self.sizeBytes = sizeBytes
         self.chunkCount = chunkCount
+        self.folderTitle = folderTitle
     }
 
     
@@ -3456,7 +3647,8 @@ public struct FfiConverterTypeMailboxEntry: FfiConverterRustBuffer {
                 senderDeviceId: FfiConverterData.read(from: &buf), 
                 senderName: FfiConverterOptionString.read(from: &buf), 
                 sizeBytes: FfiConverterUInt64.read(from: &buf), 
-                chunkCount: FfiConverterUInt32.read(from: &buf)
+                chunkCount: FfiConverterUInt32.read(from: &buf), 
+                folderTitle: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -3466,6 +3658,7 @@ public struct FfiConverterTypeMailboxEntry: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.senderName, into: &buf)
         FfiConverterUInt64.write(value.sizeBytes, into: &buf)
         FfiConverterUInt32.write(value.chunkCount, into: &buf)
+        FfiConverterOptionString.write(value.folderTitle, into: &buf)
     }
 }
 
@@ -3636,14 +3829,42 @@ public func FfiConverterTypeOpenedLink_lift(_ buf: RustBuffer) throws -> OpenedL
 
 
 public struct PeerInfo: Equatable, Hashable {
+    /**
+     * A random id the receiver picked for this session; it names no device.
+     */
     public var deviceId: Data
     public var address: String
+    /**
+     * Who it is, when it proved to be one of this account's other devices or a
+     * contact's device: the device name, or the contact's name. A hint for
+     * choosing; the transfer itself checks the device again.
+     */
+    public var name: String?
+    public var isOwnDevice: Bool
+    /**
+     * The contact it belongs to, for a contact's device.
+     */
+    public var contactId: Data?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(deviceId: Data, address: String) {
+    public init(
+        /**
+         * A random id the receiver picked for this session; it names no device.
+         */deviceId: Data, address: String, 
+        /**
+         * Who it is, when it proved to be one of this account's other devices or a
+         * contact's device: the device name, or the contact's name. A hint for
+         * choosing; the transfer itself checks the device again.
+         */name: String?, isOwnDevice: Bool, 
+        /**
+         * The contact it belongs to, for a contact's device.
+         */contactId: Data?) {
         self.deviceId = deviceId
         self.address = address
+        self.name = name
+        self.isOwnDevice = isOwnDevice
+        self.contactId = contactId
     }
 
     
@@ -3663,13 +3884,19 @@ public struct FfiConverterTypePeerInfo: FfiConverterRustBuffer {
         return
             try PeerInfo(
                 deviceId: FfiConverterData.read(from: &buf), 
-                address: FfiConverterString.read(from: &buf)
+                address: FfiConverterString.read(from: &buf), 
+                name: FfiConverterOptionString.read(from: &buf), 
+                isOwnDevice: FfiConverterBool.read(from: &buf), 
+                contactId: FfiConverterOptionData.read(from: &buf)
         )
     }
 
     public static func write(_ value: PeerInfo, into buf: inout [UInt8]) {
         FfiConverterData.write(value.deviceId, into: &buf)
         FfiConverterString.write(value.address, into: &buf)
+        FfiConverterOptionString.write(value.name, into: &buf)
+        FfiConverterBool.write(value.isOwnDevice, into: &buf)
+        FfiConverterOptionData.write(value.contactId, into: &buf)
     }
 }
 
@@ -3686,6 +3913,64 @@ public func FfiConverterTypePeerInfo_lift(_ buf: RustBuffer) throws -> PeerInfo 
 #endif
 @Sendable public func FfiConverterTypePeerInfo_lower(_ value: PeerInfo) -> RustBuffer {
     return FfiConverterTypePeerInfo.lower(value)
+}
+
+
+/**
+ * A QR code to draw: `size` by `size` modules, row by row, `true` for dark.
+ * Leave a light margin of four modules around it.
+ */
+public struct QrCode: Equatable, Hashable {
+    public var size: UInt32
+    public var modules: [Bool]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(size: UInt32, modules: [Bool]) {
+        self.size = size
+        self.modules = modules
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension QrCode: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeQrCode: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> QrCode {
+        return
+            try QrCode(
+                size: FfiConverterUInt32.read(from: &buf), 
+                modules: FfiConverterSequenceBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: QrCode, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.size, into: &buf)
+        FfiConverterSequenceBool.write(value.modules, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeQrCode_lift(_ buf: RustBuffer) throws -> QrCode {
+    return try FfiConverterTypeQrCode.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeQrCode_lower(_ value: QrCode) -> RustBuffer {
+    return FfiConverterTypeQrCode.lower(value)
 }
 
 
@@ -4573,6 +4858,31 @@ fileprivate struct FfiConverterOptionTypeEntitlementInfo: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceBool: FfiConverterRustBuffer {
+    typealias SwiftType = [Bool]
+
+    public static func write(_ value: [Bool], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterBool.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Bool] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Bool]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterBool.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
     typealias SwiftType = [String]
 
@@ -4944,6 +5254,18 @@ fileprivate struct FfiConverterSequenceTypeSyncOpUpload: FfiConverterRustBuffer 
         return seq
     }
 }
+/**
+ * Encode text, such as a join request or an account id, as a QR code
+ * (error correction level M).
+ */
+public func qrCode(text: String)throws  -> QrCode  {
+    return try  FfiConverterTypeQrCode_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_func_qr_code(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -4959,6 +5281,9 @@ private let initializationResult: InitializationResult = {
     let scaffolding_contract_version = ffi_sharely_ffi_uniffi_contract_version()
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_func_qr_code() != 36253) {
+        return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_keystore_seal() != 57397) {
         return InitializationResult.apiChecksumMismatch
@@ -4976,6 +5301,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_add_contact() != 3212) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_add_contact_from_qr() != 37223) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_add_folder_file() != 31469) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_approve_device() != 30106) {
@@ -5038,13 +5369,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_device_info() != 63685) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sharely_ffi_checksum_method_sharelyclient_discover_peers() != 62047) {
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_discover_peers() != 63950) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_document_last_seq() != 11257) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_entitlement() != 44514) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_folder_file() != 23988) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_folder_files() != 44137) {
@@ -5113,6 +5447,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_from_contacts() != 27309) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_from_known_devices() != 57104) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_from_mailbox() != 16575) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5137,6 +5474,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_rename_document() != 62936) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_resend_folder_file() != 17166) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_revoke_device() != 7643) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5153,6 +5493,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_contact() != 42389) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_own_device() != 45768) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_contact_via_mailbox() != 3608) {
@@ -5192,6 +5535,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_verify_contact() != 53965) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_verify_contact_by_qr() != 36752) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_constructor_sharelyclient_new() != 43306) {

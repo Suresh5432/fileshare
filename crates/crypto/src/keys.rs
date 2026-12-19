@@ -63,6 +63,8 @@ pub enum SignContext {
     Pairing,
     /// A device confirming its account should be deleted from the server.
     AccountDeletion,
+    /// A receiver answering a nearby-discovery probe (`transport`).
+    LanPresence,
 }
 
 impl SignContext {
@@ -75,6 +77,7 @@ impl SignContext {
             Self::AuthChallenge => b"auth-challenge",
             Self::Pairing => b"pairing",
             Self::AccountDeletion => b"account-deletion",
+            Self::LanPresence => b"lan-presence",
         }
     }
 }

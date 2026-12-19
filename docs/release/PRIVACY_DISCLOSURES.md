@@ -18,7 +18,11 @@ production account-key implementation is enabled.
 
 ## Network information
 
-LAN discovery uses UDP port 46821 and direct TCP connections. Server endpoints receive
+LAN discovery uses UDP port 46821 and direct TCP connections. While a device waits to
+receive, it answers searches with a random session id and a signature over the
+searcher's challenge. Only someone who already has the device's public key (its own
+account's devices and people it shared its key or account ID with) can tell who it
+is; for everyone else the answer names no device. Server endpoints receive
 presence, signaling, mailbox metadata and ciphertext according to the selected route.
 
 ## Account deletion
@@ -32,6 +36,15 @@ subscription records. Database backups keep deleted rows until they expire, so p
 the backup retention period. Contacts, received files and local copies of documents stay
 on the user's devices until the app is removed. A subscription bought through Google Play
 or the App Store must be cancelled in that store.
+
+## Camera and QR scanning
+
+Pairing a device and adding a contact can use QR codes. On Android the scanner is Google Play services'
+code scanner: it runs in Play services, so the app requests no camera permission and
+receives only the decoded text. Google's ML Kit terms apply to that component,
+including any usage data it sends to Google; list it among third-party SDKs. On iOS
+the app uses the camera through VisionKit on the device (`NSCameraUsageDescription`)
+and keeps no images.
 
 ## Payments
 
@@ -54,6 +67,8 @@ The release owner must confirm and publish:
 
 ## Security-sensitive limitations
 
-The Android prototype currently does not use the reviewed Noise radio adapter or
-authenticated peer identity for every LAN prototype transfer. The app must not make
+The apps do not yet use the reviewed Noise radio adapter for LAN transfers. Nearby
+transfers check the other device's identity against the user's own devices and
+contacts by default; a transfer with an unchecked device is an explicit, warned
+choice. The app must not make
 stronger security claims than the implementation supports.

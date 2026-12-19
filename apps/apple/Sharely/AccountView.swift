@@ -14,6 +14,8 @@ struct AccountView: View {
     @State private var pending: JoinRequestInfo?
     @State private var removing: AccountDeviceInfo?
     @State private var deleting = false
+    @State private var scanningAccountId = false
+    @State private var scanningRequest = false
 
     var body: some View {
         Form {
@@ -49,6 +51,18 @@ struct AccountView: View {
                 state.show(describe(error), error: true)
             }
         }
+        .qrScanner(isPresented: $scanningAccountId) { scanned in
+            if Data(hex: scanned)?.count == 32 {
+                joinUserId = scanned
+                state.show("Account ID scanned. Now make the join request.")
+            } else {
+                state.show("That QR code is not a Sharely account ID.", error: true)
+            }
+        }
+        .qrScanner(isPresented: $scanningRequest) { scanned in
+            approveText = scanned
+            checkRequest(scanned)
+        }
         .confirmationDialog(
             "Remove \(removing?.name ?? "device")?",
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
@@ -80,6 +94,14 @@ struct AccountView: View {
         }
     }
 
+    private func checkRequest(_ request: String) {
+        let text = request.trimmingCharacters(in: .whitespacesAndNewlines)
+        state.perform("Reading the request…") {
+            pending = try await sharely.call { try $0.describeJoinRequest(request: text) }
+            return "Compare the fingerprint with the new device's screen."
+        }
+    }
+
     @ViewBuilder
     private var startSections: some View {
         Section("Start") {
@@ -93,7 +115,10 @@ struct AccountView: View {
             .disabled(state.busy)
         }
         Section("Join an existing account") {
-            Text("On a device already in the account, open Account and copy its account ID.")
+            Text("On a device already in the account, open Account: scan the QR code it shows under Add a device, or copy its account ID.")
+            if canScanQrCodes {
+                Button("Scan account ID") { scanningAccountId = true }.disabled(state.busy)
+            }
             TextField("Account ID", text: $joinUserId)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -108,6 +133,8 @@ struct AccountView: View {
             }
             .disabled(state.busy || joinUserId.isEmpty)
             if let joinRequest {
+                Text("On the other device, tap Scan join request and point it here.")
+                QrImage(text: joinRequest)
                 Text(joinRequest).font(.caption.monospaced()).textSelection(.enabled)
                 Text("The other device will show this fingerprint: \(fingerprint)")
                 Button("Copy request") { UIPasteboard.general.string = joinRequest }
@@ -164,18 +191,18 @@ struct AccountView: View {
             }
         }
         Section("Add a device") {
-            Text("On the new device, choose Join an existing account, then paste its request here.")
+            Text("1. On the new device, open Account, tap Scan account ID and scan this:")
+            QrImage(text: account.userId.hex)
+            Text("2. Make the join request there, then scan the code it shows.")
+            if canScanQrCodes {
+                Button("Scan join request") { scanningRequest = true }.disabled(state.busy)
+            }
+            Text("Or paste the request:").font(.footnote)
             TextField("Join request", text: $approveText, axis: .vertical)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .onChange(of: approveText) { _ in pending = nil }
-            Button("Check request") {
-                state.perform("Reading the request…") {
-                    let text = approveText.trimmingCharacters(in: .whitespacesAndNewlines)
-                    pending = try await sharely.call { try $0.describeJoinRequest(request: text) }
-                    return "Compare the fingerprint with the new device's screen."
-                }
-            }
+            Button("Check request") { checkRequest(approveText) }
             .disabled(state.busy || approveText.isEmpty)
             if let pending {
                 Text("Add “\(pending.name)”?").bold()
