@@ -42,11 +42,11 @@ struct NearbyView: View {
                         .foregroundStyle(.red)
                 }
                 Button("Find devices") { findDevices() }.disabled(state.busy)
-                ForEach(peers, id: \.address) { peer in
-                    Button(selectedPeer == peer.address ? "Selected: \(peer.address)" : peer.address) {
-                        selectedPeer = peer.address
-                    }
-                    .disabled(state.busy)
+                // Known devices first; they proved who they are to this search.
+                ForEach(peers.sorted { ($0.name != nil) && ($1.name == nil) }, id: \.address) { peer in
+                    let title = label(for: peer)
+                    Button(selectedPeer == peer.address ? "Selected: \(title)" : title) { select(peer) }
+                        .disabled(state.busy)
                 }
                 Button("Send") { send() }.disabled(state.busy || picked == nil || selectedPeer == nil)
             }
@@ -99,9 +99,24 @@ struct NearbyView: View {
         state.perform("Searching the local network…") {
             peers = try await sharely.call { try $0.discoverPeers(timeoutMs: 750) }
             selectedPeer = nil
-            return peers.isEmpty
-                ? "No devices found. On the other device, tap Receive and keep Sharely open."
-                : "Choose a device above."
+            if peers.isEmpty { return "No devices found. On the other device, tap Receive and keep Sharely open." }
+            let named = peers.filter { $0.name != nil }.count
+            return "Found \(peers.count) device(s), \(named) of them yours or a contact's. Choose one above."
+        }
+    }
+
+    private func label(for peer: PeerInfo) -> String {
+        guard let name = peer.name else { return "Unknown device · \(peer.address)" }
+        return peer.isOwnDevice ? "\(name) (my device)" : name
+    }
+
+    /// Choose a found device, and send to whoever it proved to be.
+    private func select(_ peer: PeerInfo) {
+        selectedPeer = peer.address
+        if peer.isOwnDevice && hasAccount {
+            target = .own
+        } else if let contactId = peer.contactId, contacts.contains(where: { $0.contactId == contactId }) {
+            target = .contact(contactId)
         }
     }
 

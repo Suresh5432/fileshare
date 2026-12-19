@@ -18,7 +18,11 @@ production account-key implementation is enabled.
 
 ## Network information
 
-LAN discovery uses UDP port 46821 and direct TCP connections. Server endpoints receive
+LAN discovery uses UDP port 46821 and direct TCP connections. While a device waits to
+receive, it answers searches with a random session id and a signature over the
+searcher's challenge. Only someone who already has the device's public key (its own
+account's devices and people it shared its key or account ID with) can tell who it
+is; for everyone else the answer names no device. Server endpoints receive
 presence, signaling, mailbox metadata and ciphertext according to the selected route.
 
 ## Camera and QR scanning

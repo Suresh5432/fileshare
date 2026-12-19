@@ -86,8 +86,10 @@ screen calls any of it.
       (`receive_file_from_known_devices`) by default. Unchecked transfers
       (`send_file`, `receive_file`) stay as an explicit, warned choice, followed
       by an offer to save the device as a contact.
-- [ ] Nearby discovery shows addresses only: receivers advertise a random id, so
-      the sender cannot tell which found device is whose until it connects.
+- [x] Nearby discovery names own devices and contacts: each search sends a fresh
+      challenge, receivers sign it with their device key, and the searcher checks
+      the signature against the devices it knows. Strangers see only an address.
+      Choosing a named device picks it as the recipient.
 - [x] Device pairing screens in the apps: the join request is copied or shared as
       text, and approval shows the fingerprint to compare.
 - [x] Show and scan the account ID and the join request as QR codes (`qr_code`
