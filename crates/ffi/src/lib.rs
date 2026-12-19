@@ -463,6 +463,31 @@ impl SharelyClient {
         Ok(account_info(&set, &self.device))
     }
 
+    /// Remove another device from the account, for example a lost phone. It can
+    /// no longer sign in, and nothing sent after this reaches it; what it already
+    /// received stays on it. Unsent document edits are re-sealed for the devices
+    /// left. Call `sync_documents` afterwards to send them.
+    pub fn revoke_device(&self, device_id: Vec<u8>) -> Result<AccountInfo, SharelyError> {
+        let device_id = id16(device_id, "device id")?;
+        let server = self.server()?;
+        let user_id = self.own_user_id()?;
+        self.refresh_account()?;
+        let chain = self
+            .engine
+            .lock()
+            .map_err(operation_error)?
+            .revoke_device(&self.device.keys, &device_id, unix_now())
+            .map_err(operation_error)?;
+        server
+            .update_chain(&user_id, &chain)
+            .map_err(network_error)?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        let set = engine
+            .set_own_chain(&self.device.keys, &chain)
+            .map_err(operation_error)?;
+        Ok(account_info(&set, &self.device))
+    }
+
     /// Step 3, on the new device once its request was approved: fetch the
     /// account's chain, which must list this device, and join the account.
     pub fn join_account(&self, user_id: Vec<u8>) -> Result<AccountInfo, SharelyError> {

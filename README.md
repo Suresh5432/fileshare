@@ -146,6 +146,7 @@ Add a second device to the account, then sync the clipboard and notes between th
 sharely account join-request --user-id <id>   # on the new device; prints a request
 sharely account approve '<request>'            # on a device in the account; compare fingerprints
 sharely account join --user-id <id>            # on the new device
+sharely account revoke <device-id>             # remove a lost device
 sharely clipboard on && sharely clipboard copy "hello"
 sharely clipboard paste --wait 20              # on the other device
 sharely docs new-note "Plans" && sharely docs sync

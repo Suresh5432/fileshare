@@ -582,6 +582,11 @@ RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_rename_contact(uint64_t pt
 void uniffi_sharely_ffi_fn_method_sharelyclient_rename_document(uint64_t ptr, RustBuffer doc_id, RustBuffer title, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_REVOKE_DEVICE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_REVOKE_DEVICE
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_revoke_device(uint64_t ptr, RustBuffer device_id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SAVE_PEER_AS_CONTACT
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SAVE_PEER_AS_CONTACT
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_save_peer_as_contact(uint64_t ptr, RustBuffer device_id, RustBuffer name, int8_t verified, RustCallStatus *_Nonnull out_status
@@ -1260,6 +1265,12 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_rename_contact(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_RENAME_DOCUMENT
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_RENAME_DOCUMENT
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_rename_document(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_REVOKE_DEVICE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_REVOKE_DEVICE
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_revoke_device(void
     
 );
 #endif

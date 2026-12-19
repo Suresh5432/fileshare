@@ -1141,6 +1141,14 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func renameDocument(docId: Data, title: String) throws 
     
     /**
+     * Remove another device from the account, for example a lost phone. It can
+     * no longer sign in, and nothing sent after this reaches it; what it already
+     * received stays on it. Unsent document edits are re-sealed for the devices
+     * left. Call `sync_documents` afterwards to send them.
+     */
+    func revokeDevice(deviceId: Data) throws  -> AccountInfo
+    
+    /**
      * Save a device met in a transfer during this session as a contact.
      */
     func savePeerAsContact(deviceId: Data, name: String, verified: Bool) throws  -> ContactInfo
@@ -1987,6 +1995,22 @@ open func renameDocument(docId: Data, title: String)throws   {try rustCallWithEr
         FfiConverterString.lower(title),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Remove another device from the account, for example a lost phone. It can
+     * no longer sign in, and nothing sent after this reaches it; what it already
+     * received stays on it. Unsent document edits are re-sealed for the devices
+     * left. Call `sync_documents` afterwards to send them.
+     */
+open func revokeDevice(deviceId: Data)throws  -> AccountInfo  {
+    return try  FfiConverterTypeAccountInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_revoke_device(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(deviceId),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -5006,6 +5030,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_rename_document() != 62936) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_revoke_device() != 7643) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_save_peer_as_contact() != 16061) {
