@@ -869,6 +869,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_from_contacts(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_from_known_devices(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_receive_from_mailbox(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_recipient_statuses(
@@ -898,6 +900,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_file(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_contact(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_own_device(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_contact_via_mailbox(
     ): Int
@@ -1073,6 +1077,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_receive_file_from_contacts(`ptr`: Long,`outputDirectory`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_receive_file_from_known_devices(`ptr`: Long,`outputDirectory`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_receive_from_mailbox(`ptr`: Long,`shareId`: RustBuffer.ByValue,`outputDirectory`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_recipient_statuses(`ptr`: Long,`shareId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1102,6 +1108,8 @@ internal object UniffiLib {
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_file(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`shareId`: RustBuffer.ByValue,`peerAddress`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_file_to_contact(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`shareId`: RustBuffer.ByValue,`peerAddress`: RustBuffer.ByValue,`contactId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_file_to_own_device(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`shareId`: RustBuffer.ByValue,`peerAddress`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_to_contact_via_mailbox(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`contactId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1414,6 +1422,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_from_contacts() and 0xFFFF) != 27309) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_from_known_devices() and 0xFFFF) != 57104) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_receive_from_mailbox() and 0xFFFF) != 16575) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1457,6 +1468,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_contact() and 0xFFFF) != 42389) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_own_device() and 0xFFFF) != 45768) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_contact_via_mailbox() and 0xFFFF) != 3608) {
@@ -2601,6 +2615,12 @@ public interface SharelyClientInterface {
     fun `receiveFileFromContacts`(`outputDirectory`: kotlin.String, `deviceId`: kotlin.ByteArray): ShareSummary
     
     /**
+     * Receive one share, accepting it only from another device of this account
+     * or a device of a saved contact.
+     */
+    fun `receiveFileFromKnownDevices`(`outputDirectory`: kotlin.String, `deviceId`: kotlin.ByteArray): ShareSummary
+    
+    /**
      * Download a mailbox share into `output_directory` as `share-<share id hex>`,
      * verify it, and tell the server it arrived. Only shares from this account's
      * devices or a contact's are accepted. Calling it again after a failure
@@ -2675,6 +2695,12 @@ public interface SharelyClientInterface {
      * Send only if the device at `peer_address` is one of the contact's devices.
      */
     fun `sendFileToContact`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray, `peerAddress`: kotlin.String, `contactId`: kotlin.ByteArray): ShareSummary
+    
+    /**
+     * Send only if the device at `peer_address` is another active device of
+     * this account.
+     */
+    fun `sendFileToOwnDevice`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray, `peerAddress`: kotlin.String): ShareSummary
     
     /**
      * Upload a file to the server mailbox for every device of a contact. The
@@ -3796,6 +3822,26 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
 
     
     /**
+     * Receive one share, accepting it only from another device of this account
+     * or a device of a saved contact.
+     */
+    @Throws(SharelyException::class)override fun `receiveFileFromKnownDevices`(`outputDirectory`: kotlin.String, `deviceId`: kotlin.ByteArray): ShareSummary {
+            return FfiConverterTypeShareSummary.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_receive_file_from_known_devices(
+        it,
+        
+        FfiConverterString.lower(`outputDirectory`),
+        FfiConverterByteArray.lower(`deviceId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Download a mailbox share into `output_directory` as `share-<share id hex>`,
      * verify it, and tell the server it arrived. Only shares from this account's
      * devices or a contact's are accepted. Calling it again after a failure
@@ -4075,6 +4121,28 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         FfiConverterByteArray.lower(`shareId`),
         FfiConverterString.lower(`peerAddress`),
         FfiConverterByteArray.lower(`contactId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Send only if the device at `peer_address` is another active device of
+     * this account.
+     */
+    @Throws(SharelyException::class)override fun `sendFileToOwnDevice`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray, `peerAddress`: kotlin.String): ShareSummary {
+            return FfiConverterTypeShareSummary.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_send_file_to_own_device(
+        it,
+        
+        FfiConverterString.lower(`sourcePath`),
+        FfiConverterUInt.lower(`chunkSize`),
+        FfiConverterByteArray.lower(`shareId`),
+        FfiConverterString.lower(`peerAddress`),_status)
 }
     }
     )

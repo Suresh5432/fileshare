@@ -1143,6 +1143,12 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func receiveFileFromContacts(outputDirectory: String, deviceId: Data) throws  -> ShareSummary
     
     /**
+     * Receive one share, accepting it only from another device of this account
+     * or a device of a saved contact.
+     */
+    func receiveFileFromKnownDevices(outputDirectory: String, deviceId: Data) throws  -> ShareSummary
+    
+    /**
      * Download a mailbox share into `output_directory` as `share-<share id hex>`,
      * verify it, and tell the server it arrived. Only shares from this account's
      * devices or a contact's are accepted. Calling it again after a failure
@@ -1217,6 +1223,12 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * Send only if the device at `peer_address` is one of the contact's devices.
      */
     func sendFileToContact(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String, contactId: Data) throws  -> ShareSummary
+    
+    /**
+     * Send only if the device at `peer_address` is another active device of
+     * this account.
+     */
+    func sendFileToOwnDevice(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String) throws  -> ShareSummary
     
     /**
      * Upload a file to the server mailbox for every device of a contact. The
@@ -2042,6 +2054,21 @@ open func receiveFileFromContacts(outputDirectory: String, deviceId: Data)throws
 }
     
     /**
+     * Receive one share, accepting it only from another device of this account
+     * or a device of a saved contact.
+     */
+open func receiveFileFromKnownDevices(outputDirectory: String, deviceId: Data)throws  -> ShareSummary  {
+    return try  FfiConverterTypeShareSummary_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_receive_file_from_known_devices(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(outputDirectory),
+        FfiConverterData.lower(deviceId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Download a mailbox share into `output_directory` as `share-<share id hex>`,
      * verify it, and tell the server it arrived. Only shares from this account's
      * devices or a contact's are accepted. Calling it again after a failure
@@ -2249,6 +2276,23 @@ open func sendFileToContact(sourcePath: String, chunkSize: UInt32, shareId: Data
         FfiConverterData.lower(shareId),
         FfiConverterString.lower(peerAddress),
         FfiConverterData.lower(contactId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Send only if the device at `peer_address` is another active device of
+     * this account.
+     */
+open func sendFileToOwnDevice(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String)throws  -> ShareSummary  {
+    return try  FfiConverterTypeShareSummary_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_send_file_to_own_device(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sourcePath),
+        FfiConverterUInt32.lower(chunkSize),
+        FfiConverterData.lower(shareId),
+        FfiConverterString.lower(peerAddress),uniffiCallStatus
     )
 })
 }
@@ -5330,6 +5374,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_from_contacts() != 27309) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_from_known_devices() != 57104) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_from_mailbox() != 16575) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5373,6 +5420,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_contact() != 42389) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_own_device() != 45768) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_contact_via_mailbox() != 3608) {
