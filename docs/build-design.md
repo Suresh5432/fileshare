@@ -441,7 +441,7 @@ pass:
 - a 1 GiB encryption/hash benchmark passes a 50 MiB/s loopback CI gate;
 - Android and iOS release builds use no unrestricted backup or cleartext transport;
 - the protocol and device-chain documents receive external cryptographic review using
-  `docs/external-security-review.md`;
+  `docs/external-security-review.md` and the handoff package in `docs/security/`;
 - 1 GB LAN transfer and kill/resume pass; payment sandbox and provider reconciliation
   fixtures pass, and recorded fixtures exist for renew, cancel, refund and chargeback;
 - store review materials and privacy disclosures pass review; the Android signing
