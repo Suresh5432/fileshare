@@ -2,6 +2,55 @@ use serde::{Deserialize, Serialize};
 
 pub type ShareId = [u8; 16];
 pub type GroupId = [u8; 16];
+pub type DeviceId = [u8; 16];
+/// BLAKE3 of the account's genesis chain entry (ADR 0005).
+pub type UserId = [u8; 32];
+
+/// A device's public identity as it appears in its account's device chain.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct DeviceRecord {
+    pub device_id: DeviceId,
+    pub signing_public: [u8; 32],
+    pub encryption_public: [u8; 32],
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ChainOp {
+    /// First entry of an account, signed by the device it introduces.
+    Genesis {
+        device: DeviceRecord,
+    },
+    /// Adds a device. `possession` is the new device's own signature over the
+    /// account and its record, proving it holds the private keys being enrolled.
+    Add {
+        device: DeviceRecord,
+        possession: Vec<u8>,
+    },
+    Revoke {
+        device_id: DeviceId,
+    },
+}
+
+/// One signed link of an account's device chain.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChainEntry {
+    pub seq: u64,
+    /// BLAKE3 of the previous entry's encoding; all zero for the genesis entry.
+    pub prev_hash: [u8; 32],
+    pub op: ChainOp,
+    pub signer: DeviceId,
+    pub created_at: u64,
+    pub signature: Vec<u8>,
+}
+
+/// What a new device shows as a QR code so an existing device can enroll it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PairingPayload {
+    pub version: u16,
+    pub device: DeviceRecord,
+    pub nonce: [u8; 32],
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entitlement {
@@ -114,6 +163,23 @@ impl Bitmap {
         }
         ranges
     }
+}
+
+/// Messages for pairing two nearby devices without a camera, by comparing a
+/// 6-digit code (commit, then reveal, so neither side can choose the code).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PairingMessage {
+    Commit {
+        commitment: [u8; 32],
+    },
+    Respond {
+        device: DeviceRecord,
+        nonce: [u8; 32],
+    },
+    Reveal {
+        device: DeviceRecord,
+        nonce: [u8; 32],
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

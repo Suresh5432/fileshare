@@ -6,7 +6,9 @@ use rand::TryRngCore;
 use rand::rngs::OsRng;
 use zeroize::Zeroizing;
 
+pub mod chain;
 pub mod keys;
+pub mod pairing;
 
 pub const KEY_LEN: usize = 32;
 pub const HASH_LEN: usize = 32;

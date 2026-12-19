@@ -9,6 +9,7 @@ blake3 = { workspace = true }
 chacha20poly1305 = { workspace = true }
 ed25519-dalek = { version = "2", features = ["zeroize"] }
 hpke = { version = "0.12", default-features = false, features = ["x25519", "alloc"] }
+proto = { version = "0.1.0", path = "../proto" }
 rand = { workspace = true }
 rand_core = { version = "0.6", features = ["getrandom"] }
 zeroize = { workspace = true }
