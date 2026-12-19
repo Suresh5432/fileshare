@@ -8,6 +8,7 @@ use axum::{
     routing::{delete, get, post, put},
 };
 pub mod accounts;
+pub mod clipboard;
 pub mod links;
 pub mod mailbox;
 pub mod payments;
@@ -92,6 +93,8 @@ pub struct AppState {
     url_key: Arc<[u8; 32]>,
     /// Built share-link page (`scripts/build-web-link.sh`), if installed.
     web_link_dir: Option<Arc<std::path::PathBuf>>,
+    /// Wakes clipboard long polls when an item is posted.
+    clipboard: Arc<tokio::sync::Notify>,
 }
 
 impl AppState {
@@ -102,6 +105,7 @@ impl AppState {
             payments: payments::PaymentConfig::default(),
             url_key: Arc::new(crypto::random_key()),
             web_link_dir: None,
+            clipboard: Arc::new(tokio::sync::Notify::new()),
         }
     }
 
@@ -177,6 +181,12 @@ pub fn router(state: AppState) -> Router {
             put(mailbox::put_blob).get(mailbox::get_blob),
         )
         .route("/v1/mailbox/inbox", get(mailbox::inbox))
+        .route(
+            "/v1/clipboard",
+            post(clipboard::post_item)
+                .get(clipboard::poll_item)
+                .delete(clipboard::clear),
+        )
         .route("/v1/links", post(links::create_link).get(links::list_links))
         .route("/v1/links/{link_id}", delete(links::delete_link))
         .route(

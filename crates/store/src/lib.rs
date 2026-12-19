@@ -398,6 +398,36 @@ impl Store {
         Ok(())
     }
 
+    /// Record the account this device belongs to.
+    pub fn set_identity_user_id(&self, user_id: &UserId) -> Result<()> {
+        let changed = self.connection.execute(
+            "UPDATE identity SET user_id=?1",
+            params!(user_id.as_slice()),
+        )?;
+        anyhow::ensure!(changed == 1, "this device has no identity yet");
+        Ok(())
+    }
+
+    pub fn setting(&self, key: &str) -> Result<Option<String>> {
+        Ok(self
+            .connection
+            .query_row(
+                "SELECT value FROM settings WHERE key=?1",
+                params!(key),
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
+    pub fn set_setting(&self, key: &str, value: &str) -> Result<()> {
+        self.connection.execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            params!(key, value),
+        )?;
+        Ok(())
+    }
+
     pub fn load_device_chain(&self, user_id: &UserId) -> Result<Vec<ChainEntry>> {
         let mut statement = self
             .connection
@@ -647,6 +677,17 @@ fn migrate(connection: &Connection) -> Result<()> {
         )?;
         transaction.commit()?;
     }
+    if version < 2 {
+        let transaction = connection.unchecked_transaction()?;
+        transaction.execute_batch(
+            "CREATE TABLE IF NOT EXISTS settings (
+                 key TEXT PRIMARY KEY,
+                 value TEXT NOT NULL
+             );
+             PRAGMA user_version = 2;",
+        )?;
+        transaction.commit()?;
+    }
     Ok(())
 }
 
@@ -802,6 +843,19 @@ mod tests {
         store.save_device_chain(&[5; 32], &chain[..1]).unwrap();
         assert_eq!(store.load_device_chain(&[5; 32]).unwrap(), chain[..1]);
         assert!(store.load_device_chain(&[6; 32]).unwrap().is_empty());
+
+        store.set_identity_user_id(&[7; 32]).unwrap();
+        assert_eq!(
+            store.load_identity().unwrap().unwrap().user_id,
+            Some([7; 32])
+        );
+        assert_eq!(store.setting("clipboard.enabled").unwrap(), None);
+        store.set_setting("clipboard.enabled", "true").unwrap();
+        store.set_setting("clipboard.enabled", "false").unwrap();
+        assert_eq!(
+            store.setting("clipboard.enabled").unwrap().as_deref(),
+            Some("false")
+        );
         let _ = std::fs::remove_file(&path);
     }
 
