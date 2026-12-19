@@ -1,0 +1,80 @@
+# Production operations runbook
+
+## Service endpoints
+
+- Liveness: `GET /healthz`
+- Readiness: `GET /readyz`
+- Billing: `/billing/*`
+- Mailbox: `/v1/mailbox/*`
+- Presence/signaling: `/v1/presence/*`, `/v1/signals/*`
+
+`/healthz` must not require PostgreSQL. `/readyz` must fail until PostgreSQL is reachable.
+
+## Deployment
+
+1. Verify the release commit and artifact hashes.
+2. Confirm migrations are backward compatible or in a maintenance window.
+3. Deploy the server before routing traffic.
+4. Check `/readyz`.
+5. Check PostgreSQL connection and migration status.
+6. Route a small percentage or limited test traffic.
+7. Increase traffic only when error, latency and database metrics remain normal.
+8. Roll back the deployment if readiness or error budgets fail.
+
+## Database migrations
+
+The server applies migrations at startup. Before deployment:
+
+- back up PostgreSQL;
+- verify migration order;
+- verify no migration locks long-running traffic;
+- confirm rollback or forward-fix procedure;
+- test migration against production-sized fixture data.
+
+Do not use destructive SQL as an automatic migration.
+
+## Health and restart
+
+Docker restarts the server unless explicitly stopped. Container health is liveness, not
+application readiness. Load balancers should prefer `/readyz` for traffic eligibility.
+
+Investigate repeated restarts for:
+
+- database authentication or network failure;
+- migration failure;
+- listen address conflict;
+- application panic;
+- memory exhaustion;
+- invalid environment configuration.
+
+## Logs
+
+Use structured environment-driven tracing. Do not log:
+
+- provider webhook payloads;
+- purchase tokens;
+- card or billing secrets;
+- share content keys;
+- plaintext file content;
+- database credentials.
+
+Search by provider and event ID only when needed for provider reconciliation.
+
+## Backup and recovery
+
+- enable PostgreSQL point-in-time recovery;
+- test restore at least per release train;
+- store encrypted backup credentials outside application repositories;
+- document mailbox ciphertext retention and deletion;
+- verify billing provider events are retained for replay.
+
+## Incident response
+
+1. declare incident severity;
+2. stop deploy or traffic increase;
+3. preserve metrics, logs and migration state;
+4. isolate database/provider dependency failures;
+5. restore health before implementing a code fix;
+6. publish a concise user-facing status if applicable;
+7. complete a post-incident review;
+8. add a replayable regression test for a repeated transfer or billing fault.
