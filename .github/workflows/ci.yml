@@ -53,3 +53,26 @@ jobs:
         if: runner.os == 'Linux'
       - run: cargo check -p crypto --target wasm32-unknown-unknown
         if: runner.os == 'Linux'
+
+  server-database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: sharely
+          POSTGRES_PASSWORD: sharely
+          POSTGRES_DB: sharely
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sharely"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://sharely:sharely@127.0.0.1:5432/sharely
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test -p sharely-server

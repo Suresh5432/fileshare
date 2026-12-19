@@ -3825,6 +3825,9 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
+ "blake3",
+ "crypto",
+ "proto",
  "serde",
  "serde_json",
  "sqlx",
