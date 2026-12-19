@@ -248,7 +248,13 @@ impl SharelyClient {
             recipients_per_share: 50,
             active_share_links: None,
             link_share_bytes: 10 * 1024 * 1024 * 1024,
-            valid_until: None,
+            valid_until: Some(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_secs()
+                    .saturating_add(30 * 24 * 60 * 60),
+            ),
         };
         let engine = self.engine.lock().map_err(operation_error)?;
         engine
