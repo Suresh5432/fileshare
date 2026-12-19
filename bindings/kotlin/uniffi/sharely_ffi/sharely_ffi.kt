@@ -765,6 +765,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_keystore_unseal(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_add_contact(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_cache_entitlement(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_checkout_url(
@@ -781,6 +783,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_get_entitlement(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_list_contacts(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_list_recipient_groups(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_manage_url(
@@ -789,9 +793,23 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_from_contacts(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_recipient_statuses(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_remove_contact(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_rename_contact(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_save_peer_as_contact(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_file(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_contact(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_submit_purchase(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_verify_contact(
     ): Int
     external fun uniffi_sharely_ffi_checksum_constructor_sharelyclient_new(
     ): Int
@@ -837,6 +855,8 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_sharely_ffi_fn_constructor_sharelyclient_with_keystore(`databasePath`: RustBuffer.ByValue,`deviceName`: RustBuffer.ByValue,`keystore`: Long,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_add_contact(`ptr`: Long,`name`: RustBuffer.ByValue,`publicKey`: RustBuffer.ByValue,`verified`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_cache_entitlement(`ptr`: Long,`accountId`: RustBuffer.ByValue,`entitlement`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_checkout_url(`ptr`: Long,`accountId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -853,6 +873,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_get_entitlement(`ptr`: Long,`accountId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_list_contacts(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_list_recipient_groups(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_manage_url(`ptr`: Long,`accountId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -861,9 +883,23 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_receive_file(`ptr`: Long,`outputDirectory`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_receive_file_from_contacts(`ptr`: Long,`outputDirectory`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_recipient_statuses(`ptr`: Long,`shareId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_remove_contact(`ptr`: Long,`contactId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_rename_contact(`ptr`: Long,`contactId`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_save_peer_as_contact(`ptr`: Long,`deviceId`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`verified`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_file(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`shareId`: RustBuffer.ByValue,`peerAddress`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_file_to_contact(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`shareId`: RustBuffer.ByValue,`peerAddress`: RustBuffer.ByValue,`contactId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_submit_purchase(`ptr`: Long,`accountId`: RustBuffer.ByValue,`provider`: RustBuffer.ByValue,`token`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_verify_contact(`ptr`: Long,`contactId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_sharely_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -990,6 +1026,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_keystore_unseal() and 0xFFFF) != 37818) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_add_contact() and 0xFFFF) != 3212) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_cache_entitlement() and 0xFFFF) != 26062) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1014,6 +1053,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_get_entitlement() and 0xFFFF) != 59537) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_list_contacts() and 0xFFFF) != 62955) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_list_recipient_groups() and 0xFFFF) != 12419) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1026,10 +1068,31 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file() and 0xFFFF) != 41032) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_from_contacts() and 0xFFFF) != 27309) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_recipient_statuses() and 0xFFFF) != 25702) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_remove_contact() and 0xFFFF) != 38847) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_rename_contact() and 0xFFFF) != 32620) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_save_peer_as_contact() and 0xFFFF) != 16061) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_file() and 0xFFFF) != 45485) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_contact() and 0xFFFF) != 42389) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_submit_purchase() and 0xFFFF) != 262) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_verify_contact() and 0xFFFF) != 53965) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_constructor_sharelyclient_new() and 0xFFFF) != 43306) {
@@ -1837,6 +1900,12 @@ public object FfiConverterTypeKeyStore: FfiConverter<KeyStore, Long> {
 
 public interface SharelyClientInterface {
     
+    /**
+     * Add a device as a contact from the 64-byte public key its `device_info`
+     * shows. Set `verified` once the user compared fingerprints on both screens.
+     */
+    fun `addContact`(`name`: kotlin.String, `publicKey`: kotlin.ByteArray, `verified`: kotlin.Boolean): ContactInfo
+    
     fun `cacheEntitlement`(`accountId`: kotlin.String, `entitlement`: EntitlementInfo)
     
     fun `checkoutUrl`(`accountId`: kotlin.String): kotlin.String
@@ -1853,6 +1922,8 @@ public interface SharelyClientInterface {
     
     fun `getEntitlement`(`accountId`: kotlin.String): EntitlementInfo?
     
+    fun `listContacts`(): List<ContactInfo>
+    
     fun `listRecipientGroups`(): List<RecipientGroupInfo>
     
     fun `manageUrl`(`accountId`: kotlin.String): kotlin.String
@@ -1861,9 +1932,38 @@ public interface SharelyClientInterface {
     
     fun `receiveFile`(`outputDirectory`: kotlin.String, `deviceId`: kotlin.ByteArray): ShareSummary
     
+    /**
+     * Receive one share, accepting it only from a device of a saved contact.
+     */
+    fun `receiveFileFromContacts`(`outputDirectory`: kotlin.String, `deviceId`: kotlin.ByteArray): ShareSummary
+    
+    /**
+     * Delivery state of a sent share for each device it was sent to.
+     */
+    fun `recipientStatuses`(`shareId`: kotlin.ByteArray): List<RecipientStatusInfo>
+    
+    fun `removeContact`(`contactId`: kotlin.ByteArray): kotlin.Boolean
+    
+    fun `renameContact`(`contactId`: kotlin.ByteArray, `name`: kotlin.String): ContactInfo
+    
+    /**
+     * Save a device met in a transfer during this session as a contact.
+     */
+    fun `savePeerAsContact`(`deviceId`: kotlin.ByteArray, `name`: kotlin.String, `verified`: kotlin.Boolean): ContactInfo
+    
     fun `sendFile`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray, `peerAddress`: kotlin.String): ShareSummary
     
+    /**
+     * Send only if the device at `peer_address` is one of the contact's devices.
+     */
+    fun `sendFileToContact`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray, `peerAddress`: kotlin.String, `contactId`: kotlin.ByteArray): ShareSummary
+    
     fun `submitPurchase`(`accountId`: kotlin.String, `provider`: kotlin.String, `token`: kotlin.String): EntitlementInfo
+    
+    /**
+     * Record that the user compared this contact's fingerprint on both screens.
+     */
+    fun `verifyContact`(`contactId`: kotlin.ByteArray): ContactInfo
     
     companion object
 }
@@ -1988,6 +2088,27 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     }
 
     
+    /**
+     * Add a device as a contact from the 64-byte public key its `device_info`
+     * shows. Set `verified` once the user compared fingerprints on both screens.
+     */
+    @Throws(SharelyException::class)override fun `addContact`(`name`: kotlin.String, `publicKey`: kotlin.ByteArray, `verified`: kotlin.Boolean): ContactInfo {
+            return FfiConverterTypeContactInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_add_contact(
+        it,
+        
+        FfiConverterString.lower(`name`),
+        FfiConverterByteArray.lower(`publicKey`),
+        FfiConverterBoolean.lower(`verified`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(SharelyException::class)override fun `cacheEntitlement`(`accountId`: kotlin.String, `entitlement`: EntitlementInfo)
         = 
     callWithHandle {
@@ -2109,6 +2230,20 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     
 
     
+    @Throws(SharelyException::class)override fun `listContacts`(): List<ContactInfo> {
+            return FfiConverterSequenceTypeContactInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_list_contacts(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(SharelyException::class)override fun `listRecipientGroups`(): List<RecipientGroupInfo> {
             return FfiConverterSequenceTypeRecipientGroupInfo.lift(
     callWithHandle {
@@ -2170,6 +2305,94 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     
 
     
+    /**
+     * Receive one share, accepting it only from a device of a saved contact.
+     */
+    @Throws(SharelyException::class)override fun `receiveFileFromContacts`(`outputDirectory`: kotlin.String, `deviceId`: kotlin.ByteArray): ShareSummary {
+            return FfiConverterTypeShareSummary.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_receive_file_from_contacts(
+        it,
+        
+        FfiConverterString.lower(`outputDirectory`),
+        FfiConverterByteArray.lower(`deviceId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Delivery state of a sent share for each device it was sent to.
+     */
+    @Throws(SharelyException::class)override fun `recipientStatuses`(`shareId`: kotlin.ByteArray): List<RecipientStatusInfo> {
+            return FfiConverterSequenceTypeRecipientStatusInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_recipient_statuses(
+        it,
+        
+        FfiConverterByteArray.lower(`shareId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(SharelyException::class)override fun `removeContact`(`contactId`: kotlin.ByteArray): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_remove_contact(
+        it,
+        
+        FfiConverterByteArray.lower(`contactId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(SharelyException::class)override fun `renameContact`(`contactId`: kotlin.ByteArray, `name`: kotlin.String): ContactInfo {
+            return FfiConverterTypeContactInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_rename_contact(
+        it,
+        
+        FfiConverterByteArray.lower(`contactId`),
+        FfiConverterString.lower(`name`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Save a device met in a transfer during this session as a contact.
+     */
+    @Throws(SharelyException::class)override fun `savePeerAsContact`(`deviceId`: kotlin.ByteArray, `name`: kotlin.String, `verified`: kotlin.Boolean): ContactInfo {
+            return FfiConverterTypeContactInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_save_peer_as_contact(
+        it,
+        
+        FfiConverterByteArray.lower(`deviceId`),
+        FfiConverterString.lower(`name`),
+        FfiConverterBoolean.lower(`verified`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(SharelyException::class)override fun `sendFile`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray, `peerAddress`: kotlin.String): ShareSummary {
             return FfiConverterTypeShareSummary.lift(
     callWithHandle {
@@ -2188,6 +2411,28 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     
 
     
+    /**
+     * Send only if the device at `peer_address` is one of the contact's devices.
+     */
+    @Throws(SharelyException::class)override fun `sendFileToContact`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray, `peerAddress`: kotlin.String, `contactId`: kotlin.ByteArray): ShareSummary {
+            return FfiConverterTypeShareSummary.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_send_file_to_contact(
+        it,
+        
+        FfiConverterString.lower(`sourcePath`),
+        FfiConverterUInt.lower(`chunkSize`),
+        FfiConverterByteArray.lower(`shareId`),
+        FfiConverterString.lower(`peerAddress`),
+        FfiConverterByteArray.lower(`contactId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(SharelyException::class)override fun `submitPurchase`(`accountId`: kotlin.String, `provider`: kotlin.String, `token`: kotlin.String): EntitlementInfo {
             return FfiConverterTypeEntitlementInfo.lift(
     callWithHandle {
@@ -2198,6 +2443,24 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         FfiConverterString.lower(`accountId`),
         FfiConverterString.lower(`provider`),
         FfiConverterString.lower(`token`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Record that the user compared this contact's fingerprint on both screens.
+     */
+    @Throws(SharelyException::class)override fun `verifyContact`(`contactId`: kotlin.ByteArray): ContactInfo {
+            return FfiConverterTypeContactInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_verify_contact(
+        it,
+        
+        FfiConverterByteArray.lower(`contactId`),_status)
 }
     }
     )
@@ -2293,6 +2556,113 @@ public object FfiConverterTypeChunkRange: FfiConverterRustBuffer<ChunkRange> {
     override fun write(value: ChunkRange, buf: ByteBuffer) {
             FfiConverterUInt.write(value.`start`, buf)
             FfiConverterUInt.write(value.`end`, buf)
+    }
+}
+
+
+
+data class ContactDeviceInfo (
+    var `deviceId`: kotlin.ByteArray
+    , 
+    var `name`: kotlin.String
+    , 
+    var `fingerprint`: kotlin.String
+    , 
+    var `revoked`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeContactDeviceInfo: FfiConverterRustBuffer<ContactDeviceInfo> {
+    override fun read(buf: ByteBuffer): ContactDeviceInfo {
+        return ContactDeviceInfo(
+            FfiConverterByteArray.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ContactDeviceInfo) = (
+            FfiConverterByteArray.allocationSize(value.`deviceId`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`fingerprint`) +
+            FfiConverterBoolean.allocationSize(value.`revoked`)
+    )
+
+    override fun write(value: ContactDeviceInfo, buf: ByteBuffer) {
+            FfiConverterByteArray.write(value.`deviceId`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`fingerprint`, buf)
+            FfiConverterBoolean.write(value.`revoked`, buf)
+    }
+}
+
+
+
+data class ContactInfo (
+    var `contactId`: kotlin.ByteArray
+    , 
+    var `name`: kotlin.String
+    , 
+    /**
+     * "first_use", "fingerprint" or "qr".
+     */
+    var `verification`: kotlin.String
+    , 
+    /**
+     * Set for account contacts.
+     */
+    var `userId`: kotlin.ByteArray?
+    , 
+    var `devices`: List<ContactDeviceInfo>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeContactInfo: FfiConverterRustBuffer<ContactInfo> {
+    override fun read(buf: ByteBuffer): ContactInfo {
+        return ContactInfo(
+            FfiConverterByteArray.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalByteArray.read(buf),
+            FfiConverterSequenceTypeContactDeviceInfo.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ContactInfo) = (
+            FfiConverterByteArray.allocationSize(value.`contactId`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`verification`) +
+            FfiConverterOptionalByteArray.allocationSize(value.`userId`) +
+            FfiConverterSequenceTypeContactDeviceInfo.allocationSize(value.`devices`)
+    )
+
+    override fun write(value: ContactInfo, buf: ByteBuffer) {
+            FfiConverterByteArray.write(value.`contactId`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`verification`, buf)
+            FfiConverterOptionalByteArray.write(value.`userId`, buf)
+            FfiConverterSequenceTypeContactDeviceInfo.write(value.`devices`, buf)
     }
 }
 
@@ -2498,6 +2868,72 @@ public object FfiConverterTypeRecipientGroupInfo: FfiConverterRustBuffer<Recipie
 
 
 
+/**
+ * One recipient's delivery state for a sent share.
+ */
+data class RecipientStatusInfo (
+    var `deviceId`: kotlin.ByteArray
+    , 
+    var `contactName`: kotlin.String?
+    , 
+    /**
+     * "queued", "connecting", "sending", "awaiting_receipt", "done", "revoked" or
+     * "failed".
+     */
+    var `state`: kotlin.String
+    , 
+    /**
+     * Why the last attempt did not finish, if it did not.
+     */
+    var `reason`: kotlin.String?
+    , 
+    /**
+     * Unix seconds.
+     */
+    var `updatedAt`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRecipientStatusInfo: FfiConverterRustBuffer<RecipientStatusInfo> {
+    override fun read(buf: ByteBuffer): RecipientStatusInfo {
+        return RecipientStatusInfo(
+            FfiConverterByteArray.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RecipientStatusInfo) = (
+            FfiConverterByteArray.allocationSize(value.`deviceId`) +
+            FfiConverterOptionalString.allocationSize(value.`contactName`) +
+            FfiConverterString.allocationSize(value.`state`) +
+            FfiConverterOptionalString.allocationSize(value.`reason`) +
+            FfiConverterULong.allocationSize(value.`updatedAt`)
+    )
+
+    override fun write(value: RecipientStatusInfo, buf: ByteBuffer) {
+            FfiConverterByteArray.write(value.`deviceId`, buf)
+            FfiConverterOptionalString.write(value.`contactName`, buf)
+            FfiConverterString.write(value.`state`, buf)
+            FfiConverterOptionalString.write(value.`reason`, buf)
+            FfiConverterULong.write(value.`updatedAt`, buf)
+    }
+}
+
+
+
 data class ShareSummary (
     var `shareId`: kotlin.ByteArray
     , 
@@ -2508,6 +2944,17 @@ data class ShareSummary (
      * what that device shows. Empty when no transfer took place.
      */
     var `peerFingerprint`: kotlin.String
+    , 
+    /**
+     * The device on the other end; empty when no transfer took place. Pass it to
+     * `save_peer_as_contact` to trust it by name next time.
+     */
+    var `peerDeviceId`: kotlin.ByteArray
+    , 
+    /**
+     * The contact that device belongs to, if any.
+     */
+    var `peerContactName`: kotlin.String?
     
 ){
     
@@ -2527,19 +2974,25 @@ public object FfiConverterTypeShareSummary: FfiConverterRustBuffer<ShareSummary>
             FfiConverterByteArray.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
     override fun allocationSize(value: ShareSummary) = (
             FfiConverterByteArray.allocationSize(value.`shareId`) +
             FfiConverterUInt.allocationSize(value.`chunkCount`) +
-            FfiConverterString.allocationSize(value.`peerFingerprint`)
+            FfiConverterString.allocationSize(value.`peerFingerprint`) +
+            FfiConverterByteArray.allocationSize(value.`peerDeviceId`) +
+            FfiConverterOptionalString.allocationSize(value.`peerContactName`)
     )
 
     override fun write(value: ShareSummary, buf: ByteBuffer) {
             FfiConverterByteArray.write(value.`shareId`, buf)
             FfiConverterUInt.write(value.`chunkCount`, buf)
             FfiConverterString.write(value.`peerFingerprint`, buf)
+            FfiConverterByteArray.write(value.`peerDeviceId`, buf)
+            FfiConverterOptionalString.write(value.`peerContactName`, buf)
     }
 }
 
@@ -2675,6 +3128,70 @@ public object FfiConverterOptionalULong: FfiConverterRustBuffer<kotlin.ULong?> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
+    override fun read(buf: ByteBuffer): kotlin.String? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterString.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.String?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterString.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.String?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterString.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalByteArray: FfiConverterRustBuffer<kotlin.ByteArray?> {
+    override fun read(buf: ByteBuffer): kotlin.ByteArray? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterByteArray.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.ByteArray?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterByteArray.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.ByteArray?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterByteArray.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeEntitlementInfo: FfiConverterRustBuffer<EntitlementInfo?> {
     override fun read(buf: ByteBuffer): EntitlementInfo? {
         if (buf.get().toInt() == 0) {
@@ -2763,6 +3280,62 @@ public object FfiConverterSequenceTypeChunkRange: FfiConverterRustBuffer<List<Ch
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeContactDeviceInfo: FfiConverterRustBuffer<List<ContactDeviceInfo>> {
+    override fun read(buf: ByteBuffer): List<ContactDeviceInfo> {
+        val len = buf.getInt()
+        return List<ContactDeviceInfo>(len) {
+            FfiConverterTypeContactDeviceInfo.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ContactDeviceInfo>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeContactDeviceInfo.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ContactDeviceInfo>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeContactDeviceInfo.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeContactInfo: FfiConverterRustBuffer<List<ContactInfo>> {
+    override fun read(buf: ByteBuffer): List<ContactInfo> {
+        val len = buf.getInt()
+        return List<ContactInfo>(len) {
+            FfiConverterTypeContactInfo.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ContactInfo>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeContactInfo.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ContactInfo>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeContactInfo.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypePeerInfo: FfiConverterRustBuffer<List<PeerInfo>> {
     override fun read(buf: ByteBuffer): List<PeerInfo> {
         val len = buf.getInt()
@@ -2809,6 +3382,34 @@ public object FfiConverterSequenceTypeRecipientGroupInfo: FfiConverterRustBuffer
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeRecipientGroupInfo.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeRecipientStatusInfo: FfiConverterRustBuffer<List<RecipientStatusInfo>> {
+    override fun read(buf: ByteBuffer): List<RecipientStatusInfo> {
+        val len = buf.getInt()
+        return List<RecipientStatusInfo>(len) {
+            FfiConverterTypeRecipientStatusInfo.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<RecipientStatusInfo>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeRecipientStatusInfo.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<RecipientStatusInfo>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeRecipientStatusInfo.write(it, buf)
         }
     }
 }

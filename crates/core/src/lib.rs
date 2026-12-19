@@ -9,10 +9,12 @@ use std::collections::{HashMap, HashSet};
 use std::fs::OpenOptions;
 use std::io::{Seek, SeekFrom, Write};
 use std::path::Path;
-use store::Store;
+pub use store::{Contact, ContactDevice, ContactId, OutboxState, RecipientStatus, Verification};
+use store::{OutboxEvent, Store};
 use transport::AsyncConnection;
 use zeroize::Zeroizing;
 
+pub mod contacts;
 pub mod envelope;
 mod sim;
 pub use envelope::TrustPolicy;
@@ -207,7 +209,7 @@ impl ShareEngine {
         trust: &TrustPolicy,
     ) -> Result<DeviceRecord> {
         let hashes = &prepared.hashes;
-        let mut header = prepared.header.clone();
+        let header = prepared.header.clone();
         anyhow::ensure!(header.kind == ShareKind::File, "share is not a file");
         anyhow::ensure!(header.chunk_size > 0, "invalid chunk size");
         anyhow::ensure!(header.chunk_count <= 1_000_000, "too many chunks");
@@ -237,7 +239,71 @@ impl ShareEngine {
         };
         let peer = envelope::public_keys(&peer_record)?;
         trust.check(&peer)?;
-        envelope::seal_header(&mut header, &me.keys, &[peer], &prepared.key)?;
+
+        // From here on the attempt is recorded against this recipient.
+        let share_id = header.id;
+        let recipient = peer_record.device_id;
+        self.store
+            .apply_outbox_event(&share_id, &recipient, OutboxEvent::Connect, None)?;
+        match self
+            .deliver(connection, &data, prepared, header, me, &peer)
+            .await
+        {
+            Ok(receipt) => {
+                self.store.apply_outbox_event(
+                    &share_id,
+                    &recipient,
+                    OutboxEvent::Receipt,
+                    Some(&receipt),
+                )?;
+                Ok(peer_record)
+            }
+            Err(error) => {
+                if let Some(Declined(reason)) = error.downcast_ref::<Declined>() {
+                    self.store.apply_outbox_event(
+                        &share_id,
+                        &recipient,
+                        OutboxEvent::Fail(format!("declined: {reason}")),
+                        None,
+                    )?;
+                } else {
+                    // Retryable: back to queued, keeping the reason for the user.
+                    let state = self.store.apply_outbox_event(
+                        &share_id,
+                        &recipient,
+                        OutboxEvent::Backoff,
+                        None,
+                    )?;
+                    if state == OutboxState::AwaitingReceipt {
+                        self.store.apply_outbox_event(
+                            &share_id,
+                            &recipient,
+                            OutboxEvent::Retry,
+                            None,
+                        )?;
+                    }
+                    self.store
+                        .set_outbox_reason(&share_id, &recipient, &format!("{error:#}"))?;
+                }
+                Err(error)
+            }
+        }
+    }
+
+    /// The part of a send that happens once the recipient is known and trusted.
+    /// Returns the recipient's signed `Downloaded` receipt.
+    async fn deliver<C: AsyncConnection>(
+        &self,
+        connection: &mut C,
+        data: &[u8],
+        prepared: &PreparedShare,
+        mut header: ShareHeader,
+        me: &LocalDevice,
+        peer: &crypto::keys::DevicePublicKeys,
+    ) -> Result<proto::SignedReceipt> {
+        let hashes = &prepared.hashes;
+        let peer_id = peer.device_id();
+        envelope::seal_header(&mut header, &me.keys, &[*peer], &prepared.key)?;
 
         connection
             .send(&WireMessage::Offer {
@@ -247,10 +313,12 @@ impl ShareEngine {
         let have = match connection.receive().await? {
             Some(WireMessage::Accept { share_id, have }) if share_id == header.id => have,
             Some(WireMessage::Decline { share_id, reason }) if share_id == header.id => {
-                anyhow::bail!("receiver declined the share: {reason}")
+                return Err(Declined(reason).into());
             }
             message => anyhow::bail!("expected matching Accept, received {message:?}"),
         };
+        self.store
+            .apply_outbox_event(&header.id, &peer_id, OutboxEvent::Send, None)?;
         let ranges = have.missing_ranges(header.chunk_count);
         connection
             .send(&WireMessage::Want {
@@ -303,18 +371,35 @@ impl ShareEngine {
             })
             .await?;
         self.store.save_index(&header.id, &index)?;
+        self.store
+            .apply_outbox_event(&header.id, &peer_id, OutboxEvent::AwaitReceipt, None)?;
         match connection.receive().await? {
             Some(WireMessage::Receipt { share_id, signed }) if share_id == header.id => {
-                let receipt = envelope::verify_receipt(&signed, &header.id, &peer)?;
-                anyhow::ensure!(
-                    receipt.event == ReceiptEvent::Downloaded,
-                    "receiver reported {:?}",
-                    receipt.event
-                );
+                let receipt = envelope::verify_receipt(&signed, &header.id, peer)?;
+                match receipt.event {
+                    ReceiptEvent::Downloaded => Ok(proto::decode(&signed)?),
+                    ReceiptEvent::Declined => Err(Declined("after download".into()).into()),
+                    event => anyhow::bail!("receiver reported {event:?}"),
+                }
             }
             message => anyhow::bail!("expected matching Receipt, received {message:?}"),
         }
-        Ok(peer_record)
+    }
+
+    /// Delivery status of a share for each device it was sent to, with the contact
+    /// each device belongs to when there is one.
+    pub fn recipient_statuses(&self, share_id: &ShareId) -> Result<Vec<RecipientView>> {
+        self.store
+            .recipient_statuses(share_id)?
+            .into_iter()
+            .map(|status| {
+                let contact = match self.store.contact_for_device(&status.recipient)? {
+                    Some(id) => self.store.load_contact(&id)?,
+                    None => None,
+                };
+                Ok(RecipientView { status, contact })
+            })
+            .collect()
     }
 
     /// Receive one share from the device on the other end of `connection`, writing
@@ -475,6 +560,25 @@ impl ShareEngine {
             sender: sender_record,
         })
     }
+}
+
+/// The receiver declined the share, so retrying will not help.
+#[derive(Debug)]
+pub struct Declined(pub String);
+
+impl std::fmt::Display for Declined {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "receiver declined the share: {}", self.0)
+    }
+}
+
+impl std::error::Error for Declined {}
+
+/// One recipient's delivery status, with its contact if it has one.
+#[derive(Debug, Clone)]
+pub struct RecipientView {
+    pub status: RecipientStatus,
+    pub contact: Option<Contact>,
 }
 
 /// This device: its keys and the name it shows to peers.
@@ -661,6 +765,7 @@ mod signed_transfer_tests {
         Result<ReceivedShare>,
         Vec<u8>,
         std::path::PathBuf,
+        Vec<RecipientView>,
     ) {
         let source = temp(&format!("{label}-src"));
         let output = temp(&format!("{label}-out"));
@@ -670,7 +775,7 @@ mod signed_transfer_tests {
         let address = server.local_addr().unwrap();
 
         let (output_ref, server_ref, trust_ref) = (&output, &server, &receiver_trust);
-        let (sent, received) = std::thread::scope(|scope| {
+        let (sent, received, statuses) = std::thread::scope(|scope| {
             let receive = scope.spawn(move || {
                 let engine = ShareEngine::open(":memory:").unwrap();
                 let connection = server_ref.accept().unwrap();
@@ -693,10 +798,11 @@ mod signed_transfer_tests {
                 sender,
                 &sender_trust,
             ));
-            (sent, receive.join().unwrap())
+            let statuses = engine.recipient_statuses(&[5; 16]).unwrap();
+            (sent, receive.join().unwrap(), statuses)
         });
         let _ = std::fs::remove_file(&source);
-        (sent, received, contents, output)
+        (sent, received, contents, output, statuses)
     }
 
     fn devices() -> (LocalDevice, LocalDevice) {
@@ -708,13 +814,18 @@ mod signed_transfer_tests {
     #[test]
     fn known_devices_complete_a_signed_transfer() {
         let (alice, bob) = devices();
-        let (sent, received, contents, output) = transfer(
+        let (sent, received, contents, output, statuses) = transfer(
             TrustPolicy::Known(vec![bob.keys.public()]),
             TrustPolicy::Known(vec![alice.keys.public()]),
             &alice,
             &bob,
             "known",
         );
+        assert_eq!(statuses.len(), 1);
+        assert_eq!(statuses[0].status.recipient, bob.keys.public().device_id());
+        assert_eq!(statuses[0].status.state, OutboxState::Done);
+        let receipt = statuses[0].status.receipt.as_ref().expect("receipt kept");
+        assert_eq!(receipt.receipt.event, ReceiptEvent::Downloaded);
         assert_eq!(sent.unwrap().device_id, bob.keys.public().device_id());
         let received = received.unwrap();
         assert_eq!(received.sender.device_id, alice.keys.public().device_id());
@@ -727,13 +838,14 @@ mod signed_transfer_tests {
     fn untrusted_receiver_never_gets_an_offer() {
         let (alice, bob) = devices();
         let stranger = DeviceKeys::generate().public();
-        let (sent, received, _, output) = transfer(
+        let (sent, received, _, output, statuses) = transfer(
             TrustPolicy::Known(vec![stranger]),
             TrustPolicy::FirstUse,
             &alice,
             &bob,
             "untrusted-receiver",
         );
+        assert!(statuses.is_empty(), "an untrusted peer is not a recipient");
         assert!(sent.unwrap_err().to_string().contains("not trusted"));
         assert!(received.is_err());
         let _ = std::fs::remove_file(output);
@@ -743,7 +855,7 @@ mod signed_transfer_tests {
     fn untrusted_sender_is_refused_before_any_data() {
         let (alice, bob) = devices();
         let stranger = DeviceKeys::generate().public();
-        let (sent, received, _, output) = transfer(
+        let (sent, received, _, output, _statuses) = transfer(
             TrustPolicy::FirstUse,
             TrustPolicy::Known(vec![stranger]),
             &alice,
@@ -753,6 +865,85 @@ mod signed_transfer_tests {
         assert!(received.unwrap_err().to_string().contains("not trusted"));
         assert!(sent.is_err());
         assert!(!output.exists(), "nothing written for an untrusted sender");
+    }
+
+    /// A peer that replies with a fixed script, then hangs up.
+    struct Scripted(std::collections::VecDeque<WireMessage>);
+
+    impl AsyncConnection for Scripted {
+        async fn send(&mut self, _: &WireMessage) -> Result<()> {
+            Ok(())
+        }
+        async fn receive(&mut self) -> Result<Option<WireMessage>> {
+            Ok(self.0.pop_front())
+        }
+    }
+
+    fn send_scripted(
+        replies: impl FnOnce(&LocalDevice) -> Vec<WireMessage>,
+    ) -> (Result<DeviceRecord>, Vec<RecipientView>, [u8; 16]) {
+        let (alice, bob) = devices();
+        let engine = ShareEngine::open(":memory:").unwrap();
+        let source = temp("scripted-src");
+        std::fs::write(&source, b"hello").unwrap();
+        let prepared = engine
+            .create_file_header(&source, 1024, [6; 16], &alice)
+            .unwrap();
+        let mut connection = Scripted(replies(&bob).into());
+        let sent = block_on(engine.send_file(
+            &mut connection,
+            &source,
+            &prepared,
+            &alice,
+            &TrustPolicy::FirstUse,
+        ));
+        let _ = std::fs::remove_file(source);
+        (
+            sent,
+            engine.recipient_statuses(&[6; 16]).unwrap(),
+            bob.keys.public().device_id(),
+        )
+    }
+
+    #[test]
+    fn a_declined_share_is_recorded_as_failed() {
+        let (sent, statuses, bob) = send_scripted(|bob| {
+            vec![
+                WireMessage::Identify {
+                    device: bob.record(),
+                },
+                WireMessage::Decline {
+                    share_id: [6; 16],
+                    reason: "no space".into(),
+                },
+            ]
+        });
+        assert!(sent.unwrap_err().to_string().contains("no space"));
+        assert_eq!(statuses[0].status.recipient, bob);
+        assert_eq!(statuses[0].status.state, OutboxState::Failed);
+        assert_eq!(
+            statuses[0].status.reason.as_deref(),
+            Some("declined: no space")
+        );
+    }
+
+    #[test]
+    fn a_dropped_connection_leaves_the_recipient_queued_for_retry() {
+        let (sent, statuses, _) = send_scripted(|bob| {
+            vec![WireMessage::Identify {
+                device: bob.record(),
+            }]
+        });
+        assert!(sent.is_err());
+        assert_eq!(statuses[0].status.state, OutboxState::Queued);
+        assert!(
+            statuses[0]
+                .status
+                .reason
+                .as_deref()
+                .unwrap()
+                .contains("Accept")
+        );
     }
 
     #[test]
