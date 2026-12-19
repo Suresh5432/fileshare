@@ -15,7 +15,14 @@ anyhow = { workspace = true }
 crypto = { path = "../crypto" }
 proto = { path = "../proto" }
 sharely-core = { path = "../core" }
+sharely-net = { path = "../net" }
 thiserror = { workspace = true }
 uniffi = { workspace = true }
 transport = { path = "../transport" }
 zeroize = { workspace = true }
+
+[dev-dependencies]
+axum = "0.8"
+sharely-server = { path = "../server" }
+sqlx = { version = "0.8", features = ["postgres", "runtime-tokio-rustls"] }
+tokio = { workspace = true }

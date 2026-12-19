@@ -937,6 +937,21 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      */
     func compactDocument(docId: Data) throws 
     
+    /**
+     * Choose the server this client talks to. The URL must be `https`; plain
+     * `http` is accepted only for localhost. Nothing is sent until a server method
+     * is called. Replaces any earlier server and its login.
+     */
+    func connectServer(serverUrl: String) throws 
+    
+    /**
+     * Create this device's account and register it with the server. The account
+     * is a device chain starting at this device; there is no password. Safe to
+     * call again after a failure: a chain already created locally is uploaded as
+     * it is, and an account the server already holds is adopted.
+     */
+    func createAccount() throws  -> AccountInfo
+    
     func createFileShare(sourcePath: String, chunkSize: UInt32, shareId: Data) throws  -> ShareSummary
     
     /**
@@ -963,6 +978,12 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func discoverPeers(timeoutMs: UInt32) throws  -> [PeerInfo]
     
     func documentLastSeq(docId: Data) throws  -> UInt64
+    
+    /**
+     * Fetch the account's plan and limits from the server and cache them. Read
+     * the cached copy offline with `get_entitlement` and the hex user id.
+     */
+    func fetchEntitlement() throws  -> EntitlementInfo
     
     func folderFiles(docId: Data) throws  -> [FolderFile]
     
@@ -1022,6 +1043,13 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      */
     func recipientStatuses(shareId: Data) throws  -> [RecipientStatusInfo]
     
+    /**
+     * Fetch this account's device chain from the server and apply it, picking up
+     * devices added or revoked elsewhere. The chain is verified and must extend
+     * the one this device already holds.
+     */
+    func refreshAccount() throws  -> AccountInfo
+    
     func removeContact(contactId: Data) throws  -> Bool
     
     /**
@@ -1070,6 +1098,13 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * Store the `cursor` from `GET /v1/sync/changes` once its documents are fetched.
      */
     func setSyncCursor(cursor: UInt64) throws 
+    
+    /**
+     * Log this device in to the server by signing a challenge with its device
+     * key. Other server methods do this on their own; call it to check that the
+     * server knows this device.
+     */
+    func signIn() throws 
     
     /**
      * Delete `delete` characters at `position` and insert `insert` there. Positions
@@ -1275,6 +1310,35 @@ open func compactDocument(docId: Data)throws   {try rustCallWithError(FfiConvert
 }
 }
     
+    /**
+     * Choose the server this client talks to. The URL must be `https`; plain
+     * `http` is accepted only for localhost. Nothing is sent until a server method
+     * is called. Replaces any earlier server and its login.
+     */
+open func connectServer(serverUrl: String)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_connect_server(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(serverUrl),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Create this device's account and register it with the server. The account
+     * is a device chain starting at this device; there is no password. Safe to
+     * call again after a failure: a chain already created locally is uploaded as
+     * it is, and an account the server already holds is adopted.
+     */
+open func createAccount()throws  -> AccountInfo  {
+    return try  FfiConverterTypeAccountInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_create_account(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
 open func createFileShare(sourcePath: String, chunkSize: UInt32, shareId: Data)throws  -> ShareSummary  {
     return try  FfiConverterTypeShareSummary_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
@@ -1371,6 +1435,19 @@ open func documentLastSeq(docId: Data)throws  -> UInt64  {
     uniffi_sharely_ffi_fn_method_sharelyclient_document_last_seq(
             self.uniffiCloneHandle(),
         FfiConverterData.lower(docId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Fetch the account's plan and limits from the server and cache them. Read
+     * the cached copy offline with `get_entitlement` and the hex user id.
+     */
+open func fetchEntitlement()throws  -> EntitlementInfo  {
+    return try  FfiConverterTypeEntitlementInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_fetch_entitlement(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -1572,6 +1649,20 @@ open func recipientStatuses(shareId: Data)throws  -> [RecipientStatusInfo]  {
 })
 }
     
+    /**
+     * Fetch this account's device chain from the server and apply it, picking up
+     * devices added or revoked elsewhere. The chain is verified and must extend
+     * the one this device already holds.
+     */
+open func refreshAccount()throws  -> AccountInfo  {
+    return try  FfiConverterTypeAccountInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_refresh_account(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
 open func removeContact(contactId: Data)throws  -> Bool  {
     return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
@@ -1723,6 +1814,19 @@ open func setSyncCursor(cursor: UInt64)throws   {try rustCallWithError(FfiConver
     uniffi_sharely_ffi_fn_method_sharelyclient_set_sync_cursor(
             self.uniffiCloneHandle(),
         FfiConverterUInt64.lower(cursor),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Log this device in to the server by signing a challenge with its device
+     * key. Other server methods do this on their own; call it to check that the
+     * server knows this device.
+     */
+open func signIn()throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_sign_in(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 }
 }
@@ -3133,6 +3237,11 @@ enum SharelyError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
      */
     case StaleAccountChain(String
     )
+    /**
+     * The server could not be reached. Nothing was changed there; retry later.
+     */
+    case Network(String
+    )
 
     
 
@@ -3168,6 +3277,9 @@ public struct FfiConverterTypeSharelyError: FfiConverterRustBuffer {
         case 2: return .StaleAccountChain(
             try FfiConverterString.read(from: &buf)
             )
+        case 3: return .Network(
+            try FfiConverterString.read(from: &buf)
+            )
 
          default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -3187,6 +3299,11 @@ public struct FfiConverterTypeSharelyError: FfiConverterRustBuffer {
         
         case let .StaleAccountChain(v1):
             writeInt(&buf, Int32(2))
+            FfiConverterString.write(v1, into: &buf)
+            
+        
+        case let .Network(v1):
+            writeInt(&buf, Int32(3))
             FfiConverterString.write(v1, into: &buf)
             
         }
@@ -3800,6 +3917,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_compact_document() != 21504) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_connect_server() != 7012) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_create_account() != 7357) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_create_file_share() != 5277) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -3825,6 +3948,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_document_last_seq() != 11257) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_entitlement() != 44514) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_folder_files() != 44137) {
@@ -3878,6 +4004,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_recipient_statuses() != 25702) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_refresh_account() != 18143) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_remove_contact() != 38847) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -3912,6 +4041,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_set_sync_cursor() != 29304) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_sign_in() != 26202) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_splice_note() != 391) {

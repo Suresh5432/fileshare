@@ -69,6 +69,20 @@ impl ShareEngine {
         Ok(set)
     }
 
+    /// The cached chain of this device's own account, if it has joined one. This is
+    /// what the device uploads when it registers the account with a server.
+    pub fn own_chain(&self) -> Result<Option<Vec<ChainEntry>>> {
+        let Some(user_id) = self
+            .store
+            .load_identity()?
+            .and_then(|identity| identity.user_id)
+        else {
+            return Ok(None);
+        };
+        let chain = self.store.load_device_chain(&user_id)?;
+        Ok((!chain.is_empty()).then_some(chain))
+    }
+
     /// The verified device set of this device's own account, if it has joined one.
     pub fn own_devices(&self) -> Result<Option<DeviceSet>> {
         let Some(user_id) = self

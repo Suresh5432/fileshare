@@ -52,6 +52,16 @@ enum Command {
         #[arg(long, default_value = "sharely.sqlite")]
         database: PathBuf,
     },
+    /// This device's account on a Sharely server.
+    Account {
+        #[command(subcommand)]
+        command: AccountCommand,
+        /// For example https://api.example.org. Plain http works only for localhost.
+        #[arg(long, global = true)]
+        server: Option<String>,
+        #[arg(long, default_value = "sharely.sqlite", global = true)]
+        database: PathBuf,
+    },
     /// Print this device's id, public key and fingerprint.
     Id {
         #[arg(long, default_value = "sharely.sqlite")]
@@ -88,6 +98,14 @@ enum Command {
         #[arg(long)]
         iroh: bool,
     },
+}
+
+#[derive(Debug, Subcommand)]
+enum AccountCommand {
+    /// Create an account with this device as its first device and register it.
+    Create,
+    /// Sign in, refresh the device list from the server and print the plan.
+    Show,
 }
 
 #[derive(Debug, Subcommand)]
@@ -164,6 +182,56 @@ fn main() -> Result<()> {
                 prepared.header.chunk_count,
                 prepared.hashes.len()
             );
+        }
+        Command::Account {
+            command,
+            server,
+            database,
+        } => {
+            let server = server.context("--server is required")?;
+            let server = sharely_net::ServerClient::new(&server)?;
+            let engine = ShareEngine::open(&database)?;
+            let me = identity(&engine)?;
+            match command {
+                AccountCommand::Create => {
+                    let chain = match engine.own_chain()? {
+                        Some(chain) => chain,
+                        None => {
+                            let now = std::time::SystemTime::now()
+                                .duration_since(std::time::UNIX_EPOCH)?
+                                .as_secs();
+                            let chain = vec![
+                                crypto::chain::genesis(&me.keys, &me.name, now)
+                                    .map_err(|error| anyhow::anyhow!("{error}"))?,
+                            ];
+                            // Saved before the upload, so a retry sends the same account.
+                            engine.set_own_chain(&me.keys, &chain)?;
+                            chain
+                        }
+                    };
+                    match server.create_account(&chain) {
+                        Ok(_) => println!("account created"),
+                        Err(error) if error.status() == Some(409) => {
+                            println!("account already registered")
+                        }
+                        Err(error) => return Err(error.into()),
+                    }
+                }
+                AccountCommand::Show => {}
+            }
+            let user_id = engine
+                .own_devices()?
+                .context("this device has no account; run `sharely account create`")?
+                .user_id;
+            let (chain, _) = server.fetch_chain(&user_id)?;
+            let set = engine.set_own_chain(&me.keys, &chain)?;
+            let entitlement = server.entitlement(&me.keys)?;
+            engine.save_entitlement(&hex(&user_id), &entitlement)?;
+            println!("user_id={}", hex(&user_id));
+            for device in set.active.values() {
+                println!("device={} name={}", hex(&device.device_id), device.name);
+            }
+            println!("plan={}", entitlement.plan_id);
         }
         Command::Id { database } => {
             let engine = ShareEngine::open(&database)?;

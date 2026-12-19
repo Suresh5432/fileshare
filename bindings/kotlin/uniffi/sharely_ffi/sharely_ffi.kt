@@ -781,6 +781,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_compact_document(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_connect_server(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_create_account(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_create_file_share(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_create_folder(
@@ -798,6 +802,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_discover_peers(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_document_last_seq(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_entitlement(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_folder_files(
     ): Int
@@ -833,6 +839,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_recipient_statuses(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_refresh_account(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_remove_contact(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_remove_folder_files(
@@ -856,6 +864,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_set_own_chain(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_set_sync_cursor(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_sign_in(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_splice_note(
     ): Int
@@ -925,6 +935,10 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_compact_document(`ptr`: Long,`docId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_connect_server(`ptr`: Long,`serverUrl`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_create_account(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_create_file_share(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`shareId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_create_folder(`ptr`: Long,`title`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -943,6 +957,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_document_last_seq(`ptr`: Long,`docId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_fetch_entitlement(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_folder_files(`ptr`: Long,`docId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_get_entitlement(`ptr`: Long,`accountId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -977,6 +993,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_recipient_statuses(`ptr`: Long,`shareId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_refresh_account(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_remove_contact(`ptr`: Long,`contactId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_remove_folder_files(`ptr`: Long,`docId`: RustBuffer.ByValue,`paths`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1000,6 +1018,8 @@ internal object UniffiLib {
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_set_own_chain(`ptr`: Long,`chain`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_set_sync_cursor(`ptr`: Long,`cursor`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_sign_in(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_splice_note(`ptr`: Long,`docId`: RustBuffer.ByValue,`position`: Long,`delete`: Long,`insert`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
@@ -1158,6 +1178,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_compact_document() and 0xFFFF) != 21504) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_connect_server() and 0xFFFF) != 7012) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_create_account() and 0xFFFF) != 7357) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_create_file_share() and 0xFFFF) != 5277) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1183,6 +1209,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_document_last_seq() and 0xFFFF) != 11257) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_entitlement() and 0xFFFF) != 44514) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_folder_files() and 0xFFFF) != 44137) {
@@ -1236,6 +1265,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_recipient_statuses() and 0xFFFF) != 25702) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_refresh_account() and 0xFFFF) != 18143) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_remove_contact() and 0xFFFF) != 38847) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1270,6 +1302,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_set_sync_cursor() and 0xFFFF) != 29304) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_sign_in() and 0xFFFF) != 26202) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_splice_note() and 0xFFFF) != 391) {
@@ -2178,6 +2213,21 @@ public interface SharelyClientInterface {
      */
     fun `compactDocument`(`docId`: kotlin.ByteArray)
     
+    /**
+     * Choose the server this client talks to. The URL must be `https`; plain
+     * `http` is accepted only for localhost. Nothing is sent until a server method
+     * is called. Replaces any earlier server and its login.
+     */
+    fun `connectServer`(`serverUrl`: kotlin.String)
+    
+    /**
+     * Create this device's account and register it with the server. The account
+     * is a device chain starting at this device; there is no password. Safe to
+     * call again after a failure: a chain already created locally is uploaded as
+     * it is, and an account the server already holds is adopted.
+     */
+    fun `createAccount`(): AccountInfo
+    
     fun `createFileShare`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray): ShareSummary
     
     /**
@@ -2204,6 +2254,12 @@ public interface SharelyClientInterface {
     fun `discoverPeers`(`timeoutMs`: kotlin.UInt): List<PeerInfo>
     
     fun `documentLastSeq`(`docId`: kotlin.ByteArray): kotlin.ULong
+    
+    /**
+     * Fetch the account's plan and limits from the server and cache them. Read
+     * the cached copy offline with `get_entitlement` and the hex user id.
+     */
+    fun `fetchEntitlement`(): EntitlementInfo
     
     fun `folderFiles`(`docId`: kotlin.ByteArray): List<FolderFile>
     
@@ -2263,6 +2319,13 @@ public interface SharelyClientInterface {
      */
     fun `recipientStatuses`(`shareId`: kotlin.ByteArray): List<RecipientStatusInfo>
     
+    /**
+     * Fetch this account's device chain from the server and apply it, picking up
+     * devices added or revoked elsewhere. The chain is verified and must extend
+     * the one this device already holds.
+     */
+    fun `refreshAccount`(): AccountInfo
+    
     fun `removeContact`(`contactId`: kotlin.ByteArray): kotlin.Boolean
     
     /**
@@ -2311,6 +2374,13 @@ public interface SharelyClientInterface {
      * Store the `cursor` from `GET /v1/sync/changes` once its documents are fetched.
      */
     fun `setSyncCursor`(`cursor`: kotlin.ULong)
+    
+    /**
+     * Log this device in to the server by signing a challenge with its device
+     * key. Other server methods do this on their own; call it to check that the
+     * server knows this device.
+     */
+    fun `signIn`()
     
     /**
      * Delete `delete` characters at `position` and insert `insert` there. Positions
@@ -2598,6 +2668,45 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     
 
     
+    /**
+     * Choose the server this client talks to. The URL must be `https`; plain
+     * `http` is accepted only for localhost. Nothing is sent until a server method
+     * is called. Replaces any earlier server and its login.
+     */
+    @Throws(SharelyException::class)override fun `connectServer`(`serverUrl`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_connect_server(
+        it,
+        
+        FfiConverterString.lower(`serverUrl`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Create this device's account and register it with the server. The account
+     * is a device chain starting at this device; there is no password. Safe to
+     * call again after a failure: a chain already created locally is uploaded as
+     * it is, and an account the server already holds is adopted.
+     */
+    @Throws(SharelyException::class)override fun `createAccount`(): AccountInfo {
+            return FfiConverterTypeAccountInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_create_account(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(SharelyException::class)override fun `createFileShare`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray): ShareSummary {
             return FfiConverterTypeShareSummary.lift(
     callWithHandle {
@@ -2735,6 +2844,24 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         it,
         
         FfiConverterByteArray.lower(`docId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Fetch the account's plan and limits from the server and cache them. Read
+     * the cached copy offline with `get_entitlement` and the hex user id.
+     */
+    @Throws(SharelyException::class)override fun `fetchEntitlement`(): EntitlementInfo {
+            return FfiConverterTypeEntitlementInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_fetch_entitlement(
+        it,
+        _status)
 }
     }
     )
@@ -3024,6 +3151,25 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     
 
     
+    /**
+     * Fetch this account's device chain from the server and apply it, picking up
+     * devices added or revoked elsewhere. The chain is verified and must extend
+     * the one this device already holds.
+     */
+    @Throws(SharelyException::class)override fun `refreshAccount`(): AccountInfo {
+            return FfiConverterTypeAccountInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_refresh_account(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(SharelyException::class)override fun `removeContact`(`contactId`: kotlin.ByteArray): kotlin.Boolean {
             return FfiConverterBoolean.lift(
     callWithHandle {
@@ -3233,6 +3379,24 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         it,
         
         FfiConverterULong.lower(`cursor`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Log this device in to the server by signing a challenge with its device
+     * key. Other server methods do this on their own; call it to check that the
+     * server knows this device.
+     */
+    @Throws(SharelyException::class)override fun `signIn`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_sign_in(
+        it,
+        _status)
 }
     }
     
@@ -4337,6 +4501,17 @@ sealed class SharelyException: kotlin.Exception() {
             get() = "v1=${ v1 }"
     }
     
+    /**
+     * The server could not be reached. Nothing was changed there; retry later.
+     */
+    class Network(
+        
+        val v1: kotlin.String
+        ) : SharelyException() {
+        override val message
+            get() = "v1=${ v1 }"
+    }
+    
 
     
 
@@ -4362,6 +4537,9 @@ public object FfiConverterTypeSharelyError : FfiConverterRustBuffer<SharelyExcep
             2 -> SharelyException.StaleAccountChain(
                 FfiConverterString.read(buf),
                 )
+            3 -> SharelyException.Network(
+                FfiConverterString.read(buf),
+                )
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
         }
     }
@@ -4378,6 +4556,11 @@ public object FfiConverterTypeSharelyError : FfiConverterRustBuffer<SharelyExcep
                 4UL
                 + FfiConverterString.allocationSize(value.v1)
             )
+            is SharelyException.Network -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.v1)
+            )
         }
     }
 
@@ -4390,6 +4573,11 @@ public object FfiConverterTypeSharelyError : FfiConverterRustBuffer<SharelyExcep
             }
             is SharelyException.StaleAccountChain -> {
                 buf.putInt(2)
+                FfiConverterString.write(value.v1, buf)
+                Unit
+            }
+            is SharelyException.Network -> {
+                buf.putInt(3)
                 FfiConverterString.write(value.v1, buf)
                 Unit
             }

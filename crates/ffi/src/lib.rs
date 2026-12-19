@@ -22,6 +22,9 @@ pub enum SharelyError {
     /// Fetch the account's chain, pass it to `set_own_chain`, and offer the item again.
     #[error("{0}")]
     StaleAccountChain(String),
+    /// The server could not be reached. Nothing was changed there; retry later.
+    #[error("{0}")]
+    Network(String),
 }
 
 #[derive(Debug, uniffi::Record)]
@@ -227,6 +230,8 @@ pub struct SharelyClient {
     device: LocalDevice,
     /// Devices met in transfers this session, so the app can save one as a contact.
     recent_peers: Mutex<HashMap<[u8; 16], proto::DeviceRecord>>,
+    /// Set by `connect_server`. Holds the login token in memory only.
+    server: Mutex<Option<Arc<sharely_net::ServerClient>>>,
 }
 
 #[uniffi::export]
@@ -247,6 +252,7 @@ impl SharelyClient {
             engine: Mutex::new(engine),
             device,
             recent_peers: Mutex::default(),
+            server: Mutex::default(),
         }))
     }
 
@@ -269,7 +275,88 @@ impl SharelyClient {
             engine: Mutex::new(engine),
             device,
             recent_peers: Mutex::default(),
+            server: Mutex::default(),
         }))
+    }
+
+    /// Choose the server this client talks to. The URL must be `https`; plain
+    /// `http` is accepted only for localhost. Nothing is sent until a server method
+    /// is called. Replaces any earlier server and its login.
+    pub fn connect_server(&self, server_url: String) -> Result<(), SharelyError> {
+        let server = sharely_net::ServerClient::new(&server_url).map_err(network_error)?;
+        *self.server.lock().map_err(operation_error)? = Some(Arc::new(server));
+        Ok(())
+    }
+
+    /// Create this device's account and register it with the server. The account
+    /// is a device chain starting at this device; there is no password. Safe to
+    /// call again after a failure: a chain already created locally is uploaded as
+    /// it is, and an account the server already holds is adopted.
+    pub fn create_account(&self) -> Result<AccountInfo, SharelyError> {
+        let server = self.server()?;
+        let chain = {
+            let engine = self.engine.lock().map_err(operation_error)?;
+            match engine.own_chain().map_err(operation_error)? {
+                Some(chain) => chain,
+                None => {
+                    let chain = vec![
+                        crypto::chain::genesis(&self.device.keys, &self.device.name, unix_now())
+                            .map_err(operation_error)?,
+                    ];
+                    // Saved before the upload, so a retry sends the same account.
+                    engine
+                        .set_own_chain(&self.device.keys, &chain)
+                        .map_err(operation_error)?;
+                    chain
+                }
+            }
+        };
+        match server.create_account(&chain) {
+            Ok(_) => {}
+            // Registered by an earlier attempt, or since extended by another device.
+            Err(error) if error.status() == Some(409) => return self.refresh_account(),
+            Err(error) => return Err(network_error(error)),
+        }
+        self.own_account()?
+            .ok_or_else(|| SharelyError::Operation("account was not saved".into()))
+    }
+
+    /// Fetch this account's device chain from the server and apply it, picking up
+    /// devices added or revoked elsewhere. The chain is verified and must extend
+    /// the one this device already holds.
+    pub fn refresh_account(&self) -> Result<AccountInfo, SharelyError> {
+        let server = self.server()?;
+        let user_id = self.own_user_id()?;
+        let (chain, _) = server.fetch_chain(&user_id).map_err(network_error)?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        let set = engine
+            .set_own_chain(&self.device.keys, &chain)
+            .map_err(operation_error)?;
+        Ok(account_info(&set, &self.device))
+    }
+
+    /// Log this device in to the server by signing a challenge with its device
+    /// key. Other server methods do this on their own; call it to check that the
+    /// server knows this device.
+    pub fn sign_in(&self) -> Result<(), SharelyError> {
+        self.server()?
+            .sign_in(&self.device.keys)
+            .map_err(network_error)
+    }
+
+    /// Fetch the account's plan and limits from the server and cache them. Read
+    /// the cached copy offline with `get_entitlement` and the hex user id.
+    pub fn fetch_entitlement(&self) -> Result<EntitlementInfo, SharelyError> {
+        let server = self.server()?;
+        let user_id = self.own_user_id()?;
+        let entitlement = server
+            .entitlement(&self.device.keys)
+            .map_err(network_error)?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine
+            .save_entitlement(&hex(&user_id), &entitlement)
+            .map_err(operation_error)?;
+        Ok(entitlement_info(entitlement))
     }
 
     pub fn device_info(&self) -> DeviceInfo {
@@ -1194,6 +1281,40 @@ fn chain_error(error: anyhow::Error) -> SharelyError {
         SharelyError::StaleAccountChain(error.to_string())
     } else {
         operation_error(error)
+    }
+}
+
+impl SharelyClient {
+    fn server(&self) -> Result<Arc<sharely_net::ServerClient>, SharelyError> {
+        self.server
+            .lock()
+            .map_err(operation_error)?
+            .clone()
+            .ok_or_else(|| SharelyError::Operation("no server set; call connect_server".into()))
+    }
+
+    fn own_user_id(&self) -> Result<[u8; 32], SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine
+            .own_devices()
+            .map_err(operation_error)?
+            .map(|set| set.user_id)
+            .ok_or_else(|| {
+                SharelyError::Operation("this device has no account; call create_account".into())
+            })
+    }
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs())
+}
+
+fn network_error(error: sharely_net::NetError) -> SharelyError {
+    match error {
+        sharely_net::NetError::Transport(_) => SharelyError::Network(error.to_string()),
+        _ => SharelyError::Operation(error.to_string()),
     }
 }
 

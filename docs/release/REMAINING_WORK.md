@@ -21,18 +21,27 @@ were not run as part of the audit.
 
 ### 1.1 Client-to-server networking
 
-No client crate (`core`, `ffi`, `cli`) has an HTTP client, so no app can reach the
-server. The server APIs and their tests exist; the client side does not.
+`crates/net` (`sharely-net`) is the client side of the server API: a blocking HTTP
+client with challenge-response sign-in. Accounts, sign-in and entitlements are wired
+through to the UniFFI facade and the CLI and tested against the real server and
+PostgreSQL. The rest of the server API has no client yet, and no app screen calls any
+of it.
 
-- [ ] Add an HTTP client to the client side and a configurable server URL.
-- [ ] Account creation and device sign-in (`/v1/accounts`, `/v1/auth/challenge`,
-      `/v1/auth/token`), with token refresh.
+- [x] Add an HTTP client to the client side and a configurable server URL
+      (`SharelyClient.connect_server`; `https` only, `http` for localhost).
+- [x] Account creation and device sign-in (`/v1/accounts`, `/v1/auth/challenge`,
+      `/v1/auth/token`), with token refresh (`create_account`, `refresh_account`,
+      `sign_in`; `sharely account create|show --server`).
 - [ ] Mailbox upload and download as a transfer source (`/v1/mailbox/...`).
 - [ ] Share-link creation and upload from the apps (`/v1/links`).
 - [ ] Clipboard sync and document sync against the server (`/v1/sync/...`).
-- [ ] Entitlement fetch from `/billing/entitlement` instead of the local cache only.
-- [ ] Expose all of the above through the UniFFI facade and regenerate the Kotlin and
-      Swift bindings.
+- [x] Entitlement fetch from `/billing/entitlement` instead of the local cache only
+      (`fetch_entitlement`).
+- [ ] Expose the remaining endpoints through the UniFFI facade. The Kotlin and Swift
+      bindings are regenerated for the methods above.
+- [ ] Confirm `sharely-net` (ureq, rustls, ring) cross-compiles for the Android and
+      Apple targets; only the Linux build has been run.
+- [ ] Call the account methods from the Android and iOS apps.
 
 ### 1.2 Internet transfers
 

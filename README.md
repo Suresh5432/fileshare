@@ -11,6 +11,7 @@ greenfield Phase 1 workspace described in `docs/build-design.md`.
 - `transport`: transport and in-memory connection adapters
 - `core`: share engine and resume state
 - `cli`: `sharely send`, `receive`, `peers` and `bench`
+- `net`: blocking client for the server API (accounts, device sign-in, entitlements)
 - `ffi`: UniFFI facade for Kotlin and other native clients
 - `server`: Axum service bootstrap, PostgreSQL migrations, and health endpoints
 
@@ -112,6 +113,15 @@ The server requires PostgreSQL and applies its migrations at startup:
 DATABASE_URL=postgres://sharely:sharely@localhost/sharely \
   cargo run -p sharely-server
 ```
+
+Register this device's account with a running server and print its plan:
+
+```sh
+cargo run -p sharely -- account create --server http://127.0.0.1:8080
+cargo run -p sharely -- account show --server http://127.0.0.1:8080
+```
+
+The server URL must be `https`; plain `http` is accepted only for localhost.
 
 `GET /healthz` is a liveness check; `GET /readyz` also checks the database connection.
 `GET /metrics` exposes dependency-free Prometheus text for HTTP and readiness counters.

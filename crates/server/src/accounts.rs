@@ -14,6 +14,7 @@ use axum::{
     http::{StatusCode, request::Parts},
 };
 use crypto::chain::{DeviceSet, verify_chain, verify_extension};
+pub use crypto::keys::auth_message;
 use crypto::keys::{SIGNATURE_LEN, SignContext, verify};
 use proto::ChainEntry;
 use serde::{Deserialize, Serialize};
@@ -24,7 +25,6 @@ use crate::{ApiError, AppState};
 pub const TOKEN_LIFETIME_SECONDS: i64 = 15 * 60;
 const CHALLENGE_LIFETIME_SECONDS: i64 = 120;
 const MAX_CHAIN_ENTRIES: usize = 1000;
-const AUTH_AUDIENCE: &[u8] = b"sharely-server-auth/v1";
 
 type ApiResult<T> = Result<T, (StatusCode, Json<ApiError>)>;
 
@@ -52,15 +52,6 @@ pub fn unhex(text: &str) -> Option<Vec<u8>> {
 
 pub(crate) fn unhex_array<const N: usize>(text: &str) -> Option<[u8; N]> {
     unhex(text)?.try_into().ok()
-}
-
-/// The message a device signs to log in.
-pub fn auth_message(nonce: &[u8], device_id: &[u8; 16]) -> Vec<u8> {
-    let mut message = Vec::with_capacity(AUTH_AUDIENCE.len() + nonce.len() + 16);
-    message.extend_from_slice(AUTH_AUDIENCE);
-    message.extend_from_slice(nonce);
-    message.extend_from_slice(device_id);
-    message
 }
 
 /// A request made by an authenticated device. Use as a handler argument.
