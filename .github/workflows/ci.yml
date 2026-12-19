@@ -35,6 +35,10 @@ jobs:
         if: runner.os == 'Linux'
       - run: git diff --exit-code -- bindings/swift
         if: runner.os == 'Linux'
+      - run: scripts/build-apple-xcframework.sh
+        if: runner.os == 'macOS'
+      - run: git diff --exit-code -- bindings/swift
+        if: runner.os == 'macOS'
       - run: rustup target add wasm32-unknown-unknown
         if: runner.os == 'Linux'
       - run: cargo check -p crypto --target wasm32-unknown-unknown
