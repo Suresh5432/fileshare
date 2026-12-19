@@ -1,0 +1,4 @@
+# The web-link test vectors are compared byte for byte with output the Rust
+# tests generate (LF line endings), so keep them LF on every platform,
+# including Windows checkouts where core.autocrlf would add CR.
+apps/web-link/test/vectors.json text eol=lf
