@@ -164,6 +164,7 @@ pub fn router(state: AppState) -> Router {
         .route("/readyz", get(readiness))
         .route("/metrics", get(metrics_handler))
         .route("/v1/accounts", post(accounts::create_account))
+        .route("/v1/accounts/{user_id}", delete(accounts::delete_account))
         .route(
             "/v1/accounts/{user_id}/chain",
             get(accounts::get_chain).put(accounts::update_chain),

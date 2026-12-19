@@ -14,8 +14,8 @@ use axum::{
     http::{StatusCode, request::Parts},
 };
 use crypto::chain::{DeviceSet, verify_chain, verify_extension};
-pub use crypto::keys::auth_message;
 use crypto::keys::{SIGNATURE_LEN, SignContext, verify};
+pub use crypto::keys::{account_deletion_message, auth_message};
 use proto::ChainEntry;
 use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, Postgres, Row, Transaction};
@@ -423,4 +423,161 @@ pub async fn issue_token(
         expires_in: TOKEN_LIFETIME_SECONDS,
         user_id: hex(&device.get::<Vec<u8>, _>("user_id")),
     }))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct DeletionRequest {
+    /// A challenge from `POST /v1/auth/challenge` for this device.
+    pub nonce: String,
+    /// The device's signature over `account_deletion_message`.
+    pub signature: String,
+}
+
+/// `DELETE /v1/accounts/{user_id}`: delete the account and everything the server
+/// holds for it. Needs a token from one of its active devices and that device's
+/// signature over a fresh challenge, so a leaked token alone cannot do it.
+///
+/// Removed: the device chain and devices, sign-in tokens and challenges, shares
+/// and share links the account sent, its copies of shares sent to it, clipboard
+/// items, synced documents, push registrations and queued notifications,
+/// presence and signals, and its plan and subscription records. Subscriptions
+/// bought through an app store must still be cancelled in that store.
+pub async fn delete_account(
+    auth: AuthDevice,
+    State(state): State<AppState>,
+    Path(user_id): Path<String>,
+    Json(request): Json<DeletionRequest>,
+) -> ApiResult<StatusCode> {
+    if user_id != auth.user_id {
+        return Err(error(
+            StatusCode::FORBIDDEN,
+            "a device can delete only its own account",
+        ));
+    }
+    let refused = || error(StatusCode::UNAUTHORIZED, "deletion was not confirmed");
+    let user: [u8; 32] = unhex_array(&user_id).ok_or_else(refused)?;
+    let device_id: [u8; 16] = unhex_array(&auth.device_id).ok_or_else(refused)?;
+    let nonce: [u8; 32] = unhex_array(&request.nonce).ok_or_else(refused)?;
+    let signature: [u8; SIGNATURE_LEN] = unhex_array(&request.signature).ok_or_else(refused)?;
+
+    let mut transaction = state.pool.begin().await.map_err(database_error)?;
+    // Consume the challenge whether or not the signature turns out valid.
+    let challenge = sqlx::query(
+        r#"DELETE FROM auth_challenges
+           WHERE nonce = $1 AND device_id = $2 AND expires_at > now()
+           RETURNING nonce"#,
+    )
+    .bind(nonce.as_slice())
+    .bind(device_id.as_slice())
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(database_error)?;
+    let signing_public: Option<Vec<u8>> = sqlx::query_scalar(
+        "SELECT signing_public FROM devices
+         WHERE device_id = $1 AND user_id = $2 AND revoked_at IS NULL",
+    )
+    .bind(device_id.as_slice())
+    .bind(user.as_slice())
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(database_error)?;
+    let confirmed = challenge.is_some()
+        && signing_public
+            .and_then(|key| <[u8; 32]>::try_from(key).ok())
+            .is_some_and(|key| {
+                verify(
+                    &key,
+                    SignContext::AccountDeletion,
+                    &account_deletion_message(&user, &nonce),
+                    &signature,
+                )
+                .is_ok()
+            });
+    if !confirmed {
+        // Keep the challenge consumed.
+        transaction.commit().await.map_err(database_error)?;
+        return Err(refused());
+    }
+
+    let devices: Vec<Vec<u8>> =
+        sqlx::query_scalar("SELECT device_id FROM devices WHERE user_id = $1")
+            .bind(user.as_slice())
+            .fetch_all(&mut *transaction)
+            .await
+            .map_err(database_error)?;
+    let device_hex: Vec<String> = devices.iter().map(|id| hex(id)).collect();
+    let statements: [(&str, Binding); 11] = [
+        // Shares others sent only to this account's devices: nobody can fetch them now.
+        (
+            "DELETE FROM mailbox_shares s
+             WHERE EXISTS (SELECT 1 FROM mailbox_recipients r
+                           WHERE r.share_id = s.share_id AND r.device_id = ANY($1))
+               AND NOT EXISTS (SELECT 1 FROM mailbox_recipients r
+                               WHERE r.share_id = s.share_id AND NOT (r.device_id = ANY($1)))",
+            Binding::Devices,
+        ),
+        // Chunks and recipient rows cascade from their share.
+        (
+            "DELETE FROM mailbox_shares WHERE owner_id = $1",
+            Binding::UserHex,
+        ),
+        (
+            "DELETE FROM link_shares WHERE owner_id = $1",
+            Binding::UserHex,
+        ),
+        (
+            "DELETE FROM mailbox_recipients WHERE device_id = ANY($1)",
+            Binding::Devices,
+        ),
+        (
+            "DELETE FROM push_notifications WHERE device_id = ANY($1)",
+            Binding::Devices,
+        ),
+        (
+            "DELETE FROM auth_challenges WHERE device_id = ANY($1)",
+            Binding::Devices,
+        ),
+        (
+            "DELETE FROM relay_presence WHERE device_id = ANY($1)",
+            Binding::DevicesHex,
+        ),
+        (
+            "DELETE FROM relay_signals WHERE recipient_device_id = ANY($1) OR sender_device_id = ANY($1)",
+            Binding::DevicesHex,
+        ),
+        (
+            "DELETE FROM billing_entitlements WHERE user_id = $1",
+            Binding::UserHex,
+        ),
+        (
+            "DELETE FROM billing_subscriptions WHERE user_id = $1",
+            Binding::UserHex,
+        ),
+        // Chain entries, devices, tokens, push registrations, clipboard items and
+        // synced documents cascade from the account.
+        ("DELETE FROM accounts WHERE user_id = $1", Binding::User),
+    ];
+    for (statement, binding) in statements {
+        let query = sqlx::query(statement);
+        let query = match binding {
+            Binding::User => query.bind(user.as_slice()),
+            Binding::UserHex => query.bind(user_id.as_str()),
+            Binding::Devices => query.bind(&devices),
+            Binding::DevicesHex => query.bind(&device_hex),
+        };
+        query
+            .execute(&mut *transaction)
+            .await
+            .map_err(database_error)?;
+    }
+    transaction.commit().await.map_err(database_error)?;
+    tracing::info!("an account was deleted at its owner's request");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+enum Binding {
+    User,
+    UserHex,
+    Devices,
+    DevicesHex,
 }
