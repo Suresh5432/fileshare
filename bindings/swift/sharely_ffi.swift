@@ -611,6 +611,8 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     
     func cacheEntitlement(accountId: String, entitlement: EntitlementInfo) throws 
     
+    func checkoutUrl(accountId: String) throws  -> String
+    
     func createFileShare(sourcePath: String, chunkSize: UInt32, shareId: Data) throws  -> ShareSummary
     
     func createRecipientGroup(name: String, deviceIds: [Data]) throws  -> RecipientGroupInfo
@@ -623,11 +625,15 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     
     func listRecipientGroups() throws  -> [RecipientGroupInfo]
     
+    func manageUrl(accountId: String) throws  -> String
+    
     func missingRanges(shareId: Data, chunkCount: UInt32) throws  -> [ChunkRange]
     
     func receiveFile(outputDirectory: String, deviceId: Data) throws  -> ShareSummary
     
     func sendFile(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String) throws  -> ShareSummary
+    
+    func submitPurchase(accountId: String, provider: String, token: String) throws  -> EntitlementInfo
     
 }
 open class SharelyClient: SharelyClientProtocol, @unchecked Sendable {
@@ -702,6 +708,16 @@ open func cacheEntitlement(accountId: String, entitlement: EntitlementInfo)throw
 }
 }
     
+open func checkoutUrl(accountId: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_checkout_url(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(accountId),uniffiCallStatus
+    )
+})
+}
+    
 open func createFileShare(sourcePath: String, chunkSize: UInt32, shareId: Data)throws  -> ShareSummary  {
     return try  FfiConverterTypeShareSummary_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
@@ -764,6 +780,16 @@ open func listRecipientGroups()throws  -> [RecipientGroupInfo]  {
 })
 }
     
+open func manageUrl(accountId: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_manage_url(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(accountId),uniffiCallStatus
+    )
+})
+}
+    
 open func missingRanges(shareId: Data, chunkCount: UInt32)throws  -> [ChunkRange]  {
     return try  FfiConverterSequenceTypeChunkRange.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
@@ -795,6 +821,18 @@ open func sendFile(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAdd
         FfiConverterUInt32.lower(chunkSize),
         FfiConverterData.lower(shareId),
         FfiConverterString.lower(peerAddress),uniffiCallStatus
+    )
+})
+}
+    
+open func submitPurchase(accountId: String, provider: String, token: String)throws  -> EntitlementInfo  {
+    return try  FfiConverterTypeEntitlementInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_submit_purchase(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(accountId),
+        FfiConverterString.lower(provider),
+        FfiConverterString.lower(token),uniffiCallStatus
     )
 })
 }
@@ -1409,6 +1447,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_cache_entitlement() != 26062) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_checkout_url() != 47637) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_create_file_share() != 5277) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -1427,6 +1468,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_list_recipient_groups() != 12419) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_manage_url() != 51543) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_missing_ranges() != 45079) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -1434,6 +1478,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_file() != 45485) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_submit_purchase() != 262) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_constructor_sharelyclient_new() != 19255) {
