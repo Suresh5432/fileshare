@@ -11,6 +11,10 @@ if [ ! -f "$DUMP" ]; then
   echo "dump not found: $DUMP" >&2
   exit 2
 fi
+if [ "${SHARELY_CONFIRM_RESTORE:-}" != "1" ]; then
+  echo "Set SHARELY_CONFIRM_RESTORE=1 to explicitly replace the target database." >&2
+  exit 2
+fi
 if ! command -v pg_restore >/dev/null 2>&1; then
   echo "pg_restore is required" >&2
   exit 2
