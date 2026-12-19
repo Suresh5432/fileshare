@@ -3,6 +3,9 @@
 This package separates repository preparation from external launch work. It does not claim
 that an external task passed; it defines the evidence required to mark it passed.
 
+Use `docs/release/EXTERNAL_HANDOFF_CHECKLIST.md` for the owner-by-owner execution
+checklist and evidence submission sequence.
+
 Use `docs/release/EVIDENCE_INDEX.md` as the status overview and
 `scripts/report-external-evidence.sh` to refresh its evidence presence summary.
 
