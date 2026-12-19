@@ -41,6 +41,7 @@ No public launch should be approved from the current evidence alone.
 - real-device matrix and result template.
 - combined external iOS/device/provider/signing execution package;
 - protected Android signed-release workflow and APK verification script.
+- iOS Xcode application shell and Apple XCFramework build automation.
 
 ## Launch blockers
 
@@ -76,10 +77,11 @@ Required:
 
 ### 3. iOS release
 
-Status: **not present**
+Status: **repository shell present; signed-device evidence blocked**
 
-The repository contains an iOS app README and Swift bindings, but no iOS release build,
-signing setup or real-device evidence is present.
+The repository contains Swift bindings, an Xcode application project, an Apple
+XCFramework build script and a macOS CI build gate. It does not contain a signed
+archive or physical-device evidence.
 
 Required:
 
