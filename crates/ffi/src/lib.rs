@@ -2745,7 +2745,9 @@ mod tests {
         let (sent, received) = run(&laptop, true, &stranger, false, 4);
         sent.unwrap();
         assert_eq!(received.unwrap().peer_contact_name.as_deref(), Some("Sam"));
-        std::fs::remove_dir_all(directory).unwrap();
+        // Close the databases first: Windows will not delete open files.
+        drop((phone, laptop, stranger));
+        let _ = std::fs::remove_dir_all(directory);
     }
 
     #[test]
