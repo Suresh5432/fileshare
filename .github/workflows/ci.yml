@@ -23,6 +23,7 @@ jobs:
       - run: scripts/check-android-signing-evidence.sh
       - run: scripts/check-operations-package.sh
       - run: scripts/check-maintenance-package.sh
+      - run: scripts/check-external-evidence-packet.sh
       - run: cargo run --release -p sharely -- bench --bytes 1073741824 --chunk-size 1048576 --min-mib-per-sec 50
         if: runner.os == 'Linux'
       - run: cargo test -p transport --features iroh-transport
