@@ -641,6 +641,7 @@ mod tests {
 
         assert_eq!(summary.chunk_count, 4);
         assert_eq!(std::fs::read(received_path).unwrap(), payload);
+        drop(sender_engine);
         std::fs::remove_dir_all(directory).unwrap();
     }
 
