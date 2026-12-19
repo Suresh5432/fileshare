@@ -43,6 +43,8 @@ For every run, record:
 - resulting receiver file hash;
 - whether resume reused an existing bitmap.
 
+Use `docs/release/device-results/README.md` as the required record format.
+
 The file hash for the received file must match the source file hash.
 
 ## Failure replay
