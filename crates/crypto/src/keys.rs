@@ -61,6 +61,8 @@ pub enum SignContext {
     DeviceChain,
     AuthChallenge,
     Pairing,
+    /// A device confirming its account should be deleted from the server.
+    AccountDeletion,
     /// A receiver answering a nearby-discovery probe (`transport`).
     LanPresence,
 }
@@ -74,6 +76,7 @@ impl SignContext {
             Self::DeviceChain => b"device-chain",
             Self::AuthChallenge => b"auth-challenge",
             Self::Pairing => b"pairing",
+            Self::AccountDeletion => b"account-deletion",
             Self::LanPresence => b"lan-presence",
         }
     }
@@ -229,6 +232,16 @@ pub fn auth_message(nonce: &[u8], device_id: &[u8; 16]) -> Vec<u8> {
     message.extend_from_slice(AUTH_AUDIENCE);
     message.extend_from_slice(nonce);
     message.extend_from_slice(device_id);
+    message
+}
+
+/// What a device signs to delete its account: the account and a fresh
+/// one-time challenge from `POST /v1/auth/challenge`.
+pub fn account_deletion_message(user_id: &[u8; 32], nonce: &[u8]) -> Vec<u8> {
+    let mut message = Vec::with_capacity(AUTH_AUDIENCE.len() + 32 + nonce.len());
+    message.extend_from_slice(AUTH_AUDIENCE);
+    message.extend_from_slice(user_id);
+    message.extend_from_slice(nonce);
     message
 }
 
