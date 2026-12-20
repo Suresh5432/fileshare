@@ -48,7 +48,7 @@ enforcement before release.
 | Area | Done | Open |
 |---|---|---|
 | 1. Shared work | 32 | 14 |
-| 2. Android | 8 | 19 |
+| 2. Android | 9 | 18 |
 | 3. iOS (optional) | 0 | 9 |
 | 4. Web (option A / B) | 0 | 3 / 5 |
 | 5. macOS and Windows | 1 | 14 |
@@ -299,7 +299,10 @@ the environment. Commit them to tick these off.
 - [ ] Syncing a real directory on disk (watching it and sending changed files); the
       app keeps folder files inside itself.
 - [ ] Runtime permissions as needed (notifications on API 33+, nearby devices).
-- [ ] Show free-tier usage limits and explain limit handling.
+- [x] Show free-tier usage limits and explain limit handling: Account → Show usage
+      lists mailbox space, active links and synced-folder storage against the plan
+      (`fetch_usage`, `GET /v1/usage`); refusals a plan limit causes come back as
+      `LimitReached` with what frees room. Not yet built or tried on a device.
 - [ ] Crash reporting, with the choice disclosed in the privacy materials.
 
 ### Store submission
