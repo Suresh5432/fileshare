@@ -448,20 +448,25 @@ pub(crate) async fn mailbox_limits_for_owner(
     pool: &PgPool,
     owner_id: &str,
 ) -> Result<MailboxLimits, sqlx::Error> {
-    let limits = sqlx::query_scalar::<_, serde_json::Value>(
-        r#"SELECT p.limits_json
-           FROM billing_entitlements e
-           JOIN billing_plans p ON p.id = e.plan_id
-           WHERE e.user_id = $1
-             AND p.active = TRUE
-             AND (e.valid_until IS NULL OR e.valid_until > now())"#,
+    // An account without a current paid plan is on the `free` plan row, the
+    // same one `GET /billing/entitlement` shows, so changing that row changes
+    // what is enforced.
+    let limits = sqlx::query_scalar::<_, Option<serde_json::Value>>(
+        r#"SELECT COALESCE(
+               (SELECT p.limits_json
+                FROM billing_entitlements e
+                JOIN billing_plans p ON p.id = e.plan_id
+                WHERE e.user_id = $1
+                  AND p.active = TRUE
+                  AND (e.valid_until IS NULL OR e.valid_until > now())),
+               (SELECT limits_json FROM billing_plans WHERE id = 'free' AND active = TRUE))"#,
     )
     .bind(owner_id)
-    .fetch_optional(pool)
+    .fetch_one(pool)
     .await?
     .unwrap_or_else(|| {
-        // The database migration seeds this plan; a missing row is handled as
-        // the conservative 2 GB / 5 GB / 7-day free limits below.
+        // The database migration seeds the free plan; without it the
+        // conservative 2 GB / 5 GB / 7-day free limits below apply.
         serde_json::json!({})
     });
 
