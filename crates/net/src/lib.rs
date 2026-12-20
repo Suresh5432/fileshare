@@ -501,6 +501,27 @@ impl ServerClient {
             .map(|_| ())
     }
 
+    // --- Kept files ----------------------------------------------------------------
+
+    /// `PUT /v1/files/{id}`: start a file the account keeps on the server, of
+    /// `chunk_count` chunks and `size_bytes` of ciphertext in all. Repeating it for
+    /// the same file is accepted, to resume an upload.
+    pub fn create_kept_file(
+        &self,
+        keys: &DeviceKeys,
+        file_id: &[u8; 16],
+        chunk_count: u32,
+        size_bytes: u64,
+    ) -> Result<()> {
+        let _: Value = self.authorized(
+            keys,
+            "PUT",
+            &format!("/v1/files/{}", hex(file_id)),
+            Some(json!({ "chunk_count": chunk_count, "size_bytes": size_bytes })),
+        )?;
+        Ok(())
+    }
+
     // --- Presence and signals ----------------------------------------------------
 
     /// `PUT /v1/presence/{device_id}`: tell other devices how to reach this one for
@@ -526,6 +547,63 @@ impl ServerClient {
         Ok(())
     }
 
+    /// `PUT /v1/files/{id}/chunks/{index}`: one ciphertext chunk.
+    pub fn upload_kept_chunk(
+        &self,
+        keys: &DeviceKeys,
+        file_id: &[u8; 16],
+        index: u32,
+        ciphertext: &[u8],
+    ) -> Result<()> {
+        self.authorized_exchange(
+            keys,
+            "PUT",
+            &format!("/v1/files/{}/chunks/{index}", hex(file_id)),
+            Body::Bytes(ciphertext),
+        )
+        .map(|_| ())
+    }
+
+    /// `POST /v1/files/{id}/complete`: every chunk is uploaded.
+    pub fn complete_kept_file(&self, keys: &DeviceKeys, file_id: &[u8; 16]) -> Result<()> {
+        self.authorized_exchange(
+            keys,
+            "POST",
+            &format!("/v1/files/{}/complete", hex(file_id)),
+            Body::None,
+        )
+        .map(|_| ())
+    }
+
+    /// `GET /v1/files/{id}/chunks/{index}`: one ciphertext chunk of a complete file.
+    pub fn download_kept_chunk(
+        &self,
+        keys: &DeviceKeys,
+        file_id: &[u8; 16],
+        index: u32,
+    ) -> Result<Vec<u8>> {
+        self.authorized_exchange(
+            keys,
+            "GET",
+            &format!("/v1/files/{}/chunks/{index}", hex(file_id)),
+            Body::None,
+        )
+    }
+
+    /// `DELETE /v1/files/{id}`. False if the server did not have it.
+    pub fn delete_kept_file(&self, keys: &DeviceKeys, file_id: &[u8; 16]) -> Result<bool> {
+        match self.authorized_exchange(
+            keys,
+            "DELETE",
+            &format!("/v1/files/{}", hex(file_id)),
+            Body::None,
+        ) {
+            Ok(_) => Ok(true),
+            Err(error) if error.status() == Some(404) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
     /// `GET /v1/presence/{device_id}`: how to reach a device, if it has published
     /// its presence and it has not expired.
     pub fn get_presence(
@@ -542,6 +620,29 @@ impl ServerClient {
             Err(error) if error.status() == Some(404) => Ok(None),
             Err(error) => Err(error),
         }
+    }
+
+    /// `GET /v1/files`: the account's kept files and its quota.
+    pub fn list_kept_files(&self, keys: &DeviceKeys) -> Result<KeptFiles> {
+        let body: KeptFilesBody = self.authorized(keys, "GET", "/v1/files", None)?;
+        let files = body
+            .files
+            .into_iter()
+            .map(|file| {
+                Ok(KeptFile {
+                    file_id: unhex_array(&file.file_id)
+                        .ok_or_else(|| NetError::Protocol("malformed file id".into()))?,
+                    size_bytes: file.size_bytes,
+                    complete: file.complete,
+                    created_at: file.created_at,
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
+        Ok(KeptFiles {
+            files,
+            used_bytes: body.used_bytes,
+            quota_bytes: body.quota_bytes,
+        })
     }
 
     /// `DELETE /v1/presence/{device_id}`: stop advertising this device.
@@ -1049,6 +1150,38 @@ impl ServerClient {
 }
 
 /// What `POST /v1/links` reserves.
+/// A file the account keeps on the server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeptFile {
+    pub file_id: [u8; 16],
+    pub size_bytes: u64,
+    pub complete: bool,
+    /// Unix seconds.
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeptFiles {
+    pub files: Vec<KeptFile>,
+    pub used_bytes: u64,
+    pub quota_bytes: u64,
+}
+
+#[derive(Deserialize)]
+struct KeptFileBody {
+    file_id: String,
+    size_bytes: u64,
+    complete: bool,
+    created_at: i64,
+}
+
+#[derive(Deserialize)]
+struct KeptFilesBody {
+    files: Vec<KeptFileBody>,
+    used_bytes: u64,
+    quota_bytes: u64,
+}
+
 /// How to reach a device, as it published it. Hints only: a connection must still
 /// prove the device's key.
 #[derive(Debug, Clone, PartialEq, Eq)]

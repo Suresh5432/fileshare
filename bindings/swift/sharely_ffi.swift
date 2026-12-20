@@ -1191,9 +1191,11 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     /**
      * Add a file to a synced folder at `path` (relative, `/`-separated), or
      * replace the file there. A copy of the body is kept in `body_directory`
-     * (an app folder, the same for every call), and the body is uploaded through
-     * the mailbox for this account's other devices. With no other device yet the
-     * entry has no share: call `resend_folder_file` once there is one.
+     * (an app folder, the same for every call), and the body is encrypted and
+     * kept on the server, where every device of the account, including ones
+     * added later, can fetch it. If the account's storage is full, it is sent
+     * through the mailbox to the account's current devices instead; with no other
+     * device yet the entry then has no share: call `resend_folder_file` later.
      */
     func addFolderFile(docId: Data, sourcePath: String, path: String, bodyDirectory: String, chunkSize: UInt32) throws  -> FolderFile
     
@@ -1357,9 +1359,10 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func fetchEntitlement() throws  -> EntitlementInfo
     
     /**
-     * The local path of a folder file's body, downloading it from the mailbox
-     * into `body_directory` first if this device does not have it. The download
-     * is checked against the content hash in the folder.
+     * The local path of a folder file's body, downloading it into
+     * `body_directory` first if this device does not have it: from the server's
+     * kept copy, or from the mailbox. The download is checked against the
+     * content hash in the folder.
      */
     func fetchFolderFile(docId: Data, path: String, bodyDirectory: String) throws  -> String
     
@@ -1380,6 +1383,11 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * it so the user can compare.
      */
     func joinRequest(userId: Data) throws  -> String
+    
+    /**
+     * How much the account keeps on the server for its folders, and its quota.
+     */
+    func keptStorage() throws  -> KeptStorage
     
     /**
      * The last `account_status` without asking the server: `Deleted` or `Removed`
@@ -1443,6 +1451,15 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * origin). The key exists only inside the returned link.
      */
     func prepareLink(sourcePath: String, chunkSize: UInt32, linkId: Data, outputDirectory: String, baseUrl: String) throws  -> LinkPackage
+    
+    /**
+     * Delete kept files on the server that no folder on this device lists any
+     * more, for example after a device was offline while files were removed.
+     * Sync documents first. Files kept less than `min_age_seconds` ago are left
+     * alone, since another device's folder edit naming them may not have arrived
+     * yet: apps pass 600 or more. Returns how many were deleted.
+     */
+    func pruneKeptFiles(minAgeSeconds: UInt32) throws  -> UInt32
     
     /**
      * Tell this account's devices and contacts how to reach this device directly
@@ -1537,9 +1554,11 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func renameDocument(docId: Data, title: String) throws 
     
     /**
-     * Upload a folder file's body again for this account's other devices, for
-     * devices added since, or after the mailbox copy expired. This device must
-     * hold the body (see `fetch_folder_file`).
+     * Upload a folder file's body again: kept on the server as a new copy (the
+     * old one is deleted), or through the mailbox to this account's other devices
+     * if the account's storage is full. For a file added before bodies were kept,
+     * when the server lost its copy, or after the mailbox copy expired. This
+     * device must hold the body (see `fetch_folder_file`).
      */
     func resendFolderFile(docId: Data, path: String, bodyDirectory: String, chunkSize: UInt32) throws  -> FolderFile
     
@@ -1900,9 +1919,11 @@ open func addContactFromQr(name: String, code: String)throws  -> ContactInfo  {
     /**
      * Add a file to a synced folder at `path` (relative, `/`-separated), or
      * replace the file there. A copy of the body is kept in `body_directory`
-     * (an app folder, the same for every call), and the body is uploaded through
-     * the mailbox for this account's other devices. With no other device yet the
-     * entry has no share: call `resend_folder_file` once there is one.
+     * (an app folder, the same for every call), and the body is encrypted and
+     * kept on the server, where every device of the account, including ones
+     * added later, can fetch it. If the account's storage is full, it is sent
+     * through the mailbox to the account's current devices instead; with no other
+     * device yet the entry then has no share: call `resend_folder_file` later.
      */
 open func addFolderFile(docId: Data, sourcePath: String, path: String, bodyDirectory: String, chunkSize: UInt32)throws  -> FolderFile  {
     return try  FfiConverterTypeFolderFile_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
@@ -2303,9 +2324,10 @@ open func fetchEntitlement()throws  -> EntitlementInfo  {
 }
     
     /**
-     * The local path of a folder file's body, downloading it from the mailbox
-     * into `body_directory` first if this device does not have it. The download
-     * is checked against the content hash in the folder.
+     * The local path of a folder file's body, downloading it into
+     * `body_directory` first if this device does not have it: from the server's
+     * kept copy, or from the mailbox. The download is checked against the
+     * content hash in the folder.
      */
 open func fetchFolderFile(docId: Data, path: String, bodyDirectory: String)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
@@ -2365,6 +2387,18 @@ open func joinRequest(userId: Data)throws  -> String  {
     uniffi_sharely_ffi_fn_method_sharelyclient_join_request(
             self.uniffiCloneHandle(),
         FfiConverterData.lower(userId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * How much the account keeps on the server for its folders, and its quota.
+     */
+open func keptStorage()throws  -> KeptStorage  {
+    return try  FfiConverterTypeKeptStorage_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_kept_storage(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -2547,6 +2581,23 @@ open func prepareLink(sourcePath: String, chunkSize: UInt32, linkId: Data, outpu
         FfiConverterData.lower(linkId),
         FfiConverterString.lower(outputDirectory),
         FfiConverterString.lower(baseUrl),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Delete kept files on the server that no folder on this device lists any
+     * more, for example after a device was offline while files were removed.
+     * Sync documents first. Files kept less than `min_age_seconds` ago are left
+     * alone, since another device's folder edit naming them may not have arrived
+     * yet: apps pass 600 or more. Returns how many were deleted.
+     */
+open func pruneKeptFiles(minAgeSeconds: UInt32)throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_prune_kept_files(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(minAgeSeconds),uniffiCallStatus
     )
 })
 }
@@ -2777,9 +2828,11 @@ open func renameDocument(docId: Data, title: String)throws   {try rustCallWithEr
 }
     
     /**
-     * Upload a folder file's body again for this account's other devices, for
-     * devices added since, or after the mailbox copy expired. This device must
-     * hold the body (see `fetch_folder_file`).
+     * Upload a folder file's body again: kept on the server as a new copy (the
+     * old one is deleted), or through the mailbox to this account's other devices
+     * if the account's storage is full. For a file added before bodies were kept,
+     * when the server lost its copy, or after the mailbox copy expired. This
+     * device must hold the body (see `fetch_folder_file`).
      */
 open func resendFolderFile(docId: Data, path: String, bodyDirectory: String, chunkSize: UInt32)throws  -> FolderFile  {
     return try  FfiConverterTypeFolderFile_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
@@ -4071,7 +4124,8 @@ public func FfiConverterTypeEntitlementInfo_lift(_ buf: RustBuffer) throws -> En
 
 
 /**
- * One file in a synced folder; its body moves as an ordinary share.
+ * One file in a synced folder. Its body is kept on the server for the account's
+ * devices, or, when the account's storage is full, moves as an ordinary share.
  */
 public struct FolderFile: Equatable, Hashable {
     /**
@@ -4088,6 +4142,11 @@ public struct FolderFile: Equatable, Hashable {
      */
     public var shareId: Data?
     public var modified: UInt64
+    /**
+     * The body is kept on the server, so every device of the account can fetch
+     * it. Ignored by `put_folder_files`, which keeps an unchanged file's body.
+     */
+    public var keptOnServer: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -4100,12 +4159,17 @@ public struct FolderFile: Equatable, Hashable {
          */contentHash: Data, 
         /**
          * The share carrying the body, once sent.
-         */shareId: Data?, modified: UInt64) {
+         */shareId: Data?, modified: UInt64, 
+        /**
+         * The body is kept on the server, so every device of the account can fetch
+         * it. Ignored by `put_folder_files`, which keeps an unchanged file's body.
+         */keptOnServer: Bool) {
         self.path = path
         self.size = size
         self.contentHash = contentHash
         self.shareId = shareId
         self.modified = modified
+        self.keptOnServer = keptOnServer
     }
 
     
@@ -4128,7 +4192,8 @@ public struct FfiConverterTypeFolderFile: FfiConverterRustBuffer {
                 size: FfiConverterUInt64.read(from: &buf), 
                 contentHash: FfiConverterData.read(from: &buf), 
                 shareId: FfiConverterOptionData.read(from: &buf), 
-                modified: FfiConverterUInt64.read(from: &buf)
+                modified: FfiConverterUInt64.read(from: &buf), 
+                keptOnServer: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -4138,6 +4203,7 @@ public struct FfiConverterTypeFolderFile: FfiConverterRustBuffer {
         FfiConverterData.write(value.contentHash, into: &buf)
         FfiConverterOptionData.write(value.shareId, into: &buf)
         FfiConverterUInt64.write(value.modified, into: &buf)
+        FfiConverterBool.write(value.keptOnServer, into: &buf)
     }
 }
 
@@ -4226,6 +4292,67 @@ public func FfiConverterTypeJoinRequestInfo_lift(_ buf: RustBuffer) throws -> Jo
 #endif
 @Sendable public func FfiConverterTypeJoinRequestInfo_lower(_ value: JoinRequestInfo) -> RustBuffer {
     return FfiConverterTypeJoinRequestInfo.lower(value)
+}
+
+
+/**
+ * How much the account keeps on the server for its folders.
+ */
+public struct KeptStorage: Equatable, Hashable {
+    public var files: UInt32
+    public var usedBytes: UInt64
+    public var quotaBytes: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(files: UInt32, usedBytes: UInt64, quotaBytes: UInt64) {
+        self.files = files
+        self.usedBytes = usedBytes
+        self.quotaBytes = quotaBytes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension KeptStorage: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeKeptStorage: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> KeptStorage {
+        return
+            try KeptStorage(
+                files: FfiConverterUInt32.read(from: &buf), 
+                usedBytes: FfiConverterUInt64.read(from: &buf), 
+                quotaBytes: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: KeptStorage, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.files, into: &buf)
+        FfiConverterUInt64.write(value.usedBytes, into: &buf)
+        FfiConverterUInt64.write(value.quotaBytes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeKeptStorage_lift(_ buf: RustBuffer) throws -> KeptStorage {
+    return try FfiConverterTypeKeptStorage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeKeptStorage_lower(_ value: KeptStorage) -> RustBuffer {
+    return FfiConverterTypeKeptStorage.lower(value)
 }
 
 
@@ -6441,7 +6568,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_add_contact_from_qr() != 37223) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sharely_ffi_checksum_method_sharelyclient_add_folder_file() != 31469) {
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_add_folder_file() != 5408) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_approve_device() != 30106) {
@@ -6531,7 +6658,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_entitlement() != 44514) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_folder_file() != 23988) {
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_folder_file() != 21772) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_folder_files() != 44137) {
@@ -6544,6 +6671,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_join_request() != 55326) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_kept_storage() != 2622) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_left_account_status() != 56974) {
@@ -6589,6 +6719,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_prepare_link() != 49942) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_prune_kept_files() != 20380) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_publish_presence() != 12763) {
@@ -6639,7 +6772,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_rename_document() != 62936) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sharely_ffi_checksum_method_sharelyclient_resend_folder_file() != 17166) {
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_resend_folder_file() != 26049) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_resume_background_sends() != 27388) {

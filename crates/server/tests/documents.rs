@@ -177,6 +177,7 @@ async fn three_devices_converge_through_the_server() {
                     size: 1000 + n,
                     content_hash: *blake3::hash(&n.to_le_bytes()).as_bytes(),
                     share_id: None,
+                    kept: None,
                     modified: 1_766_000_000 + n,
                 };
                 doc.put_file(&format!("2026/trip/img_{n:04}.jpg"), &entry)?;
@@ -250,6 +251,7 @@ async fn three_devices_converge_through_the_server() {
                 size: 1,
                 content_hash: [1; 32],
                 share_id: Some([2; 16]),
+                kept: None,
                 modified: 1,
             };
             doc.put_file("2026/trip/notes.txt", &entry)

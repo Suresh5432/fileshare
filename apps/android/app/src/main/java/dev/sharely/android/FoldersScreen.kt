@@ -74,10 +74,11 @@ fun FoldersScreen(sharely: Sharely) {
                 }
             }
             reload()
-            if (file.shareId == null) {
-                "Added ${file.path}. Your other devices can fetch it after you add one and tap Resend."
-            } else {
-                "Added ${file.path}."
+            when {
+                file.keptOnServer -> "Added ${file.path}."
+                file.shareId == null ->
+                    "Added ${file.path}, but your storage is full: free some space, then tap Resend."
+                else -> "Added ${file.path}. Your storage is full, so only your current devices get it."
             }
         }
     }
@@ -182,7 +183,7 @@ fun FoldersScreen(sharely: Sharely) {
                                         syncNow()
                                     }
                                     reload()
-                                    "Sent again to your other devices."
+                                    "Uploaded again for your devices."
                                 }
                             }) { Text("Resend") }
                         }
@@ -191,7 +192,7 @@ fun FoldersScreen(sharely: Sharely) {
                 }
             }
             Text(
-                "Files are fetched when you open them. A device added after a file was added needs Resend from a device that has it.",
+                "Files are kept encrypted on the server for all your devices, including ones you add later, and fetched when you open them. If your storage is full, new files reach only your current devices; tap Resend once there is space.",
                 style = MaterialTheme.typography.bodySmall,
             )
             Row {

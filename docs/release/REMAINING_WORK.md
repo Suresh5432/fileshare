@@ -175,10 +175,13 @@ free-only removes this whole section from the critical path.
       `push_notifications`.
 - [ ] Rate limits are kept in each server process; with several instances behind a
       load balancer, share them (for example in Redis) or limit at the proxy.
-- [ ] Synced-folder bodies rely on a mailbox share that each device downloads once
-      and that expires; a device added later, or one that lost its copy, needs
-      another device to resend. Keep bodies on the server for as long as the folder
-      lists them, under a storage quota.
+- [x] Synced-folder bodies are kept on the server (`/v1/files`) for as long as a
+      folder lists them, encrypted with a key that only the folder document holds,
+      so devices added later fetch them directly. Removing a file or deleting the
+      folder deletes its body; `prune_kept_files` cleans up what a device missed.
+      The plan's `kept_files_quota_bytes` (1 GiB free, 100 GiB paid) caps them; when
+      full, a new body goes through the mailbox as before. Like the mailbox, the
+      ciphertext is in Postgres until the object-storage item above.
 - [ ] TLS termination, production secrets (`SHARELY_URL_SIGNING_KEY`,
       `SHARELY_CHECKOUT_WEBHOOK_SECRET`) and `SHARELY_PAYMENTS_SANDBOX` unset.
 
