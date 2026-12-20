@@ -167,7 +167,7 @@ async fn fill(pool: &PgPool, user: &[u8; 32], device: &[u8; 16], other_device: &
 #[tokio::test]
 async fn deleting_an_account_needs_a_signed_challenge_and_removes_its_data() {
     let Some(pool) = pool().await else { return };
-    let app = router(AppState::new(pool.clone()));
+    let app = router(AppState::new(pool.clone()).with_blob_store(common::blob_store()));
     let alice = DeviceKeys::generate();
     let bob = DeviceKeys::generate();
     let alice_user = verify_chain(&new_account(&app, &alice).await)

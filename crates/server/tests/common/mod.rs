@@ -31,6 +31,12 @@ pub async fn pool() -> Option<PgPool> {
     Some(pool)
 }
 
+/// The bucket from `SHARELY_S3_*` when the environment names one (CI runs the
+/// server tests against MinIO), otherwise Postgres.
+pub fn blob_store() -> sharely_server::blobs::BlobStore {
+    sharely_server::blobs::BlobStore::from_env().expect("SHARELY_S3_* configuration")
+}
+
 pub async fn app() -> Option<Router> {
     app_with(PaymentConfig::default()).await
 }
@@ -46,7 +52,11 @@ pub async fn app_with(payments: PaymentConfig) -> Option<Router> {
         .await
         .expect("connect to TEST_DATABASE_URL");
     migrate(&pool).await.expect("migrations apply");
-    Some(router(AppState::new(pool).with_payments(payments)))
+    Some(router(
+        AppState::new(pool)
+            .with_payments(payments)
+            .with_blob_store(blob_store()),
+    ))
 }
 
 pub async fn call(
