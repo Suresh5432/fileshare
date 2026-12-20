@@ -11,6 +11,10 @@ required_files=(
   scripts/backup-postgres.sh
   scripts/restore-postgres.sh
   scripts/check-production-smoke.sh
+  scripts/generate-production-secrets.sh
+  deploy/Caddyfile
+  deploy/compose.production.yml
+  deploy/production.env.example
 )
 
 for file in "${required_files[@]}"; do
@@ -24,6 +28,9 @@ rg -F '/healthz' docs/operations/RUNBOOK.md >/dev/null
 rg -F '/readyz' docs/operations/RUNBOOK.md >/dev/null
 rg -F '/metrics' docs/operations/RUNBOOK.md >/dev/null
 rg -F 'SHARELY_CONFIRM_RESTORE=1' docs/operations/BACKUP_RESTORE.md >/dev/null
-bash -n scripts/backup-postgres.sh scripts/restore-postgres.sh scripts/check-production-smoke.sh
+rg -F 'SHARELY_ENV' docs/operations/RUNBOOK.md >/dev/null
+rg -F 'SHARELY_METRICS_TOKEN' docs/operations/RUNBOOK.md >/dev/null
+bash -n scripts/backup-postgres.sh scripts/restore-postgres.sh scripts/check-production-smoke.sh \
+  scripts/generate-production-secrets.sh
 
 echo "Post-launch operations package structure passed"

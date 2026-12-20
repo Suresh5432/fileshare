@@ -47,6 +47,24 @@ async fn main() -> Result<()> {
     if !arguments.is_empty() {
         return admin(&arguments).await;
     }
+    let (environment, findings) = sharely_server::production::check(|name| env::var(name).ok());
+    for warning in &findings.warnings {
+        tracing::warn!("{warning}");
+    }
+    if !findings.errors.is_empty() {
+        for error in &findings.errors {
+            tracing::error!("{error}");
+        }
+        bail!(
+            "refusing to start: {} configuration error(s){}",
+            findings.errors.len(),
+            if environment == sharely_server::production::Environment::Production {
+                " (SHARELY_ENV=production)"
+            } else {
+                ""
+            }
+        );
+    }
     let config = Config::from_env()?;
     let pool = PgPoolOptions::new()
         .max_connections(10)
@@ -125,11 +143,6 @@ async fn main() -> Result<()> {
         .with_context(|| format!("bind to {}", config.listen))?;
     tracing::info!(address = %config.listen, "Sharely server listening");
     let payments = PaymentConfig::from_env();
-    if payments.sandbox {
-        tracing::warn!(
-            "SHARELY_PAYMENTS_SANDBOX=1: unverified purchases and store webhooks are accepted; never use this in production"
-        );
-    }
     if payments.checkout_webhook_secret.is_none() {
         tracing::warn!(
             "SHARELY_CHECKOUT_WEBHOOK_SECRET is unset or shorter than 32 bytes; checkout webhooks will be refused"
@@ -139,16 +152,19 @@ async fn main() -> Result<()> {
         .with_blob_store(blob_store)
         .with_payments(payments)
         .with_url_key(mailbox::url_key_from_env());
-    match RateLimits::from_env() {
-        Some(limits) => {
-            tracing::info!(
-                trust_proxy = limits.trust_forwarded_for,
-                shared = limits.shared,
-                "per-client rate limits are on"
-            );
-            state = state.with_rate_limits(limits);
-        }
-        None => tracing::warn!("SHARELY_RATE_LIMITS=off: requests are not rate limited"),
+    if let Ok(token) = env::var("SHARELY_METRICS_TOKEN")
+        && !token.is_empty()
+    {
+        state = state.with_metrics_token(token);
+    }
+    // SHARELY_RATE_LIMITS=off is reported by the configuration check.
+    if let Some(limits) = RateLimits::from_env() {
+        tracing::info!(
+            trust_proxy = limits.trust_forwarded_for,
+            shared = limits.shared,
+            "per-client rate limits are on"
+        );
+        state = state.with_rate_limits(limits);
     }
     let web_link_dir = env::var("SHARELY_WEB_LINK_DIR")
         .map(std::path::PathBuf::from)
