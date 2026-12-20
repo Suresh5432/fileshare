@@ -25,4 +25,11 @@ class AndroidBackgroundUploader(context: Context) : BackgroundUploader {
             .build()
         workManager.enqueueUniqueWork("sharely-mailbox-$id-$chunkIndex", ExistingWorkPolicy.REPLACE, request)
     }
+
+    fun cancel(shareId: ByteArray, chunkCount: UInt) {
+        val id = shareId.toHex()
+        repeat(chunkCount.toInt()) { index ->
+            workManager.cancelUniqueWork("sharely-mailbox-$id-$index")
+        }
+    }
 }

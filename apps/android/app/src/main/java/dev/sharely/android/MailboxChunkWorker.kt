@@ -17,6 +17,15 @@ class MailboxChunkWorker(context: Context, params: WorkerParameters) : Coroutine
         val url = inputData.getString(KEY_URL) ?: return Result.failure()
         if (chunkIndex < 0) return Result.failure()
 
+        val client = try {
+            Sharely.get(applicationContext).client
+        } catch (_: Exception) {
+            return Result.retry()
+        }
+        if (runCatching { client.backgroundSends().none { it.shareId.contentEquals(shareId) } }.getOrDefault(false)) {
+            return Result.success()
+        }
+
         val status = try {
             val file = File(path)
             if (!file.isFile) return Result.failure()
@@ -40,7 +49,7 @@ class MailboxChunkWorker(context: Context, params: WorkerParameters) : Coroutine
 
         return try {
             io {
-                Sharely.get(applicationContext).client.backgroundUploadFinished(
+                client.backgroundUploadFinished(
                     shareId,
                     chunkIndex.toUInt(),
                     status.toUShort(),
@@ -48,7 +57,9 @@ class MailboxChunkWorker(context: Context, params: WorkerParameters) : Coroutine
             }
             Result.success()
         } catch (_: SharelyException) {
-            Result.retry()
+            if (runCatching { client.backgroundSends().none { it.shareId.contentEquals(shareId) } }.getOrDefault(false)) {
+                Result.success()
+            } else Result.retry()
         } catch (_: Exception) {
             Result.retry()
         }

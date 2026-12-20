@@ -68,6 +68,10 @@ class Sharely private constructor(private val context: Context) {
         serverUrl = url.trim()
     }
 
+    fun cancelBackgroundWork(shareId: ByteArray, chunkCount: UInt) {
+        AndroidBackgroundUploader(context).cancel(shareId, chunkCount)
+    }
+
     /**
      * Erase this device's Sharely data and keys so the app starts as a new device.
      * Only for when the keys cannot be unlocked: nothing here can be recovered.
