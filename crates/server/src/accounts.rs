@@ -511,12 +511,27 @@ pub async fn delete_account(
         return Err(refused());
     }
 
+    erase_account(&mut transaction, &user)
+        .await
+        .map_err(database_error)?;
+    transaction.commit().await.map_err(database_error)?;
+    tracing::info!("an account was deleted at its owner's request");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Delete everything the server holds for an account, inside `transaction`.
+/// Returns whether the account existed. Used by the signed deletion above and by
+/// the operator's `delete-account` command for verified web requests.
+pub async fn erase_account(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    user: &[u8; 32],
+) -> Result<bool, sqlx::Error> {
+    let user_id = hex(user);
     let devices: Vec<Vec<u8>> =
         sqlx::query_scalar("SELECT device_id FROM devices WHERE user_id = $1")
             .bind(user.as_slice())
-            .fetch_all(&mut *transaction)
-            .await
-            .map_err(database_error)?;
+            .fetch_all(&mut **transaction)
+            .await?;
     let device_hex: Vec<String> = devices.iter().map(|id| hex(id)).collect();
     let statements: [(&str, Binding); 11] = [
         // Shares others sent only to this account's devices: nobody can fetch them now.
@@ -569,6 +584,7 @@ pub async fn delete_account(
         // synced documents cascade from the account.
         ("DELETE FROM accounts WHERE user_id = $1", Binding::User),
     ];
+    let mut last = 0;
     for (statement, binding) in statements {
         let query = sqlx::query(statement);
         let query = match binding {
@@ -577,14 +593,10 @@ pub async fn delete_account(
             Binding::Devices => query.bind(&devices),
             Binding::DevicesHex => query.bind(&device_hex),
         };
-        query
-            .execute(&mut *transaction)
-            .await
-            .map_err(database_error)?;
+        last = query.execute(&mut **transaction).await?.rows_affected();
     }
-    transaction.commit().await.map_err(database_error)?;
-    tracing::info!("an account was deleted at its owner's request");
-    Ok(StatusCode::NO_CONTENT)
+    // The last statement deletes the account row itself.
+    Ok(last > 0)
 }
 
 enum Binding {

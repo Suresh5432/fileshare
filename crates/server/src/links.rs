@@ -415,6 +415,7 @@ const ASSETS: &[(&str, &str)] = &[
     ("link.js", "text/javascript; charset=utf-8"),
     ("sharely-link-core.js", "text/javascript; charset=utf-8"),
     ("link.css", "text/css; charset=utf-8"),
+    ("delete.js", "text/javascript; charset=utf-8"),
     ("sharely_link.wasm", "application/wasm"),
 ];
 
@@ -422,7 +423,7 @@ const PAGE_CSP: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'
      style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; \
      form-action 'none'; frame-ancestors 'none'";
 
-fn hardened(builder: axum::http::response::Builder) -> axum::http::response::Builder {
+pub(crate) fn hardened(builder: axum::http::response::Builder) -> axum::http::response::Builder {
     builder
         .header(
             header::CONTENT_SECURITY_POLICY,
@@ -434,7 +435,7 @@ fn hardened(builder: axum::http::response::Builder) -> axum::http::response::Bui
         .header(header::CACHE_CONTROL, "no-store")
 }
 
-async fn read_asset(state: &AppState, file: &str) -> ApiResult<Vec<u8>> {
+pub(crate) async fn read_asset(state: &AppState, file: &str) -> ApiResult<Vec<u8>> {
     let dir = state.web_link_dir.as_ref().ok_or_else(|| {
         error(
             StatusCode::SERVICE_UNAVAILABLE,

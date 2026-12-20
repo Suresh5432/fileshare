@@ -12,6 +12,13 @@ The page at `/l/<link_id>` downloads and decrypts a share link in the browser.
 - **Hardened page.** Served with a strict Content-Security-Policy (`'self'` only,
   no inline script), `no-referrer`, and `no-store`.
 
+## Account deletion page
+
+`public/delete.html` and `delete.js` are served at `/account/delete`, the account
+deletion URL for Google Play: how to delete in the app, what is deleted, and a request
+form for people without the app (`POST /v1/deletion-requests`). Support handles the
+requests (`docs/operations/RUNBOOK.md`). It uses `link.css` and the same headers.
+
 ## Files
 
 - `public/index.html`, `link.css`: the page.

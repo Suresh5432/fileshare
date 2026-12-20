@@ -168,9 +168,11 @@ free-only removes this whole section from the critical path.
 - [x] Account deletion: `POST /v1/accounts/{user_id}/delete`, confirmed by the
       device's signature over a fresh challenge, removes everything the server holds
       for the account. "Delete account" is in the Android and iOS Account tabs.
-- [ ] Account deletion from the web, which Google Play also requires for users who no
-      longer have the app: a page at the published deletion URL that signs in with a
-      device, or a support process that verifies the request.
+- [x] Account deletion from the web, which Google Play also requires for users who no
+      longer have the app: `/account/delete` explains deletion in the app and takes a
+      request (contact address and account details) that support verifies and carries
+      out with `sharely-server delete-account` (runbook "Account deletion requests").
+      Closed requests are deleted after 30 days.
 - [x] Other devices of a deleted account, and a device another one removed, leave
       the account locally and say why: `account_status()` in the facade, shown in
       the Android and iOS Account tabs. A removal counts only if another device
@@ -205,7 +207,8 @@ free-only removes this whole section from the critical path.
 - [ ] Deployed server, managed Postgres and object storage.
 - [ ] Backups, monitoring and alerts wired to `docs/operations/`; publish the backup
       retention period, since backups keep deleted accounts until they expire.
-- [ ] Published privacy-policy, support and account-deletion URLs.
+- [ ] Published privacy-policy, support and account-deletion URLs (the deletion page is
+      served at `https://<server>/account/delete`).
 
 ### 1.7 External gates
 
