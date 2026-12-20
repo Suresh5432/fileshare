@@ -48,7 +48,7 @@ enforcement before release.
 | Area | Done | Open |
 |---|---|---|
 | 1. Shared work | 32 | 14 |
-| 2. Android | 10 | 17 |
+| 2. Android | 11 | 17 |
 | 3. iOS (optional) | 0 | 9 |
 | 4. Web (option A / B) | 0 | 3 / 5 |
 | 5. macOS and Windows | 1 | 14 |
@@ -295,7 +295,10 @@ the environment. Commit them to tick these off.
       to the recipients (ADR 0010), received files are saved under it, and "Save"
       offers it with its type. Needs crypto review of the sealed manifest.
 - [ ] Share-sheet target (`ACTION_SEND`) so other apps can send to Sharely.
-- [ ] Transfer history, settings and onboarding screens.
+- [x] Transfer history: a History tab lists what this device sent and received
+      (route, other end, size, when, and why a transfer failed), newest first, kept
+      only on the device (last 500); received files can be saved again from it.
+- [ ] Settings and onboarding screens.
 - [ ] Clipboard, notes and folders sync only while their tab is open; background sync
       needs push notifications (FCM, section 1.5) and a worker.
 - [ ] Syncing a real directory on disk (watching it and sending changed files); the
@@ -322,8 +325,8 @@ The SwiftUI app mirrors the Android tabs and builds for the simulator in CI.
 
 - [ ] Background transfers (a background `URLSession`) and progress display.
 - [ ] Share extension, so other apps can send to Sharely.
-- [ ] Cancel and retry, transfer history, settings and onboarding. (Original file
-      names are done, as on Android.)
+- [ ] Cancel and retry, settings and onboarding. (Original file names and transfer
+      history are done, as on Android.)
 - [ ] APNs push for background clipboard, notes and folder sync.
 - [ ] The "start over" screen (section 1.3).
 - [ ] StoreKit purchases, unless launching free-only.

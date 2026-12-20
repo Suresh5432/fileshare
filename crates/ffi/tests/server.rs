@@ -581,6 +581,112 @@ fn usage_counts_what_the_server_keeps_and_explains_a_full_allowance() {
     let _ = std::fs::remove_dir_all(directory);
 }
 
+#[test]
+fn transfers_are_kept_in_each_devices_history() {
+    use sharely_ffi::{TransferDirection, TransferRoute};
+    let Some((_runtime, url)) = start_server() else {
+        return;
+    };
+    let alice = registered("alice-history", &url);
+    let bob = registered("bob-history", &url);
+    let bob_contact = add_as_contact(&alice, &bob, "Bob");
+    add_as_contact(&bob, &alice, "Alice");
+    assert!(alice.transfer_history(10).unwrap().is_empty());
+
+    let directory =
+        std::env::temp_dir().join(format!("sharely-ffi-history-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).unwrap();
+    let source = directory.join("minutes.txt");
+    std::fs::write(&source, b"we agreed on everything").unwrap();
+    let file = source.to_string_lossy().into_owned();
+
+    let sent = alice
+        .send_to_contact_via_mailbox(file.clone(), 65_536, bob_contact)
+        .unwrap();
+    let received = bob
+        .receive_from_mailbox(
+            sent.share_id.clone(),
+            directory.join("bob").to_string_lossy().into_owned(),
+        )
+        .unwrap();
+
+    let history = alice.transfer_history(10).unwrap();
+    assert_eq!(history.len(), 1);
+    let entry = &history[0];
+    assert_eq!(
+        (entry.direction, entry.route, entry.succeeded),
+        (TransferDirection::Sent, TransferRoute::Mailbox, true)
+    );
+    assert_eq!(entry.file_name, "minutes.txt");
+    assert_eq!(entry.size_bytes, 23);
+    assert_eq!(entry.peer_name.as_deref(), Some("Bob"));
+    assert_eq!(entry.share_id, sent.share_id);
+    assert_eq!(entry.path, None, "a sent copy is not kept");
+
+    let history = bob.transfer_history(10).unwrap();
+    let entry = &history[0];
+    assert_eq!(
+        (entry.direction, entry.route, entry.succeeded),
+        (TransferDirection::Received, TransferRoute::Mailbox, true)
+    );
+    assert_eq!(entry.file_name, "minutes.txt");
+    assert_eq!(entry.size_bytes, 23);
+    assert_eq!(entry.peer_name.as_deref(), Some("Alice"));
+    assert_eq!(entry.peer_device_id, alice.device_info().device_id);
+    assert_eq!(entry.path.as_deref(), Some(received.path.as_str()));
+    assert!(entry.at_unix > 1_700_000_000);
+
+    // A failure is kept too, with why.
+    assert!(
+        bob.receive_from_mailbox(vec![9; 16], directory.to_string_lossy().into_owned())
+            .is_err()
+    );
+    let failed = &bob.transfer_history(10).unwrap()[0];
+    assert!(!failed.succeeded);
+    assert_eq!(failed.share_id, vec![9; 16]);
+    assert!(
+        failed
+            .error
+            .as_deref()
+            .is_some_and(|error| !error.is_empty())
+    );
+
+    // Links: made by Alice, opened by Bob.
+    let work = directory.join("work").to_string_lossy().into_owned();
+    let link = alice
+        .create_share_link(file, 65_536, None, None, work)
+        .unwrap();
+    let opened = bob
+        .open_share_link(
+            link.url.unwrap(),
+            directory.join("opened").to_string_lossy().into_owned(),
+        )
+        .unwrap();
+    let made = &alice.transfer_history(10).unwrap()[0];
+    assert_eq!(
+        (made.direction, made.route, made.share_id.clone()),
+        (TransferDirection::Sent, TransferRoute::Link, link.link_id)
+    );
+    let fetched = &bob.transfer_history(10).unwrap()[0];
+    assert_eq!(
+        (fetched.direction, fetched.route),
+        (TransferDirection::Received, TransferRoute::Link)
+    );
+    assert_eq!(fetched.path.as_deref(), Some(opened.path.as_str()));
+
+    // Forgetting entries leaves the files alone.
+    assert_eq!(bob.transfer_history(10).unwrap().len(), 3);
+    assert!(bob.delete_transfer(fetched.id).unwrap());
+    assert_eq!(bob.transfer_history(10).unwrap().len(), 2);
+    bob.clear_transfer_history().unwrap();
+    assert!(bob.transfer_history(10).unwrap().is_empty());
+    assert!(std::path::Path::new(&received.path).is_file());
+    assert_eq!(alice.transfer_history(10).unwrap().len(), 2);
+    drop((alice, bob));
+    let _ = std::fs::remove_dir_all(directory);
+}
+
 fn pair(approver: &SharelyClient, joiner: &SharelyClient) {
     let user_id = approver.own_account().unwrap().unwrap().user_id;
     let request = joiner.join_request(user_id.clone()).unwrap();
@@ -1748,6 +1854,27 @@ fn a_file_crosses_the_internet_to_an_own_device_and_a_contact() {
     let saved = inbox.join(source.file_name().unwrap());
     assert_eq!(received.path, saved.to_string_lossy());
     assert_eq!(std::fs::read(&saved).unwrap(), body);
+    // Both ends keep it in their history.
+    let kept = &phone.transfer_history(1).unwrap()[0];
+    assert_eq!(
+        (kept.direction, kept.route, kept.succeeded),
+        (
+            sharely_ffi::TransferDirection::Sent,
+            sharely_ffi::TransferRoute::Internet,
+            true
+        )
+    );
+    assert_eq!(kept.size_bytes, body.len() as u64);
+    assert_eq!(kept.peer_device_id, laptop.device_info().device_id);
+    let kept = &laptop.transfer_history(1).unwrap()[0];
+    assert_eq!(
+        (kept.direction, kept.route),
+        (
+            sharely_ffi::TransferDirection::Received,
+            sharely_ffi::TransferRoute::Internet
+        )
+    );
+    assert_eq!(kept.path.as_deref(), Some(received.path.as_str()));
     // The receiver withdrew its presence once done.
     assert_eq!(
         phone

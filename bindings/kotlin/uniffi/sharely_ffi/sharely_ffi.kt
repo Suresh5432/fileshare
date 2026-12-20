@@ -993,6 +993,12 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_withdraw_presence(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_clear_transfer_history(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_delete_transfer(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_transfer_history(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_over_internet(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_over_internet(
@@ -1256,6 +1262,12 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_withdraw_presence(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_clear_transfer_history(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_delete_transfer(`ptr`: Long,`id`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_transfer_history(`ptr`: Long,`limit`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_receive_file_over_internet(`ptr`: Long,`outputDirectory`: RustBuffer.ByValue,`timeoutSeconds`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_file_over_internet(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`deviceId`: RustBuffer.ByValue,`timeoutSeconds`: Int,uniffi_out_err: Pointer, 
@@ -1698,6 +1710,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_withdraw_presence() and 0xFFFF) != 63263) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_clear_transfer_history() and 0xFFFF) != 41528) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_delete_transfer() and 0xFFFF) != 11781) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_transfer_history() and 0xFFFF) != 62671) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_over_internet() and 0xFFFF) != 50819) {
@@ -3542,6 +3563,22 @@ public interface SharelyClientInterface {
      * to the background.
      */
     fun `withdrawPresence`()
+    
+    /**
+     * Forget every transfer; files are untouched.
+     */
+    fun `clearTransferHistory`()
+    
+    /**
+     * Forget one transfer; the file itself is untouched.
+     */
+    fun `deleteTransfer`(`id`: kotlin.Long): kotlin.Boolean
+    
+    /**
+     * This device's transfers, newest first, at most `limit`. The history keeps
+     * the last 500.
+     */
+    fun `transferHistory`(`limit`: kotlin.UInt): List<TransferRecord>
     
     /**
      * Wait up to `timeout_seconds` (1 to 600) for one share over the internet
@@ -5631,6 +5668,59 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
 
     
     /**
+     * Forget every transfer; files are untouched.
+     */
+    @Throws(SharelyException::class)override fun `clearTransferHistory`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_clear_transfer_history(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Forget one transfer; the file itself is untouched.
+     */
+    @Throws(SharelyException::class)override fun `deleteTransfer`(`id`: kotlin.Long): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_delete_transfer(
+        it,
+        
+        FfiConverterLong.lower(`id`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * This device's transfers, newest first, at most `limit`. The history keeps
+     * the last 500.
+     */
+    @Throws(SharelyException::class)override fun `transferHistory`(`limit`: kotlin.UInt): List<TransferRecord> {
+            return FfiConverterSequenceTypeTransferRecord.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_transfer_history(
+        it,
+        
+        FfiConverterUInt.lower(`limit`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Wait up to `timeout_seconds` (1 to 600) for one share over the internet
      * from another device of this account or a contact's device, and save it in
      * `output_directory`. Call it when `receive_signals` returns a signal of kind
@@ -7448,6 +7538,109 @@ public object FfiConverterTypeSyncOpUpload: FfiConverterRustBuffer<SyncOpUpload>
 
 
 
+data class TransferRecord (
+    var `id`: kotlin.Long
+    , 
+    var `direction`: TransferDirection
+    , 
+    var `route`: TransferRoute
+    , 
+    /**
+     * Empty if a receive failed before the file's name was known.
+     */
+    var `fileName`: kotlin.String
+    , 
+    var `sizeBytes`: kotlin.ULong
+    , 
+    /**
+     * The contact, group or device on the other end, when known.
+     */
+    var `peerName`: kotlin.String?
+    , 
+    var `peerDeviceId`: kotlin.ByteArray
+    , 
+    var `shareId`: kotlin.ByteArray
+    , 
+    /**
+     * Where a received file was saved. It may since have been moved or deleted.
+     */
+    var `path`: kotlin.String?
+    , 
+    var `succeeded`: kotlin.Boolean
+    , 
+    /**
+     * Why it failed.
+     */
+    var `error`: kotlin.String?
+    , 
+    /**
+     * When it finished, in Unix seconds.
+     */
+    var `atUnix`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTransferRecord: FfiConverterRustBuffer<TransferRecord> {
+    override fun read(buf: ByteBuffer): TransferRecord {
+        return TransferRecord(
+            FfiConverterLong.read(buf),
+            FfiConverterTypeTransferDirection.read(buf),
+            FfiConverterTypeTransferRoute.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TransferRecord) = (
+            FfiConverterLong.allocationSize(value.`id`) +
+            FfiConverterTypeTransferDirection.allocationSize(value.`direction`) +
+            FfiConverterTypeTransferRoute.allocationSize(value.`route`) +
+            FfiConverterString.allocationSize(value.`fileName`) +
+            FfiConverterULong.allocationSize(value.`sizeBytes`) +
+            FfiConverterOptionalString.allocationSize(value.`peerName`) +
+            FfiConverterByteArray.allocationSize(value.`peerDeviceId`) +
+            FfiConverterByteArray.allocationSize(value.`shareId`) +
+            FfiConverterOptionalString.allocationSize(value.`path`) +
+            FfiConverterBoolean.allocationSize(value.`succeeded`) +
+            FfiConverterOptionalString.allocationSize(value.`error`) +
+            FfiConverterLong.allocationSize(value.`atUnix`)
+    )
+
+    override fun write(value: TransferRecord, buf: ByteBuffer) {
+            FfiConverterLong.write(value.`id`, buf)
+            FfiConverterTypeTransferDirection.write(value.`direction`, buf)
+            FfiConverterTypeTransferRoute.write(value.`route`, buf)
+            FfiConverterString.write(value.`fileName`, buf)
+            FfiConverterULong.write(value.`sizeBytes`, buf)
+            FfiConverterOptionalString.write(value.`peerName`, buf)
+            FfiConverterByteArray.write(value.`peerDeviceId`, buf)
+            FfiConverterByteArray.write(value.`shareId`, buf)
+            FfiConverterOptionalString.write(value.`path`, buf)
+            FfiConverterBoolean.write(value.`succeeded`, buf)
+            FfiConverterOptionalString.write(value.`error`, buf)
+            FfiConverterLong.write(value.`atUnix`, buf)
+    }
+}
+
+
+
 data class UsageInfo (
     var `planId`: kotlin.String
     , 
@@ -8021,6 +8214,88 @@ public object FfiConverterTypeSyncOpResult : FfiConverterRustBuffer<SyncOpResult
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+
+enum class TransferDirection {
+    
+    SENT,
+    RECEIVED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTransferDirection: FfiConverterRustBuffer<TransferDirection> {
+    override fun read(buf: ByteBuffer) = try {
+        TransferDirection.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: TransferDirection) = 4UL
+
+    override fun write(value: TransferDirection, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class TransferRoute {
+    
+    /**
+     * Directly over the local network.
+     */
+    NEARBY,
+    /**
+     * Directly over the internet.
+     */
+    INTERNET,
+    /**
+     * Through the server mailbox.
+     */
+    MAILBOX,
+    /**
+     * A share link.
+     */
+    LINK;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTransferRoute: FfiConverterRustBuffer<TransferRoute> {
+    override fun read(buf: ByteBuffer) = try {
+        TransferRoute.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: TransferRoute) = 4UL
+
+    override fun write(value: TransferRoute, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
     }
 }
 
@@ -8782,6 +9057,34 @@ public object FfiConverterSequenceTypeSyncOpUpload: FfiConverterRustBuffer<List<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeSyncOpUpload.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeTransferRecord: FfiConverterRustBuffer<List<TransferRecord>> {
+    override fun read(buf: ByteBuffer): List<TransferRecord> {
+        val len = buf.getInt()
+        return List<TransferRecord>(len) {
+            FfiConverterTypeTransferRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<TransferRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeTransferRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<TransferRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeTransferRecord.write(it, buf)
         }
     }
 }

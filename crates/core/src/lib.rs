@@ -9,7 +9,9 @@ use std::collections::{HashMap, HashSet};
 use std::fs::OpenOptions;
 use std::io::{Seek, SeekFrom, Write};
 use std::path::Path;
-pub use store::{Contact, ContactDevice, ContactId, OutboxState, RecipientStatus, Verification};
+pub use store::{
+    Contact, ContactDevice, ContactId, OutboxState, RecipientStatus, TransferEntry, Verification,
+};
 use store::{OutboxEvent, Store};
 use transport::AsyncConnection;
 use zeroize::Zeroizing;
@@ -122,6 +124,24 @@ impl ShareEngine {
         };
         self.store.save_recipient_group(&group)?;
         Ok(group)
+    }
+
+    /// Add a finished or failed transfer to this device's history.
+    pub fn record_transfer(&self, entry: &TransferEntry) -> Result<i64> {
+        self.store.record_transfer(entry)
+    }
+
+    /// This device's transfers, newest first.
+    pub fn transfer_history(&self, limit: u32) -> Result<Vec<TransferEntry>> {
+        self.store.transfer_history(limit)
+    }
+
+    pub fn delete_transfer(&self, id: i64) -> Result<bool> {
+        self.store.delete_transfer(id)
+    }
+
+    pub fn clear_transfer_history(&self) -> Result<()> {
+        self.store.clear_transfer_history()
     }
 
     pub fn list_recipient_groups(&self) -> Result<Vec<RecipientGroup>> {
