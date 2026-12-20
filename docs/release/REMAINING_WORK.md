@@ -299,6 +299,8 @@ release version values still need to be chosen.
 - [x] Move Android screen operations behind view models and repositories. Settings,
       Notes, History, Links, Clipboard, Folders, People, Inbox, Nearby and Account now
       use this pattern; Android UI screens no longer call the FFI client directly.
+- [x] Add R8 keep rules for generated UniFFI bindings and JNA. Verify the minified
+      release APK on a device before closing the release checklist item.
 
 ### Features
 
