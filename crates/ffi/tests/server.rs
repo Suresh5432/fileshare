@@ -790,19 +790,22 @@ fn a_folder_file_reaches_the_other_devices_and_can_be_resent() {
         )
         .unwrap();
     assert_eq!(added.size, bytes.len() as u64);
-    assert!(added.share_id.is_some());
+    // The body is kept on the server, not sent through the mailbox.
+    assert!(added.kept_on_server);
+    assert_eq!(added.share_id, None);
+    let storage = phone.kept_storage().unwrap();
+    assert_eq!(storage.files, 1);
+    assert!(storage.used_bytes > bytes.len() as u64);
+    assert_eq!(storage.quota_bytes, 1024 * 1024 * 1024);
     phone.sync_documents(0).unwrap();
 
-    // The laptop gets the entry by document sync and the body from the mailbox,
-    // which it does not list as an ordinary inbox share.
+    // The laptop gets the entry by document sync and the body from the server.
     laptop.sync_documents(0).unwrap();
     assert_eq!(
         laptop.folder_files(folder.clone()).unwrap(),
         vec![added.clone()]
     );
-    let inbox = laptop.mailbox_inbox().unwrap();
-    assert_eq!(inbox.len(), 1);
-    assert_eq!(inbox[0].folder_title.as_deref(), Some("Photos"));
+    assert!(laptop.mailbox_inbox().unwrap().is_empty());
     let fetched = laptop
         .fetch_folder_file(folder.clone(), "2026/holiday.jpg".into(), bodies("laptop"))
         .unwrap();
@@ -824,20 +827,29 @@ fn a_folder_file_reaches_the_other_devices_and_can_be_resent() {
         .unwrap(),
         bytes
     );
+    // Replacing the entry with the same content keeps the kept body.
+    let mut same = added.clone();
+    same.modified += 1;
+    same.kept_on_server = false;
+    laptop.put_folder_files(folder.clone(), vec![same]).unwrap();
+    assert!(laptop.folder_files(folder.clone()).unwrap()[0].kept_on_server);
+    assert_eq!(laptop.kept_storage().unwrap().files, 1);
 
-    // A tablet that joins later cannot fetch it until a device resends it.
+    // A tablet that joins later fetches it from the server too.
     let tablet = SharelyClient::new(database("tablet-folder")).unwrap();
     tablet.connect_server(url.clone()).unwrap();
     pair(&phone, &tablet);
     laptop.refresh_account().unwrap();
+    laptop.sync_documents(0).unwrap();
     phone.sync_documents(0).unwrap();
     tablet.sync_documents(0).unwrap();
     assert_eq!(tablet.folder_files(folder.clone()).unwrap().len(), 1);
-    assert!(
-        tablet
-            .fetch_folder_file(folder.clone(), "2026/holiday.jpg".into(), bodies("tablet"))
-            .is_err()
-    );
+    let fetched = tablet
+        .fetch_folder_file(folder.clone(), "2026/holiday.jpg".into(), bodies("tablet"))
+        .unwrap();
+    assert_eq!(std::fs::read(fetched).unwrap(), bytes);
+
+    // A resend keeps a new copy and deletes the old one.
     let resent = laptop
         .resend_folder_file(
             folder.clone(),
@@ -846,16 +858,18 @@ fn a_folder_file_reaches_the_other_devices_and_can_be_resent() {
             65_536,
         )
         .unwrap();
-    assert_ne!(resent.share_id, added.share_id);
+    assert!(resent.kept_on_server);
+    assert_eq!(laptop.kept_storage().unwrap().files, 1);
     laptop.sync_documents(0).unwrap();
     tablet.sync_documents(0).unwrap();
+    std::fs::remove_dir_all(bodies("tablet")).unwrap();
     let fetched = tablet
         .fetch_folder_file(folder.clone(), "2026/holiday.jpg".into(), bodies("tablet"))
         .unwrap();
     assert_eq!(std::fs::read(fetched).unwrap(), bytes);
 
-    // Removing it reaches the others. (The phone first picks up the resend: a
-    // removal made at the same time as an edit loses to the edit.)
+    // Removing it reaches the others and frees its storage. (The phone first picks
+    // up the resend: a removal made at the same time as an edit loses to the edit.)
     phone.sync_documents(0).unwrap();
     assert_eq!(
         phone
@@ -863,9 +877,111 @@ fn a_folder_file_reaches_the_other_devices_and_can_be_resent() {
             .unwrap(),
         1
     );
+    assert_eq!(phone.kept_storage().unwrap().files, 0);
     phone.sync_documents(0).unwrap();
     laptop.sync_documents(0).unwrap();
-    assert!(laptop.folder_files(folder).unwrap().is_empty());
+    assert!(laptop.folder_files(folder.clone()).unwrap().is_empty());
+
+    // A file kept by a device whose folder edit has not arrived yet survives a
+    // prune with the usual grace period; one no folder lists is pruned.
+    phone
+        .add_folder_file(
+            folder.clone(),
+            source.to_string_lossy().into_owned(),
+            "unsynced.jpg".into(),
+            bodies("phone"),
+            65_536,
+        )
+        .unwrap();
+    assert_eq!(laptop.prune_kept_files(600).unwrap(), 0);
+    assert_eq!(laptop.prune_kept_files(0).unwrap(), 1);
+    assert_eq!(phone.kept_storage().unwrap().files, 0);
+
+    // Deleting a folder deletes its kept bodies.
+    phone
+        .resend_folder_file(
+            folder.clone(),
+            "unsynced.jpg".into(),
+            bodies("phone"),
+            65_536,
+        )
+        .unwrap();
+    assert_eq!(phone.kept_storage().unwrap().files, 1);
+    phone.delete_document(folder).unwrap();
+    assert_eq!(phone.kept_storage().unwrap().files, 0);
+}
+
+#[test]
+fn a_full_kept_storage_falls_back_to_the_mailbox() {
+    let Ok(database_url) = std::env::var("TEST_DATABASE_URL") else {
+        return;
+    };
+    let Some((runtime, url)) = start_server() else {
+        return;
+    };
+    let phone = registered("phone-full", &url);
+    let laptop = SharelyClient::new(database("laptop-full")).unwrap();
+    laptop.connect_server(url.clone()).unwrap();
+    pair(&phone, &laptop);
+    let user_hex: String = phone
+        .own_account()
+        .unwrap()
+        .unwrap()
+        .user_id
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    // A plan that keeps at most 1000 bytes.
+    runtime.block_on(async {
+        let pool = PgPoolOptions::new()
+            .max_connections(1)
+            .connect(&database_url)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO billing_plans (id, limits_json, active)
+             VALUES ('tiny-kept', '{\"kept_files_quota_bytes\":1000}'::jsonb, TRUE)
+             ON CONFLICT (id) DO NOTHING",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO billing_entitlements (user_id, plan_id) VALUES ($1, 'tiny-kept')")
+            .bind(&user_hex)
+            .execute(&pool)
+            .await
+            .unwrap();
+    });
+
+    let directory = std::env::temp_dir().join(format!("sharely-ffi-full-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).unwrap();
+    let source = directory.join("big.bin");
+    let bytes = vec![7u8; 5000];
+    std::fs::write(&source, &bytes).unwrap();
+    let folder = phone.create_folder("Full".into()).unwrap();
+    let added = phone
+        .add_folder_file(
+            folder.clone(),
+            source.to_string_lossy().into_owned(),
+            "big.bin".into(),
+            directory.join("phone").to_string_lossy().into_owned(),
+            4096,
+        )
+        .unwrap();
+    assert!(!added.kept_on_server);
+    assert!(added.share_id.is_some());
+    assert_eq!(phone.kept_storage().unwrap().quota_bytes, 1000);
+    phone.sync_documents(0).unwrap();
+    laptop.sync_documents(0).unwrap();
+    let fetched = laptop
+        .fetch_folder_file(
+            folder,
+            "big.bin".into(),
+            directory.join("laptop").to_string_lossy().into_owned(),
+        )
+        .unwrap();
+    assert_eq!(std::fs::read(fetched).unwrap(), bytes);
 }
 
 #[test]

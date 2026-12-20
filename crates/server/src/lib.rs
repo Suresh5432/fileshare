@@ -10,6 +10,7 @@ use axum::{
 pub mod accounts;
 pub mod clipboard;
 pub mod documents;
+pub mod files;
 pub mod links;
 pub mod mailbox;
 pub mod payments;
@@ -211,6 +212,18 @@ pub fn router(state: AppState) -> Router {
                 .layer(chunk_body_limit()),
         )
         .route("/v1/mailbox/inbox", get(mailbox::inbox))
+        .route("/v1/files", get(files::list_files))
+        .route(
+            "/v1/files/{file_id}",
+            put(files::create_file).delete(files::delete_file),
+        )
+        .route(
+            "/v1/files/{file_id}/chunks/{chunk_index}",
+            put(files::upload_chunk)
+                .get(files::download_chunk)
+                .layer(chunk_body_limit()),
+        )
+        .route("/v1/files/{file_id}/complete", post(files::complete_file))
         .route(
             "/v1/clipboard",
             post(clipboard::post_item)
@@ -397,6 +410,7 @@ pub(crate) struct MailboxLimits {
     pub link_share_bytes: u64,
     /// `None` means unlimited.
     pub active_share_links: Option<u32>,
+    pub kept_files_quota_bytes: u64,
 }
 
 pub(crate) async fn mailbox_limits_for_owner(
@@ -454,6 +468,10 @@ pub(crate) async fn mailbox_limits_for_owner(
             ),
             None => Some(3),
         },
+        kept_files_quota_bytes: limits
+            .get("kept_files_quota_bytes")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(1024 * 1024 * 1024),
     })
 }
 
