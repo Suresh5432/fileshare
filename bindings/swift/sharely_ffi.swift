@@ -1236,13 +1236,25 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      */
     func backgroundUploadFinished(shareId: Data, chunkIndex: UInt32, httpStatus: UInt16) throws  -> BackgroundSendInfo
     
-    func cacheEntitlement(accountId: String, entitlement: EntitlementInfo) throws 
+    /**
+     * The card billing portal (Stripe), where someone who paid by card
+     * changes their card or cancels. Store subscriptions are managed in the
+     * store's own settings.
+     */
+    func billingPortalUrl() throws  -> String
     
     /**
      * Stop a background send: withdraw the share from the server and delete the
      * staged files. Uploads still queued fail with 404; ignore their reports.
      */
     func cancelBackgroundSend(shareId: Data) throws 
+    
+    /**
+     * A card checkout page (Stripe) for the paid plan, for desktop and the
+     * web. Open it in the browser, then call `fetch_entitlement` when the user
+     * comes back. Mobile apps buy through their store instead.
+     */
+    func checkoutUrl() throws  -> String
     
     /**
      * Remove the account's clipboard item from the server, for example when the
@@ -1483,6 +1495,16 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func publishPresence(relayUrl: String?, endpoints: [String], ttlSeconds: UInt32) throws 
     
     /**
+     * What this server sells and how: whether card checkout is available
+     * (`checkout_url`), and for Google Play and the App Store the product ids
+     * and the account token to buy with. Pass `play.account_token` to Play
+     * Billing as the obfuscated account id, and `storekit.account_token` to
+     * StoreKit as the `appAccountToken` (it is a UUID); the server refuses
+     * purchases made without them.
+     */
+    func purchaseOptions() throws  -> PurchaseOptionsInfo
+    
+    /**
      * Add or replace files in a synced folder, as one edit.
      */
     func putFolderFiles(docId: Data, files: [FolderFile]) throws 
@@ -1717,6 +1739,16 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * count Unicode scalar values.
      */
     func spliceNote(docId: Data, position: UInt64, delete: UInt64, insert: String) throws 
+    
+    /**
+     * Hand a completed store purchase to the server and cache the plan it
+     * grants. `provider` is `play`, with the purchase token, or `storekit`,
+     * with the transaction's `jwsRepresentation`. The server checks the
+     * purchase with the store (and acknowledges Play purchases), so call this
+     * for every purchase the store reports, including restored ones and ones
+     * delivered while the app was closed.
+     */
+    func submitPurchase(provider: String, token: String) throws  -> EntitlementInfo
     
     /**
      * The `after` for `GET /v1/sync/changes`.
@@ -2053,14 +2085,18 @@ open func backgroundUploadFinished(shareId: Data, chunkIndex: UInt32, httpStatus
 })
 }
     
-open func cacheEntitlement(accountId: String, entitlement: EntitlementInfo)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+    /**
+     * The card billing portal (Stripe), where someone who paid by card
+     * changes their card or cancels. Store subscriptions are managed in the
+     * store's own settings.
+     */
+open func billingPortalUrl()throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
-    uniffi_sharely_ffi_fn_method_sharelyclient_cache_entitlement(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(accountId),
-        FfiConverterTypeEntitlementInfo_lower(entitlement),uniffiCallStatus
+    uniffi_sharely_ffi_fn_method_sharelyclient_billing_portal_url(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
-}
+})
 }
     
     /**
@@ -2074,6 +2110,20 @@ open func cancelBackgroundSend(shareId: Data)throws   {try rustCallWithError(Ffi
         FfiConverterData.lower(shareId),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * A card checkout page (Stripe) for the paid plan, for desktop and the
+     * web. Open it in the browser, then call `fetch_entitlement` when the user
+     * comes back. Mobile apps buy through their store instead.
+     */
+open func checkoutUrl()throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_checkout_url(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -2669,6 +2719,23 @@ open func publishPresence(relayUrl: String?, endpoints: [String], ttlSeconds: UI
 }
     
     /**
+     * What this server sells and how: whether card checkout is available
+     * (`checkout_url`), and for Google Play and the App Store the product ids
+     * and the account token to buy with. Pass `play.account_token` to Play
+     * Billing as the obfuscated account id, and `storekit.account_token` to
+     * StoreKit as the `appAccountToken` (it is a UUID); the server refuses
+     * purchases made without them.
+     */
+open func purchaseOptions()throws  -> PurchaseOptionsInfo  {
+    return try  FfiConverterTypePurchaseOptionsInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_purchase_options(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Add or replace files in a synced folder, as one edit.
      */
 open func putFolderFiles(docId: Data, files: [FolderFile])throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
@@ -3240,6 +3307,25 @@ open func spliceNote(docId: Data, position: UInt64, delete: UInt64, insert: Stri
         FfiConverterString.lower(insert),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Hand a completed store purchase to the server and cache the plan it
+     * grants. `provider` is `play`, with the purchase token, or `storekit`,
+     * with the transaction's `jwsRepresentation`. The server checks the
+     * purchase with the store (and acknowledges Play purchases), so call this
+     * for every purchase the store reports, including restored ones and ones
+     * delivered while the app was closed.
+     */
+open func submitPurchase(provider: String, token: String)throws  -> EntitlementInfo  {
+    return try  FfiConverterTypeEntitlementInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_submit_purchase(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(provider),
+        FfiConverterString.lower(token),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -5426,6 +5512,73 @@ public func FfiConverterTypePresenceInfo_lift(_ buf: RustBuffer) throws -> Prese
 
 
 /**
+ * What `purchase_options` reports.
+ */
+public struct PurchaseOptionsInfo: Equatable, Hashable {
+    /**
+     * Card checkout through `checkout_url` is available.
+     */
+    public var cardCheckout: Bool
+    public var play: StoreProductsInfo?
+    public var storekit: StoreProductsInfo?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Card checkout through `checkout_url` is available.
+         */cardCheckout: Bool, play: StoreProductsInfo?, storekit: StoreProductsInfo?) {
+        self.cardCheckout = cardCheckout
+        self.play = play
+        self.storekit = storekit
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PurchaseOptionsInfo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePurchaseOptionsInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PurchaseOptionsInfo {
+        return
+            try PurchaseOptionsInfo(
+                cardCheckout: FfiConverterBool.read(from: &buf), 
+                play: FfiConverterOptionTypeStoreProductsInfo.read(from: &buf), 
+                storekit: FfiConverterOptionTypeStoreProductsInfo.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PurchaseOptionsInfo, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.cardCheckout, into: &buf)
+        FfiConverterOptionTypeStoreProductsInfo.write(value.play, into: &buf)
+        FfiConverterOptionTypeStoreProductsInfo.write(value.storekit, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePurchaseOptionsInfo_lift(_ buf: RustBuffer) throws -> PurchaseOptionsInfo {
+    return try FfiConverterTypePurchaseOptionsInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePurchaseOptionsInfo_lower(_ value: PurchaseOptionsInfo) -> RustBuffer {
+    return FfiConverterTypePurchaseOptionsInfo.lower(value)
+}
+
+
+/**
  * A QR code to draw: `size` by `size` modules, row by row, `true` for dark.
  * Leave a light margin of four modules around it.
  */
@@ -5999,6 +6152,63 @@ public func FfiConverterTypeSkippedOp_lift(_ buf: RustBuffer) throws -> SkippedO
 #endif
 @Sendable public func FfiConverterTypeSkippedOp_lower(_ value: SkippedOp) -> RustBuffer {
     return FfiConverterTypeSkippedOp.lower(value)
+}
+
+
+/**
+ * A store's products, and the token that binds a purchase to this account.
+ */
+public struct StoreProductsInfo: Equatable, Hashable {
+    public var productIds: [String]
+    public var accountToken: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(productIds: [String], accountToken: String) {
+        self.productIds = productIds
+        self.accountToken = accountToken
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension StoreProductsInfo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStoreProductsInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StoreProductsInfo {
+        return
+            try StoreProductsInfo(
+                productIds: FfiConverterSequenceString.read(from: &buf), 
+                accountToken: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StoreProductsInfo, into buf: inout [UInt8]) {
+        FfiConverterSequenceString.write(value.productIds, into: &buf)
+        FfiConverterString.write(value.accountToken, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStoreProductsInfo_lift(_ buf: RustBuffer) throws -> StoreProductsInfo {
+    return try FfiConverterTypeStoreProductsInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeStoreProductsInfo_lower(_ value: StoreProductsInfo) -> RustBuffer {
+    return FfiConverterTypeStoreProductsInfo.lower(value)
 }
 
 
@@ -7371,6 +7581,30 @@ fileprivate struct FfiConverterOptionTypePresenceInfo: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeStoreProductsInfo: FfiConverterRustBuffer {
+    typealias SwiftType = StoreProductsInfo?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeStoreProductsInfo.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeStoreProductsInfo.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceBool: FfiConverterRustBuffer {
     typealias SwiftType = [Bool]
 
@@ -7937,10 +8171,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_background_upload_finished() != 29295) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sharely_ffi_checksum_method_sharelyclient_cache_entitlement() != 26062) {
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_billing_portal_url() != 13111) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_cancel_background_send() != 15413) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_checkout_url() != 60790) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_clear_server_clipboard() != 11644) {
@@ -8078,6 +8315,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_publish_presence() != 12763) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_purchase_options() != 13576) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_put_folder_files() != 24512) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -8190,6 +8430,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_splice_note() != 391) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_submit_purchase() != 46702) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_sync_cursor() != 22478) {

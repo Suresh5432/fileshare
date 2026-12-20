@@ -5,6 +5,8 @@
 use sharely_ffi::{
     AccountStatus, SharelyClient, SharelyError, TransferListener, TransferProgress, TransferWatch,
 };
+use sharely_server::payments::stripe::StripeConfig;
+use sharely_server::payments::{PaymentConfig, Payments};
 use sharely_server::{AppState, migrate, router};
 use sqlx::postgres::PgPoolOptions;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -22,6 +24,14 @@ fn database(name: &str) -> String {
 
 /// Starts the server on its own runtime; dropping the runtime stops it.
 fn start_server() -> Option<(tokio::runtime::Runtime, String)> {
+    start_server_with(|_| PaymentConfig::default())
+}
+
+/// As `start_server`, with the payment providers `payments` makes; it is given
+/// the address of a mock Stripe running on the same runtime.
+fn start_server_with(
+    payments: impl FnOnce(&str) -> PaymentConfig,
+) -> Option<(tokio::runtime::Runtime, String)> {
     let Ok(database_url) = std::env::var("TEST_DATABASE_URL") else {
         eprintln!("TEST_DATABASE_URL not set; skipping server integration test");
         return None;
@@ -38,9 +48,24 @@ fn start_server() -> Option<(tokio::runtime::Runtime, String)> {
             .await
             .expect("connect to TEST_DATABASE_URL");
         migrate(&pool).await.expect("migrations apply");
+        let stripe = axum::Router::new().route(
+            "/v1/checkout/sessions",
+            axum::routing::post(|| async {
+                (
+                    [("content-type", "application/json")],
+                    r#"{"id":"cs_test_ffi","url":"https://checkout.stripe.com/c/pay/cs_test_ffi"}"#,
+                )
+            }),
+        );
+        let stripe_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let stripe_url = format!("http://{}", stripe_listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(stripe_listener, stripe).await.unwrap() });
+        let payments = Payments::new(payments(&stripe_url)).expect("payment providers");
+        payments.register_products(&pool).await.unwrap();
+
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
-        let app = router(AppState::new(pool).with_blob_store(
+        let app = router(AppState::new(pool).with_payments(payments).with_blob_store(
             sharely_server::blobs::BlobStore::from_env().expect("SHARELY_S3_* configuration"),
         ));
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -2092,4 +2117,57 @@ fn a_cancelled_mailbox_download_resumes_where_it_stopped() {
         "{history:?}"
     );
     std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn purchases_go_through_the_server_and_nothing_is_granted_locally() {
+    let Some((_runtime, url)) = start_server() else {
+        return;
+    };
+    let client = registered("no-payments", &url);
+    // Without providers nothing is for sale and nothing can be bought.
+    let options = client.purchase_options().unwrap();
+    assert!(!options.card_checkout);
+    assert_eq!(options.play, None);
+    assert_eq!(options.storekit, None);
+    assert!(matches!(
+        client.checkout_url(),
+        Err(SharelyError::Operation(_))
+    ));
+    assert!(matches!(
+        client.submit_purchase("play".into(), "any-token-at-all".into()),
+        Err(SharelyError::Operation(_))
+    ));
+    assert!(
+        client
+            .submit_purchase("checkout".into(), "token".into())
+            .is_err()
+    );
+    assert_eq!(client.fetch_entitlement().unwrap().plan_id, "free");
+}
+
+#[test]
+fn card_checkout_opens_a_stripe_session_for_the_account() {
+    let Some((_runtime, url)) = start_server_with(|stripe| PaymentConfig {
+        stripe: Some(StripeConfig {
+            secret_key: "sk_test_ffi".into(),
+            webhook_secret: "whsec_test_ffi_secret".into(),
+            price_id: "price_ffi_test".into(),
+            success_url: "https://sharely.example/done".into(),
+            cancel_url: "https://sharely.example/plans".into(),
+            portal_return_url: "https://sharely.example/plans".into(),
+            api_base: stripe.into(),
+        }),
+        ..PaymentConfig::default()
+    }) else {
+        return;
+    };
+    let client = registered("card-checkout", &url);
+    assert!(client.purchase_options().unwrap().card_checkout);
+    assert_eq!(
+        client.checkout_url().unwrap(),
+        "https://checkout.stripe.com/c/pay/cs_test_ffi"
+    );
+    // Nobody has paid by card yet, so there is no portal to open.
+    assert!(client.billing_portal_url().is_err());
 }

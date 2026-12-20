@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import StoreKit
 import SwiftUI
 import UIKit
 
@@ -314,6 +315,48 @@ private final class ProgressForwarder: TransferListener, @unchecked Sendable {
             guard let state, state.busy else { return }
             state.progress = fraction
             state.message = text
+        }
+    }
+}
+
+/// App Store subscriptions. StoreKit runs the purchase sheet; every transaction
+/// it reports, whenever it arrives, goes to the server, which checks Apple's
+/// signature and grants the plan. A transaction is finished only once the
+/// server has it, so StoreKit delivers it again if the server could not be
+/// reached.
+final class StorePurchases: @unchecked Sendable {
+    static let shared = StorePurchases()
+    private var listener: Task<Void, Never>?
+
+    /// Listen for transactions that arrive outside a purchase sheet: renewals,
+    /// approved Ask to Buy requests, purchases on another device. Also send any
+    /// transaction left unfinished last time.
+    func start() {
+        guard listener == nil else { return }
+        listener = Task.detached(priority: .background) {
+            for await result in StoreKit.Transaction.unfinished {
+                await StorePurchases.shared.deliver(result)
+            }
+            for await result in StoreKit.Transaction.updates {
+                await StorePurchases.shared.deliver(result)
+            }
+        }
+    }
+
+    /// Hand a transaction to the server and return the plan it grants; nil if
+    /// the server could not take it now.
+    @discardableResult
+    func deliver(_ result: VerificationResult<StoreKit.Transaction>) async -> EntitlementInfo? {
+        guard case .verified(let transaction) = result else { return nil }
+        let signed = result.jwsRepresentation
+        do {
+            let entitlement = try await Sharely.shared.call {
+                try $0.submitPurchase(provider: "storekit", token: signed)
+            }
+            await transaction.finish()
+            return entitlement
+        } catch {
+            return nil
         }
     }
 }

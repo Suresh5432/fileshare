@@ -11,7 +11,7 @@ use crypto::keys::{DeviceKeys, SignContext};
 use proto::ChainEntry;
 use serde_json::{Value, json};
 use sharely_server::accounts::{auth_message, hex, unhex};
-use sharely_server::payments::PaymentConfig;
+use sharely_server::payments::{PaymentConfig, Payments};
 use sharely_server::{AppState, migrate, router};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
@@ -42,21 +42,24 @@ pub async fn app() -> Option<Router> {
 }
 
 pub async fn app_with(payments: PaymentConfig) -> Option<Router> {
-    let Ok(url) = std::env::var("TEST_DATABASE_URL") else {
-        eprintln!("TEST_DATABASE_URL not set; skipping database integration test");
-        return None;
-    };
-    let pool = PgPoolOptions::new()
-        .max_connections(5)
-        .connect(&url)
+    app_with_pool(payments).await.map(|(app, _)| app)
+}
+
+/// The router with these payment providers, and its database pool. The
+/// providers' product ids are registered, as the server does at start-up.
+pub async fn app_with_pool(payments: PaymentConfig) -> Option<(Router, PgPool)> {
+    let pool = pool().await?;
+    let payments = Payments::new(payments).expect("payment providers");
+    payments
+        .register_products(&pool)
         .await
-        .expect("connect to TEST_DATABASE_URL");
-    migrate(&pool).await.expect("migrations apply");
-    Some(router(
-        AppState::new(pool)
+        .expect("register products");
+    let app = router(
+        AppState::new(pool.clone())
             .with_payments(payments)
             .with_blob_store(blob_store()),
-    ))
+    );
+    Some((app, pool))
 }
 
 pub async fn call(
@@ -136,18 +139,6 @@ pub async fn new_account(app: &Router, keys: &DeviceKeys) -> Vec<ChainEntry> {
         hex(&verify_chain(&chain).unwrap().user_id)
     );
     chain
-}
-
-pub async fn raw(app: &Router, uri: &str, signature: Option<&str>, body: &str) -> StatusCode {
-    let mut request = Request::builder()
-        .method(Method::POST)
-        .uri(uri)
-        .header("content-type", "application/json");
-    if let Some(signature) = signature {
-        request = request.header("sharely-signature", signature);
-    }
-    let request = request.body(Body::from(body.to_owned())).unwrap();
-    app.clone().oneshot(request).await.unwrap().status()
 }
 
 pub fn unix_now() -> i64 {

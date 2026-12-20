@@ -218,6 +218,8 @@ fun AccountScreen(sharely: Sharely) {
                 }
             }
 
+            PlanSection(sharely, state)
+
             SectionTitle("Devices")
             current.devices.forEach { device ->
                 InfoCard {

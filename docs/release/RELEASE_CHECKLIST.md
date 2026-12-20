@@ -5,7 +5,7 @@
 - [ ] Set the production application ID and version name.
 - [ ] Increment `versionCode` through `SHARELY_ANDROID_VERSION_CODE`.
 - [ ] Configure a production server and TLS endpoint.
-- [ ] Remove placeholder checkout URLs and provider tokens.
+- [x] Remove placeholder checkout URLs and provider tokens.
 - [ ] Verify signing keys and certificates are separate for debug and release.
 - [ ] Verify the Android release manifest disables cleartext traffic.
 - [ ] Verify backup is disabled and received files remain app-private.
@@ -13,7 +13,9 @@
 
 ## First release: free tier
 
-- [ ] First release has no payment, purchase, or checkout flow; billing is deferred.
+- [ ] Decide whether the first release sells the paid plan. To launch free, leave every
+      `SHARELY_STRIPE_*`, `SHARELY_PLAY_*` and `SHARELY_APPSTORE_*` setting unset; the
+      apps then offer no purchase.
 - [x] Payment and checkout methods are removed from the FFI and generated Kotlin
       and Swift bindings for the first release.
 - [x] Define free-tier server usage allowances: 2 GB per mailbox share, 5 GB mailbox
@@ -31,17 +33,21 @@
       No numeric connection cap is defined, so none is shown.
 - [ ] Store listing and help materials describe the free-tier limits accurately.
 
-## Deferred payments: groundwork
+## Payments
 
-- [ ] Keep payment and checkout entry points disabled in the first release.
-- [ ] Remove local paid-entitlement grants; only accept entitlements verified and
+- [x] Payment entry points stay off unless a provider is configured on the server.
+- [x] Remove local paid-entitlement grants; only accept entitlements verified and
       issued by the server.
-- [ ] Replace placeholder checkout and management URLs with configured provider
-      sessions before enabling paid plans.
-- [ ] Verify provider purchases and process lifecycle events idempotently, including
-      renewal, cancellation, refund and chargeback.
-- [ ] Complete provider sandbox, reconciliation, webhook security and secret-rotation
-      checks before turning on paid plans.
+- [x] Replace placeholder checkout and management URLs with configured provider
+      sessions.
+- [x] Verify provider purchases and process lifecycle events idempotently, including
+      renewal, cancellation, refund and chargeback (`crates/server/tests/payments.rs`).
+- [x] Reconciliation, webhook security and secret rotation documented (`RUNBOOK.md`,
+      "Payments").
+- [ ] Before selling: configure each provider, run its sandbox end to end, and buy,
+      renew, cancel and refund on a real device.
+- [ ] Store listings and the privacy policy describe the subscription, its price and
+      how to cancel.
 
 ## Security review
 
