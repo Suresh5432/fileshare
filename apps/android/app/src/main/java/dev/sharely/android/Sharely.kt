@@ -108,10 +108,19 @@ fun Intent.toShareSummary(): uniffi.sharely_ffi.ShareSummary? {
     return uniffi.sharely_ffi.ShareSummary(
         shareId = shareId,
         chunkCount = chunks.toUInt(),
+        fileName = getStringExtra(TransferService.EXTRA_FILE_NAME).orEmpty(),
         peerFingerprint = getStringExtra(TransferService.EXTRA_FINGERPRINT).orEmpty(),
         peerDeviceId = getByteArrayExtra(TransferService.EXTRA_DEVICE_ID).orEmpty(),
         peerContactName = getStringExtra(TransferService.EXTRA_CONTACT),
     )
+}
+
+/** Use the sender's signed name while stripping path components and unsafe names. */
+fun receivedFileName(name: String, shareId: ByteArray): String {
+    val leaf = name.substringAfterLast('/').substringAfterLast('\\')
+        .replace(Regex("[/\\\\:*?\"<>|\\p{Cntrl}]"), "_")
+        .trim().trimStart('.')
+    return leaf.ifEmpty { "share-${shareId.toHex()}" }
 }
 
 fun String.hexToBytes(): ByteArray? {

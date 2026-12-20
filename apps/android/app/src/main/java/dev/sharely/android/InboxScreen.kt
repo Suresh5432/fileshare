@@ -157,7 +157,7 @@ fun InboxScreen(sharely: Sharely) {
             }
         }
         received?.let { file ->
-            WideButton("Save received file…", enabled = !state.busy) { saver.launch("sharely-file") }
+            WideButton("Save received file…", enabled = !state.busy) { saver.launch(it.name) }
             Text(formatBytes(file.length().toULong()), style = MaterialTheme.typography.bodySmall)
         }
         StatusLine(state)
