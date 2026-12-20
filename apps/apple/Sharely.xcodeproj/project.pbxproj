@@ -217,6 +217,11 @@
 				INFOPLIST_FILE = Sharely/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				OTHER_LDFLAGS = (
+					"-framework",
+					SystemConfiguration,
+					"-lresolv",
+				);
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.sharely.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -238,6 +243,11 @@
 				INFOPLIST_FILE = Sharely/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				OTHER_LDFLAGS = (
+					"-framework",
+					SystemConfiguration,
+					"-lresolv",
+				);
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.sharely.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
