@@ -54,7 +54,7 @@ target of 500 ms tap to first byte.
 
 | Part | Contents | Sent |
 |---|---|---|
-| `ShareHeader` | id, kind, manifest, cipher, chunk size, chunk count, recipients with wrapped keys, timestamps, signature | Immediately |
+| `ShareHeader` | id, kind, manifest (file name and type, sealed to the recipients), cipher, chunk size, chunk count, recipients with wrapped keys, timestamps, signature | Immediately |
 | `ChunkIndex` | share id, ordered chunk hashes, BLAKE3 root over them, signature | When the sender's pipeline finishes |
 
 A recipient holding the content key authenticates each chunk by its AEAD tag and AAD, so it
@@ -359,6 +359,7 @@ plan for everyone, so enforcement paths exist before any payment code does.
 |---|---|
 | `GET /billing/plans` | Plans and limits for display |
 | `GET /billing/entitlement` | Current plan, limits, `valid_until`, signed by the server |
+| `GET /v1/usage` | What the account uses of each server allowance (mailbox bytes, active links, kept-file bytes) against its plan |
 | `POST /billing/purchases` | App submits a store transaction or purchase token; server verifies it with the store and updates the entitlement |
 | `POST /billing/checkout-session` | Desktop: returns a hosted checkout URL |
 | `POST /billing/portal-session` | Desktop: returns the provider's manage-subscription URL |

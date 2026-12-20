@@ -53,7 +53,7 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
     var picked by remember(incomingFile) { mutableStateOf(incomingFile) }
     var peers by remember { mutableStateOf<List<PeerInfo>>(emptyList()) }
     var selectedPeer by remember { mutableStateOf<String?>(null) }
-    var received by remember { mutableStateOf<File?>(null) }
+    var received by remember { mutableStateOf<ReceivedFile?>(null) }
     var hasAccount by remember { mutableStateOf(false) }
     var contacts by remember { mutableStateOf<List<ContactInfo>>(emptyList()) }
     var target by remember { mutableStateOf<Target?>(null) }
@@ -84,8 +84,8 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
             state.show("Shared from another app: ${context.displayName(incomingFile)}. Find a nearby device to send it.")
         }
     }
-    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(mimeTypeForFileName(received?.name))) { uri ->
-        val file = received ?: return@rememberLauncherForActivityResult
+    val saver = rememberLauncherForActivityResult(SaveReceivedFile()) { uri ->
+        val file = received?.file ?: return@rememberLauncherForActivityResult
         if (uri != null) {
             scope.perform(state, "Saving…") {
                 io { context.copyToUri(file, uri) }
@@ -124,7 +124,7 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
                 }
                 val path = intent.getStringExtra(TransferService.EXTRA_FILE) ?: return
                 val summary = intent.toShareSummary() ?: return
-                received = File(path)
+                received = ReceivedFile(File(path), summary.mediaType)
                 state.show(outcome(summary, "Received", knownOnly))
             }
         }
@@ -182,7 +182,11 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
                 Text(if (selectedPeer == peer.address) "Selected: $label" else label)
             }
         }
-        WideButton("Send", enabled = picked != null && selectedPeer != null && target != null && !state.busy) {
+        WideButton(
+            "Send",
+            enabled = picked != null && selectedPeer != null && target != null && !state.busy,
+            state = state,
+        ) {
             val uri = picked ?: return@WideButton
             val address = selectedPeer ?: return@WideButton
             val to = target ?: return@WideButton
@@ -228,7 +232,7 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
             else startNearbyReceive()
         }
         received?.let {
-            WideButton("Save received file…", enabled = !state.busy) { saver.launch(it.name) }
+            WideButton("Save ${it.file.name}…", enabled = !state.busy) { saver.launch(it) }
         }
 
         unknownPeer?.let { peer ->
@@ -268,7 +272,7 @@ private fun TargetRow(label: String, selected: Boolean, onSelect: () -> Unit) {
     }
 }
 
-private fun <T> Context.withMulticastLock(block: () -> T): T {
+internal fun <T> Context.withMulticastLock(block: () -> T): T {
     val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
     val lock = wifi.createMulticastLock("sharely-discovery")
     lock.setReferenceCounted(false)

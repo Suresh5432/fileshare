@@ -20,11 +20,15 @@
       quota, 7-day share expiry, 10 recipients per share, and 3 active share links
       with a 2 GB link size cap. LAN transfers that do not use the server remain free
       and unlimited; no connection-count cap is defined for LAN peers.
-- [ ] Enforce and verify those allowances on the server, including quota accounting,
+- [x] Enforce and verify those allowances on the server, including quota accounting,
       expiry, link and recipient caps, and clear limit errors. Connection allowances
       must apply to server-backed connections only; define a numeric cap before release
-      if the product intends to cap concurrent devices or sessions.
-- [ ] Show users their usage and connection limits and explain when they are reached.
+      if the product intends to cap concurrent devices or sessions. Verified in
+      `crates/server/tests/free_tier.rs`; no device or session cap is defined yet
+      (REMAINING_WORK 1.5).
+- [x] Show users their usage and connection limits and explain when they are reached.
+      Account → Show usage on Android and iOS; plan-limit refusals explain themselves.
+      No numeric connection cap is defined, so none is shown.
 - [ ] Store listing and help materials describe the free-tier limits accurately.
 
 ## Deferred payments: groundwork

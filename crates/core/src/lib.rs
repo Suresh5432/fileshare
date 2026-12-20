@@ -2,8 +2,8 @@ use anyhow::Result;
 use crypto::keys::{DeviceKeys, wrap_content_key};
 use crypto::{KeyBytes, chunk_hash, decrypt_chunk, encrypt_chunk, merkle_root, random_key};
 use proto::{
-    Bitmap, ChunkIndex, CipherId, DeviceRecord, Entitlement, GroupId, ReceiptEvent, RecipientGroup,
-    ShareHeader, ShareId, ShareKind, WireMessage,
+    Bitmap, ChunkIndex, CipherId, DeviceRecord, Entitlement, FileManifest, GroupId, ReceiptEvent,
+    RecipientGroup, ShareHeader, ShareId, ShareKind, WireMessage,
 };
 use std::collections::{HashMap, HashSet};
 use std::fs::OpenOptions;
@@ -247,14 +247,15 @@ impl ShareEngine {
         let key = Zeroizing::new(random_key());
         let hashes = chunk_hashes(&key, &share_id, &data, chunk_size)?;
         let chunk_count = hashes.len();
+        let name = source
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
         let header = ShareHeader {
             id: share_id,
             kind: ShareKind::File,
-            manifest: source
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned(),
+            manifest: seal_file_manifest(&key, &share_id, &name)?,
             cipher: CipherId::ChaCha20Poly1305,
             chunk_size,
             chunk_count: chunk_count as u32,
@@ -656,6 +657,7 @@ impl ShareEngine {
         );
 
         let key = envelope::open_header(&header, &me.keys, &sender)?;
+        let manifest = open_file_manifest(&header, &key);
         let output = output_for(&header)?;
         let output = output.as_path();
         let (bitmap, resuming) = self.begin_receive(&header, &key, me, output)?;
@@ -775,8 +777,95 @@ impl ShareEngine {
         Ok(ReceivedShare {
             header,
             sender: sender_record,
+            manifest,
         })
     }
+}
+
+/// Seal `name`, and a type guessed from it, so only a share's recipients can read
+/// them (`crypto::manifest`).
+pub fn seal_file_manifest(key: &KeyBytes, share_id: &ShareId, name: &str) -> Result<Vec<u8>> {
+    let manifest = FileManifest {
+        name: name.to_owned(),
+        media_type: media_type_for(name).to_owned(),
+    };
+    crypto::manifest::seal_manifest(key, share_id, &proto::encode(&manifest)?)
+        .map_err(|error| anyhow::anyhow!("{error}"))
+}
+
+/// The file name and type sealed in a file share's header, or `None` if the
+/// header carries none this key opens.
+pub fn open_file_manifest(header: &ShareHeader, key: &KeyBytes) -> Option<FileManifest> {
+    if header.kind != ShareKind::File || header.manifest.is_empty() {
+        return None;
+    }
+    let plaintext = crypto::manifest::open_manifest(key, &header.id, &header.manifest).ok()?;
+    proto::decode(&plaintext).ok()
+}
+
+/// A MIME type for a file name's extension; `application/octet-stream` if unknown.
+pub fn media_type_for(name: &str) -> &'static str {
+    let extension = name
+        .rsplit_once('.')
+        .map(|(_, extension)| extension.to_ascii_lowercase())
+        .unwrap_or_default();
+    match extension.as_str() {
+        "jpg" | "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "heic" => "image/heic",
+        "heif" => "image/heif",
+        "svg" => "image/svg+xml",
+        "mp4" | "m4v" => "video/mp4",
+        "mov" => "video/quicktime",
+        "webm" => "video/webm",
+        "mp3" => "audio/mpeg",
+        "m4a" => "audio/mp4",
+        "wav" => "audio/wav",
+        "ogg" => "audio/ogg",
+        "pdf" => "application/pdf",
+        "txt" => "text/plain",
+        "md" => "text/markdown",
+        "csv" => "text/csv",
+        "html" | "htm" => "text/html",
+        "json" => "application/json",
+        "zip" => "application/zip",
+        "doc" => "application/msword",
+        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "xls" => "application/vnd.ms-excel",
+        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "ppt" => "application/vnd.ms-powerpoint",
+        "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "apk" => "application/vnd.android.package-archive",
+        _ => "application/octet-stream",
+    }
+}
+
+/// Once a share is complete, move it from its share file (`received_file_name`,
+/// where every route writes it) to the sender's file name in the same directory:
+/// made safe (`link::safe_file_name`) and never over an existing file. Without a
+/// manifest the file stays where it is. Returns where the file now is.
+pub fn place_received_file(
+    output: &Path,
+    manifest: Option<&FileManifest>,
+) -> Result<std::path::PathBuf> {
+    let Some(manifest) = manifest else {
+        return Ok(output.to_path_buf());
+    };
+    let directory = output
+        .parent()
+        .ok_or_else(|| anyhow::anyhow!("received file has no directory"))?;
+    let name = link::safe_file_name(&manifest.name);
+    if output
+        .file_name()
+        .is_some_and(|current| current == name.as_str())
+    {
+        return Ok(output.to_path_buf());
+    }
+    let target = link::unused_path(directory, &name);
+    std::fs::rename(output, &target)?;
+    Ok(target)
 }
 
 /// The file name a received share is stored under in its folder, whichever route
@@ -852,6 +941,8 @@ pub struct PreparedShare {
 pub struct ReceivedShare {
     pub header: ShareHeader,
     pub sender: DeviceRecord,
+    /// The file's name and type from the sender, if the header carries them.
+    pub manifest: Option<FileManifest>,
 }
 
 /// Runs a blocking `transport::Connection` through the async engine.
@@ -1285,5 +1376,58 @@ mod signed_transfer_tests {
         assert_eq!(first.keys.public(), second.keys.public());
         assert_eq!(second.name, "laptop");
         let _ = std::fs::remove_file(path);
+    }
+}
+
+#[cfg(test)]
+mod received_file_tests {
+    use super::{media_type_for, place_received_file};
+    use proto::FileManifest;
+
+    fn manifest(name: &str) -> FileManifest {
+        FileManifest {
+            name: name.into(),
+            media_type: media_type_for(name).into(),
+        }
+    }
+
+    #[test]
+    fn a_received_file_takes_a_safe_unused_name() {
+        let directory = std::env::temp_dir().join(format!("sharely-place-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let download = |n: u8| {
+            let path = directory.join(format!("share-{n:032x}"));
+            std::fs::write(&path, [n]).unwrap();
+            path
+        };
+
+        let first = place_received_file(&download(1), Some(&manifest("Photo.JPG"))).unwrap();
+        assert_eq!(first, directory.join("Photo.JPG"));
+        let second = place_received_file(&download(2), Some(&manifest("Photo.JPG"))).unwrap();
+        assert_eq!(second, directory.join("Photo (1).JPG"));
+        assert_eq!(std::fs::read(&first).unwrap(), [1], "not overwritten");
+
+        // A name cannot leave the directory or hide.
+        let escaped =
+            place_received_file(&download(3), Some(&manifest("../../etc/passwd"))).unwrap();
+        assert_eq!(escaped.parent().unwrap(), directory);
+        let hidden = place_received_file(&download(4), Some(&manifest(".bashrc"))).unwrap();
+        assert_eq!(hidden, directory.join("bashrc"));
+        let empty = place_received_file(&download(5), Some(&manifest(""))).unwrap();
+        assert_eq!(empty, directory.join("shared-file"));
+
+        // No manifest: the file stays as it is.
+        let plain = download(6);
+        assert_eq!(place_received_file(&plain, None).unwrap(), plain);
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn types_follow_the_extension() {
+        assert_eq!(media_type_for("Photo.JPG"), "image/jpeg");
+        assert_eq!(media_type_for("notes.txt"), "text/plain");
+        assert_eq!(media_type_for("archive.tar.gz"), "application/octet-stream");
+        assert_eq!(media_type_for("README"), "application/octet-stream");
     }
 }

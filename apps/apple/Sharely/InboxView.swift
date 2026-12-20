@@ -16,7 +16,7 @@ struct InboxView: View {
             Section("Send") {
                 Button("Choose file") { picking = true }.disabled(state.busy)
                 if let picked { Text(picked.lastPathComponent).font(.footnote) }
-                Button("Send to my other devices") {
+                ActionButton("Send to my other devices", state: state) {
                     send(to: "your devices") { client, path in
                         try client.sendToOwnDevicesViaMailbox(sourcePath: path, chunkSize: chunkSize)
                     }
@@ -53,7 +53,7 @@ struct InboxView: View {
                     }
                 }
                 if let received {
-                    ShareLink(item: received) { Label("Save or share the received file", systemImage: "square.and.arrow.up") }
+                    ShareLink(item: received) { Label("Save or share \(received.lastPathComponent)", systemImage: "square.and.arrow.up") }
                 }
             }
             Section { StatusLine(state: state) }
@@ -98,7 +98,7 @@ struct InboxView: View {
             let summary = try await sharely.call {
                 try $0.receiveFromMailbox(shareId: entry.shareId, outputDirectory: directory.path)
             }
-            received = directory.appendingPathComponent("share-\(summary.shareId.hex)")
+            received = URL(fileURLWithPath: summary.path)
             inbox.removeAll { $0.shareId == entry.shareId }
             return "Received. Use Save or share to keep it."
         }

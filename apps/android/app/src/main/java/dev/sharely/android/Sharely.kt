@@ -1,5 +1,6 @@
 package dev.sharely.android
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.BroadcastReceiver
 import android.content.ClipboardManager
@@ -10,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.provider.OpenableColumns
+import androidx.activity.result.contract.ActivityResultContract
 import android.webkit.MimeTypeMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -93,12 +95,28 @@ class Sharely private constructor(private val context: Context) {
     }
 }
 
+/** A received file: where it is, and the type the sender's file name suggests. */
+data class ReceivedFile(val file: File, val mediaType: String)
+
+/** "Save as" offering the file's own name and type. */
+class SaveReceivedFile : ActivityResultContract<ReceivedFile, Uri?>() {
+    override fun createIntent(context: Context, input: ReceivedFile): Intent =
+        Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(input.mediaType.ifEmpty { "application/octet-stream" })
+            .putExtra(Intent.EXTRA_TITLE, input.file.name)
+
+    override fun parseResult(resultCode: Int, intent: Intent?): Uri? =
+        if (resultCode == Activity.RESULT_OK) intent?.data else null
+}
+
 /** Run a blocking client call off the main thread. */
 suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
 
 /** A message for the user from a failed call. */
 fun Throwable.userMessage(): String = when (this) {
-    is SharelyException.Network -> "Could not reach the server: ${message ?: "network error"}"
+    is SharelyException.Network -> "Could not reach the server: $v1"
+    is SharelyException.LimitReached -> v1
     is SharelyException.StaleAccountChain -> "This device's account list is out of date. Refresh the account and try again."
     else -> message ?: javaClass.simpleName
 }
@@ -120,8 +138,9 @@ fun Intent.toShareSummary(): uniffi.sharely_ffi.ShareSummary? {
         shareId = shareId,
         chunkCount = chunks.toUInt(),
         fileName = getStringExtra(TransferService.EXTRA_FILE_NAME).orEmpty(),
+        mediaType = getStringExtra(TransferService.EXTRA_MEDIA_TYPE).orEmpty(),
         peerFingerprint = getStringExtra(TransferService.EXTRA_FINGERPRINT).orEmpty(),
-        peerDeviceId = getByteArrayExtra(TransferService.EXTRA_DEVICE_ID).orEmpty(),
+        peerDeviceId = getByteArrayExtra(TransferService.EXTRA_DEVICE_ID) ?: ByteArray(0),
         peerContactName = getStringExtra(TransferService.EXTRA_CONTACT),
     )
 }

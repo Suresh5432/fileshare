@@ -7,6 +7,7 @@ use zeroize::Zeroizing;
 
 pub mod chain;
 pub mod keys;
+pub mod manifest;
 pub mod pairing;
 
 pub const KEY_LEN: usize = 32;

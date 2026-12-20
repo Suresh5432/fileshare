@@ -345,6 +345,7 @@ impl ShareEngine {
         Ok(ReceivedShare {
             header: header.clone(),
             sender,
+            manifest: crate::open_file_manifest(header, &key),
         })
     }
 
@@ -462,10 +463,13 @@ mod tests {
     }
 
     fn side(name: &str) -> Side {
+        // Tests run in parallel and each makes an "alice" and a "bob": every side
+        // needs its own folder, or one test's cleanup deletes another's files.
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let directory = std::env::temp_dir().join(format!(
             "sharely-mailbox-{}-{}-{name}",
             std::process::id(),
-            crypto::random_key()[0]
+            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         ));
         let _ = std::fs::remove_dir_all(&directory);
         std::fs::create_dir_all(&directory).unwrap();
@@ -649,6 +653,33 @@ mod tests {
         assert_eq!(asked, (3..10).collect::<Vec<_>>());
         assert_eq!(received.sender.device_id, alice.device.record().device_id);
         assert_eq!(std::fs::read(&output).unwrap(), bytes);
+    }
+
+    #[test]
+    fn only_the_recipient_reads_the_file_name() {
+        let alice = side("alice");
+        let bob = side("bob");
+        befriend(&alice, &bob);
+        let (header, server) = send(&alice, &bob, b"name me", 4);
+        // What the server stores says nothing of the name.
+        let stored = proto::encode(&server.borrow().0.clone().unwrap().0).unwrap();
+        assert!(!stored.windows(6).any(|window| window == b"source"));
+        assert!(crate::open_file_manifest(&header, &crypto::random_key()).is_none());
+
+        let output = bob.directory.join(crate::received_file_name(&header.id));
+        let received = bob
+            .engine
+            .receive_via_mailbox(&header, &output, &bob.device, |index| {
+                Ok(server.borrow().1[&index].clone())
+            })
+            .unwrap();
+        let manifest = received.manifest.clone().unwrap();
+        assert_eq!(manifest.name, "source.bin");
+        assert_eq!(manifest.media_type, "application/octet-stream");
+        let saved = crate::place_received_file(&output, Some(&manifest)).unwrap();
+        assert_eq!(saved, bob.directory.join("source.bin"));
+        assert_eq!(std::fs::read(&saved).unwrap(), b"name me");
+        assert!(!output.exists());
     }
 
     #[test]

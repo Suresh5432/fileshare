@@ -47,8 +47,8 @@ enforcement before release.
 
 | Area | Done | Open |
 |---|---|---|
-| 1. Shared work | 32 | 14 |
-| 2. Android | 8 | 19 |
+| 1. Shared work | 35 | 16 |
+| 2. Android | 10 | 17 |
 | 3. iOS (optional) | 0 | 9 |
 | 4. Web (option A / B) | 0 | 3 / 5 |
 | 5. macOS and Windows | 1 | 14 |
@@ -188,8 +188,15 @@ production-ready.
 
 ### 1.5 Server hardening
 
-- [ ] Verify free-tier usage enforcement and quota accounting for mailbox shares,
-      expiry, recipients and active links against the documented limits above.
+- [x] Verify free-tier usage enforcement and quota accounting for mailbox shares,
+      expiry, recipients and active links against the documented limits above
+      (`crates/server/tests/free_tier.rs`): expiry is capped at the plan's 7 days,
+      expired or withdrawn shares and links stop counting, accounts don't share
+      allowances, and a lapsed paid plan falls back to free. Accounts without a paid
+      plan are now held to the `free` plan row, the one `/billing/entitlement`
+      shows, instead of a copy of its limits in the code. Uploads can't exceed the
+      size a share declared. A link whose downloads are used up still counts until
+      it is deleted or expires.
 - [ ] Define and enforce any intended concurrent-device or server-session cap; LAN
       peer transfers are not connection-limited by the server.
 
@@ -291,7 +298,9 @@ the environment. Commit them to tick these off.
 - [ ] Foreground service for transfers, with notification and progress; today the
       receiver must stay open and there is no progress display.
 - [ ] Cancel, retry and resume controls; more than one transfer at a time.
-- [ ] Original file names and types instead of `share-<id>`.
+- [x] Original file names and types instead of `share-<id>`: the name travels sealed
+      to the recipients (ADR 0010), received files are saved under it, and "Save"
+      offers it with its type. Needs crypto review of the sealed manifest.
 - [ ] Share-sheet target (`ACTION_SEND`) so other apps can send to Sharely.
 - [ ] Transfer history, settings and onboarding screens.
 - [ ] Clipboard, notes and folders sync only while their tab is open; background sync
@@ -299,7 +308,10 @@ the environment. Commit them to tick these off.
 - [ ] Syncing a real directory on disk (watching it and sending changed files); the
       app keeps folder files inside itself.
 - [ ] Runtime permissions as needed (notifications on API 33+, nearby devices).
-- [ ] Show free-tier usage limits and explain limit handling.
+- [x] Show free-tier usage limits and explain limit handling: Account → Show usage
+      lists mailbox space, active links and synced-folder storage against the plan
+      (`fetch_usage`, `GET /v1/usage`); refusals a plan limit causes come back as
+      `LimitReached` with what frees room. Not yet built or tried on a device.
 - [ ] Crash reporting, with the choice disclosed in the privacy materials.
 
 ### Store submission
@@ -317,8 +329,8 @@ The SwiftUI app mirrors the Android tabs and builds for the simulator in CI.
 
 - [ ] Background transfers (a background `URLSession`) and progress display.
 - [ ] Share extension, so other apps can send to Sharely.
-- [ ] Original file names, cancel and retry, transfer history, settings and
-      onboarding.
+- [ ] Cancel and retry, transfer history, settings and onboarding. (Original file
+      names are done, as on Android.)
 - [ ] APNs push for background clipboard, notes and folder sync.
 - [ ] The "start over" screen (section 1.3).
 - [ ] StoreKit purchases, unless launching free-only.
