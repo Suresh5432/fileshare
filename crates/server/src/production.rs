@@ -2,7 +2,7 @@
 //!
 //! `SHARELY_ENV=production` turns settings that are only warnings in development
 //! into reasons not to start: a deployment that would quietly run with a random
-//! URL signing key, sandbox payments, no rate limits or public metrics fails at
+//! URL signing key, test-mode payments, no rate limits or public metrics fails at
 //! once instead. See `docs/operations/RUNBOOK.md` and `deploy/`.
 
 use sha2::{Digest, Sha256};
@@ -53,9 +53,27 @@ pub fn check(get: impl Fn(&str) -> Option<String>) -> (Environment, Findings) {
                 .into(),
         ),
     }
-    if value("SHARELY_PAYMENTS_SANDBOX").as_deref() == Some("1") {
+    if value("SHARELY_APPSTORE_ALLOW_SANDBOX").as_deref() == Some("1") {
         unsafe_settings.push(
-            "SHARELY_PAYMENTS_SANDBOX=1: unverified purchases and store webhooks are accepted"
+            "SHARELY_APPSTORE_ALLOW_SANDBOX=1: App Store sandbox and TestFlight purchases \
+             unlock paid plans"
+                .into(),
+        );
+    }
+    if let Some(key) = value("SHARELY_STRIPE_SECRET_KEY")
+        && key.contains("_test_")
+    {
+        unsafe_settings.push(
+            "SHARELY_STRIPE_SECRET_KEY is a test-mode key: Stripe test cards unlock paid plans"
+                .into(),
+        );
+    }
+    if value("SHARELY_PAYMENTS_SANDBOX").is_some()
+        || value("SHARELY_CHECKOUT_WEBHOOK_SECRET").is_some()
+    {
+        findings.warnings.push(
+            "SHARELY_PAYMENTS_SANDBOX and SHARELY_CHECKOUT_WEBHOOK_SECRET are no longer read; \
+             configure the providers (docs/operations/RUNBOOK.md)"
                 .into(),
         );
     }
@@ -117,7 +135,7 @@ mod tests {
 
     #[test]
     fn development_only_warns() {
-        let (environment, findings) = run(&[("SHARELY_PAYMENTS_SANDBOX", "1")]);
+        let (environment, findings) = run(&[("SHARELY_APPSTORE_ALLOW_SANDBOX", "1")]);
         assert_eq!(environment, Environment::Development);
         assert!(findings.errors.is_empty());
         assert_eq!(findings.warnings.len(), 3, "{findings:?}");
@@ -131,7 +149,8 @@ mod tests {
             ("SHARELY_METRICS_TOKEN", TOKEN),
             ("SHARELY_TRUST_PROXY", "1"),
             ("SHARELY_RATE_LIMITS", "shared"),
-            ("SHARELY_PAYMENTS_SANDBOX", ""),
+            ("SHARELY_APPSTORE_ALLOW_SANDBOX", ""),
+            ("SHARELY_STRIPE_SECRET_KEY", "sk_live_abc"),
         ]);
         assert_eq!(environment, Environment::Production);
         assert_eq!(findings, Findings::default());
@@ -141,13 +160,15 @@ mod tests {
     fn production_refuses_unsafe_settings() {
         let (_, findings) = run(&[
             ("SHARELY_ENV", "production"),
-            ("SHARELY_PAYMENTS_SANDBOX", "1"),
+            ("SHARELY_APPSTORE_ALLOW_SANDBOX", "1"),
+            ("SHARELY_STRIPE_SECRET_KEY", "sk_test_abc"),
             ("SHARELY_RATE_LIMITS", "off"),
         ]);
         let errors = findings.errors.join("\n");
         for name in [
             "SHARELY_URL_SIGNING_KEY",
-            "SHARELY_PAYMENTS_SANDBOX",
+            "SHARELY_APPSTORE_ALLOW_SANDBOX",
+            "SHARELY_STRIPE_SECRET_KEY",
             "SHARELY_RATE_LIMITS",
             "SHARELY_METRICS_TOKEN",
         ] {

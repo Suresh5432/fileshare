@@ -811,9 +811,11 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_background_upload_finished(
     ): Int
-    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_cache_entitlement(
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_billing_portal_url(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_cancel_background_send(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_checkout_url(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_clear_server_clipboard(
     ): Int
@@ -905,6 +907,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_publish_presence(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_purchase_options(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_put_folder_files(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_receive_clipboard(
@@ -980,6 +984,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_sign_in(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_splice_note(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_submit_purchase(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_sync_cursor(
     ): Int
@@ -1080,10 +1086,12 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_background_upload_finished(`ptr`: Long,`shareId`: RustBuffer.ByValue,`chunkIndex`: Int,`httpStatus`: Short,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sharely_ffi_fn_method_sharelyclient_cache_entitlement(`ptr`: Long,`accountId`: RustBuffer.ByValue,`entitlement`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_billing_portal_url(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_cancel_background_send(`ptr`: Long,`shareId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_checkout_url(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_clear_server_clipboard(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_clipboard_last_seq(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -1174,6 +1182,8 @@ internal object UniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_publish_presence(`ptr`: Long,`relayUrl`: RustBuffer.ByValue,`endpoints`: RustBuffer.ByValue,`ttlSeconds`: Int,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_purchase_options(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_put_folder_files(`ptr`: Long,`docId`: RustBuffer.ByValue,`files`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_receive_clipboard(`ptr`: Long,`waitSeconds`: Long,uniffi_out_err: Pointer, 
@@ -1250,6 +1260,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_splice_note(`ptr`: Long,`docId`: RustBuffer.ByValue,`position`: Long,`delete`: Long,`insert`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_submit_purchase(`ptr`: Long,`provider`: RustBuffer.ByValue,`token`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_sync_cursor(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_sync_documents(`ptr`: Long,`waitSeconds`: Long,uniffi_out_err: Pointer, 
@@ -1439,10 +1451,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_background_upload_finished() and 0xFFFF) != 29295) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_cache_entitlement() and 0xFFFF) != 26062) {
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_billing_portal_url() and 0xFFFF) != 13111) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_cancel_background_send() and 0xFFFF) != 15413) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_checkout_url() and 0xFFFF) != 60790) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_clear_server_clipboard() and 0xFFFF) != 11644) {
@@ -1580,6 +1595,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_publish_presence() and 0xFFFF) != 12763) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_purchase_options() and 0xFFFF) != 13576) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_put_folder_files() and 0xFFFF) != 24512) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1692,6 +1710,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_splice_note() and 0xFFFF) != 391) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_submit_purchase() and 0xFFFF) != 46702) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_sync_cursor() and 0xFFFF) != 22478) {
@@ -3049,13 +3070,25 @@ public interface SharelyClientInterface {
      */
     fun `backgroundUploadFinished`(`shareId`: kotlin.ByteArray, `chunkIndex`: kotlin.UInt, `httpStatus`: kotlin.UShort): BackgroundSendInfo
     
-    fun `cacheEntitlement`(`accountId`: kotlin.String, `entitlement`: EntitlementInfo)
+    /**
+     * The card billing portal (Stripe), where someone who paid by card
+     * changes their card or cancels. Store subscriptions are managed in the
+     * store's own settings.
+     */
+    fun `billingPortalUrl`(): kotlin.String
     
     /**
      * Stop a background send: withdraw the share from the server and delete the
      * staged files. Uploads still queued fail with 404; ignore their reports.
      */
     fun `cancelBackgroundSend`(`shareId`: kotlin.ByteArray)
+    
+    /**
+     * A card checkout page (Stripe) for the paid plan, for desktop and the
+     * web. Open it in the browser, then call `fetch_entitlement` when the user
+     * comes back. Mobile apps buy through their store instead.
+     */
+    fun `checkoutUrl`(): kotlin.String
     
     /**
      * Remove the account's clipboard item from the server, for example when the
@@ -3296,6 +3329,16 @@ public interface SharelyClientInterface {
     fun `publishPresence`(`relayUrl`: kotlin.String?, `endpoints`: List<kotlin.String>, `ttlSeconds`: kotlin.UInt)
     
     /**
+     * What this server sells and how: whether card checkout is available
+     * (`checkout_url`), and for Google Play and the App Store the product ids
+     * and the account token to buy with. Pass `play.account_token` to Play
+     * Billing as the obfuscated account id, and `storekit.account_token` to
+     * StoreKit as the `appAccountToken` (it is a UUID); the server refuses
+     * purchases made without them.
+     */
+    fun `purchaseOptions`(): PurchaseOptionsInfo
+    
+    /**
      * Add or replace files in a synced folder, as one edit.
      */
     fun `putFolderFiles`(`docId`: kotlin.ByteArray, `files`: List<FolderFile>)
@@ -3526,6 +3569,16 @@ public interface SharelyClientInterface {
      * count Unicode scalar values.
      */
     fun `spliceNote`(`docId`: kotlin.ByteArray, `position`: kotlin.ULong, `delete`: kotlin.ULong, `insert`: kotlin.String)
+    
+    /**
+     * Hand a completed store purchase to the server and cache the plan it
+     * grants. `provider` is `play`, with the purchase token, or `storekit`,
+     * with the transaction's `jwsRepresentation`. The server checks the
+     * purchase with the store (and acknowledges Play purchases), so call this
+     * for every purchase the store reports, including restored ones and ones
+     * delivered while the app was closed.
+     */
+    fun `submitPurchase`(`provider`: kotlin.String, `token`: kotlin.String): EntitlementInfo
     
     /**
      * The `after` for `GET /v1/sync/changes`.
@@ -3951,18 +4004,22 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     
 
     
-    @Throws(SharelyException::class)override fun `cacheEntitlement`(`accountId`: kotlin.String, `entitlement`: EntitlementInfo)
-        = 
+    /**
+     * The card billing portal (Stripe), where someone who paid by card
+     * changes their card or cancels. Store subscriptions are managed in the
+     * store's own settings.
+     */
+    @Throws(SharelyException::class)override fun `billingPortalUrl`(): kotlin.String {
+            return FfiConverterString.lift(
     callWithHandle {
     uniffiRustCallWithError(SharelyException) { _status ->
-    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_cache_entitlement(
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_billing_portal_url(
         it,
-        
-        FfiConverterString.lower(`accountId`),
-        FfiConverterTypeEntitlementInfo.lower(`entitlement`),_status)
+        _status)
 }
     }
-    
+    )
+    }
     
 
     
@@ -3981,6 +4038,25 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
 }
     }
     
+    
+
+    
+    /**
+     * A card checkout page (Stripe) for the paid plan, for desktop and the
+     * web. Open it in the browser, then call `fetch_entitlement` when the user
+     * comes back. Mobile apps buy through their store instead.
+     */
+    @Throws(SharelyException::class)override fun `checkoutUrl`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_checkout_url(
+        it,
+        _status)
+}
+    }
+    )
+    }
     
 
     
@@ -4801,6 +4877,28 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
 
     
     /**
+     * What this server sells and how: whether card checkout is available
+     * (`checkout_url`), and for Google Play and the App Store the product ids
+     * and the account token to buy with. Pass `play.account_token` to Play
+     * Billing as the obfuscated account id, and `storekit.account_token` to
+     * StoreKit as the `appAccountToken` (it is a UUID); the server refuses
+     * purchases made without them.
+     */
+    @Throws(SharelyException::class)override fun `purchaseOptions`(): PurchaseOptionsInfo {
+            return FfiConverterTypePurchaseOptionsInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_purchase_options(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Add or replace files in a synced folder, as one edit.
      */
     @Throws(SharelyException::class)override fun `putFolderFiles`(`docId`: kotlin.ByteArray, `files`: List<FolderFile>)
@@ -5553,6 +5651,30 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
 }
     }
     
+    
+
+    
+    /**
+     * Hand a completed store purchase to the server and cache the plan it
+     * grants. `provider` is `play`, with the purchase token, or `storekit`,
+     * with the transaction's `jwsRepresentation`. The server checks the
+     * purchase with the store (and acknowledges Play purchases), so call this
+     * for every purchase the store reports, including restored ones and ones
+     * delivered while the app was closed.
+     */
+    @Throws(SharelyException::class)override fun `submitPurchase`(`provider`: kotlin.String, `token`: kotlin.String): EntitlementInfo {
+            return FfiConverterTypeEntitlementInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_submit_purchase(
+        it,
+        
+        FfiConverterString.lower(`provider`),
+        FfiConverterString.lower(`token`),_status)
+}
+    }
+    )
+    }
     
 
     
@@ -7050,6 +7172,55 @@ public object FfiConverterTypePresenceInfo: FfiConverterRustBuffer<PresenceInfo>
 
 
 /**
+ * What `purchase_options` reports.
+ */
+data class PurchaseOptionsInfo (
+    /**
+     * Card checkout through `checkout_url` is available.
+     */
+    var `cardCheckout`: kotlin.Boolean
+    , 
+    var `play`: StoreProductsInfo?
+    , 
+    var `storekit`: StoreProductsInfo?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePurchaseOptionsInfo: FfiConverterRustBuffer<PurchaseOptionsInfo> {
+    override fun read(buf: ByteBuffer): PurchaseOptionsInfo {
+        return PurchaseOptionsInfo(
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalTypeStoreProductsInfo.read(buf),
+            FfiConverterOptionalTypeStoreProductsInfo.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PurchaseOptionsInfo) = (
+            FfiConverterBoolean.allocationSize(value.`cardCheckout`) +
+            FfiConverterOptionalTypeStoreProductsInfo.allocationSize(value.`play`) +
+            FfiConverterOptionalTypeStoreProductsInfo.allocationSize(value.`storekit`)
+    )
+
+    override fun write(value: PurchaseOptionsInfo, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`cardCheckout`, buf)
+            FfiConverterOptionalTypeStoreProductsInfo.write(value.`play`, buf)
+            FfiConverterOptionalTypeStoreProductsInfo.write(value.`storekit`, buf)
+    }
+}
+
+
+
+/**
  * A QR code to draw: `size` by `size` modules, row by row, `true` for dark.
  * Leave a light margin of four modules around it.
  */
@@ -7476,6 +7647,47 @@ public object FfiConverterTypeSkippedOp: FfiConverterRustBuffer<SkippedOp> {
     override fun write(value: SkippedOp, buf: ByteBuffer) {
             FfiConverterByteArray.write(value.`docId`, buf)
             FfiConverterString.write(value.`reason`, buf)
+    }
+}
+
+
+
+/**
+ * A store's products, and the token that binds a purchase to this account.
+ */
+data class StoreProductsInfo (
+    var `productIds`: List<kotlin.String>
+    , 
+    var `accountToken`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStoreProductsInfo: FfiConverterRustBuffer<StoreProductsInfo> {
+    override fun read(buf: ByteBuffer): StoreProductsInfo {
+        return StoreProductsInfo(
+            FfiConverterSequenceString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: StoreProductsInfo) = (
+            FfiConverterSequenceString.allocationSize(value.`productIds`) +
+            FfiConverterString.allocationSize(value.`accountToken`)
+    )
+
+    override fun write(value: StoreProductsInfo, buf: ByteBuffer) {
+            FfiConverterSequenceString.write(value.`productIds`, buf)
+            FfiConverterString.write(value.`accountToken`, buf)
     }
 }
 
@@ -8553,6 +8765,38 @@ public object FfiConverterOptionalTypePresenceInfo: FfiConverterRustBuffer<Prese
         } else {
             buf.put(1)
             FfiConverterTypePresenceInfo.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeStoreProductsInfo: FfiConverterRustBuffer<StoreProductsInfo?> {
+    override fun read(buf: ByteBuffer): StoreProductsInfo? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeStoreProductsInfo.read(buf)
+    }
+
+    override fun allocationSize(value: StoreProductsInfo?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeStoreProductsInfo.allocationSize(value)
+        }
+    }
+
+    override fun write(value: StoreProductsInfo?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeStoreProductsInfo.write(value, buf)
         }
     }
 }

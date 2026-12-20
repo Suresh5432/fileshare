@@ -4,7 +4,8 @@
 
 - Liveness: `GET /healthz`
 - Readiness: `GET /readyz`
-- Billing: `/billing/*`
+- Billing: `/billing/*`; provider webhooks at `/webhooks/stripe`, `/webhooks/play`,
+  `/webhooks/storekit` (see Payments below)
 - Accounts and login: `/v1/accounts/*`, `/v1/auth/*`
 - Mailbox: `/v1/mailbox/*` (signed chunk URLs under `/v1/mailbox/blobs/*` need no token)
 - Push registration: `/v1/push/registration`
@@ -17,13 +18,14 @@
 
 | Variable | Purpose |
 |---|---|
-| `SHARELY_ENV` | `production` refuses to start without a valid `SHARELY_URL_SIGNING_KEY` and `SHARELY_METRICS_TOKEN`, or with `SHARELY_PAYMENTS_SANDBOX=1` or `SHARELY_RATE_LIMITS=off`, and warns without `SHARELY_TRUST_PROXY=1`. Unset or `development` only warns. A malformed signing key or metrics token stops the server in any environment. |
+| `SHARELY_ENV` | `production` refuses to start without a valid `SHARELY_URL_SIGNING_KEY` and `SHARELY_METRICS_TOKEN`, or with `SHARELY_APPSTORE_ALLOW_SANDBOX=1`, a Stripe test-mode key or `SHARELY_RATE_LIMITS=off`, and warns without `SHARELY_TRUST_PROXY=1`. Unset or `development` only warns. A malformed signing key or metrics token stops the server in any environment. |
 | `DATABASE_URL` | PostgreSQL connection |
 | `LISTEN_ADDR` | Bind address, default `127.0.0.1:8080` |
 | `SHARELY_URL_SIGNING_KEY` | 64 hex characters. Signs mailbox chunk URLs; every instance behind one address must share it. Without it each process picks a random key and URLs stop working on restart. |
 | `SHARELY_METRICS_TOKEN` | At least 32 characters. `/metrics` then requires `Authorization: Bearer <token>`; without it `/metrics` is public. |
-| `SHARELY_CHECKOUT_WEBHOOK_SECRET` | At least 32 bytes. Without it checkout webhooks are refused. |
-| `SHARELY_PAYMENTS_SANDBOX` | `1` accepts unverified purchases and store webhooks. Development only. |
+| `SHARELY_STRIPE_*` | Card checkout for web and desktop. All of `SHARELY_STRIPE_SECRET_KEY` (a secret `sk_` or restricted `rk_` key), `SHARELY_STRIPE_WEBHOOK_SECRET` (`whsec_...`, from the webhook endpoint), `SHARELY_STRIPE_PRICE_ID` (the paid plan's recurring price), `SHARELY_STRIPE_SUCCESS_URL` and `SHARELY_STRIPE_CANCEL_URL` (`https://` pages to return to), and optionally `SHARELY_STRIPE_PORTAL_RETURN_URL`. Without them checkout is refused. |
+| `SHARELY_PLAY_*` | Google Play subscriptions. All of `SHARELY_PLAY_PACKAGE_NAME`, `SHARELY_PLAY_SERVICE_ACCOUNT_FILE` (a service-account key with access to the app in Play Console), `SHARELY_PLAY_PUBSUB_AUDIENCE` (the audience set on the Pub/Sub push subscription) and `SHARELY_PLAY_PUBSUB_SERVICE_ACCOUNT` (the account the push subscription authenticates as); optionally `SHARELY_PLAY_PRODUCT_IDS` (default `paid.monthly`). |
+| `SHARELY_APPSTORE_*` | App Store subscriptions. `SHARELY_APPSTORE_BUNDLE_ID` and `SHARELY_APPSTORE_ROOT_CERT_FILE` (Apple Root CA - G3, `AppleRootCA-G3.cer` from apple.com/certificateauthority). Optional: `SHARELY_APPSTORE_PRODUCT_IDS` (default `paid.monthly`), `SHARELY_APPSTORE_APP_APPLE_ID`, an In-App Purchase key (`SHARELY_APPSTORE_KEY_FILE`, `SHARELY_APPSTORE_KEY_ID`, `SHARELY_APPSTORE_ISSUER_ID`) so the server can ask the App Store Server API for a subscription's state, and `SHARELY_APPSTORE_ALLOW_SANDBOX=1` (sandbox and TestFlight purchases unlock the plan; never in production). |
 | `SHARELY_RATE_LIMITS` | `off` turns off per-client rate limits; `shared` keeps them in Postgres so every instance on one database enforces one limit (set it whenever more than one instance runs). They are on by default, per process: sign-in and account creation allow a burst of 20 then one request every 2 s; other routes 600 then 50 a second. Refused requests get `429` with `Retry-After`. In shared mode an instance takes 30 general tokens at a time, so each instance may admit up to 30 requests beyond the limit per client; sign-in is exact. If the database is slow (over 250 ms) or unreachable, instances limit per process for 5 s and log `shared rate limits unavailable`. |
 | `SHARELY_FCM_SERVICE_ACCOUNT_FILE` | Path to a Google service-account JSON key with the Firebase Cloud Messaging API enabled. Turns on push delivery to Android. |
 | `SHARELY_APNS_KEY_FILE` | Path to the APNs token-signing key (`.p8`). Turns on push delivery to iOS and macOS, with `SHARELY_APNS_KEY_ID`, `SHARELY_APNS_TEAM_ID` and `SHARELY_APNS_TOPIC` (the app's bundle id). `SHARELY_APNS_SANDBOX=1` targets development builds. |
@@ -50,12 +52,98 @@ docker compose --env-file deploy/production.env -f deploy/compose.production.yml
   `DATABASE_URL`.
 - Keep `SHARELY_URL_SIGNING_KEY` for the life of the deployment and share it between
   instances. Rotating it only breaks chunk URLs already handed out, which expire
-  within 15 minutes; the metrics token and checkout secret can rotate freely.
+  within 15 minutes; the metrics token can rotate freely. Payment secrets rotate as
+  described under Payments.
 - Prometheus scrapes `/metrics` with `Authorization: Bearer $SHARELY_METRICS_TOKEN`.
 
 Another TLS proxy or load balancer works the same way if it replaces
 `X-Forwarded-For` rather than appending a client-supplied one, and the server is not
 reachable around it.
+
+## Payments
+
+Paid plans are off until a provider is configured: a server without any
+`SHARELY_STRIPE_*`, `SHARELY_PLAY_*` or `SHARELY_APPSTORE_*` setting sells nothing,
+refuses every purchase and webhook, and the apps offer no purchase. Each provider
+can be turned on alone; a partly configured provider stops the server at start-up.
+The configured product ids are added to `billing_products` (mapped to the `paid`
+plan) at start-up.
+
+### Stripe (web and desktop)
+
+1. Create a Product with a recurring Price; set `SHARELY_STRIPE_PRICE_ID`.
+2. Add a webhook endpoint `https://<domain>/webhooks/stripe` for
+   `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+   `customer.subscription.created`, `.updated`, `.deleted`, `.paused`, `.resumed`,
+   `invoice.paid`, `invoice.payment_failed`, `charge.refunded` and
+   `charge.dispute.created`; set `SHARELY_STRIPE_WEBHOOK_SECRET`.
+3. Turn on the Customer Portal (cancel and update payment method).
+4. A restricted key needs write access to Checkout Sessions, Customer Portal and
+   Subscriptions, and read access to Charges.
+
+The server fetches each subscription from Stripe rather than trusting the event body,
+so replays and out-of-order events are harmless. A full refund or a dispute revokes
+the account's Stripe subscriptions and cancels them at Stripe. Deleting an account
+through the app cancels its Stripe subscriptions first; the operator command
+`delete-account` does not, so cancel them in the Stripe dashboard before running it.
+
+### Google Play (Android)
+
+1. In Play Console create the subscription (`paid.monthly` by default) with a base
+   plan.
+2. Create a service account, invite it in Play Console with "View financial data"
+   and "Manage orders and subscriptions", and give its key to
+   `SHARELY_PLAY_SERVICE_ACCOUNT_FILE`.
+3. Create a Pub/Sub topic, grant `google-play-developer-notifications@system.gserviceaccount.com`
+   publish rights, and set it as the app's Real-time developer notifications topic.
+4. Add a push subscription to `https://<domain>/webhooks/play` with authentication
+   on: pick a service account (`SHARELY_PLAY_PUBSUB_SERVICE_ACCOUNT`) and an audience
+   (`SHARELY_PLAY_PUBSUB_AUDIENCE`, normally the endpoint URL).
+
+The server checks every purchase with the Play Developer API, refuses one whose
+obfuscated account id is not the submitting account's, and acknowledges it (Play
+refunds purchases left unacknowledged for three days). Licence testers' purchases
+are test purchases in Play.
+
+### App Store (iOS and macOS)
+
+1. In App Store Connect create the auto-renewable subscription (`paid.monthly` by
+   default).
+2. Set the App Store Server Notifications V2 URL to `https://<domain>/webhooks/storekit`
+   for production (and sandbox on a staging server).
+3. Download Apple Root CA - G3 and point `SHARELY_APPSTORE_ROOT_CERT_FILE` at it.
+4. Optionally create an In-App Purchase key for the App Store Server API.
+
+Every transaction, renewal info and notification is a JWS checked against the
+configured root, Apple's marker extensions and the signing key. A transaction must
+carry the submitting account's `appAccountToken`.
+
+### Running it
+
+- Events are stored in `billing_provider_events` before they are processed. A
+  provider is asked to redeliver only when the failure may pass (provider API or
+  database unavailable); other failures are kept in `last_error` and acknowledged.
+- Every 10 minutes the server retries unprocessed events (up to 10 attempts) and asks
+  the provider again about live subscriptions: every 12 hours, and every 15 minutes
+  in the hour before a period ends. Without an App Store API key, App Store
+  subscriptions end at their stored expiry unless a notification extends them.
+- Events still failing after 10 attempts:
+
+  ```sql
+  SELECT provider, event_id, attempts, last_error, received_at
+  FROM billing_provider_events
+  WHERE processed_at IS NULL ORDER BY received_at;
+  ```
+
+  Fix the cause, then `UPDATE billing_provider_events SET attempts = 0 WHERE ...`
+  to have them retried.
+- Secret rotation: Stripe signs with every active endpoint secret while one is
+  rolled, so roll it in Stripe, update `SHARELY_STRIPE_WEBHOOK_SECRET` and restart
+  before the old one expires. Rotate the Stripe API key, the Play service-account
+  key and the App Store key by creating the new one, deploying it, and then revoking
+  the old one.
+- An operator can grant a plan by hand with a `billing_entitlements` row whose
+  `source_subscription` is NULL; subscriptions do not overwrite it while it lasts.
 
 ## Deployment
 

@@ -91,5 +91,7 @@ dependencies {
     implementation("net.java.dev.jna:jna:5.17.0@aar")
     // The system QR scanner from Google Play services: no camera permission.
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // Google Play subscriptions; purchases are verified by the server.
+    implementation("com.android.billingclient:billing-ktx:7.1.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

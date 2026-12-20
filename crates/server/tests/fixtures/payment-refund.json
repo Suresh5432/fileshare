@@ -1,6 +1,0 @@
-{
-  "event_id": "sandbox-refund-001",
-  "event_type": "refund",
-  "user_id": "account-123",
-  "provider_ref": "sandbox-subscription-001"
-}

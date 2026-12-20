@@ -1,6 +1,6 @@
 use axum::{
     Json, Router,
-    body::{Body, Bytes},
+    body::Body,
     extract::{Path, State},
     http::{Request, StatusCode},
     middleware::{Next, from_fn_with_state},
@@ -96,7 +96,7 @@ async fn observe_request(
 pub struct AppState {
     pool: PgPool,
     metrics: Arc<ServerMetrics>,
-    payments: payments::PaymentConfig,
+    payments: payments::Payments,
     /// Signs mailbox chunk URLs.
     url_key: Arc<[u8; 32]>,
     /// Bearer token `/metrics` requires, if set (`SHARELY_METRICS_TOKEN`).
@@ -118,7 +118,7 @@ impl AppState {
         Self {
             pool,
             metrics: Arc::new(ServerMetrics::default()),
-            payments: payments::PaymentConfig::default(),
+            payments: payments::Payments::default(),
             url_key: Arc::new(crypto::random_key()),
             metrics_token: None,
             web_link_dir: None,
@@ -167,8 +167,8 @@ impl AppState {
         self
     }
 
-    /// Payment verification settings. Without them purchases and webhooks are refused.
-    pub fn with_payments(mut self, payments: payments::PaymentConfig) -> Self {
+    /// The payment providers. Without them purchases and webhooks are refused.
+    pub fn with_payments(mut self, payments: payments::Payments) -> Self {
         self.payments = payments;
         self
     }
@@ -205,11 +205,24 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/auth/token", post(accounts::issue_token))
         .route("/v1/usage", get(usage::usage))
         .route("/billing/plans", get(list_plans))
-        .route("/billing/entitlement", get(get_entitlement))
-        .route("/billing/purchases", post(submit_purchase))
-        .route("/billing/checkout-session", post(create_checkout_session))
-        .route("/billing/portal-session", post(create_portal_session))
-        .route("/webhooks/{provider}", post(receive_provider_webhook))
+        .route("/billing/entitlement", get(payments::routes::entitlement))
+        .route(
+            "/billing/purchase-options",
+            get(payments::routes::purchase_options),
+        )
+        .route(
+            "/billing/purchases",
+            post(payments::routes::submit_purchase),
+        )
+        .route(
+            "/billing/checkout-session",
+            post(payments::routes::checkout_session),
+        )
+        .route(
+            "/billing/portal-session",
+            post(payments::routes::portal_session),
+        )
+        .route("/webhooks/{provider}", post(payments::routes::webhook))
         .route(
             "/v1/mailbox/shares/{share_id}",
             put(mailbox::create_share)
@@ -336,96 +349,6 @@ pub struct EntitlementRecord {
     pub valid_until: Option<String>,
     /// `valid_until` as Unix seconds, for clients.
     pub valid_until_unix: Option<i64>,
-}
-
-pub trait PaymentProvider: Send + Sync {
-    fn provider_id(&self) -> &'static str;
-    fn verify_purchase(&self, token: &str) -> Result<String, String>;
-    fn checkout_url(&self, user_id: &str) -> Result<String, String>;
-    fn portal_url(&self, user_id: &str) -> Result<String, String>;
-}
-
-#[derive(Default)]
-pub struct ConfiguredPaymentProvider;
-
-impl PaymentProvider for ConfiguredPaymentProvider {
-    fn provider_id(&self) -> &'static str {
-        "checkout"
-    }
-    fn verify_purchase(&self, token: &str) -> Result<String, String> {
-        if token.len() < 8 || token.len() > 4096 {
-            Err("invalid purchase token".into())
-        } else {
-            Ok("paid".into())
-        }
-    }
-    fn checkout_url(&self, user_id: &str) -> Result<String, String> {
-        if user_id.is_empty() {
-            return Err("user_id is required".into());
-        }
-        Ok(format!(
-            "https://checkout.example/subscribe?account={user_id}"
-        ))
-    }
-    fn portal_url(&self, user_id: &str) -> Result<String, String> {
-        if user_id.is_empty() {
-            return Err("user_id is required".into());
-        }
-        Ok(format!("https://checkout.example/portal?account={user_id}"))
-    }
-}
-
-#[derive(Debug, Deserialize)]
-pub struct PurchaseRequest {
-    pub provider: String,
-    pub token: String,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct CheckoutRequest {
-    pub user_id: String,
-}
-
-#[derive(Debug, Serialize)]
-pub struct PaymentUrlRecord {
-    pub url: String,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ProviderEventAction {
-    Activate,
-    Downgrade,
-}
-
-fn provider_event_action(payload: &serde_json::Value) -> Option<ProviderEventAction> {
-    let event_type = payload
-        .get("event_type")
-        .or_else(|| payload.get("type"))
-        .and_then(serde_json::Value::as_str)?
-        .to_ascii_lowercase();
-
-    match event_type.as_str() {
-        "active" | "purchase" | "renew" | "renewed" | "subscription_renewed" => {
-            Some(ProviderEventAction::Activate)
-        }
-        "cancel"
-        | "cancelled"
-        | "canceled"
-        | "expired"
-        | "refund"
-        | "chargeback"
-        | "subscription_cancelled" => Some(ProviderEventAction::Downgrade),
-        _ => None,
-    }
-}
-
-fn required_provider_event_string(payload: &serde_json::Value, field: &str) -> Option<String> {
-    payload
-        .get(field)
-        .and_then(serde_json::Value::as_str)
-        .map(str::trim)
-        .filter(|value| !value.is_empty() && value.len() <= 256)
-        .map(str::to_owned)
 }
 
 pub trait EntitlementService {
@@ -1002,77 +925,6 @@ async fn list_plans(
     Ok(Json(plans))
 }
 
-async fn get_entitlement(
-    State(state): State<AppState>,
-    auth: AuthDevice,
-) -> Result<Json<EntitlementRecord>, (StatusCode, Json<ApiError>)> {
-    let plan_id = match Some(auth.user_id.clone()) {
-        Some(user_id) if !user_id.is_empty() => {
-            let row = sqlx::query(
-                r#"SELECT e.plan_id, p.limits_json, e.valid_until::text AS valid_until,
-                          EXTRACT(EPOCH FROM e.valid_until)::bigint AS valid_until_unix
-                   FROM billing_entitlements e
-                   JOIN billing_plans p ON p.id = e.plan_id
-                   WHERE e.user_id = $1
-                     AND p.active = TRUE
-                     AND (e.valid_until IS NULL OR e.valid_until > now())"#,
-            )
-            .bind(&user_id)
-            .fetch_optional(&state.pool)
-            .await
-            .map_err(|_| {
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    Json(ApiError {
-                        error: "database unavailable",
-                    }),
-                )
-            })?;
-            row.map(|row| {
-                use sqlx::Row;
-                (
-                    row.try_get::<String, _>("plan_id")
-                        .unwrap_or_else(|_| "free".into()),
-                    row.try_get::<serde_json::Value, _>("limits_json")
-                        .unwrap_or_else(|_| serde_json::json!({})),
-                    row.try_get::<Option<String>, _>("valid_until")
-                        .unwrap_or(None),
-                    row.try_get::<Option<i64>, _>("valid_until_unix")
-                        .unwrap_or(None),
-                )
-            })
-        }
-        _ => None,
-    };
-
-    let (plan_id, limits, valid_until, valid_until_unix) = match plan_id {
-        Some(found) => found,
-        None => {
-            let limits = sqlx::query_scalar::<_, serde_json::Value>(
-                "SELECT limits_json FROM billing_plans WHERE id = 'free' AND active = TRUE",
-            )
-            .fetch_optional(&state.pool)
-            .await
-            .map_err(|_| {
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    Json(ApiError {
-                        error: "database unavailable",
-                    }),
-                )
-            })?
-            .unwrap_or_else(|| serde_json::json!({}));
-            ("free".into(), limits, None, None)
-        }
-    };
-    Ok(Json(EntitlementRecord {
-        plan_id,
-        limits,
-        valid_until,
-        valid_until_unix,
-    }))
-}
-
 pub(crate) fn decode_share_id(share_id: &str) -> Option<Vec<u8>> {
     if share_id.len() != 32
         || !share_id
@@ -1085,409 +937,6 @@ pub(crate) fn decode_share_id(share_id: &str) -> Option<Vec<u8>> {
         .step_by(2)
         .map(|index| u8::from_str_radix(&share_id[index..index + 2], 16).ok())
         .collect()
-}
-
-fn valid_payment_provider(provider: &str) -> bool {
-    matches!(provider, "storekit" | "play" | "checkout")
-}
-
-async fn submit_purchase(
-    auth: AuthDevice,
-    State(state): State<AppState>,
-    Json(request): Json<PurchaseRequest>,
-) -> Result<(StatusCode, Json<EntitlementRecord>), (StatusCode, Json<ApiError>)> {
-    if !valid_payment_provider(&request.provider) {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            Json(ApiError {
-                error: "invalid payment provider",
-            }),
-        ));
-    }
-    if request.token.len() < 8 || request.token.len() > 4096 {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            Json(ApiError {
-                error: "invalid purchase request",
-            }),
-        ));
-    }
-    if !payments::purchases_allowed(&state.payments) {
-        return Err((
-            StatusCode::SERVICE_UNAVAILABLE,
-            Json(ApiError {
-                error: "purchase verification is not configured",
-            }),
-        ));
-    }
-
-    let plan_id = ConfiguredPaymentProvider
-        .verify_purchase(&request.token)
-        .map_err(|_| {
-            (
-                StatusCode::BAD_REQUEST,
-                Json(ApiError {
-                    error: "invalid purchase",
-                }),
-            )
-        })?;
-
-    sqlx::query(
-        r#"INSERT INTO billing_subscriptions
-           (user_id, provider, provider_ref, plan_id, state, period_end)
-           VALUES ($1, $2, $3, 'paid', 'active', now() + interval '30 days')
-           ON CONFLICT (provider, provider_ref) DO UPDATE
-           SET user_id = EXCLUDED.user_id,
-               plan_id = EXCLUDED.plan_id,
-               state = 'active',
-               period_end = now() + interval '30 days'"#,
-    )
-    .bind(&auth.user_id)
-    .bind(&request.provider)
-    .bind(&request.token)
-    .execute(&state.pool)
-    .await
-    .map_err(|_| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(ApiError {
-                error: "database unavailable",
-            }),
-        )
-    })?;
-
-    sqlx::query(
-        r#"INSERT INTO billing_entitlements (user_id, plan_id, valid_until, source_subscription)
-           VALUES ($1, $2, now() + interval '30 days', $3)
-           ON CONFLICT (user_id) DO UPDATE
-           SET plan_id = EXCLUDED.plan_id,
-               valid_until = EXCLUDED.valid_until,
-               source_subscription = EXCLUDED.source_subscription,
-               updated_at = now()"#,
-    )
-    .bind(&auth.user_id)
-    .bind(&plan_id)
-    .bind(&request.token)
-    .execute(&state.pool)
-    .await
-    .map_err(|_| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(ApiError {
-                error: "database unavailable",
-            }),
-        )
-    })?;
-
-    let limits = sqlx::query_scalar::<_, serde_json::Value>(
-        "SELECT limits_json FROM billing_plans WHERE id = $1",
-    )
-    .bind(&plan_id)
-    .fetch_optional(&state.pool)
-    .await
-    .ok()
-    .flatten()
-    .unwrap_or_else(|| serde_json::json!({}));
-
-    Ok((
-        StatusCode::OK,
-        Json(EntitlementRecord {
-            plan_id,
-            limits,
-            valid_until: None,
-            valid_until_unix: None,
-        }),
-    ))
-}
-
-async fn create_checkout_session(
-    auth: AuthDevice,
-) -> Result<Json<PaymentUrlRecord>, (StatusCode, Json<ApiError>)> {
-    let url = ConfiguredPaymentProvider
-        .checkout_url(&auth.user_id)
-        .map_err(|_| {
-            (
-                StatusCode::BAD_REQUEST,
-                Json(ApiError {
-                    error: "invalid checkout request",
-                }),
-            )
-        })?;
-    Ok(Json(PaymentUrlRecord { url }))
-}
-
-async fn create_portal_session(
-    auth: AuthDevice,
-) -> Result<Json<PaymentUrlRecord>, (StatusCode, Json<ApiError>)> {
-    let url = ConfiguredPaymentProvider
-        .portal_url(&auth.user_id)
-        .map_err(|_| {
-            (
-                StatusCode::BAD_REQUEST,
-                Json(ApiError {
-                    error: "invalid portal request",
-                }),
-            )
-        })?;
-    Ok(Json(PaymentUrlRecord { url }))
-}
-
-async fn receive_provider_webhook(
-    State(state): State<AppState>,
-    Path(provider): Path<String>,
-    headers: axum::http::HeaderMap,
-    body: Bytes,
-) -> Result<StatusCode, (StatusCode, Json<ApiError>)> {
-    if !valid_payment_provider(&provider) {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            Json(ApiError {
-                error: "invalid payment provider",
-            }),
-        ));
-    }
-    let signature = headers
-        .get(payments::SIGNATURE_HEADER)
-        .and_then(|value| value.to_str().ok());
-    let now_unix = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_secs() as i64)
-        .unwrap_or_default();
-    match payments::check_webhook(&state.payments, &provider, signature, &body, now_unix) {
-        payments::WebhookCheck::Verified | payments::WebhookCheck::Sandbox => {}
-        payments::WebhookCheck::BadSignature => {
-            return Err((
-                StatusCode::UNAUTHORIZED,
-                Json(ApiError {
-                    error: "invalid webhook signature",
-                }),
-            ));
-        }
-        payments::WebhookCheck::NotConfigured => {
-            return Err((
-                StatusCode::SERVICE_UNAVAILABLE,
-                Json(ApiError {
-                    error: "webhook verification is not configured",
-                }),
-            ));
-        }
-    }
-    let payload: serde_json::Value = serde_json::from_slice(&body).map_err(|_| {
-        (
-            StatusCode::BAD_REQUEST,
-            Json(ApiError {
-                error: "webhook body must be JSON",
-            }),
-        )
-    })?;
-    let event_id = payload
-        .get("event_id")
-        .and_then(serde_json::Value::as_str)
-        .map(str::to_owned)
-        .filter(|event_id| !event_id.is_empty() && event_id.len() <= 256)
-        .ok_or({
-            (
-                StatusCode::BAD_REQUEST,
-                Json(ApiError {
-                    error: "event_id is required",
-                }),
-            )
-        })?;
-
-    let inserted = sqlx::query(
-        r#"INSERT INTO billing_provider_events (provider, event_id, payload)
-           VALUES ($1, $2, $3)
-           ON CONFLICT (provider, event_id) DO NOTHING"#,
-    )
-    .bind(&provider)
-    .bind(&event_id)
-    .bind(&payload)
-    .execute(&state.pool)
-    .await
-    .map_err(|_| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(ApiError {
-                error: "database unavailable",
-            }),
-        )
-    })?;
-    if inserted.rows_affected() == 1 {
-        apply_provider_event(&state.pool, &provider, &payload).await?;
-        sqlx::query(
-            "UPDATE billing_provider_events SET processed_at = now()
-             WHERE provider = $1 AND event_id = $2",
-        )
-        .bind(&provider)
-        .bind(&event_id)
-        .execute(&state.pool)
-        .await
-        .map_err(|_| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(ApiError {
-                    error: "database unavailable",
-                }),
-            )
-        })?;
-    }
-    Ok(StatusCode::ACCEPTED)
-}
-
-async fn apply_provider_event(
-    pool: &PgPool,
-    provider: &str,
-    payload: &serde_json::Value,
-) -> Result<(), (StatusCode, Json<ApiError>)> {
-    let action = provider_event_action(payload).ok_or((
-        StatusCode::BAD_REQUEST,
-        Json(ApiError {
-            error: "unsupported event type",
-        }),
-    ))?;
-    let user_id = required_provider_event_string(payload, "user_id").ok_or((
-        StatusCode::BAD_REQUEST,
-        Json(ApiError {
-            error: "user_id is required",
-        }),
-    ))?;
-    let provider_ref = required_provider_event_string(payload, "provider_ref").ok_or((
-        StatusCode::BAD_REQUEST,
-        Json(ApiError {
-            error: "provider_ref is required",
-        }),
-    ))?;
-    let period_end = payload
-        .get("period_end")
-        .and_then(serde_json::Value::as_str)
-        .filter(|value| !value.is_empty());
-
-    let mut transaction = pool.begin().await.map_err(|_| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(ApiError {
-                error: "database unavailable",
-            }),
-        )
-    })?;
-
-    match action {
-        ProviderEventAction::Activate => {
-            sqlx::query(
-                r#"INSERT INTO billing_subscriptions
-                   (user_id, provider, provider_ref, plan_id, state, period_end)
-                   VALUES ($1, $2, $3, 'paid', 'active',
-                           CASE WHEN $4::text IS NULL THEN now() + interval '30 days'
-                                ELSE CAST($4::text AS timestamptz) END)
-                   ON CONFLICT (provider, provider_ref) DO UPDATE
-                   SET user_id = EXCLUDED.user_id,
-                       plan_id = 'paid',
-                       state = 'active',
-                       period_end = EXCLUDED.period_end"#,
-            )
-            .bind(&user_id)
-            .bind(provider)
-            .bind(&provider_ref)
-            .bind(period_end)
-            .execute(&mut *transaction)
-            .await
-            .map_err(|_| {
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    Json(ApiError {
-                        error: "database unavailable",
-                    }),
-                )
-            })?;
-
-            sqlx::query(
-                r#"INSERT INTO billing_entitlements
-                   (user_id, plan_id, valid_until, source_subscription)
-                   VALUES ($1, 'paid',
-                           CASE WHEN $2::text IS NULL THEN now() + interval '30 days'
-                                ELSE CAST($2::text AS timestamptz) END,
-                           $3)
-                   ON CONFLICT (user_id) DO UPDATE
-                   SET plan_id = 'paid',
-                       valid_until = EXCLUDED.valid_until,
-                       source_subscription = EXCLUDED.source_subscription,
-                       updated_at = now()"#,
-            )
-            .bind(&user_id)
-            .bind(period_end)
-            .bind(&provider_ref)
-            .execute(&mut *transaction)
-            .await
-            .map_err(|_| {
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    Json(ApiError {
-                        error: "database unavailable",
-                    }),
-                )
-            })?;
-        }
-        ProviderEventAction::Downgrade => {
-            sqlx::query(
-                r#"INSERT INTO billing_subscriptions
-                   (user_id, provider, provider_ref, plan_id, state, period_end)
-                   VALUES ($1, $2, $3, 'free', 'cancelled',
-                           CASE WHEN $4::text IS NULL THEN now()
-                                ELSE CAST($4::text AS timestamptz) END)
-                   ON CONFLICT (provider, provider_ref) DO UPDATE
-                   SET user_id = EXCLUDED.user_id,
-                       plan_id = 'free',
-                       state = 'cancelled',
-                       period_end = EXCLUDED.period_end"#,
-            )
-            .bind(&user_id)
-            .bind(provider)
-            .bind(&provider_ref)
-            .bind(period_end)
-            .execute(&mut *transaction)
-            .await
-            .map_err(|_| {
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    Json(ApiError {
-                        error: "database unavailable",
-                    }),
-                )
-            })?;
-
-            sqlx::query(
-                r#"INSERT INTO billing_entitlements
-                   (user_id, plan_id, valid_until, source_subscription)
-                   VALUES ($1, 'free', now(), $2)
-                   ON CONFLICT (user_id) DO UPDATE
-                   SET plan_id = 'free',
-                       valid_until = now(),
-                       source_subscription = EXCLUDED.source_subscription,
-                       updated_at = now()"#,
-            )
-            .bind(&user_id)
-            .bind(&provider_ref)
-            .execute(&mut *transaction)
-            .await
-            .map_err(|_| {
-                (
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    Json(ApiError {
-                        error: "database unavailable",
-                    }),
-                )
-            })?;
-        }
-    }
-
-    transaction.commit().await.map_err(|_| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(ApiError {
-                error: "database unavailable",
-            }),
-        )
-    })
 }
 
 async fn liveness() -> Json<HealthStatus> {
@@ -1656,14 +1105,6 @@ mod tests {
     }
 
     #[test]
-    fn payment_provider_names_are_bounded() {
-        assert!(valid_payment_provider("storekit"));
-        assert!(valid_payment_provider("play"));
-        assert!(valid_payment_provider("checkout"));
-        assert!(!valid_payment_provider("unknown"));
-    }
-
-    #[test]
     fn prometheus_metrics_include_health_counters() {
         let metrics = ServerMetrics::default();
         metrics.requests.store(3, Ordering::Relaxed);
@@ -1675,38 +1116,5 @@ mod tests {
         assert!(text.contains("sharely_http_requests_total 3"));
         assert!(text.contains("sharely_http_responses_total{class=\"2xx\"} 2"));
         assert!(text.contains("sharely_readiness_failures_total 1"));
-    }
-
-    #[test]
-    fn sandbox_payment_reconciliation_actions_are_deterministic() {
-        let renew: serde_json::Value =
-            serde_json::from_slice(include_bytes!("../tests/fixtures/payment-renew.json")).unwrap();
-        let cancel: serde_json::Value =
-            serde_json::from_slice(include_bytes!("../tests/fixtures/payment-cancel.json"))
-                .unwrap();
-        let refund: serde_json::Value =
-            serde_json::from_slice(include_bytes!("../tests/fixtures/payment-refund.json"))
-                .unwrap();
-        let chargeback: serde_json::Value =
-            serde_json::from_slice(include_bytes!("../tests/fixtures/payment-chargeback.json"))
-                .unwrap();
-
-        assert_eq!(
-            provider_event_action(&renew),
-            Some(ProviderEventAction::Activate)
-        );
-        assert_eq!(
-            provider_event_action(&cancel),
-            Some(ProviderEventAction::Downgrade)
-        );
-        assert_eq!(
-            provider_event_action(&refund),
-            Some(ProviderEventAction::Downgrade)
-        );
-        assert_eq!(
-            provider_event_action(&chargeback),
-            Some(ProviderEventAction::Downgrade)
-        );
-        assert_eq!(provider_event_action(&renew), provider_event_action(&renew));
     }
 }

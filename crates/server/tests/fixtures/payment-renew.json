@@ -1,7 +1,0 @@
-{
-  "event_id": "sandbox-renew-001",
-  "event_type": "renewed",
-  "user_id": "account-123",
-  "provider_ref": "sandbox-subscription-001",
-  "period_end": "2027-01-01T00:00:00Z"
-}

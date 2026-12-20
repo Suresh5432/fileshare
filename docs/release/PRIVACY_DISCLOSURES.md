@@ -54,9 +54,14 @@ and keeps no images.
 
 ## Payments
 
-Store or hosted-checkout providers collect purchase and billing information under their
-own terms. Sharely stores provider references and entitlement state, not card details.
-The server stores provider customer/subscription references in the billing schema.
+Paid plans are sold through Google Play, the App Store and Stripe (card checkout for web
+and desktop), which collect purchase and billing information, including any email and
+card details, under their own terms. Sharely never sees card details. The server stores,
+per account: the provider's customer, subscription or transaction references, product,
+state and period dates, and the provider events it received (kept as evidence). Stripe
+receives the account id as a reference; Google Play and the App Store receive only an
+opaque token derived from it. Deleting the account deletes these records and cancels a
+Stripe subscription; store subscriptions must be cancelled in the store.
 
 ## Store disclosures
 

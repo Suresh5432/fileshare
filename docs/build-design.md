@@ -332,11 +332,11 @@ app, so there are three purchase paths feeding one entitlement:
 | Windows, Linux, web | Hosted checkout page (Stripe Checkout or equivalent) | Browser, opened by the app | Provider webhooks |
 
 Card details are never typed into or seen by our apps or servers: the stores handle their
-own, and the desktop path uses the provider's hosted page. The card provider sits behind
-a `PaymentProvider` trait because the right one depends on where the business is
-registered (Stripe's availability varies by country; Razorpay or a merchant-of-record
-service such as Paddle are the alternatives, and a merchant of record also takes over
-sales tax).
+own, and the desktop path uses the provider's hosted page. The card provider is Stripe
+(`crates/server/src/payments/stripe.rs`); each provider is its own module under
+`payments/`, sharing one subscription lifecycle (`payments/lifecycle.rs`), so another
+card provider or a merchant of record can be added beside it if Stripe does not suit
+where the business is registered.
 
 ### Server: `billing` module
 
@@ -358,6 +358,7 @@ plan for everyone, so enforcement paths exist before any payment code does.
 | Method and path | Purpose |
 |---|---|
 | `GET /billing/plans` | Plans and limits for display |
+| `GET /billing/purchase-options` | What this server sells and through which provider, with the account token a store purchase must carry |
 | `GET /billing/entitlement` | Current plan, limits, `valid_until`, signed by the server |
 | `GET /v1/usage` | What the account uses of each server allowance (mailbox bytes, active links, kept-file bytes) against its plan |
 | `POST /billing/purchases` | App submits a store transaction or purchase token; server verifies it with the store and updates the entitlement |
