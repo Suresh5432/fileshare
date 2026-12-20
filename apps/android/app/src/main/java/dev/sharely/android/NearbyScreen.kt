@@ -39,11 +39,11 @@ private sealed interface Target {
 
 /** Direct transfer to a device on the same network, without the server. */
 @Composable
-fun NearbyScreen(sharely: Sharely) {
+fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val state = rememberActionState()
-    var picked by remember { mutableStateOf<Uri?>(null) }
+    var picked by remember(incomingFile) { mutableStateOf(incomingFile) }
     var peers by remember { mutableStateOf<List<PeerInfo>>(emptyList()) }
     var selectedPeer by remember { mutableStateOf<String?>(null) }
     var received by remember { mutableStateOf<ReceivedFile?>(null) }
@@ -71,6 +71,11 @@ fun NearbyScreen(sharely: Sharely) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         picked = uri
         state.show(if (uri == null) "No file selected." else "Chosen: ${context.displayName(uri)}. Find a device to send it to.")
+    }
+    LaunchedEffect(incomingFile) {
+        if (incomingFile != null) {
+            state.show("Shared from another app: ${context.displayName(incomingFile)}. Find a nearby device to send it.")
+        }
     }
     val saver = rememberLauncherForActivityResult(SaveReceivedFile()) { uri ->
         val file = received?.file ?: return@rememberLauncherForActivityResult
