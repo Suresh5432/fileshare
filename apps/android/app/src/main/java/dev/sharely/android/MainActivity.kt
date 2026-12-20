@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 class MainActivity : ComponentActivity() {
     private var sharedFile by mutableStateOf<Uri?>(null)
     private var selectedTab by mutableIntStateOf(0)
+    private var showWelcome by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,6 +37,7 @@ class MainActivity : ComponentActivity() {
         val openError = sharely.openError
         sharedFile = sharedFileUri(intent)
         selectedTab = 0
+        showWelcome = !getSharedPreferences("sharely", MODE_PRIVATE).getBoolean("welcome_complete", false)
         setContent {
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
@@ -43,6 +45,14 @@ class MainActivity : ComponentActivity() {
                         StartupProblem(openError) {
                             sharely.eraseThisDevice()
                             recreate()
+                        }
+                        return@Surface
+                    }
+                    if (showWelcome) {
+                        WelcomeScreen {
+                            getSharedPreferences("sharely", MODE_PRIVATE)
+                                .edit().putBoolean("welcome_complete", true).apply()
+                            showWelcome = false
                         }
                         return@Surface
                     }
