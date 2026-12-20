@@ -13,6 +13,7 @@ pub mod documents;
 pub mod links;
 pub mod mailbox;
 pub mod payments;
+pub mod push;
 pub mod ratelimit;
 pub mod workers;
 

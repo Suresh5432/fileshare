@@ -23,6 +23,8 @@
 | `SHARELY_CHECKOUT_WEBHOOK_SECRET` | At least 32 bytes. Without it checkout webhooks are refused. |
 | `SHARELY_PAYMENTS_SANDBOX` | `1` accepts unverified purchases and store webhooks. Development only. |
 | `SHARELY_RATE_LIMITS` | `off` turns off per-client rate limits. They are on by default: sign-in and account creation allow a burst of 20 then one request every 2 s; other routes 600 then 50 a second. Refused requests get `429` with `Retry-After`. |
+| `SHARELY_FCM_SERVICE_ACCOUNT_FILE` | Path to a Google service-account JSON key with the Firebase Cloud Messaging API enabled. Turns on push delivery to Android. |
+| `SHARELY_APNS_KEY_FILE` | Path to the APNs token-signing key (`.p8`). Turns on push delivery to iOS and macOS, with `SHARELY_APNS_KEY_ID`, `SHARELY_APNS_TEAM_ID` and `SHARELY_APNS_TOPIC` (the app's bundle id). `SHARELY_APNS_SANDBOX=1` targets development builds. |
 | `SHARELY_TRUST_PROXY` | `1` takes the client address from the last `X-Forwarded-For` entry. Set it only when the server is reachable through your proxy alone, or clients can choose their own address. Without it every client behind the proxy shares one limit. |
 
 ## Deployment
@@ -82,6 +84,13 @@ Use structured environment-driven tracing. Do not log:
 - database credentials.
 
 Search by provider and event ID only when needed for provider reconciliation.
+
+With push delivery configured, every pass that sends, retries or abandons
+something logs a `push delivery pass` line with the counts. A notification is
+retried with backoff for up to 8 attempts; an unregistered token removes its
+device's registration. Pushes carry no content, only the kind of item waiting.
+Without either provider the server logs `push delivery is not configured` at
+start, and devices find new items by polling.
 
 ## Backup and recovery
 
