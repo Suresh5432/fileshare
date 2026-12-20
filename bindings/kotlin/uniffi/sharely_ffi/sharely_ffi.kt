@@ -708,11 +708,33 @@ internal open class UniffiForeignFutureResultVoid(
 internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
     fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultVoid.UniffiByValue,)
 }
+internal interface UniffiCallbackInterfaceBackgroundUploaderMethod0 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`shareId`: RustBuffer.ByValue,`chunkIndex`: Int,`stagedPath`: RustBuffer.ByValue,`url`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
 internal interface UniffiCallbackInterfaceKeyStoreMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`plaintext`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceKeyStoreMethod1 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`sealed`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "enqueue")
+internal open class UniffiVTableCallbackInterfaceBackgroundUploader(
+    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+    @JvmField internal var `enqueue`: UniffiCallbackInterfaceBackgroundUploaderMethod0? = null,
+) : Structure() {
+    class UniffiByValue(
+        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+        `enqueue`: UniffiCallbackInterfaceBackgroundUploaderMethod0? = null,
+    ): UniffiVTableCallbackInterfaceBackgroundUploader(`uniffiFree`,`uniffiClone`,`enqueue`,), Structure.ByValue
+
+   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceBackgroundUploader) {
+        `uniffiFree` = other.`uniffiFree`
+        `uniffiClone` = other.`uniffiClone`
+        `enqueue` = other.`enqueue`
+    }
+
 }
 @Structure.FieldOrder("uniffiFree", "uniffiClone", "seal", "unseal")
 internal open class UniffiVTableCallbackInterfaceKeyStore(
@@ -761,6 +783,8 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_sharely_ffi_checksum_method_backgrounduploader_enqueue(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_keystore_seal(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_keystore_unseal(
@@ -773,7 +797,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_approve_device(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_background_sends(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_background_upload_finished(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_cache_entitlement(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_cancel_background_send(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_checkout_url(
     ): Int
@@ -873,6 +903,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_rename_document(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_resume_background_sends(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_revoke_device(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_save_peer_as_contact(
@@ -885,9 +917,15 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_contact(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_contact_in_background(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_contact_via_mailbox(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_own_devices_in_background(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_own_devices_via_mailbox(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_set_background_uploader(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_set_clipboard_sync(
     ): Int
@@ -930,11 +968,20 @@ internal object UniffiLib {
     init {
         Native.register(UniffiLib::class.java, findLibraryName(componentName = "sharely_ffi"))
         uniffiEnsureInitialized()
+        uniffiCallbackInterfaceBackgroundUploader.register(this)
         uniffiCallbackInterfaceKeyStore.register(this)
         
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_sharely_ffi_fn_clone_backgrounduploader(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_sharely_ffi_fn_free_backgrounduploader(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_init_callback_vtable_backgrounduploader(`vtable`: UniffiVTableCallbackInterfaceBackgroundUploader,
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_backgrounduploader_enqueue(`ptr`: Long,`shareId`: RustBuffer.ByValue,`chunkIndex`: Int,`stagedPath`: RustBuffer.ByValue,`url`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sharely_ffi_fn_clone_keystore(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_sharely_ffi_fn_free_keystore(`handle`: Long,uniffi_out_err: Pointer, 
@@ -961,7 +1008,13 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_approve_device(`ptr`: Long,`request`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_background_sends(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_background_upload_finished(`ptr`: Long,`shareId`: RustBuffer.ByValue,`chunkIndex`: Int,`httpStatus`: Short,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_cache_entitlement(`ptr`: Long,`accountId`: RustBuffer.ByValue,`entitlement`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_cancel_background_send(`ptr`: Long,`shareId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_checkout_url(`ptr`: Long,`accountId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1061,6 +1114,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_rename_document(`ptr`: Long,`docId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_resume_background_sends(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_revoke_device(`ptr`: Long,`deviceId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_save_peer_as_contact(`ptr`: Long,`deviceId`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`verified`: Byte,uniffi_out_err: Pointer, 
@@ -1073,10 +1128,16 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_file_to_contact(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`shareId`: RustBuffer.ByValue,`peerAddress`: RustBuffer.ByValue,`contactId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_to_contact_in_background(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`contactId`: RustBuffer.ByValue,`stagingDirectory`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_to_contact_via_mailbox(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`contactId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_to_own_devices_in_background(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`stagingDirectory`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_to_own_devices_via_mailbox(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_set_background_uploader(`ptr`: Long,`uploader`: Long,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_set_clipboard_sync(`ptr`: Long,`enabled`: Byte,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_set_note_text(`ptr`: Long,`docId`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1216,6 +1277,9 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if ((lib.uniffi_sharely_ffi_checksum_method_backgrounduploader_enqueue() and 0xFFFF) != 47221) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_keystore_seal() and 0xFFFF) != 57397) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1234,7 +1298,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_approve_device() and 0xFFFF) != 30106) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_background_sends() and 0xFFFF) != 36623) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_background_upload_finished() and 0xFFFF) != 29295) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_cache_entitlement() and 0xFFFF) != 26062) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_cancel_background_send() and 0xFFFF) != 15413) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_checkout_url() and 0xFFFF) != 47637) {
@@ -1384,6 +1457,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_rename_document() and 0xFFFF) != 62936) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_resume_background_sends() and 0xFFFF) != 27388) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_revoke_device() and 0xFFFF) != 7643) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1402,10 +1478,19 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_contact() and 0xFFFF) != 42389) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_contact_in_background() and 0xFFFF) != 5708) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_contact_via_mailbox() and 0xFFFF) != 3608) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_own_devices_in_background() and 0xFFFF) != 64871) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_own_devices_via_mailbox() and 0xFFFF) != 31422) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_set_background_uploader() and 0xFFFF) != 9847) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_set_clipboard_sync() and 0xFFFF) != 11621) {
@@ -1924,6 +2009,366 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
 
 
 /**
+ * The platform's background upload service: a background `URLSession` on iOS
+ * and macOS, WorkManager on Android. It keeps uploading staged mailbox chunks
+ * while the app is suspended or after it was stopped. Set it with
+ * `SharelyClient::set_background_uploader`.
+ */
+public interface BackgroundUploader {
+    
+    /**
+     * Queue an HTTP `PUT` of the file at `staged_path` (the body is the file's
+     * bytes, `application/octet-stream`) to `url`, and return once it is queued.
+     * The URL carries its own signature, needs no token and stops working 15
+     * minutes after it was issued. When the upload ends, successfully or not,
+     * report it with `SharelyClient::background_upload_finished`. The same chunk
+     * may be queued again by `resume_background_sends`; uploading it twice is
+     * harmless. This is never called while the client holds a lock, so it may
+     * call back into the client.
+     */
+    fun `enqueue`(`shareId`: kotlin.ByteArray, `chunkIndex`: kotlin.UInt, `stagedPath`: kotlin.String, `url`: kotlin.String)
+    
+    companion object
+}
+
+/**
+ * The platform's background upload service: a background `URLSession` on iOS
+ * and macOS, WorkManager on Android. It keeps uploading staged mailbox chunks
+ * while the app is suspended or after it was stopped. Set it with
+ * `SharelyClient::set_background_uploader`.
+ */
+open class BackgroundUploaderImpl: Disposable, AutoCloseable, BackgroundUploader
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_sharely_ffi_fn_free_backgrounduploader(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_sharely_ffi_fn_clone_backgrounduploader(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
+        }
+    }
+
+    
+    /**
+     * Queue an HTTP `PUT` of the file at `staged_path` (the body is the file's
+     * bytes, `application/octet-stream`) to `url`, and return once it is queued.
+     * The URL carries its own signature, needs no token and stops working 15
+     * minutes after it was issued. When the upload ends, successfully or not,
+     * report it with `SharelyClient::background_upload_finished`. The same chunk
+     * may be queued again by `resume_background_sends`; uploading it twice is
+     * harmless. This is never called while the client holds a lock, so it may
+     * call back into the client.
+     */
+    @Throws(SharelyException::class)override fun `enqueue`(`shareId`: kotlin.ByteArray, `chunkIndex`: kotlin.UInt, `stagedPath`: kotlin.String, `url`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_backgrounduploader_enqueue(
+        it,
+        
+        FfiConverterByteArray.lower(`shareId`),
+        FfiConverterUInt.lower(`chunkIndex`),
+        FfiConverterString.lower(`stagedPath`),
+        FfiConverterString.lower(`url`),_status)
+}
+    }
+    
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+
+// Put the implementation in an object so we don't pollute the top-level namespace
+internal object uniffiCallbackInterfaceBackgroundUploader {
+    internal object `enqueue`: UniffiCallbackInterfaceBackgroundUploaderMethod0 {
+        override fun callback(`uniffiHandle`: Long,`shareId`: RustBuffer.ByValue,`chunkIndex`: Int,`stagedPath`: RustBuffer.ByValue,`url`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeBackgroundUploader.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`enqueue`(
+                    FfiConverterByteArray.lift(`shareId`),
+                    FfiConverterUInt.lift(`chunkIndex`),
+                    FfiConverterString.lift(`stagedPath`),
+                    FfiConverterString.lift(`url`),
+                )
+            }
+            val writeReturn = { _: Unit -> Unit }
+            uniffiTraitInterfaceCallWithError(
+                uniffiCallStatus,
+                makeCall,
+                writeReturn,
+                { e: SharelyException -> FfiConverterTypeSharelyError.lower(e) }
+            )
+        }
+    }
+
+    internal object uniffiFree: UniffiCallbackInterfaceFree {
+        override fun callback(handle: Long) {
+            FfiConverterTypeBackgroundUploader.handleMap.remove(handle)
+        }
+    }
+
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypeBackgroundUploader.handleMap.clone(handle)
+        }
+    }
+
+    internal var vtable = UniffiVTableCallbackInterfaceBackgroundUploader.UniffiByValue(
+        uniffiFree,
+        uniffiClone,
+        `enqueue`,
+    )
+
+    // Registers the foreign callback with the Rust side.
+    // This method is generated for each callback interface.
+    internal fun register(lib: UniffiLib) {
+        lib.uniffi_sharely_ffi_fn_init_callback_vtable_backgrounduploader(vtable)
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBackgroundUploader: FfiConverter<BackgroundUploader, Long> {
+    internal val handleMap = UniffiHandleMap<BackgroundUploader>()
+
+    override fun lower(value: BackgroundUploader): Long {
+        if (value is BackgroundUploaderImpl) {
+             // Rust-implemented object.  Clone the handle and return it
+            return value.uniffiCloneHandle()
+         } else {
+            // Kotlin object, generate a new vtable handle and return that.
+            return handleMap.insert(value)
+         }
+    }
+
+    override fun lift(value: Long): BackgroundUploader {
+        if ((value and 1.toLong()) == 0.toLong()) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return BackgroundUploaderImpl(UniffiWithHandle, value)
+        } else {
+            // Kotlin-generated handle, get the object from the handle map
+            return handleMap.remove(value)
+        }
+    }
+
+    override fun read(buf: ByteBuffer): BackgroundUploader {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: BackgroundUploader) = 8UL
+
+    override fun write(value: BackgroundUploader, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
  * The platform keystore (Keychain, Android Keystore, DPAPI, Secret Service).
  * It seals the device's 64-byte key seed; the core never stores it unsealed when
  * a keystore is supplied (ADR 0003).
@@ -2319,7 +2764,27 @@ public interface SharelyClientInterface {
      */
     fun `approveDevice`(`request`: kotlin.String): AccountInfo
     
+    /**
+     * Background sends not yet complete, oldest first.
+     */
+    fun `backgroundSends`(): List<BackgroundSendInfo>
+    
+    /**
+     * Report that the background uploader finished a chunk, with the HTTP status
+     * it got (0 if no response arrived). Once every chunk is in, the share is
+     * completed on the server and its staged files are deleted. An expired URL
+     * (403) is replaced and the chunk queued again at once; other failures wait
+     * for `resume_background_sends`.
+     */
+    fun `backgroundUploadFinished`(`shareId`: kotlin.ByteArray, `chunkIndex`: kotlin.UInt, `httpStatus`: kotlin.UShort): BackgroundSendInfo
+    
     fun `cacheEntitlement`(`accountId`: kotlin.String, `entitlement`: EntitlementInfo)
+    
+    /**
+     * Stop a background send: withdraw the share from the server and delete the
+     * staged files. Uploads still queued fail with 404; ignore their reports.
+     */
+    fun `cancelBackgroundSend`(`shareId`: kotlin.ByteArray)
     
     fun `checkoutUrl`(`accountId`: kotlin.String): kotlin.String
     
@@ -2536,6 +3001,14 @@ public interface SharelyClientInterface {
     fun `renameDocument`(`docId`: kotlin.ByteArray, `title`: kotlin.String)
     
     /**
+     * Hand every unfinished background send to the uploader again with fresh
+     * URLs: at launch (after `set_background_uploader`), when the network comes
+     * back, or after an upload failed. Chunks still queued from before may be
+     * queued twice; that is harmless.
+     */
+    fun `resumeBackgroundSends`(): List<BackgroundSendInfo>
+    
+    /**
      * Remove another device from the account, for example a lost phone. It can
      * no longer sign in, and nothing sent after this reaches it; what it already
      * received stays on it. Unsent document edits are re-sealed for the devices
@@ -2568,6 +3041,17 @@ public interface SharelyClientInterface {
     fun `sendFileToContact`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray, `peerAddress`: kotlin.String, `contactId`: kotlin.ByteArray): ShareSummary
     
     /**
+     * Like `send_to_contact_via_mailbox`, but the upload continues while the app
+     * is suspended: the file is encrypted into chunk files under
+     * `staging_directory` (an app cache folder; the file needs that much free
+     * space again), and each chunk is handed to the background uploader. Report
+     * each finished upload with `background_upload_finished`; the share reaches
+     * the recipients once every chunk is in. If the server cannot be reached the
+     * send is kept as "uploading" for `resume_background_sends`.
+     */
+    fun `sendToContactInBackground`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `contactId`: kotlin.ByteArray, `stagingDirectory`: kotlin.String): BackgroundSendInfo
+    
+    /**
      * Upload a file to the server mailbox for every device of a contact. The
      * contact's devices download it later with `receive_from_mailbox`, even if
      * none of them is online now.
@@ -2575,9 +3059,22 @@ public interface SharelyClientInterface {
     fun `sendToContactViaMailbox`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `contactId`: kotlin.ByteArray): MailboxSendInfo
     
     /**
+     * Like `send_to_own_devices_via_mailbox`, through the background uploader.
+     * See `send_to_contact_in_background`.
+     */
+    fun `sendToOwnDevicesInBackground`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `stagingDirectory`: kotlin.String): BackgroundSendInfo
+    
+    /**
      * Upload a file to the server mailbox for this account's other devices.
      */
     fun `sendToOwnDevicesViaMailbox`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt): MailboxSendInfo
+    
+    /**
+     * Set the platform's background upload service, used by the
+     * `send_..._in_background` calls and `resume_background_sends`. Set it at
+     * every launch, before resuming.
+     */
+    fun `setBackgroundUploader`(`uploader`: BackgroundUploader)
     
     fun `setClipboardSync`(`enabled`: kotlin.Boolean)
     
@@ -2838,6 +3335,47 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     
 
     
+    /**
+     * Background sends not yet complete, oldest first.
+     */
+    @Throws(SharelyException::class)override fun `backgroundSends`(): List<BackgroundSendInfo> {
+            return FfiConverterSequenceTypeBackgroundSendInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_background_sends(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Report that the background uploader finished a chunk, with the HTTP status
+     * it got (0 if no response arrived). Once every chunk is in, the share is
+     * completed on the server and its staged files are deleted. An expired URL
+     * (403) is replaced and the chunk queued again at once; other failures wait
+     * for `resume_background_sends`.
+     */
+    @Throws(SharelyException::class)override fun `backgroundUploadFinished`(`shareId`: kotlin.ByteArray, `chunkIndex`: kotlin.UInt, `httpStatus`: kotlin.UShort): BackgroundSendInfo {
+            return FfiConverterTypeBackgroundSendInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_background_upload_finished(
+        it,
+        
+        FfiConverterByteArray.lower(`shareId`),
+        FfiConverterUInt.lower(`chunkIndex`),
+        FfiConverterUShort.lower(`httpStatus`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(SharelyException::class)override fun `cacheEntitlement`(`accountId`: kotlin.String, `entitlement`: EntitlementInfo)
         = 
     callWithHandle {
@@ -2847,6 +3385,24 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         
         FfiConverterString.lower(`accountId`),
         FfiConverterTypeEntitlementInfo.lower(`entitlement`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Stop a background send: withdraw the share from the server and delete the
+     * staged files. Uploads still queued fail with 404; ignore their reports.
+     */
+    @Throws(SharelyException::class)override fun `cancelBackgroundSend`(`shareId`: kotlin.ByteArray)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_cancel_background_send(
+        it,
+        
+        FfiConverterByteArray.lower(`shareId`),_status)
 }
     }
     
@@ -3704,6 +4260,26 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
 
     
     /**
+     * Hand every unfinished background send to the uploader again with fresh
+     * URLs: at launch (after `set_background_uploader`), when the network comes
+     * back, or after an upload failed. Chunks still queued from before may be
+     * queued twice; that is harmless.
+     */
+    @Throws(SharelyException::class)override fun `resumeBackgroundSends`(): List<BackgroundSendInfo> {
+            return FfiConverterSequenceTypeBackgroundSendInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_resume_background_sends(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Remove another device from the account, for example a lost phone. It can
      * no longer sign in, and nothing sent after this reaches it; what it already
      * received stays on it. Unsent document edits are re-sealed for the devices
@@ -3825,6 +4401,33 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
 
     
     /**
+     * Like `send_to_contact_via_mailbox`, but the upload continues while the app
+     * is suspended: the file is encrypted into chunk files under
+     * `staging_directory` (an app cache folder; the file needs that much free
+     * space again), and each chunk is handed to the background uploader. Report
+     * each finished upload with `background_upload_finished`; the share reaches
+     * the recipients once every chunk is in. If the server cannot be reached the
+     * send is kept as "uploading" for `resume_background_sends`.
+     */
+    @Throws(SharelyException::class)override fun `sendToContactInBackground`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `contactId`: kotlin.ByteArray, `stagingDirectory`: kotlin.String): BackgroundSendInfo {
+            return FfiConverterTypeBackgroundSendInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_send_to_contact_in_background(
+        it,
+        
+        FfiConverterString.lower(`sourcePath`),
+        FfiConverterUInt.lower(`chunkSize`),
+        FfiConverterByteArray.lower(`contactId`),
+        FfiConverterString.lower(`stagingDirectory`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Upload a file to the server mailbox for every device of a contact. The
      * contact's devices download it later with `receive_from_mailbox`, even if
      * none of them is online now.
@@ -3839,6 +4442,27 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         FfiConverterString.lower(`sourcePath`),
         FfiConverterUInt.lower(`chunkSize`),
         FfiConverterByteArray.lower(`contactId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Like `send_to_own_devices_via_mailbox`, through the background uploader.
+     * See `send_to_contact_in_background`.
+     */
+    @Throws(SharelyException::class)override fun `sendToOwnDevicesInBackground`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `stagingDirectory`: kotlin.String): BackgroundSendInfo {
+            return FfiConverterTypeBackgroundSendInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_send_to_own_devices_in_background(
+        it,
+        
+        FfiConverterString.lower(`sourcePath`),
+        FfiConverterUInt.lower(`chunkSize`),
+        FfiConverterString.lower(`stagingDirectory`),_status)
 }
     }
     )
@@ -3862,6 +4486,25 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     }
     )
     }
+    
+
+    
+    /**
+     * Set the platform's background upload service, used by the
+     * `send_..._in_background` calls and `resume_background_sends`. Set it at
+     * every launch, before resuming.
+     */
+    @Throws(SharelyException::class)override fun `setBackgroundUploader`(`uploader`: BackgroundUploader)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_set_background_uploader(
+        it,
+        
+        FfiConverterTypeBackgroundUploader.lower(`uploader`),_status)
+}
+    }
+    
     
 
     
@@ -4181,6 +4824,92 @@ public object FfiConverterTypeAccountInfo: FfiConverterRustBuffer<AccountInfo> {
     override fun write(value: AccountInfo, buf: ByteBuffer) {
             FfiConverterByteArray.write(value.`userId`, buf)
             FfiConverterSequenceTypeAccountDeviceInfo.write(value.`devices`, buf)
+    }
+}
+
+
+
+/**
+ * A mailbox send handed to the platform's background upload service.
+ */
+data class BackgroundSendInfo (
+    var `shareId`: kotlin.ByteArray
+    , 
+    var `chunkCount`: kotlin.UInt
+    , 
+    /**
+     * Chunks the server is known to have.
+     */
+    var `uploadedChunks`: kotlin.UInt
+    , 
+    /**
+     * Ciphertext bytes, counted against the mailbox quota.
+     */
+    var `sizeBytes`: kotlin.ULong
+    , 
+    /**
+     * Devices the share was sealed to.
+     */
+    var `recipientDevices`: kotlin.UInt
+    , 
+    /**
+     * "uploading": chunks are queued, or waiting for `resume_background_sends`
+     * (for example while offline). "complete": the recipients can download it and
+     * the staged files are deleted. "failed": the server refused or no longer has
+     * the share (for example it expired); its staged files are deleted. Send the
+     * file again.
+     */
+    var `state`: kotlin.String
+    , 
+    /**
+     * Why the last step failed, if it did: a network error while "uploading", or
+     * the server's refusal for "failed".
+     */
+    var `error`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBackgroundSendInfo: FfiConverterRustBuffer<BackgroundSendInfo> {
+    override fun read(buf: ByteBuffer): BackgroundSendInfo {
+        return BackgroundSendInfo(
+            FfiConverterByteArray.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: BackgroundSendInfo) = (
+            FfiConverterByteArray.allocationSize(value.`shareId`) +
+            FfiConverterUInt.allocationSize(value.`chunkCount`) +
+            FfiConverterUInt.allocationSize(value.`uploadedChunks`) +
+            FfiConverterULong.allocationSize(value.`sizeBytes`) +
+            FfiConverterUInt.allocationSize(value.`recipientDevices`) +
+            FfiConverterString.allocationSize(value.`state`) +
+            FfiConverterOptionalString.allocationSize(value.`error`)
+    )
+
+    override fun write(value: BackgroundSendInfo, buf: ByteBuffer) {
+            FfiConverterByteArray.write(value.`shareId`, buf)
+            FfiConverterUInt.write(value.`chunkCount`, buf)
+            FfiConverterUInt.write(value.`uploadedChunks`, buf)
+            FfiConverterULong.write(value.`sizeBytes`, buf)
+            FfiConverterUInt.write(value.`recipientDevices`, buf)
+            FfiConverterString.write(value.`state`, buf)
+            FfiConverterOptionalString.write(value.`error`, buf)
     }
 }
 
@@ -5950,6 +6679,34 @@ public object FfiConverterSequenceTypeAccountDeviceInfo: FfiConverterRustBuffer<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeAccountDeviceInfo.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeBackgroundSendInfo: FfiConverterRustBuffer<List<BackgroundSendInfo>> {
+    override fun read(buf: ByteBuffer): List<BackgroundSendInfo> {
+        val len = buf.getInt()
+        return List<BackgroundSendInfo>(len) {
+            FfiConverterTypeBackgroundSendInfo.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<BackgroundSendInfo>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeBackgroundSendInfo.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<BackgroundSendInfo>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeBackgroundSendInfo.write(it, buf)
         }
     }
 }

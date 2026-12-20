@@ -21,6 +21,8 @@ use thiserror::Error;
 /// Sign in again when the token has less than this left.
 const TOKEN_REFRESH_MARGIN: Duration = Duration::from_secs(60);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// The server's limit on chunk URLs in one request.
+const MAX_URLS_PER_REQUEST: usize = 1024;
 /// Large enough for the biggest mailbox chunk the server accepts (16 MiB).
 const MAX_RESPONSE_BYTES: u64 = 17 * 1024 * 1024;
 
@@ -503,6 +505,70 @@ impl ServerClient {
         .map(|_| ())
     }
 
+    /// `POST /v1/mailbox/shares/{id}/chunk-urls`: absolute URLs that upload
+    /// (`upload` true; owner only) or download chunks without a token, for a
+    /// platform background-transfer service. Returns when they expire (Unix
+    /// seconds; 15 minutes from now) and one `(index, url)` per chunk asked for.
+    pub fn mailbox_chunk_urls(
+        &self,
+        keys: &DeviceKeys,
+        share_id: &ShareId,
+        upload: bool,
+        chunks: &[u32],
+    ) -> Result<(i64, Vec<(u32, String)>)> {
+        let mut expires_at = i64::MAX;
+        let mut urls = Vec::with_capacity(chunks.len());
+        for batch in chunks.chunks(MAX_URLS_PER_REQUEST) {
+            let record: ChunkUrlsRecord = self.authorized(
+                keys,
+                "POST",
+                &format!("/v1/mailbox/shares/{}/chunk-urls", hex(share_id)),
+                Some(json!({
+                    "method": if upload { "put" } else { "get" },
+                    "chunks": batch,
+                })),
+            )?;
+            if record.urls.len() != batch.len()
+                || record
+                    .urls
+                    .iter()
+                    .zip(batch)
+                    .any(|(url, index)| url.index != *index || !url.url.starts_with('/'))
+            {
+                return Err(NetError::Protocol(
+                    "server sent the wrong chunk URLs".into(),
+                ));
+            }
+            expires_at = expires_at.min(record.expires_at);
+            urls.extend(
+                record
+                    .urls
+                    .into_iter()
+                    .map(|url| (url.index, format!("{}{}", self.base, url.url))),
+            );
+        }
+        Ok((expires_at, urls))
+    }
+
+    /// Upload a chunk to a signed URL from `mailbox_chunk_urls`. Platforms upload
+    /// through their own background service instead; this is for tests and the CLI.
+    pub fn put_signed_url(&self, url: &str, ciphertext: &[u8]) -> Result<()> {
+        self.exchange("PUT", self.signed_path(url)?, None, Body::Bytes(ciphertext))
+            .map(|_| ())
+    }
+
+    /// Download a chunk from a signed URL from `mailbox_chunk_urls`.
+    pub fn get_signed_url(&self, url: &str) -> Result<Vec<u8>> {
+        self.exchange("GET", self.signed_path(url)?, None, Body::None)
+    }
+
+    /// A signed URL's path, refusing URLs for any other server.
+    fn signed_path<'a>(&self, url: &'a str) -> Result<&'a str> {
+        url.strip_prefix(self.base.as_str())
+            .filter(|path| path.starts_with("/v1/mailbox/blobs/"))
+            .ok_or_else(|| NetError::Protocol("not a signed URL for this server".into()))
+    }
+
     /// `GET /v1/mailbox/inbox`: completed shares waiting for this device.
     pub fn mailbox_inbox(&self, keys: &DeviceKeys) -> Result<Vec<InboxEntry>> {
         let entries: Vec<InboxRecord> = self.authorized(keys, "GET", "/v1/mailbox/inbox", None)?;
@@ -904,6 +970,18 @@ pub struct InboxEntry {
     /// Ciphertext bytes.
     pub size_bytes: u64,
     pub chunk_count: u32,
+}
+
+#[derive(Deserialize)]
+struct ChunkUrlsRecord {
+    expires_at: i64,
+    urls: Vec<ChunkUrlRecord>,
+}
+
+#[derive(Deserialize)]
+struct ChunkUrlRecord {
+    index: u32,
+    url: String,
 }
 
 #[derive(Deserialize)]

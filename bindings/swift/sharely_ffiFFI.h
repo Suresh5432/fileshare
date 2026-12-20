@@ -243,6 +243,13 @@ typedef void (*UniffiForeignFutureCompleteVoid)(uint64_t, UniffiForeignFutureRes
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_BACKGROUND_UPLOADER_METHOD0
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_BACKGROUND_UPLOADER_METHOD0
+typedef void (*UniffiCallbackInterfaceBackgroundUploaderMethod0)(uint64_t, RustBuffer, uint32_t, RustBuffer, RustBuffer, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
 #ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_KEY_STORE_METHOD0
 #define UNIFFI_FFIDEF_CALLBACK_INTERFACE_KEY_STORE_METHOD0
 typedef void (*UniffiCallbackInterfaceKeyStoreMethod0)(uint64_t, RustBuffer, RustBuffer* _Nonnull, 
@@ -257,6 +264,15 @@ typedef void (*UniffiCallbackInterfaceKeyStoreMethod1)(uint64_t, RustBuffer, Rus
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_BACKGROUND_UPLOADER
+#define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_BACKGROUND_UPLOADER
+typedef struct UniffiVTableCallbackInterfaceBackgroundUploader {
+    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
+    UniffiCallbackInterfaceClone _Nonnull uniffiClone;
+    UniffiCallbackInterfaceBackgroundUploaderMethod0 _Nonnull enqueue;
+} UniffiVTableCallbackInterfaceBackgroundUploader;
+
+#endif
 #ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_KEY_STORE
 #define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_KEY_STORE
 typedef struct UniffiVTableCallbackInterfaceKeyStore {
@@ -266,6 +282,26 @@ typedef struct UniffiVTableCallbackInterfaceKeyStore {
     UniffiCallbackInterfaceKeyStoreMethod1 _Nonnull unseal;
 } UniffiVTableCallbackInterfaceKeyStore;
 
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_CLONE_BACKGROUNDUPLOADER
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_CLONE_BACKGROUNDUPLOADER
+uint64_t uniffi_sharely_ffi_fn_clone_backgrounduploader(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_FREE_BACKGROUNDUPLOADER
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_FREE_BACKGROUNDUPLOADER
+void uniffi_sharely_ffi_fn_free_backgrounduploader(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_INIT_CALLBACK_VTABLE_BACKGROUNDUPLOADER
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_INIT_CALLBACK_VTABLE_BACKGROUNDUPLOADER
+void uniffi_sharely_ffi_fn_init_callback_vtable_backgrounduploader(const UniffiVTableCallbackInterfaceBackgroundUploader* _Nonnull vtable
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_BACKGROUNDUPLOADER_ENQUEUE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_BACKGROUNDUPLOADER_ENQUEUE
+void uniffi_sharely_ffi_fn_method_backgrounduploader_enqueue(uint64_t ptr, RustBuffer share_id, uint32_t chunk_index, RustBuffer staged_path, RustBuffer url, RustCallStatus *_Nonnull out_status
+);
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_CLONE_KEYSTORE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_CLONE_KEYSTORE
@@ -332,9 +368,24 @@ RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_add_contact(uint64_t ptr, 
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_approve_device(uint64_t ptr, RustBuffer request, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_BACKGROUND_SENDS
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_BACKGROUND_SENDS
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_background_sends(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_BACKGROUND_UPLOAD_FINISHED
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_BACKGROUND_UPLOAD_FINISHED
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_background_upload_finished(uint64_t ptr, RustBuffer share_id, uint32_t chunk_index, uint16_t http_status, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_CACHE_ENTITLEMENT
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_CACHE_ENTITLEMENT
 void uniffi_sharely_ffi_fn_method_sharelyclient_cache_entitlement(uint64_t ptr, RustBuffer account_id, RustBuffer entitlement, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_CANCEL_BACKGROUND_SEND
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_CANCEL_BACKGROUND_SEND
+void uniffi_sharely_ffi_fn_method_sharelyclient_cancel_background_send(uint64_t ptr, RustBuffer share_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_CHECKOUT_URL
@@ -582,6 +633,11 @@ RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_rename_contact(uint64_t pt
 void uniffi_sharely_ffi_fn_method_sharelyclient_rename_document(uint64_t ptr, RustBuffer doc_id, RustBuffer title, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_RESUME_BACKGROUND_SENDS
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_RESUME_BACKGROUND_SENDS
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_resume_background_sends(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_REVOKE_DEVICE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_REVOKE_DEVICE
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_revoke_device(uint64_t ptr, RustBuffer device_id, RustCallStatus *_Nonnull out_status
@@ -612,14 +668,29 @@ RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_send_file(uint64_t ptr, Ru
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_send_file_to_contact(uint64_t ptr, RustBuffer source_path, uint32_t chunk_size, RustBuffer share_id, RustBuffer peer_address, RustBuffer contact_id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SEND_TO_CONTACT_IN_BACKGROUND
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SEND_TO_CONTACT_IN_BACKGROUND
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_send_to_contact_in_background(uint64_t ptr, RustBuffer source_path, uint32_t chunk_size, RustBuffer contact_id, RustBuffer staging_directory, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SEND_TO_CONTACT_VIA_MAILBOX
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SEND_TO_CONTACT_VIA_MAILBOX
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_send_to_contact_via_mailbox(uint64_t ptr, RustBuffer source_path, uint32_t chunk_size, RustBuffer contact_id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SEND_TO_OWN_DEVICES_IN_BACKGROUND
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SEND_TO_OWN_DEVICES_IN_BACKGROUND
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_send_to_own_devices_in_background(uint64_t ptr, RustBuffer source_path, uint32_t chunk_size, RustBuffer staging_directory, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SEND_TO_OWN_DEVICES_VIA_MAILBOX
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SEND_TO_OWN_DEVICES_VIA_MAILBOX
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_send_to_own_devices_via_mailbox(uint64_t ptr, RustBuffer source_path, uint32_t chunk_size, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SET_BACKGROUND_UPLOADER
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SET_BACKGROUND_UPLOADER
+void uniffi_sharely_ffi_fn_method_sharelyclient_set_background_uploader(uint64_t ptr, uint64_t uploader, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SET_CLIPBOARD_SYNC
@@ -932,6 +1003,12 @@ void ffi_sharely_ffi_rust_future_free_void(uint64_t handle
 void ffi_sharely_ffi_rust_future_complete_void(uint64_t handle, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_BACKGROUNDUPLOADER_ENQUEUE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_BACKGROUNDUPLOADER_ENQUEUE
+uint16_t uniffi_sharely_ffi_checksum_method_backgrounduploader_enqueue(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_KEYSTORE_SEAL
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_KEYSTORE_SEAL
 uint16_t uniffi_sharely_ffi_checksum_method_keystore_seal(void
@@ -968,9 +1045,27 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_approve_device(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_BACKGROUND_SENDS
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_BACKGROUND_SENDS
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_background_sends(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_BACKGROUND_UPLOAD_FINISHED
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_BACKGROUND_UPLOAD_FINISHED
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_background_upload_finished(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_CACHE_ENTITLEMENT
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_CACHE_ENTITLEMENT
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_cache_entitlement(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_CANCEL_BACKGROUND_SEND
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_CANCEL_BACKGROUND_SEND
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_cancel_background_send(void
     
 );
 #endif
@@ -1268,6 +1363,12 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_rename_document(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_RESUME_BACKGROUND_SENDS
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_RESUME_BACKGROUND_SENDS
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_resume_background_sends(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_REVOKE_DEVICE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_REVOKE_DEVICE
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_revoke_device(void
@@ -1304,15 +1405,33 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_contact(v
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SEND_TO_CONTACT_IN_BACKGROUND
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SEND_TO_CONTACT_IN_BACKGROUND
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_contact_in_background(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SEND_TO_CONTACT_VIA_MAILBOX
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SEND_TO_CONTACT_VIA_MAILBOX
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_contact_via_mailbox(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SEND_TO_OWN_DEVICES_IN_BACKGROUND
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SEND_TO_OWN_DEVICES_IN_BACKGROUND
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_own_devices_in_background(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SEND_TO_OWN_DEVICES_VIA_MAILBOX
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SEND_TO_OWN_DEVICES_VIA_MAILBOX
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_own_devices_via_mailbox(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SET_BACKGROUND_UPLOADER
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SET_BACKGROUND_UPLOADER
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_set_background_uploader(void
     
 );
 #endif

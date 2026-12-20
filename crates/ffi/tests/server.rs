@@ -605,3 +605,222 @@ fn a_revoked_device_is_cut_off_and_sync_continues_without_it() {
     watch.sync_documents(0).unwrap();
     assert_eq!(watch.note_text(note.clone()).unwrap(), "secret plan");
 }
+
+/// One upload the platform service was asked to do.
+#[derive(Debug, Clone)]
+struct QueuedUpload {
+    share_id: Vec<u8>,
+    chunk_index: u32,
+    staged_path: String,
+    url: String,
+}
+
+/// Stands in for a background `URLSession` or WorkManager: it only records what
+/// was queued, and the test decides when each upload runs and how it ends.
+#[derive(Default)]
+struct RecordingUploader {
+    queued: std::sync::Mutex<Vec<QueuedUpload>>,
+}
+
+impl RecordingUploader {
+    fn take(&self) -> Vec<QueuedUpload> {
+        std::mem::take(&mut *self.queued.lock().unwrap())
+    }
+}
+
+impl sharely_ffi::BackgroundUploader for RecordingUploader {
+    fn enqueue(
+        &self,
+        share_id: Vec<u8>,
+        chunk_index: u32,
+        staged_path: String,
+        url: String,
+    ) -> Result<(), SharelyError> {
+        self.queued.lock().unwrap().push(QueuedUpload {
+            share_id,
+            chunk_index,
+            staged_path,
+            url,
+        });
+        Ok(())
+    }
+}
+
+/// Do the upload as the platform would: PUT the staged file, no token.
+fn upload(server: &sharely_net::ServerClient, job: &QueuedUpload) {
+    let ciphertext = std::fs::read(&job.staged_path).unwrap();
+    server.put_signed_url(&job.url, &ciphertext).unwrap();
+}
+
+#[test]
+fn a_background_send_survives_a_restart_and_reaches_the_contact() {
+    let Some((_runtime, url)) = start_server() else {
+        return;
+    };
+    let alice_db = database("alice-background");
+    let alice = SharelyClient::new(alice_db.clone()).unwrap();
+    alice.connect_server(url.clone()).unwrap();
+    alice.create_account().unwrap();
+    let bob = registered("bob-background", &url);
+    let bob_contact = add_as_contact(&alice, &bob, "Bob");
+    add_as_contact(&bob, &alice, "Alice");
+    let http = sharely_net::ServerClient::new(&url).unwrap();
+
+    let directory =
+        std::env::temp_dir().join(format!("sharely-ffi-background-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    let stage = directory.join("stage");
+    std::fs::create_dir_all(&stage).unwrap();
+    let source = directory.join("video.mov");
+    let bytes: Vec<u8> = (0..300_000u32).map(|i| (i * 13 % 251) as u8).collect();
+    std::fs::write(&source, &bytes).unwrap();
+    let send = |client: &SharelyClient| {
+        client.send_to_contact_in_background(
+            source.to_string_lossy().into_owned(),
+            65_536,
+            bob_contact.clone(),
+            stage.to_string_lossy().into_owned(),
+        )
+    };
+
+    // Without an uploader nothing is staged.
+    assert!(send(&alice).is_err());
+    assert_eq!(std::fs::read_dir(&stage).unwrap().count(), 0);
+
+    let uploader = std::sync::Arc::new(RecordingUploader::default());
+    alice.set_background_uploader(uploader.clone()).unwrap();
+    let sent = send(&alice).unwrap();
+    assert_eq!(
+        (sent.chunk_count, sent.uploaded_chunks, sent.state.as_str()),
+        (5, 0, "uploading")
+    );
+    assert_eq!(sent.size_bytes, bytes.len() as u64 + 5 * 16);
+    let jobs = uploader.take();
+    assert_eq!(
+        jobs.iter().map(|job| job.chunk_index).collect::<Vec<_>>(),
+        [0, 1, 2, 3, 4]
+    );
+    assert!(jobs.iter().all(|job| job.share_id == sent.share_id));
+    // Signed URLs need no token, and a tampered one is refused.
+    assert!(
+        http.put_signed_url(&jobs[0].url.replace("op=put", "op=get"), b"x")
+            .is_err()
+    );
+
+    // Two chunks get through; the third fails before reaching the server. Bob
+    // sees nothing yet: the share is not complete.
+    for job in &jobs[..2] {
+        upload(&http, job);
+        let info = alice
+            .background_upload_finished(job.share_id.clone(), job.chunk_index, 200)
+            .unwrap();
+        assert_eq!(info.state, "uploading");
+    }
+    assert!(
+        !std::path::Path::new(&jobs[0].staged_path).exists(),
+        "uploaded chunk deleted"
+    );
+    let info = alice
+        .background_upload_finished(sent.share_id.clone(), 2, 0)
+        .unwrap();
+    assert_eq!(
+        (info.uploaded_chunks, info.state.as_str()),
+        (2, "uploading")
+    );
+    assert!(
+        uploader.take().is_empty(),
+        "a network failure waits for resume"
+    );
+    assert!(bob.mailbox_inbox().unwrap().is_empty());
+
+    // The app is stopped. On the next launch the send is still there, and resume
+    // queues only the chunks the server does not have.
+    drop(alice);
+    let alice = SharelyClient::new(alice_db).unwrap();
+    alice.connect_server(url.clone()).unwrap();
+    let uploader = std::sync::Arc::new(RecordingUploader::default());
+    alice.set_background_uploader(uploader.clone()).unwrap();
+    let waiting = alice.background_sends().unwrap();
+    assert_eq!(waiting.len(), 1);
+    assert_eq!(waiting[0].uploaded_chunks, 2);
+    let resumed = alice.resume_background_sends().unwrap();
+    assert_eq!(resumed[0].state, "uploading");
+    let jobs = uploader.take();
+    assert_eq!(
+        jobs.iter().map(|job| job.chunk_index).collect::<Vec<_>>(),
+        [2, 3, 4]
+    );
+
+    // An expired URL (403) is replaced at once, for that chunk only.
+    let info = alice
+        .background_upload_finished(sent.share_id.clone(), 2, 403)
+        .unwrap();
+    assert_eq!(info.state, "uploading");
+    let replaced = uploader.take();
+    assert_eq!(replaced.len(), 1);
+    assert_eq!(replaced[0].chunk_index, 2);
+
+    // The rest arrive, chunk 3 twice (harmless); the last report completes it.
+    upload(&http, &jobs[3 - 2]);
+    for job in [&replaced[0], &jobs[1], &jobs[2]] {
+        upload(&http, job);
+    }
+    let mut last = None;
+    for index in [3, 2, 3, 4] {
+        last = Some(
+            alice
+                .background_upload_finished(sent.share_id.clone(), index, 204)
+                .unwrap(),
+        );
+    }
+    let last = last.unwrap();
+    assert_eq!((last.uploaded_chunks, last.state.as_str()), (5, "complete"));
+    assert!(alice.background_sends().unwrap().is_empty());
+    assert_eq!(
+        std::fs::read_dir(&stage).unwrap().count(),
+        0,
+        "staged files deleted"
+    );
+    assert!(
+        alice
+            .background_upload_finished(sent.share_id.clone(), 4, 200)
+            .is_err(),
+        "the send is gone"
+    );
+
+    // Bob gets the file intact, from Alice.
+    let inbox = bob.mailbox_inbox().unwrap();
+    assert_eq!(inbox.len(), 1);
+    assert_eq!(inbox[0].sender_name.as_deref(), Some("Alice"));
+    let received = directory.join("bob");
+    bob.receive_from_mailbox(
+        sent.share_id.clone(),
+        received.to_string_lossy().into_owned(),
+    )
+    .unwrap();
+    let hex: String = sent.share_id.iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(
+        std::fs::read(received.join(format!("share-{hex}"))).unwrap(),
+        bytes
+    );
+
+    // A cancelled send is withdrawn from the server and its files deleted; its
+    // queued uploads now fail.
+    let second = send(&alice).unwrap();
+    let jobs = uploader.take();
+    alice
+        .cancel_background_send(second.share_id.clone())
+        .unwrap();
+    assert!(alice.background_sends().unwrap().is_empty());
+    assert_eq!(std::fs::read_dir(&stage).unwrap().count(), 0);
+    assert!(
+        http.put_signed_url(&jobs[0].url, b"too late").is_err(),
+        "share withdrawn"
+    );
+    assert!(
+        alice
+            .background_upload_finished(second.share_id, 0, 404)
+            .is_err()
+    );
+    assert!(bob.mailbox_inbox().unwrap().is_empty());
+}

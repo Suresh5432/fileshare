@@ -35,8 +35,15 @@ screen calls any of it.
 - [x] Mailbox upload and download (`/v1/mailbox/...`): `send_to_contact_via_mailbox`,
       `send_to_own_devices_via_mailbox`, `mailbox_inbox`, `receive_from_mailbox`;
       `sharely mailbox send|inbox|receive`. Downloads resume; uploads restart.
-- [ ] Mailbox uploads through signed chunk URLs and a platform background-transfer
-      service (`BackgroundUploader`), so a send survives the app being suspended.
+- [x] Mailbox uploads through signed chunk URLs and a platform background-transfer
+      service: `set_background_uploader`, `send_to_contact_in_background`,
+      `send_to_own_devices_in_background`, `background_upload_finished`,
+      `resume_background_sends`, `cancel_background_send`. Chunks are staged as
+      files and the send is kept in the client database, so it survives the app
+      being stopped. Tested against the real server and PostgreSQL.
+- [ ] Implement `BackgroundUploader` in the apps (WorkManager on Android, a
+      background `URLSession` on iOS and macOS) and call `resume_background_sends`
+      at launch.
 - [ ] Mailbox as one more source for the receiver-driven LAN transfer, instead of a
       separate path.
 - [x] Share-link creation and upload (`/v1/links`): `create_share_link`,
