@@ -48,7 +48,7 @@ struct FoldersView: View {
                         ShareLink(item: ready) { Label("Save or share \(ready.lastPathComponent)", systemImage: "square.and.arrow.up") }
                     }
                 } footer: {
-                    Text("Files are fetched when you open them. A device added after a file was added needs Resend from a device that has it.")
+                    Text("Files are kept encrypted on the server for all your devices, including ones you add later, and fetched when you open them. If your storage is full, new files reach only your current devices; tap Resend once there is space.")
                 }
                 Section {
                     Button("Back to folders") {
@@ -170,9 +170,10 @@ struct FoldersView: View {
                 return added
             }
             try await reload()
+            if file.keptOnServer { return "Added \(file.path)." }
             return file.shareId == nil
-                ? "Added \(file.path). Your other devices can fetch it after you add one and tap Resend."
-                : "Added \(file.path)."
+                ? "Added \(file.path), but your storage is full: free some space, then tap Resend."
+                : "Added \(file.path). Your storage is full, so only your current devices get it."
         }
     }
 
@@ -205,7 +206,7 @@ struct FoldersView: View {
                 if hasServer { _ = try client.syncDocuments(waitSeconds: 0) }
             }
             try await reload()
-            return "Sent again to your other devices."
+            return "Uploaded again for your devices."
         }
     }
 

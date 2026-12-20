@@ -1,6 +1,10 @@
 use anyhow::{Context, Result, bail};
 use sharely_server::{
-    AppState, mailbox, migrate, payments::PaymentConfig, ratelimit::RateLimits, router, workers,
+    AppState, mailbox, migrate,
+    payments::PaymentConfig,
+    push::{HttpPushSender, PushConfig},
+    ratelimit::RateLimits,
+    router, workers,
 };
 use sqlx::postgres::PgPoolOptions;
 use std::{env, net::SocketAddr, time::Duration};
@@ -58,9 +62,33 @@ async fn main() -> Result<()> {
             }
         }
     });
-    // No APNs or FCM sender is configured yet, so push notifications stay queued
-    // and devices find mailbox shares by polling /v1/mailbox/inbox.
-    tracing::info!("push delivery is not configured; devices poll the mailbox inbox");
+    let push = PushConfig::from_env().context("push configuration")?;
+    if push.is_empty() {
+        // Notifications stay queued until retention removes them; devices find
+        // what is waiting by polling.
+        tracing::info!("push delivery is not configured; devices poll for new items");
+    } else {
+        tracing::info!(
+            fcm = push.fcm.is_some(),
+            apns = push.apns.is_some(),
+            "push delivery is configured"
+        );
+        let sender = HttpPushSender::new(push).context("push sender")?;
+        let push_pool = pool.clone();
+        tokio::spawn(async move {
+            let mut interval = tokio::time::interval(Duration::from_secs(5));
+            loop {
+                interval.tick().await;
+                match workers::run_push(&push_pool, &sender, 200).await {
+                    Ok(report) if report != Default::default() => {
+                        tracing::info!(?report, "push delivery pass")
+                    }
+                    Ok(_) => {}
+                    Err(error) => tracing::warn!(%error, "push delivery failed"),
+                }
+            }
+        });
+    }
 
     let listener = TcpListener::bind(config.listen)
         .await

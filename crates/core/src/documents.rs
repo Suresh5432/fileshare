@@ -18,7 +18,7 @@ use crypto::keys::{DeviceKeys, DevicePublicKeys};
 use crypto::{decrypt_chunk, encrypt_chunk, random_key};
 use proto::{CipherId, DocId, ShareHeader, ShareKind, SyncOpItem};
 pub use store::PendingSyncOp;
-pub use sync::{DocKind, Document, FileEntry, check_path};
+pub use sync::{DocKind, Document, FileEntry, KeptBody, check_path};
 use zeroize::Zeroizing;
 
 use crate::account::UnknownSender;
@@ -115,6 +115,23 @@ impl ShareEngine {
             });
         }
         Ok(documents)
+    }
+
+    /// The kept files that some folder on this device still lists. Files of
+    /// deleted folders are not listed.
+    pub fn referenced_kept_files(&self) -> Result<std::collections::BTreeSet<[u8; 16]>> {
+        let mut referenced = std::collections::BTreeSet::new();
+        for info in self.documents()? {
+            if info.kind != Some(DocKind::Folder) {
+                continue;
+            }
+            for entry in self.document(&info.doc_id)?.files()?.into_values() {
+                if let Some(kept) = entry.kept {
+                    referenced.insert(kept.file_id);
+                }
+            }
+        }
+        Ok(referenced)
     }
 
     /// Delete a document on every device. The deletion is itself an edit, so it
@@ -475,6 +492,7 @@ mod tests {
                         size: n,
                         content_hash: [n as u8; 32],
                         share_id: None,
+                        kept: None,
                         modified: n,
                     };
                     doc.put_file(&format!("img_{n:04}.jpg"), &entry)?;

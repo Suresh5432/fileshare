@@ -142,7 +142,8 @@ pub struct DocumentSummary {
     pub last_op_seq: u64,
 }
 
-/// One file in a synced folder; its body moves as an ordinary share.
+/// One file in a synced folder. Its body is kept on the server for the account's
+/// devices, or, when the account's storage is full, moves as an ordinary share.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FolderFile {
     /// Relative, `/`-separated.
@@ -153,6 +154,17 @@ pub struct FolderFile {
     /// The share carrying the body, once sent.
     pub share_id: Option<Vec<u8>>,
     pub modified: u64,
+    /// The body is kept on the server, so every device of the account can fetch
+    /// it. Ignored by `put_folder_files`, which keeps an unchanged file's body.
+    pub kept_on_server: bool,
+}
+
+/// How much the account keeps on the server for its folders.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct KeptStorage {
+    pub files: u32,
+    pub used_bytes: u64,
+    pub quota_bytes: u64,
 }
 
 /// A document op waiting to be posted.
@@ -1866,10 +1878,26 @@ impl SharelyClient {
     /// Delete a document on every device of the account.
     pub fn delete_document(&self, doc_id: Vec<u8>) -> Result<(), SharelyError> {
         let doc_id = id16(doc_id, "document id")?;
-        let engine = self.engine.lock().map_err(operation_error)?;
-        engine
-            .delete_document(&self.device.keys, &doc_id)
-            .map_err(operation_error)
+        let released = {
+            let engine = self.engine.lock().map_err(operation_error)?;
+            // A deleted folder's kept bodies go too.
+            let released: Vec<[u8; 16]> = engine
+                .document(&doc_id)
+                .and_then(|doc| match doc.kind() {
+                    Some(sharely_core::documents::DocKind::Folder) => doc.files(),
+                    _ => Ok(Default::default()),
+                })
+                .map_err(operation_error)?
+                .into_values()
+                .filter_map(|entry| entry.kept.map(|kept| kept.file_id))
+                .collect();
+            engine
+                .delete_document(&self.device.keys, &doc_id)
+                .map_err(operation_error)?;
+            released
+        };
+        self.release_kept_files(released);
+        Ok(())
     }
 
     /// Queue a snapshot that compacts the document's history on the server. Run it
@@ -1923,6 +1951,7 @@ impl SharelyClient {
                 content_hash: entry.content_hash.to_vec(),
                 share_id: entry.share_id.map(|id| id.to_vec()),
                 modified: entry.modified,
+                kept_on_server: entry.kept.is_some(),
             })
             .collect())
     }
@@ -1946,17 +1975,13 @@ impl SharelyClient {
                         size: file.size,
                         content_hash,
                         share_id,
+                        kept: None,
                         modified: file.modified,
                     },
                 ))
             })
             .collect::<Result<Vec<_>, SharelyError>>()?;
-        self.edit_document(doc_id, |doc| {
-            for (path, entry) in &entries {
-                doc.put_file(path, entry)?;
-            }
-            Ok(())
-        })
+        self.put_entries(doc_id, entries, true)
     }
 
     /// Remove files from a synced folder, as one edit. Returns how many existed.
@@ -1965,20 +1990,28 @@ impl SharelyClient {
         doc_id: Vec<u8>,
         paths: Vec<String>,
     ) -> Result<u32, SharelyError> {
-        self.edit_document(doc_id, |doc| {
+        let mut released = Vec::new();
+        let removed = self.edit_document(doc_id, |doc| {
             let mut removed = 0;
             for path in &paths {
+                if let Some(kept) = doc.file(path)?.and_then(|entry| entry.kept) {
+                    released.push(kept.file_id);
+                }
                 removed += u32::from(doc.remove_file(path)?);
             }
             Ok(removed)
-        })
+        })?;
+        self.release_kept_files(released);
+        Ok(removed)
     }
 
     /// Add a file to a synced folder at `path` (relative, `/`-separated), or
     /// replace the file there. A copy of the body is kept in `body_directory`
-    /// (an app folder, the same for every call), and the body is uploaded through
-    /// the mailbox for this account's other devices. With no other device yet the
-    /// entry has no share: call `resend_folder_file` once there is one.
+    /// (an app folder, the same for every call), and the body is encrypted and
+    /// kept on the server, where every device of the account, including ones
+    /// added later, can fetch it. If the account's storage is full, it is sent
+    /// through the mailbox to the account's current devices instead; with no other
+    /// device yet the entry then has no share: call `resend_folder_file` later.
     pub fn add_folder_file(
         &self,
         doc_id: Vec<u8>,
@@ -2004,36 +2037,59 @@ impl SharelyClient {
             std::fs::copy(&source_path, &partial).map_err(operation_error)?;
             std::fs::rename(&partial, &body).map_err(operation_error)?;
         }
-        let file = FolderFile {
-            path,
+        let kept = self.keep_folder_body(&body, size, chunk_size)?;
+        let share_id = match kept {
+            Some(_) => None,
+            None => self
+                .send_folder_body(&body, chunk_size)?
+                .map(|id| id16(id, "share id"))
+                .transpose()?,
+        };
+        let entry = sharely_core::documents::FileEntry {
             size,
-            content_hash: content_hash.to_vec(),
-            share_id: self.send_folder_body(&body, chunk_size)?,
+            content_hash,
+            share_id,
+            kept,
             modified: unix_now(),
         };
-        self.put_folder_files(doc_id, vec![file.clone()])?;
+        let file = folder_file_info(&path, &entry);
+        self.put_entries(doc_id, vec![(path, entry)], false)?;
         Ok(file)
     }
 
-    /// The local path of a folder file's body, downloading it from the mailbox
-    /// into `body_directory` first if this device does not have it. The download
-    /// is checked against the content hash in the folder.
+    /// The local path of a folder file's body, downloading it into
+    /// `body_directory` first if this device does not have it: from the server's
+    /// kept copy, or from the mailbox. The download is checked against the
+    /// content hash in the folder.
     pub fn fetch_folder_file(
         &self,
         doc_id: Vec<u8>,
         path: String,
         body_directory: String,
     ) -> Result<String, SharelyError> {
-        let file = self.folder_file(doc_id, &path)?;
-        let content_hash: [u8; 32] = file
-            .content_hash
-            .as_slice()
-            .try_into()
-            .map_err(operation_error)?;
+        let entry = self.folder_entry(doc_id.clone(), &path)?;
+        let content_hash = entry.content_hash;
         let body = body_path(&body_directory, &content_hash)?;
         if body.exists() && hash_file(&body)?.0 == content_hash {
             return Ok(body.to_string_lossy().into_owned());
         }
+        if let Some(kept) = &entry.kept {
+            let fetched = self.fetch_kept_body(kept, entry.size, &content_hash, &body);
+            match fetched {
+                Ok(()) => return Ok(body.to_string_lossy().into_owned()),
+                // Fall back to the mailbox copy, if there is one.
+                Err(error) if entry.share_id.is_none() => {
+                    return Err(match error {
+                        SharelyError::Operation(message) => SharelyError::Operation(format!(
+                            "{message} (resend it from a device that has it)"
+                        )),
+                        other => other,
+                    });
+                }
+                Err(_) => {}
+            }
+        }
+        let file = folder_file_info(&path, &entry);
         let share_id = file.share_id.ok_or_else(|| {
             SharelyError::Operation(
                 "this file was added before this device joined; resend it from a device that has it"
@@ -2060,9 +2116,11 @@ impl SharelyClient {
         Ok(body.to_string_lossy().into_owned())
     }
 
-    /// Upload a folder file's body again for this account's other devices, for
-    /// devices added since, or after the mailbox copy expired. This device must
-    /// hold the body (see `fetch_folder_file`).
+    /// Upload a folder file's body again: kept on the server as a new copy (the
+    /// old one is deleted), or through the mailbox to this account's other devices
+    /// if the account's storage is full. For a file added before bodies were kept,
+    /// when the server lost its copy, or after the mailbox copy expired. This
+    /// device must hold the body (see `fetch_folder_file`).
     pub fn resend_folder_file(
         &self,
         doc_id: Vec<u8>,
@@ -2070,24 +2128,79 @@ impl SharelyClient {
         body_directory: String,
         chunk_size: u32,
     ) -> Result<FolderFile, SharelyError> {
-        let mut file = self.folder_file(doc_id.clone(), &path)?;
-        let content_hash: [u8; 32] = file
-            .content_hash
-            .as_slice()
-            .try_into()
-            .map_err(operation_error)?;
-        let body = body_path(&body_directory, &content_hash)?;
-        if !body.exists() || hash_file(&body)?.0 != content_hash {
+        let mut entry = self.folder_entry(doc_id.clone(), &path)?;
+        let body = body_path(&body_directory, &entry.content_hash)?;
+        if !body.exists() || hash_file(&body)?.0 != entry.content_hash {
             return Err(SharelyError::Operation(
                 "this device does not have the file; open it first".into(),
             ));
         }
-        file.share_id =
-            Some(self.send_folder_body(&body, chunk_size)?.ok_or_else(|| {
-                SharelyError::Operation("this account has no other devices".into())
-            })?);
-        self.put_folder_files(doc_id, vec![file.clone()])?;
+        let previous = entry.kept.take();
+        match self.keep_folder_body(&body, entry.size, chunk_size)? {
+            Some(kept) => {
+                entry.kept = Some(kept);
+                entry.share_id = None;
+            }
+            None => {
+                let share_id = self.send_folder_body(&body, chunk_size)?.ok_or_else(|| {
+                    SharelyError::Operation(
+                        "the account's storage is full and it has no other devices".into(),
+                    )
+                })?;
+                entry.share_id = Some(id16(share_id, "share id")?);
+            }
+        }
+        let file = folder_file_info(&path, &entry);
+        self.put_entries(doc_id, vec![(path, entry)], false)?;
+        self.release_kept_files(previous.map(|kept| kept.file_id).into_iter().collect());
         Ok(file)
+    }
+
+    /// Delete kept files on the server that no folder on this device lists any
+    /// more, for example after a device was offline while files were removed.
+    /// Sync documents first. Files kept less than `min_age_seconds` ago are left
+    /// alone, since another device's folder edit naming them may not have arrived
+    /// yet: apps pass 600 or more. Returns how many were deleted.
+    pub fn prune_kept_files(&self, min_age_seconds: u32) -> Result<u32, SharelyError> {
+        let server = self.server()?;
+        self.own_user_id()?;
+        let listed = server
+            .list_kept_files(&self.device.keys)
+            .map_err(network_error)?;
+        let referenced = self
+            .engine
+            .lock()
+            .map_err(operation_error)?
+            .referenced_kept_files()
+            .map_err(operation_error)?;
+        let cutoff = unix_now() as i64 - i64::from(min_age_seconds);
+        let mut deleted = 0;
+        for file in listed.files {
+            if referenced.contains(&file.file_id) || file.created_at > cutoff {
+                continue;
+            }
+            if server
+                .delete_kept_file(&self.device.keys, &file.file_id)
+                .map_err(network_error)?
+            {
+                deleted += 1;
+            }
+        }
+        Ok(deleted)
+    }
+
+    /// How much the account keeps on the server for its folders, and its quota.
+    pub fn kept_storage(&self) -> Result<KeptStorage, SharelyError> {
+        let server = self.server()?;
+        self.own_user_id()?;
+        let listed = server
+            .list_kept_files(&self.device.keys)
+            .map_err(network_error)?;
+        Ok(KeptStorage {
+            files: u32::try_from(listed.files.len()).unwrap_or(u32::MAX),
+            used_bytes: listed.used_bytes,
+            quota_bytes: listed.quota_bytes,
+        })
     }
 
     /// Document ops waiting to be posted, oldest first. Post each, then call
@@ -2598,6 +2711,26 @@ fn folder_shares(engine: &ShareEngine) -> Result<HashMap<[u8; 16], String>, Shar
 }
 
 /// BLAKE3 and length of a file, read in pieces.
+fn folder_file_info(path: &str, entry: &sharely_core::documents::FileEntry) -> FolderFile {
+    FolderFile {
+        path: path.to_owned(),
+        size: entry.size,
+        content_hash: entry.content_hash.to_vec(),
+        share_id: entry.share_id.map(|id| id.to_vec()),
+        modified: entry.modified,
+        kept_on_server: entry.kept.is_some(),
+    }
+}
+
+/// How many chunks a kept body of `size` bytes has; an empty file has one.
+fn kept_chunk_count(size: u64, chunk_size: u32) -> Result<u32, SharelyError> {
+    let count = size.div_ceil(u64::from(chunk_size)).max(1);
+    u32::try_from(count)
+        .ok()
+        .filter(|count| *count <= MAX_KEPT_CHUNKS)
+        .ok_or_else(|| SharelyError::Operation("the file has too many chunks".into()))
+}
+
 fn hash_file(path: &Path) -> Result<([u8; 32], u64), SharelyError> {
     let mut file = std::fs::File::open(path).map_err(operation_error)?;
     let mut hasher = blake3::Hasher::new();
@@ -2783,11 +2916,178 @@ impl SharelyClient {
             .and_then(|contact| contact_info(&contact))
     }
 
-    fn folder_file(&self, doc_id: Vec<u8>, path: &str) -> Result<FolderFile, SharelyError> {
-        self.folder_files(doc_id)?
-            .into_iter()
-            .find(|file| file.path == path)
+    fn folder_entry(
+        &self,
+        doc_id: Vec<u8>,
+        path: &str,
+    ) -> Result<sharely_core::documents::FileEntry, SharelyError> {
+        let doc_id = id16(doc_id, "document id")?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine
+            .document(&doc_id)
+            .and_then(|doc| doc.file(path))
+            .map_err(operation_error)?
             .ok_or_else(|| SharelyError::Operation(format!("no file {path:?} in this folder")))
+    }
+
+    /// Write folder entries as one edit. With `keep_bodies`, an entry replacing
+    /// one with the same content keeps that entry's kept body; kept bodies the
+    /// folder no longer lists are deleted from the server.
+    fn put_entries(
+        &self,
+        doc_id: Vec<u8>,
+        mut entries: Vec<(String, sharely_core::documents::FileEntry)>,
+        keep_bodies: bool,
+    ) -> Result<(), SharelyError> {
+        let mut released = Vec::new();
+        self.edit_document(doc_id, |doc| {
+            for (path, entry) in &mut entries {
+                if let Some(old) = doc.file(path)?
+                    && let Some(kept) = old.kept
+                {
+                    if keep_bodies && entry.kept.is_none() && old.content_hash == entry.content_hash
+                    {
+                        entry.kept = Some(kept);
+                    } else if entry.kept.as_ref() != Some(&kept) {
+                        released.push(kept.file_id);
+                    }
+                }
+                doc.put_file(path, entry)?;
+            }
+            Ok(())
+        })?;
+        self.release_kept_files(released);
+        Ok(())
+    }
+
+    /// Delete kept files from the server that no folder lists any more. Best
+    /// effort: `prune_kept_files` catches what this misses.
+    fn release_kept_files(&self, candidates: Vec<[u8; 16]>) {
+        if candidates.is_empty() {
+            return;
+        }
+        let Ok(server) = self.server() else {
+            return;
+        };
+        let referenced = match self
+            .engine
+            .lock()
+            .map_err(operation_error)
+            .and_then(|engine| engine.referenced_kept_files().map_err(operation_error))
+        {
+            Ok(referenced) => referenced,
+            Err(_) => return,
+        };
+        for file_id in candidates {
+            if !referenced.contains(&file_id) {
+                let _ = server.delete_kept_file(&self.device.keys, &file_id);
+            }
+        }
+    }
+
+    /// Encrypt a folder body with a fresh key and keep it on the server. `None`
+    /// if the account's storage is full.
+    fn keep_folder_body(
+        &self,
+        body: &Path,
+        size: u64,
+        chunk_size: u32,
+    ) -> Result<Option<sharely_core::documents::KeptBody>, SharelyError> {
+        if chunk_size == 0 || chunk_size as usize > MAX_KEPT_CHUNK_BYTES {
+            return Err(SharelyError::Operation(format!(
+                "chunk size must be 1 to {MAX_KEPT_CHUNK_BYTES} bytes"
+            )));
+        }
+        let chunk_count = kept_chunk_count(size, chunk_size)?;
+        let server = self.server()?;
+        self.own_user_id()?;
+        let file_id: [u8; 16] = crypto::random_key()[..16]
+            .try_into()
+            .map_err(operation_error)?;
+        let key = crypto::random_key();
+        // The cipher adds the same overhead to every chunk.
+        let overhead = crypto::encrypt_chunk(&key, &file_id, 0, true, &[])
+            .map_err(operation_error)?
+            .0
+            .len() as u64;
+        let ciphertext_size = size + overhead * u64::from(chunk_count);
+        match server.create_kept_file(&self.device.keys, &file_id, chunk_count, ciphertext_size) {
+            Ok(()) => {}
+            Err(error) if error.status() == Some(402) => return Ok(None),
+            Err(error) => return Err(network_error(error)),
+        }
+        let mut source = std::fs::File::open(body).map_err(operation_error)?;
+        let mut buffer = Zeroizing::new(Vec::with_capacity(chunk_size as usize));
+        for index in 0..chunk_count {
+            buffer.clear();
+            std::io::Read::read_to_end(
+                &mut std::io::Read::take(&mut source, u64::from(chunk_size)),
+                &mut buffer,
+            )
+            .map_err(operation_error)?;
+            let is_last = index + 1 == chunk_count;
+            if !is_last && buffer.len() != chunk_size as usize {
+                return Err(SharelyError::Operation(
+                    "the file changed while it was uploaded".into(),
+                ));
+            }
+            let (ciphertext, _) = crypto::encrypt_chunk(&key, &file_id, index, is_last, &buffer)
+                .map_err(operation_error)?;
+            server
+                .upload_kept_chunk(&self.device.keys, &file_id, index, &ciphertext)
+                .map_err(network_error)?;
+        }
+        server
+            .complete_kept_file(&self.device.keys, &file_id)
+            .map_err(network_error)?;
+        Ok(Some(sharely_core::documents::KeptBody {
+            file_id,
+            key,
+            chunk_size,
+        }))
+    }
+
+    /// Download and decrypt a kept body into `body`, checking it against the
+    /// folder's content hash.
+    fn fetch_kept_body(
+        &self,
+        kept: &sharely_core::documents::KeptBody,
+        size: u64,
+        content_hash: &[u8; 32],
+        body: &Path,
+    ) -> Result<(), SharelyError> {
+        let server = self.server()?;
+        let chunk_count = kept_chunk_count(size, kept.chunk_size)?;
+        let partial = body.with_extension("partial");
+        let mut output = std::fs::File::create(&partial).map_err(operation_error)?;
+        let mut hasher = blake3::Hasher::new();
+        let written = (|| {
+            for index in 0..chunk_count {
+                let ciphertext = server
+                    .download_kept_chunk(&self.device.keys, &kept.file_id, index)
+                    .map_err(network_error)?;
+                let is_last = index + 1 == chunk_count;
+                let plaintext =
+                    crypto::decrypt_chunk(&kept.key, &kept.file_id, index, is_last, &ciphertext)
+                        .map_err(|_| {
+                            SharelyError::Operation("the kept copy could not be decrypted".into())
+                        })?;
+                hasher.update(&plaintext);
+                std::io::Write::write_all(&mut output, &plaintext).map_err(operation_error)?;
+            }
+            output.sync_all().map_err(operation_error)
+        })();
+        if let Err(error) = written {
+            let _ = std::fs::remove_file(&partial);
+            return Err(error);
+        }
+        if hasher.finalize().as_bytes() != content_hash {
+            let _ = std::fs::remove_file(&partial);
+            return Err(SharelyError::Operation(
+                "the kept copy does not match the folder entry".into(),
+            ));
+        }
+        std::fs::rename(&partial, body).map_err(operation_error)
     }
 
     /// Upload a folder body for this account's other devices; `None` if there are none.
@@ -3272,6 +3572,10 @@ fn network_error(error: sharely_net::NetError) -> SharelyError {
 fn operation_error(error: impl std::fmt::Display) -> SharelyError {
     SharelyError::Operation(error.to_string())
 }
+
+/// Kept files: the server's chunk limits, less the cipher's overhead.
+const MAX_KEPT_CHUNK_BYTES: usize = 16 * 1024 * 1024 - 64;
+const MAX_KEPT_CHUNKS: u32 = 1_000_000;
 
 /// The longest push token the server stores.
 const MAX_PUSH_TOKEN_BYTES: usize = 4096;
@@ -3906,6 +4210,7 @@ mod tests {
             content_hash: vec![1; 32],
             share_id: Some(vec![2; 16]),
             modified: 5,
+            kept_on_server: false,
         };
         laptop
             .put_folder_files(folder.clone(), vec![file.clone()])

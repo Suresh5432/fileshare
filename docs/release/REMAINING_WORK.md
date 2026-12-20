@@ -28,13 +28,13 @@ Keychain, LAN discovery on real Wi-Fi, and background behaviour.
 | Web | Share-link download page at `/l/<link_id>` (`apps/web-link`) | Download only; no web app |
 | macOS | Nothing; `apps/apple/Sharely.xcodeproj` targets iPhone only | Not started |
 | Windows | `apps/windows/README.md`; the Rust workspace, including `sharely-ffi`, builds and tests on Windows in CI | Not started |
-| Server | Accounts, sign-in, mailbox, links, clipboard, document sync, billing, rate limits, account deletion | Not deployed; file data still in Postgres; no push delivery |
+| Server | Accounts, sign-in, mailbox, links, clipboard, document sync, billing, rate limits, account deletion | Not deployed; file data still in Postgres; push delivery needs provider keys |
 
 ## Where things stand
 
 | Area | Done | Open |
 |---|---|---|
-| 1. Shared work | 26 | 20 |
+| 1. Shared work | 28 | 18 |
 | 2. Android | 8 | 19 |
 | 3. iOS (optional) | 0 | 9 |
 | 4. Web (option A / B) | 0 | 3 / 5 |
@@ -171,16 +171,22 @@ free-only removes this whole section from the critical path.
       signed it, and a deletion only if the same server held the account before.
 - [ ] Move mailbox and link ciphertext from Postgres `BYTEA` to S3-compatible object
       storage.
-- [ ] Push delivery (FCM, APNs); notifications are only queued in
-      `push_notifications`.
+- [x] Push delivery from the server: FCM HTTP v1 with a service-account key and
+      APNs over HTTP/2 with a token-signing key, every 5 seconds, with retries and
+      removal of unregistered tokens (`SHARELY_FCM_SERVICE_ACCOUNT_FILE`,
+      `SHARELY_APNS_*` in `docs/operations/RUNBOOK.md`). The apps do not handle
+      pushes yet: see the Android and iOS sections.
 - [x] Rate limits shared between instances: `SHARELY_RATE_LIMITS=shared` keeps
       the buckets in Postgres (GCRA in `rate_limit_take`, migration 0013), with
       leased tokens so a request rarely costs a write, and per-process limits while
       the database is unreachable.
-- [ ] Synced-folder bodies rely on a mailbox share that each device downloads once
-      and that expires; a device added later, or one that lost its copy, needs
-      another device to resend. Keep bodies on the server for as long as the folder
-      lists them, under a storage quota.
+- [x] Synced-folder bodies are kept on the server (`/v1/files`) for as long as a
+      folder lists them, encrypted with a key that only the folder document holds,
+      so devices added later fetch them directly. Removing a file or deleting the
+      folder deletes its body; `prune_kept_files` cleans up what a device missed.
+      The plan's `kept_files_quota_bytes` (1 GiB free, 100 GiB paid) caps them; when
+      full, a new body goes through the mailbox as before. Like the mailbox, the
+      ciphertext is in Postgres until the object-storage item above.
 - [ ] TLS termination, production secrets (`SHARELY_URL_SIGNING_KEY`,
       `SHARELY_CHECKOUT_WEBHOOK_SECRET`) and `SHARELY_PAYMENTS_SANDBOX` unset.
 

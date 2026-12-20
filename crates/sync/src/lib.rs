@@ -53,16 +53,28 @@ impl DocKind {
     }
 }
 
-/// One file in a synced folder. The body is not in the document: it moves as a
-/// share, which `share_id` names once it has been sent.
+/// One file in a synced folder. The body is not in the document: it is kept on
+/// the server (`kept`), or moves as a share, which `share_id` names once sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileEntry {
     pub size: u64,
     /// BLAKE3 of the plaintext, so a device can tell whether its copy is current.
     pub content_hash: [u8; 32],
     pub share_id: Option<[u8; 16]>,
+    /// Where the account keeps the encrypted body on the server, and its key.
+    pub kept: Option<KeptBody>,
     /// Seconds since the epoch, from the editing device's clock; for display only.
     pub modified: u64,
+}
+
+/// A folder file's body kept on the server: the kept file's id, the key its
+/// chunks are encrypted with, and the chunk size. Only devices that can read the
+/// folder learn the key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeptBody {
+    pub file_id: [u8; 16],
+    pub key: [u8; 32],
+    pub chunk_size: u32,
 }
 
 pub struct Document {
@@ -238,6 +250,14 @@ impl Document {
             self.doc
                 .put(&file, "share", ScalarValue::Bytes(share_id.to_vec()))?;
         }
+        if let Some(kept) = &entry.kept {
+            self.doc
+                .put(&file, "kept", ScalarValue::Bytes(kept.file_id.to_vec()))?;
+            self.doc
+                .put(&file, "kept_key", ScalarValue::Bytes(kept.key.to_vec()))?;
+            self.doc
+                .put(&file, "kept_chunk", u64::from(kept.chunk_size))?;
+        }
         self.doc.put(&file, "modified", entry.modified)?;
         Ok(())
     }
@@ -298,10 +318,23 @@ impl Document {
             return Ok(None);
         };
         let share_id = bytes(self.scalar(file, "share")?).and_then(|b| b.try_into().ok());
+        let kept = match (
+            bytes(self.scalar(file, "kept")?).and_then(|b| <[u8; 16]>::try_from(b).ok()),
+            bytes(self.scalar(file, "kept_key")?).and_then(|b| <[u8; 32]>::try_from(b).ok()),
+            uint(self.scalar(file, "kept_chunk")?).and_then(|n| u32::try_from(n).ok()),
+        ) {
+            (Some(file_id), Some(key), Some(chunk_size)) if chunk_size > 0 => Some(KeptBody {
+                file_id,
+                key,
+                chunk_size,
+            }),
+            _ => None,
+        };
         Ok(Some(FileEntry {
             size,
             content_hash: hash,
             share_id,
+            kept,
             modified,
         }))
     }
@@ -339,6 +372,11 @@ mod tests {
             size: n,
             content_hash: [n as u8; 32],
             share_id: n.is_multiple_of(2).then_some([n as u8; 16]),
+            kept: n.is_multiple_of(3).then_some(KeptBody {
+                file_id: [n as u8; 16],
+                key: [(n as u8).wrapping_add(1); 32],
+                chunk_size: 65_536,
+            }),
             modified: 1_700_000_000 + n,
         }
     }
