@@ -273,7 +273,8 @@ Your uncommitted changes in the main checkout already cover the first four items
 `armeabi-v7a` in `scripts/build-android-native.sh`, and versionCode/versionName from
 the environment. Commit them to tick these off.
 
-- [ ] `res/` directory: launcher icon, adaptive icon, app theme, strings.
+- [ ] `res/` directory: app theme and strings. (The adaptive launcher icon is in;
+      minSdk 26 needs no bitmap fallbacks.)
 - [ ] Gradle wrapper (`gradlew`) checked in.
 - [ ] `bundleRelease` (AAB) in the signed-release workflow; Play requires an AAB.
 - [ ] `armeabi-v7a` in the native build, or a documented decision to support 64-bit
