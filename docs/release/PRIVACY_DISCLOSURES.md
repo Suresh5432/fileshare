@@ -9,6 +9,11 @@ from the temporary copy after sending. Received files are stored in the app-priv
 `files/received` directory. Share payloads are application-encrypted; the blind server
 does not receive plaintext content.
 
+If Android directory sync is enabled, Sharely retains read access to the folder chosen
+through the system picker and periodically reads new or changed files for upload to
+the selected synced folder. Stopping directory sync releases that access. Removing a
+source file does not delete its synced copy.
+
 ## Device and account information
 
 The Android app persists a local account ID, a local SQLite database, share metadata,

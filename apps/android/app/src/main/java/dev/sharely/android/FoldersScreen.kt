@@ -1,5 +1,7 @@
 package dev.sharely.android
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Row
@@ -42,6 +44,7 @@ fun FoldersScreen(sharely: Sharely) {
     var open by remember { mutableStateOf<DocumentSummary?>(null) }
     var files by remember { mutableStateOf<List<FolderFile>>(emptyList()) }
     var subfolder by remember { mutableStateOf("") }
+    var linkedDirectory by remember { mutableStateOf<Uri?>(null) }
     var toSave by remember { mutableStateOf<File?>(null) }
     var removing by remember { mutableStateOf<FolderFile?>(null) }
     var deleting by remember { mutableStateOf<DocumentSummary?>(null) }
@@ -80,6 +83,25 @@ fun FoldersScreen(sharely: Sharely) {
                     "Added ${file.path}, but your storage is full: free some space, then tap Resend."
                 else -> "Added ${file.path}. Your storage is full, so only your current devices get it."
             }
+        }
+    }
+    val directoryPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        val folder = open ?: return@rememberLauncherForActivityResult
+        if (uri == null) return@rememberLauncherForActivityResult
+        try {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val previous = sharely.directorySyncTree(folder.docId)
+            if (previous != null && previous != uri) {
+                runCatching {
+                    context.contentResolver.releasePersistableUriPermission(previous, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            }
+            linkedDirectory = uri
+            sharely.setDirectorySyncTree(folder.docId, uri)
+            DirectorySyncWorker.enable(context, uri, folder.docId)
+            state.show("Directory linked. New and changed files will sync in the background.")
+        } catch (error: Exception) {
+            state.show("Could not keep access to that directory: ${error.userMessage()}", error = true)
         }
     }
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
@@ -137,6 +159,7 @@ fun FoldersScreen(sharely: Sharely) {
                     onClick = {
                         open = folder
                         subfolder = ""
+                        linkedDirectory = sharely.directorySyncTree(folder.docId)
                         scope.perform(state, "Opening…") {
                             reload()
                             null
@@ -155,6 +178,25 @@ fun FoldersScreen(sharely: Sharely) {
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (linkedDirectory == null) {
+                OutlinedButton(enabled = !state.busy, onClick = { directoryPicker.launch(null) }) {
+                    Text("Sync a directory")
+                }
+            } else {
+                InfoCard {
+                    Text("Background directory sync is on.", style = MaterialTheme.typography.titleSmall)
+                    Text("New and changed files upload periodically, at least every 15 minutes when Android allows background work. Removing a local file does not delete its synced copy.", style = MaterialTheme.typography.bodySmall)
+                    TextButton(enabled = !state.busy, onClick = {
+                        val tree = linkedDirectory
+                        if (tree != null) runCatching {
+                            context.contentResolver.releasePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        DirectorySyncWorker.disable(context, current.docId)
+                        sharely.setDirectorySyncTree(current.docId, null)
+                        linkedDirectory = null
+                    }) { Text("Stop directory sync") }
+                }
+            }
             WideButton("Add file", enabled = !state.busy) { picker.launch(arrayOf("*/*")) }
             if (files.isEmpty()) Text("This folder is empty.", style = MaterialTheme.typography.bodySmall)
             files.forEach { file ->
@@ -198,6 +240,7 @@ fun FoldersScreen(sharely: Sharely) {
             Row {
                 TextButton(enabled = !state.busy, onClick = {
                     open = null
+                    linkedDirectory = null
                     files = emptyList()
                 }) { Text("Back to folders") }
                 TextButton(enabled = !state.busy, onClick = { deleting = current }) { Text("Delete folder") }
@@ -235,6 +278,13 @@ fun FoldersScreen(sharely: Sharely) {
             confirm = "Delete",
             onConfirm = {
                 scope.perform(state, "Deleting…") {
+                    val tree = sharely.directorySyncTree(folder.docId)
+                    if (tree != null) runCatching {
+                        context.contentResolver.releasePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    DirectorySyncWorker.disable(context, folder.docId)
+                    sharely.setDirectorySyncTree(folder.docId, null)
+                    File(context.filesDir, "folder-directory-state/${folder.docId.toHex()}").deleteRecursively()
                     io {
                         sharely.client.deleteDocument(folder.docId)
                         syncNow()

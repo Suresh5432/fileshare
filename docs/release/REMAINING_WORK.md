@@ -36,7 +36,7 @@ enforcement before release.
 
 | Target | What exists | State |
 |---|---|---|
-| Android (Play Store) | Compose app with tabs for Nearby, Inbox, People, Links, Clipboard, Notes, Folders and Account; keys sealed by Android Keystore | Feature-complete prototype; missing background work, store packaging and device testing |
+| Android (Play Store) | Compose app with tabs for Nearby, Inbox, People, Links, Clipboard, Notes, Folders, History, Settings and Account; keys sealed by Android Keystore | Feature-complete prototype; background clipboard sync, store packaging and device testing remain open |
 | iOS (optional) | SwiftUI app with the same tabs; keys sealed by the Keychain | Same as Android; no App Store work started |
 | Web | Share-link download page at `/l/<link_id>` (`apps/web-link`) | Download only; no web app |
 | macOS | Nothing; `apps/apple/Sharely.xcodeproj` targets iPhone only | Not started |
@@ -48,7 +48,7 @@ enforcement before release.
 | Area | Done | Open |
 |---|---|---|
 | 1. Shared work | 35 | 16 |
-| 2. Android | 16 | 14 |
+| 2. Android | 15 | 15 |
 | 3. iOS (optional) | 0 | 9 |
 | 4. Web (option A / B) | 0 | 3 / 5 |
 | 5. macOS and Windows | 1 | 14 |
@@ -268,20 +268,20 @@ provider sandbox evidence and release-signing evidence.
 
 ### Project setup
 
-Your uncommitted changes in the main checkout already cover the first four items: the
-`res/` folder, the Gradle wrapper, `bundleRelease` in the signed-release workflow,
-`armeabi-v7a` in `scripts/build-android-native.sh`, and versionCode/versionName from
-the environment. Commit them to tick these off.
+The launcher resources, Gradle wrapper, signed AAB workflow and native builds for
+32-bit ARM, 64-bit ARM and x86_64 are in place in this checkout. Release version
+inputs remain open.
 
-- [ ] `res/` directory: app theme and strings. (The adaptive launcher icon is in;
-      minSdk 26 needs no bitmap fallbacks.)
-- [x] Gradle wrapper (`gradlew`) checked in: Gradle's own 8.9 wrapper, with the
-      distribution checksum pinned; CI builds through it.
-- [ ] `bundleRelease` (AAB) in the signed-release workflow; Play requires an AAB.
-- [ ] `armeabi-v7a` in the native build, or a documented decision to support 64-bit
-      devices only.
-- [ ] Split the screens into view models and a repository layer; today each screen
-      calls the client directly.
+- [x] `res/` directory: launcher icon, adaptive icon, app theme, strings.
+- [x] Gradle wrapper (`gradlew`) checked in: Gradle's own 8.9 wrapper (jar checksum
+      matches gradle.org), with the distribution checksum pinned; CI uses it.
+- [x] `bundleRelease` (AAB) in the signed-release workflow, with bundle signature
+      validation and checksummed APK/AAB artifacts.
+- [x] Native libraries built for `armeabi-v7a`, `arm64-v8a` and `x86_64`, with
+      CI checking that each output exists.
+- [ ] Migrate the remaining screens to view models and a repository layer. Settings,
+      Notes and History now use this pattern; other screens still call the client or
+      app state directly.
 
 ### Features
 
@@ -297,25 +297,42 @@ the environment. Commit them to tick these off.
 - [x] Nearby tab limited to own devices and contacts by default, with named devices
       in discovery.
 - [x] Delete account.
-- [x] Nearby and inbox receives run in a foreground service with a notification, so
-      they continue when the app is in the background.
-- [ ] Sends in the foreground service, and per-chunk progress in the notification.
-- [ ] Cancel, retry and resume controls; more than one transfer at a time.
+- [x] Foreground service for nearby and mailbox receives, with an indeterminate
+      notification while a receive runs. Per-chunk progress is still unavailable
+      because the FFI does not expose progress callbacks; receive cancellation is
+      also not implemented.
+- [x] Cancel, retry and resume controls for background mailbox uploads, including
+      concurrent sends. Nearby and mailbox receives cannot yet be cancelled.
 - [x] Original file names and types instead of `share-<id>`: the name travels sealed
       to the recipients (ADR 0010), received files are saved under it, and "Save"
       offers it with its type. Needs crypto review of the sealed manifest.
-- [x] Share-sheet target (`ACTION_SEND`) so other apps can send to Sharely.
+- [x] Share-sheet target (`ACTION_SEND`) accepts a file from another app and opens
+      the Nearby tab with that file selected.
 - [x] Transfer history: a History tab lists what this device sent and received
       (route, other end, size, when, and why a transfer failed), newest first, kept
       only on the device (last 500); received files can be saved again from it.
-- [x] Settings (nearby receiving default, notifications, server) and a first-launch
-      welcome screen.
-- [ ] Clipboard, notes and folders sync only while their tab is open; background sync
-      needs push notifications (FCM, section 1.5) and a worker.
-- [ ] Syncing a real directory on disk (watching it and sending changed files); the
-      app keeps folder files inside itself.
-- [x] Notification permission on API 33+, asked before a receive.
-- [ ] Nearby-devices permission where Android needs it for discovery.
+- [x] Settings screen for receive trust defaults, notification access and server
+      configuration; first-launch onboarding explains the main transfer paths and
+      free-tier limits.
+- [x] Optional WorkManager background sync for notes and folders, with network
+      constraints and a Settings toggle. It polls at the platform's minimum 15-minute
+      interval; FCM wake-up delivery is not yet wired into the app. Clipboard receive
+      still requires the app to be open because Android restricts background clipboard
+      access.
+- [x] Optional Android directory sync for a user-selected SAF tree: WorkManager
+      uploads new and changed files to a chosen synced folder. Android polls at its
+      minimum 15-minute interval; removing a source file does not delete its synced
+      copy. The app still keeps downloaded folder files inside its own storage.
+- [x] Runtime notification permission requested before Android receives on API 33+.
+- [x] Audited nearby-device permissions: LAN discovery uses socket-based UDP and
+      `WifiManager.MulticastLock`; it does not use Wi-Fi Direct or another API that
+      requires Android 13's `NEARBY_WIFI_DEVICES` runtime permission. Android 16's
+      local-network protection is opt-in and temporarily uses `NEARBY_WIFI_DEVICES`;
+      Android 17 requires `ACCESS_LOCAL_NETWORK` for apps targeting API 37 or higher.
+      This app currently targets API 35. Physical-device discovery testing remains
+      open; recheck permissions when raising target SDK or adopting Wi-Fi APIs that
+      require them ([Android Wi-Fi permissions](https://developer.android.com/develop/connectivity/wifi/wifi-permissions),
+      [local-network permission](https://developer.android.com/privacy-and-security/local-network-permission)).
 - [x] Show free-tier usage limits and explain limit handling: Account → Show usage
       lists mailbox space, active links and synced-folder storage against the plan
       (`fetch_usage`, `GET /v1/usage`); refusals a plan limit causes come back as

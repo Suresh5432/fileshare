@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Sharely</string>
+    <string name="transfer_channel_name">Transfers</string>
+    <string name="transfer_notification_title">Sharely transfer</string>
+</resources>

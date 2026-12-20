@@ -1,4 +1,6 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#6750A4</color>
+    <color name="sharely_navy">#10263F</color>
+    <color name="sharely_teal">#20C7B7</color>
+    <color name="sharely_sky">#83D9FF</color>
+    <color name="sharely_icon_paper">#F3FAFF</color>
 </resources>

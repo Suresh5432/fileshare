@@ -34,9 +34,11 @@ falling back to a debug key.
 
 Before release:
 
-1. build `assembleRelease`;
+1. build `bundleRelease` for Play and `assembleRelease` for direct APK verification;
 2. inspect the APK with `apksigner verify --verbose`;
-3. list the certificate with `apksigner verify --print-certs`;
-4. verify package name and version code;
-5. verify release artifacts are reproducible from the recorded commit;
-6. upload a closed-track build and test upgrades.
+3. verify the AAB archive and signature with `unzip -t` and `jarsigner -verify`;
+4. list the APK certificate with `apksigner verify --print-certs` and the AAB
+   certificate with `keytool -printcert -jarfile`;
+5. verify package name and version code from the APK;
+6. verify release artifacts are reproducible from the recorded commit;
+7. upload a closed-track build and test upgrades.

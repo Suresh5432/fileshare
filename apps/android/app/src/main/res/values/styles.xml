@@ -1,0 +1,11 @@
+<resources>
+    <style name="SharelyTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">@color/sharely_teal</item>
+        <item name="android:statusBarColor">@color/sharely_navy</item>
+        <item name="android:navigationBarColor">@color/sharely_navy</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>

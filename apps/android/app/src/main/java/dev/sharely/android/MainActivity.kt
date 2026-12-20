@@ -35,6 +35,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val sharely = Sharely.get(this)
+        if (sharely.backgroundDocumentSyncEnabled) DocumentSyncWorker.enable(this)
         val openError = sharely.openError
         sharedFile = sharedFileUri(intent)
         selectedTab = 0
