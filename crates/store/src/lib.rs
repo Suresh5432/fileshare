@@ -771,6 +771,76 @@ impl Store {
         Ok(removed)
     }
 
+    /// Add a transfer to the history and drop the oldest beyond
+    /// `MAX_TRANSFER_HISTORY`. Returns its id.
+    pub fn record_transfer(&self, entry: &TransferEntry) -> Result<i64> {
+        let transaction = self.connection.unchecked_transaction()?;
+        transaction.execute(
+            "INSERT INTO transfers (direction, route, file_name, size_bytes, peer_name,
+                 peer_device_id, share_id, path, outcome, error, at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            params![
+                entry.direction,
+                entry.route,
+                entry.file_name,
+                i64::try_from(entry.size_bytes).unwrap_or(i64::MAX),
+                entry.peer_name,
+                entry.peer_device_id,
+                entry.share_id,
+                entry.path,
+                entry.outcome,
+                entry.error,
+                entry.at,
+            ],
+        )?;
+        let id = transaction.last_insert_rowid();
+        transaction.execute(
+            "DELETE FROM transfers WHERE id <= ?1 - ?2",
+            params![id, MAX_TRANSFER_HISTORY],
+        )?;
+        transaction.commit()?;
+        Ok(id)
+    }
+
+    /// The most recent transfers first, at most `limit`.
+    pub fn transfer_history(&self, limit: u32) -> Result<Vec<TransferEntry>> {
+        let mut statement = self.connection.prepare(
+            "SELECT id, direction, route, file_name, size_bytes, peer_name, peer_device_id,
+                    share_id, path, outcome, error, at
+             FROM transfers ORDER BY id DESC LIMIT ?1",
+        )?;
+        let rows = statement.query_map(params![limit], |row| {
+            Ok(TransferEntry {
+                id: row.get(0)?,
+                direction: row.get(1)?,
+                route: row.get(2)?,
+                file_name: row.get(3)?,
+                size_bytes: u64::try_from(row.get::<_, i64>(4)?).unwrap_or(0),
+                peer_name: row.get(5)?,
+                peer_device_id: row.get(6)?,
+                share_id: row.get(7)?,
+                path: row.get(8)?,
+                outcome: row.get(9)?,
+                error: row.get(10)?,
+                at: row.get(11)?,
+            })
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Forget one transfer. Returns whether it was there.
+    pub fn delete_transfer(&self, id: i64) -> Result<bool> {
+        Ok(self
+            .connection
+            .execute("DELETE FROM transfers WHERE id = ?1", params![id])?
+            > 0)
+    }
+
+    pub fn clear_transfer_history(&self) -> Result<()> {
+        self.connection.execute("DELETE FROM transfers", [])?;
+        Ok(())
+    }
+
     pub fn setting(&self, key: &str) -> Result<Option<String>> {
         Ok(self
             .connection
@@ -1091,8 +1161,32 @@ fn migrate(connection: &Connection) -> Result<()> {
         )?;
         transaction.commit()?;
     }
+    if version < 5 {
+        let transaction = connection.unchecked_transaction()?;
+        transaction.execute_batch(
+            "CREATE TABLE IF NOT EXISTS transfers (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 direction TEXT NOT NULL,
+                 route TEXT NOT NULL,
+                 file_name TEXT NOT NULL,
+                 size_bytes INTEGER NOT NULL,
+                 peer_name TEXT,
+                 peer_device_id BLOB NOT NULL,
+                 share_id BLOB NOT NULL,
+                 path TEXT,
+                 outcome TEXT NOT NULL,
+                 error TEXT,
+                 at INTEGER NOT NULL
+             );
+             PRAGMA user_version = 5;",
+        )?;
+        transaction.commit()?;
+    }
     Ok(())
 }
+
+/// The most transfers the history keeps; older ones are dropped.
+pub const MAX_TRANSFER_HISTORY: i64 = 500;
 
 fn unix_now() -> i64 {
     std::time::SystemTime::now()
@@ -1158,6 +1252,30 @@ impl Verification {
             other => anyhow::bail!("unknown verification {other:?}"),
         })
     }
+}
+
+/// One finished or failed transfer, for the history screen. Kept only on this
+/// device.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TransferEntry {
+    /// Assigned when recorded; ignored by `record_transfer`.
+    pub id: i64,
+    /// "sent" or "received".
+    pub direction: String,
+    /// "nearby", "internet", "mailbox" or "link".
+    pub route: String,
+    pub file_name: String,
+    pub size_bytes: u64,
+    pub peer_name: Option<String>,
+    pub peer_device_id: Vec<u8>,
+    pub share_id: Vec<u8>,
+    /// Where a received file was saved, or the file that was sent.
+    pub path: Option<String>,
+    /// "done" or "failed".
+    pub outcome: String,
+    pub error: Option<String>,
+    /// Unix seconds.
+    pub at: i64,
 }
 
 /// A row of `shares`: the header, the content key wrapped to this device, and the
@@ -1251,6 +1369,78 @@ impl<T> OptionalExtension<T> for rusqlite::Result<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn transfer(name: &str, at: i64) -> TransferEntry {
+        TransferEntry {
+            id: 0,
+            direction: "received".into(),
+            route: "mailbox".into(),
+            file_name: name.into(),
+            size_bytes: 1234,
+            peer_name: Some("Alice".into()),
+            peer_device_id: vec![1; 16],
+            share_id: vec![2; 16],
+            path: Some(format!("/files/{name}")),
+            outcome: "done".into(),
+            error: None,
+            at,
+        }
+    }
+
+    #[test]
+    fn transfer_history_lists_newest_first_and_keeps_the_last_500() {
+        let path =
+            std::env::temp_dir().join(format!("sharely-history-{}.sqlite", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let store = Store::open(&path).unwrap();
+        assert!(store.transfer_history(10).unwrap().is_empty());
+
+        let first = store.record_transfer(&transfer("a.jpg", 100)).unwrap();
+        let mut failed = transfer("b.pdf", 200);
+        failed.outcome = "failed".into();
+        failed.error = Some("could not reach the server".into());
+        failed.path = None;
+        store.record_transfer(&failed).unwrap();
+        let listed = store.transfer_history(10).unwrap();
+        assert_eq!(listed.len(), 2);
+        assert_eq!(listed[0].file_name, "b.pdf");
+        assert_eq!(
+            listed[0].error.as_deref(),
+            Some("could not reach the server")
+        );
+        assert_eq!(
+            listed[1],
+            TransferEntry {
+                id: first,
+                ..transfer("a.jpg", 100)
+            }
+        );
+        assert_eq!(store.transfer_history(1).unwrap().len(), 1);
+
+        assert!(store.delete_transfer(first).unwrap());
+        assert!(!store.delete_transfer(first).unwrap());
+        assert_eq!(store.transfer_history(10).unwrap().len(), 1);
+
+        for n in 0..MAX_TRANSFER_HISTORY + 20 {
+            store
+                .record_transfer(&transfer(&format!("{n}.bin"), n))
+                .unwrap();
+        }
+        let kept = store.transfer_history(1000).unwrap();
+        assert_eq!(kept.len() as i64, MAX_TRANSFER_HISTORY);
+        assert_eq!(
+            kept[0].file_name,
+            format!("{}.bin", MAX_TRANSFER_HISTORY + 19)
+        );
+
+        // It survives reopening, and can be cleared.
+        drop(store);
+        let store = Store::open(&path).unwrap();
+        assert_eq!(store.transfer_history(1).unwrap().len(), 1);
+        store.clear_transfer_history().unwrap();
+        assert!(store.transfer_history(10).unwrap().is_empty());
+        let _ = std::fs::remove_file(&path);
+    }
 
     #[test]
     fn persists_identity_and_device_chain() {
@@ -1393,7 +1583,7 @@ mod tests {
         let header = ShareHeader {
             id: [4u8; 16],
             kind: proto::ShareKind::File,
-            manifest: String::new(),
+            manifest: Vec::new(),
             cipher: proto::CipherId::ChaCha20Poly1305,
             chunk_size: 1024,
             chunk_count: 3,

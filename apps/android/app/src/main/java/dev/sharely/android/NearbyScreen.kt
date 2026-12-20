@@ -1,10 +1,16 @@
 package dev.sharely.android
 
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.net.Uri
 import android.net.wifi.WifiManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
@@ -15,6 +21,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,11 +53,11 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
     var picked by remember(incomingFile) { mutableStateOf(incomingFile) }
     var peers by remember { mutableStateOf<List<PeerInfo>>(emptyList()) }
     var selectedPeer by remember { mutableStateOf<String?>(null) }
-    var received by remember { mutableStateOf<File?>(null) }
+    var received by remember { mutableStateOf<ReceivedFile?>(null) }
     var hasAccount by remember { mutableStateOf(false) }
     var contacts by remember { mutableStateOf<List<ContactInfo>>(emptyList()) }
     var target by remember { mutableStateOf<Target?>(null) }
-    var knownOnly by remember { mutableStateOf(true) }
+    var knownOnly by remember { mutableStateOf(sharely.receiveKnownDevicesOnly) }
     /** A device met in an unchecked transfer, which can be saved as a contact. */
     var unknownPeer by remember { mutableStateOf<ShareSummary?>(null) }
     var peerName by remember { mutableStateOf("") }
@@ -77,14 +84,23 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
             state.show("Shared from another app: ${context.displayName(incomingFile)}. Find a nearby device to send it.")
         }
     }
-    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        val file = received ?: return@rememberLauncherForActivityResult
+    val saver = rememberLauncherForActivityResult(SaveReceivedFile()) { uri ->
+        val file = received?.file ?: return@rememberLauncherForActivityResult
         if (uri != null) {
             scope.perform(state, "Saving…") {
                 io { context.copyToUri(file, uri) }
                 "Saved."
             }
         }
+    }
+    fun startNearbyReceive() {
+        state.busy = true
+        state.show("Waiting for a sender on the local network…")
+        TransferService.start(context, TransferService.OP_NEARBY, knownOnly)
+    }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startNearbyReceive()
+        else state.show("Allow notifications so Sharely can show transfer progress while receiving.", error = true)
     }
 
     fun outcome(summary: ShareSummary, verb: String, checked: Boolean): String {
@@ -94,6 +110,26 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
             peerName = ""
         }
         return "$verb ${summary.chunkCount} chunks ($who).\nFingerprint: ${summary.peerFingerprint}"
+    }
+
+    DisposableEffect(Unit) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action != TransferService.ACTION_RESULT) return
+                state.busy = false
+                val error = intent.getStringExtra(TransferService.EXTRA_ERROR)
+                if (error != null) {
+                    state.show(error, error = true)
+                    return
+                }
+                val path = intent.getStringExtra(TransferService.EXTRA_FILE) ?: return
+                val summary = intent.toShareSummary() ?: return
+                received = ReceivedFile(File(path), summary.mediaType)
+                state.show(outcome(summary, "Received", knownOnly))
+            }
+        }
+        context.registerTransferReceiver(receiver)
+        onDispose { context.unregisterReceiver(receiver) }
     }
 
     ScreenColumn {
@@ -176,7 +212,10 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
 
         SectionTitle("Receive")
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Switch(checked = knownOnly, onCheckedChange = { knownOnly = it })
+            Switch(checked = knownOnly, onCheckedChange = {
+                knownOnly = it
+                sharely.receiveKnownDevicesOnly = it
+            })
             Text("  Only from my devices and contacts")
         }
         if (!knownOnly) {
@@ -187,26 +226,13 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
             )
         }
         WideButton("Receive from a nearby device", enabled = !state.busy) {
-            val checked = knownOnly
-            scope.perform(state, "Waiting for a sender on the local network…") {
-                val directory = File(context.filesDir, "received")
-                val summary = io {
-                    check(directory.isDirectory || directory.mkdirs()) { "Could not create the received-files folder." }
-                    val deviceId = ByteArray(16).also(SecureRandom()::nextBytes)
-                    context.withMulticastLock {
-                        if (checked) {
-                            sharely.client.receiveFileFromKnownDevices(directory.absolutePath, deviceId)
-                        } else {
-                            sharely.client.receiveFile(directory.absolutePath, deviceId)
-                        }
-                    }
-                }
-                received = File(directory, "share-${summary.shareId.toHex()}")
-                outcome(summary, "Received", checked)
-            }
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            else startNearbyReceive()
         }
         received?.let {
-            WideButton("Save received file…", enabled = !state.busy) { saver.launch("sharely-file") }
+            WideButton("Save ${it.file.name}…", enabled = !state.busy) { saver.launch(it) }
         }
 
         unknownPeer?.let { peer ->
@@ -246,7 +272,7 @@ private fun TargetRow(label: String, selected: Boolean, onSelect: () -> Unit) {
     }
 }
 
-private fun <T> Context.withMulticastLock(block: () -> T): T {
+internal fun <T> Context.withMulticastLock(block: () -> T): T {
     val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
     val lock = wifi.createMulticastLock("sharely-discovery")
     lock.setReferenceCounted(false)

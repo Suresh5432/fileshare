@@ -800,10 +800,17 @@ fn main() -> Result<()> {
                         Ok(server.download_mailbox_chunk(keys, &share_id, index)?)
                     })?;
                     server.mark_mailbox_downloaded(keys, &share_id)?;
+                    let saved =
+                        sharely_core::place_received_file(&path, received.manifest.as_ref())?;
                     println!(
-                        "saved={} name={} from={}",
-                        path.display(),
-                        received.header.manifest,
+                        "saved={} type={} from={}",
+                        saved.display(),
+                        received
+                            .manifest
+                            .as_ref()
+                            .map_or("application/octet-stream", |manifest| manifest
+                                .media_type
+                                .as_str()),
                         received.sender.name
                     );
                 }

@@ -19,6 +19,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.dp
 class MainActivity : ComponentActivity() {
     private var sharedFile by mutableStateOf<Uri?>(null)
     private var selectedTab by mutableIntStateOf(0)
+    private var showWelcome by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,13 +38,25 @@ class MainActivity : ComponentActivity() {
         val openError = sharely.openError
         sharedFile = sharedFileUri(intent)
         selectedTab = 0
+        showWelcome = !getSharedPreferences("sharely", MODE_PRIVATE).getBoolean("welcome_complete", false)
         setContent {
+            LaunchedEffect(sharely) {
+                runCatching { io { sharely.client.resumeBackgroundSends() } }
+            }
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     if (openError != null) {
                         StartupProblem(openError) {
                             sharely.eraseThisDevice()
                             recreate()
+                        }
+                        return@Surface
+                    }
+                    if (showWelcome) {
+                        WelcomeScreen {
+                            getSharedPreferences("sharely", MODE_PRIVATE)
+                                .edit().putBoolean("welcome_complete", true).apply()
+                            showWelcome = false
                         }
                         return@Surface
                     }
@@ -74,6 +88,8 @@ class MainActivity : ComponentActivity() {
                             4 -> ClipboardScreen(sharely)
                             5 -> NotesScreen(sharely)
                             6 -> FoldersScreen(sharely)
+                            7 -> HistoryScreen(sharely)
+                            8 -> SettingsScreen(sharely)
                             else -> AccountScreen(sharely)
                         }
                     }
@@ -97,6 +113,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
-        val TABS = listOf("Nearby", "Inbox", "People", "Links", "Clipboard", "Notes", "Folders", "Account")
+        val TABS = listOf("Nearby", "Inbox", "People", "Links", "Clipboard", "Notes", "Folders", "History", "Settings", "Account")
     }
 }

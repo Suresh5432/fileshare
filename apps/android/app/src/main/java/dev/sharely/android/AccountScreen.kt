@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontFamily
 import uniffi.sharely_ffi.AccountDeviceInfo
 import uniffi.sharely_ffi.AccountInfo
 import uniffi.sharely_ffi.AccountStatus
+import uniffi.sharely_ffi.EntitlementInfo
 import uniffi.sharely_ffi.JoinRequestInfo
 import uniffi.sharely_ffi.UsageInfo
 
@@ -32,6 +33,7 @@ fun AccountScreen(sharely: Sharely) {
     val state = rememberActionState()
     var serverUrl by remember { mutableStateOf(sharely.serverUrl.orEmpty()) }
     var account by remember { mutableStateOf<AccountInfo?>(null) }
+    var plan by remember { mutableStateOf<EntitlementInfo?>(null) }
     var usage by remember { mutableStateOf<UsageInfo?>(null) }
     var fingerprint by remember { mutableStateOf("") }
     var joinUserId by remember { mutableStateOf("") }
@@ -198,8 +200,23 @@ fun AccountScreen(sharely: Sharely) {
                         null
                     }
                 }) { Text("Show usage") }
+                TextButton(enabled = !state.busy, onClick = {
+                    scope.perform(state, "Loading the plan…") {
+                        plan = io { sharely.client.fetchEntitlement() }
+                        null
+                    }
+                }) { Text(if (plan == null) "Show free limits" else "Refresh free limits") }
             }
             usage?.let { UsageCard(it) }
+            plan?.let { limits ->
+                InfoCard {
+                    Text("${limits.planId.replaceFirstChar { it.uppercase() }} plan limits", style = MaterialTheme.typography.titleSmall)
+                    Text("Mailbox: up to ${formatBytes(limits.mailboxShareBytes)} per share; ${formatBytes(limits.mailboxQuotaBytes)} active quota.")
+                    Text("Mailbox shares expire after ${limits.shareExpiryDays} days and can reach ${limits.recipientsPerShare} recipients.")
+                    Text("Share links: ${limits.activeShareLinks?.toString() ?: "unlimited"} active, up to ${formatBytes(limits.linkShareBytes)} each, for up to ${limits.shareExpiryDays} days.")
+                    Text("Nearby LAN transfers have no server connection cap. Server relay use is rate-limited.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
 
             PlanSection(sharely, state)
 

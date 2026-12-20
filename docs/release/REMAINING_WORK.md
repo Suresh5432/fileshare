@@ -49,7 +49,7 @@ enforcement before release.
 | Area | Done | Open |
 |---|---|---|
 | 1. Shared work | 42 | 10 |
-| 2. Android | 9 | 18 |
+| 2. Android | 15 | 15 |
 | 3. iOS (optional) | 1 | 8 |
 | 4. Web (option A / B) | 0 | 3 / 5 |
 | 5. macOS and Windows | 1 | 14 |
@@ -309,17 +309,25 @@ the environment. Commit them to tick these off.
 - [x] Nearby tab limited to own devices and contacts by default, with named devices
       in discovery.
 - [x] Delete account.
-- [ ] Foreground service for transfers, with notification and progress; today the
-      receiver must stay open and there is no progress display.
+- [x] Nearby and inbox receives run in a foreground service with a notification, so
+      they continue when the app is in the background.
+- [ ] Sends in the foreground service, and per-chunk progress in the notification.
 - [ ] Cancel, retry and resume controls; more than one transfer at a time.
-- [ ] Original file names and types instead of `share-<id>`.
-- [ ] Share-sheet target (`ACTION_SEND`) so other apps can send to Sharely.
-- [ ] Transfer history, settings and onboarding screens.
+- [x] Original file names and types instead of `share-<id>`: the name travels sealed
+      to the recipients (ADR 0010), received files are saved under it, and "Save"
+      offers it with its type. Needs crypto review of the sealed manifest.
+- [x] Share-sheet target (`ACTION_SEND`) so other apps can send to Sharely.
+- [x] Transfer history: a History tab lists what this device sent and received
+      (route, other end, size, when, and why a transfer failed), newest first, kept
+      only on the device (last 500); received files can be saved again from it.
+- [x] Settings (nearby receiving default, notifications, server) and a first-launch
+      welcome screen.
 - [ ] Clipboard, notes and folders sync only while their tab is open; background sync
       needs push notifications (FCM, section 1.5) and a worker.
 - [ ] Syncing a real directory on disk (watching it and sending changed files); the
       app keeps folder files inside itself.
-- [ ] Runtime permissions as needed (notifications on API 33+, nearby devices).
+- [x] Notification permission on API 33+, asked before a receive.
+- [ ] Nearby-devices permission where Android needs it for discovery.
 - [x] Show free-tier usage limits and explain limit handling: Account → Show usage
       lists mailbox space, active links and synced-folder storage against the plan
       (`fetch_usage`, `GET /v1/usage`); refusals a plan limit causes come back as
@@ -341,8 +349,8 @@ The SwiftUI app mirrors the Android tabs and builds for the simulator in CI.
 
 - [ ] Background transfers (a background `URLSession`) and progress display.
 - [ ] Share extension, so other apps can send to Sharely.
-- [ ] Original file names, cancel and retry, transfer history, settings and
-      onboarding.
+- [ ] Cancel and retry, settings and onboarding. (Original file names and transfer
+      history are done, as on Android.)
 - [ ] APNs push for background clipboard, notes and folder sync.
 - [ ] The "start over" screen (section 1.3).
 - [x] StoreKit purchases (Account → Plan), sent to the server for verification;

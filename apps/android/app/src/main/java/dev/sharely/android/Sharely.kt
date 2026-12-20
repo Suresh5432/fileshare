@@ -1,17 +1,23 @@
 package dev.sharely.android
 
+import android.app.Activity
 import android.content.ClipData
+import android.content.BroadcastReceiver
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.provider.OpenableColumns
+import androidx.activity.result.contract.ActivityResultContract
+import android.webkit.MimeTypeMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uniffi.sharely_ffi.SharelyClient
 import uniffi.sharely_ffi.SharelyException
+import uniffi.sharely_ffi.BackgroundUploader
 import java.io.File
 import java.util.UUID
 
@@ -31,6 +37,7 @@ class Sharely private constructor(private val context: Context) {
         runCatching {
             SharelyClient.withKeystore(database.absolutePath, deviceName(), DeviceKeystore()).also { client ->
                 serverUrl?.let { url -> runCatching { client.connectServer(url) } }
+                client.setBackgroundUploader(AndroidBackgroundUploader(context))
             }
         }
     }
@@ -53,10 +60,18 @@ class Sharely private constructor(private val context: Context) {
         get() = preferences.getString("server_url", null)
         private set(value) = preferences.edit().putString("server_url", value).apply()
 
+    var receiveKnownDevicesOnly: Boolean
+        get() = preferences.getBoolean("receive_known_devices_only", true)
+        set(value) = preferences.edit().putBoolean("receive_known_devices_only", value).apply()
+
     /** Check and save the server address. Plain http works only for localhost. */
     fun connect(url: String) {
         client.connectServer(url.trim())
         serverUrl = url.trim()
+    }
+
+    fun cancelBackgroundWork(shareId: ByteArray, chunkCount: UInt) {
+        AndroidBackgroundUploader(context).cancel(shareId, chunkCount)
     }
 
     /**
@@ -80,6 +95,21 @@ class Sharely private constructor(private val context: Context) {
     }
 }
 
+/** A received file: where it is, and the type the sender's file name suggests. */
+data class ReceivedFile(val file: File, val mediaType: String)
+
+/** "Save as" offering the file's own name and type. */
+class SaveReceivedFile : ActivityResultContract<ReceivedFile, Uri?>() {
+    override fun createIntent(context: Context, input: ReceivedFile): Intent =
+        Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(input.mediaType.ifEmpty { "application/octet-stream" })
+            .putExtra(Intent.EXTRA_TITLE, input.file.name)
+
+    override fun parseResult(resultCode: Int, intent: Intent?): Uri? =
+        if (resultCode == Activity.RESULT_OK) intent?.data else null
+}
+
 /** Run a blocking client call off the main thread. */
 suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
 
@@ -92,6 +122,29 @@ fun Throwable.userMessage(): String = when (this) {
 }
 
 fun ByteArray.toHex(): String = joinToString("") { byte -> "%02x".format(byte) }
+
+@Suppress("DEPRECATION")
+fun Context.registerTransferReceiver(receiver: BroadcastReceiver) {
+    val filter = IntentFilter(TransferService.ACTION_RESULT)
+    if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+    else registerReceiver(receiver, filter)
+}
+
+fun Intent.toShareSummary(): uniffi.sharely_ffi.ShareSummary? {
+    val shareId = getByteArrayExtra(TransferService.EXTRA_SHARE_ID) ?: return null
+    val chunks = getIntExtra(TransferService.EXTRA_CHUNKS, -1)
+    if (chunks < 0) return null
+    return uniffi.sharely_ffi.ShareSummary(
+        shareId = shareId,
+        chunkCount = chunks.toUInt(),
+        path = getStringExtra(TransferService.EXTRA_FILE).orEmpty(),
+        fileName = getStringExtra(TransferService.EXTRA_FILE_NAME).orEmpty(),
+        mediaType = getStringExtra(TransferService.EXTRA_MEDIA_TYPE) ?: "application/octet-stream",
+        peerFingerprint = getStringExtra(TransferService.EXTRA_FINGERPRINT).orEmpty(),
+        peerDeviceId = getByteArrayExtra(TransferService.EXTRA_DEVICE_ID) ?: ByteArray(0),
+        peerContactName = getStringExtra(TransferService.EXTRA_CONTACT),
+    )
+}
 
 fun String.hexToBytes(): ByteArray? {
     val text = trim().lowercase()

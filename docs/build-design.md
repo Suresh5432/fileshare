@@ -54,7 +54,7 @@ target of 500 ms tap to first byte.
 
 | Part | Contents | Sent |
 |---|---|---|
-| `ShareHeader` | id, kind, manifest, cipher, chunk size, chunk count, recipients with wrapped keys, timestamps, signature | Immediately |
+| `ShareHeader` | id, kind, manifest (file name and type, sealed to the recipients), cipher, chunk size, chunk count, recipients with wrapped keys, timestamps, signature | Immediately |
 | `ChunkIndex` | share id, ordered chunk hashes, BLAKE3 root over them, signature | When the sender's pipeline finishes |
 
 A recipient holding the content key authenticates each chunk by its AEAD tag and AAD, so it
