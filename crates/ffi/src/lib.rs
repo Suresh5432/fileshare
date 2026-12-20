@@ -1,6 +1,7 @@
 use sharely_core::envelope::{fingerprint, public_keys};
 use sharely_core::{
     Blocking, Contact, LocalDevice, ShareEngine, TrustPolicy, Verification, block_on,
+    received_file_name,
 };
 use std::{
     collections::HashMap,
@@ -964,9 +965,42 @@ impl SharelyClient {
         contact_id: Vec<u8>,
     ) -> Result<MailboxSendInfo, SharelyError> {
         let contact_id = id16(contact_id, "contact id")?;
-        self.send_via_mailbox(source_path, chunk_size, |engine, _| {
-            engine.contact_recipients(&contact_id)
-        })
+        self.send_via_mailbox(
+            source_path,
+            MailboxSource::New { chunk_size },
+            |engine, _| engine.contact_recipients(&contact_id),
+        )
+    }
+
+    /// Put a share this device started over the LAN or the internet (same
+    /// `share_id`, same `source_path`) in the server mailbox for one of this
+    /// account's devices or a contact's device, for example when the receiver
+    /// left the network before it finished. The receiver's `receive_from_mailbox`
+    /// into the folder it was receiving into then fetches only the chunks it
+    /// does not have yet. Refused if the file changed since the share was made.
+    pub fn send_share_via_mailbox(
+        &self,
+        share_id: Vec<u8>,
+        source_path: String,
+        device_id: Vec<u8>,
+    ) -> Result<MailboxSendInfo, SharelyError> {
+        let share_id = id16(share_id, "share id")?;
+        let device_id = id16(device_id, "device id")?;
+        if device_id == self.device.keys.public().device_id() {
+            return Err(SharelyError::Operation(
+                "a share cannot be sent to this device itself".into(),
+            ));
+        }
+        self.send_via_mailbox(
+            source_path,
+            MailboxSource::Existing(share_id),
+            |engine, _| {
+                let record = engine.known_device(&device_id)?.ok_or_else(|| {
+                    anyhow::anyhow!("that device is neither one of this account's nor a contact's")
+                })?;
+                Ok(vec![public_keys(&record)?])
+            },
+        )
     }
 
     /// Upload a file to the server mailbox for this account's other devices.
@@ -975,11 +1009,15 @@ impl SharelyClient {
         source_path: String,
         chunk_size: u32,
     ) -> Result<MailboxSendInfo, SharelyError> {
-        self.send_via_mailbox(source_path, chunk_size, |engine, me| {
-            let devices = engine.own_other_devices(me)?;
-            anyhow::ensure!(!devices.is_empty(), "this account has no other devices");
-            Ok(devices)
-        })
+        self.send_via_mailbox(
+            source_path,
+            MailboxSource::New { chunk_size },
+            |engine, me| {
+                let devices = engine.own_other_devices(me)?;
+                anyhow::ensure!(!devices.is_empty(), "this account has no other devices");
+                Ok(devices)
+            },
+        )
     }
 
     /// Upload a file to the server mailbox for every device in a recipient group
@@ -991,9 +1029,11 @@ impl SharelyClient {
         group_id: Vec<u8>,
     ) -> Result<MailboxSendInfo, SharelyError> {
         let group_id = id16(group_id, "group id")?;
-        self.send_via_mailbox(source_path, chunk_size, |engine, me| {
-            engine.group_recipients(&group_id, me)
-        })
+        self.send_via_mailbox(
+            source_path,
+            MailboxSource::New { chunk_size },
+            |engine, me| engine.group_recipients(&group_id, me),
+        )
     }
 
     /// Set the platform's background upload service, used by the
@@ -1180,7 +1220,7 @@ impl SharelyClient {
             .map_err(network_error)?;
         let directory = PathBuf::from(output_directory);
         std::fs::create_dir_all(&directory).map_err(operation_error)?;
-        let output = directory.join(format!("share-{}", hex(&share_id)));
+        let output = directory.join(received_file_name(&share_id));
         let received = {
             let engine = self.engine.lock().map_err(operation_error)?;
             engine
@@ -1367,7 +1407,7 @@ impl SharelyClient {
             .map_err(|_| SharelyError::Operation("share id must be exactly 16 bytes".into()))?;
         let engine = self.engine.lock().map_err(operation_error)?;
         let prepared = engine
-            .create_file_header(Path::new(&source_path), chunk_size, share_id, &self.device)
+            .file_share(Path::new(&source_path), chunk_size, share_id, &self.device)
             .map_err(operation_error)?;
         Ok(ShareSummary {
             share_id: prepared.header.id.to_vec(),
@@ -2436,59 +2476,6 @@ impl SharelyClient {
             .save_entitlement(&account_id, &entitlement)
             .map_err(operation_error)
     }
-
-    pub fn submit_purchase(
-        &self,
-        account_id: String,
-        provider: String,
-        token: String,
-    ) -> Result<EntitlementInfo, SharelyError> {
-        if !matches!(provider.as_str(), "storekit" | "play" | "checkout") {
-            return Err(SharelyError::Operation("invalid payment provider".into()));
-        }
-        if account_id.is_empty() || token.len() < 8 || token.len() > 4096 {
-            return Err(SharelyError::Operation("invalid purchase request".into()));
-        }
-        let entitlement = proto::Entitlement {
-            plan_id: "paid".into(),
-            mailbox_share_bytes: 10 * 1024 * 1024 * 1024,
-            mailbox_quota_bytes: 50 * 1024 * 1024 * 1024,
-            share_expiry_days: 30,
-            recipients_per_share: 50,
-            active_share_links: None,
-            link_share_bytes: 10 * 1024 * 1024 * 1024,
-            valid_until: Some(
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_secs()
-                    .saturating_add(30 * 24 * 60 * 60),
-            ),
-        };
-        let engine = self.engine.lock().map_err(operation_error)?;
-        engine
-            .save_entitlement(&account_id, &entitlement)
-            .map_err(operation_error)?;
-        Ok(entitlement_info(entitlement))
-    }
-
-    pub fn checkout_url(&self, account_id: String) -> Result<String, SharelyError> {
-        if account_id.is_empty() {
-            return Err(SharelyError::Operation("account id is required".into()));
-        }
-        Ok(format!(
-            "https://checkout.example/subscribe?account={account_id}"
-        ))
-    }
-
-    pub fn manage_url(&self, account_id: String) -> Result<String, SharelyError> {
-        if account_id.is_empty() {
-            return Err(SharelyError::Operation("account id is required".into()));
-        }
-        Ok(format!(
-            "https://checkout.example/portal?account={account_id}"
-        ))
-    }
 }
 
 impl SharelyClient {
@@ -2619,6 +2606,14 @@ impl SharelyClient {
             .insert(peer.device_id, peer);
         Ok(())
     }
+}
+
+/// Which share a mailbox send uploads.
+enum MailboxSource {
+    /// A new share of the file, with a new id.
+    New { chunk_size: u32 },
+    /// A share this device already started (`SharelyClient::send_share_via_mailbox`).
+    Existing([u8; 16]),
 }
 
 /// The contact's name for a contact's device, the device's own name for one of
@@ -2814,7 +2809,9 @@ fn send_file(
     peer_address: &str,
     trust: &TrustPolicy,
 ) -> anyhow::Result<(ShareSummary, proto::DeviceRecord)> {
-    let prepared = engine.create_file_header(source_path, chunk_size, share_id, device)?;
+    // The same share id sent again (a retry, or after the mailbox) keeps its key,
+    // so the receiver keeps the chunks it has.
+    let prepared = engine.file_share(source_path, chunk_size, share_id, device)?;
     let connection = TcpConnection::connect(peer_address)?;
     let receiver = block_on(engine.send_file(
         &mut Blocking(connection),
@@ -2871,25 +2868,17 @@ async fn receive_share<C: transport::AsyncConnection>(
     trust: &TrustPolicy,
 ) -> anyhow::Result<(ShareSummary, proto::DeviceRecord)> {
     std::fs::create_dir_all(&output_directory)?;
-    // The file name is fixed before the offer arrives; the share id is not known
-    // yet, so receive into a staging name and rename once the header is verified.
-    let staging = output_directory.join(format!(
-        ".incoming-{}-{}",
-        std::process::id(),
-        hex(&crypto::random_key()[..8])
-    ));
+    // The share's own file name, the one `receive_from_mailbox` uses too. A
+    // transfer cut short leaves its chunks there for the next attempt, over any
+    // route (LAN, internet or mailbox), to keep.
     let received = engine
-        .receive_file(connection, &staging, device, trust)
-        .await;
-    let received = match received {
-        Ok(received) => received,
-        Err(error) => {
-            let _ = std::fs::remove_file(&staging);
-            return Err(error);
-        }
-    };
-    let output_path = output_directory.join(format!("share-{}", hex(&received.header.id)));
-    std::fs::rename(&staging, &output_path)?;
+        .receive_file_as(
+            connection,
+            |header| Ok(output_directory.join(received_file_name(&header.id))),
+            device,
+            trust,
+        )
+        .await?;
     Ok((
         summary(engine, &received.header, &received.sender)?,
         received.sender,
@@ -3323,7 +3312,7 @@ impl SharelyClient {
     fn send_via_mailbox(
         &self,
         source_path: String,
-        chunk_size: u32,
+        share: MailboxSource,
         recipients: impl FnOnce(
             &ShareEngine,
             &LocalDevice,
@@ -3331,29 +3320,62 @@ impl SharelyClient {
     ) -> Result<MailboxSendInfo, SharelyError> {
         let server = self.server()?;
         let keys = &self.device.keys;
-        let share_id: [u8; 16] = crypto::random_key()[..16]
-            .try_into()
-            .map_err(operation_error)?;
+        let share_id: [u8; 16] = match share {
+            MailboxSource::New { .. } => crypto::random_key()[..16]
+                .try_into()
+                .map_err(operation_error)?,
+            MailboxSource::Existing(share_id) => share_id,
+        };
         let engine = self.engine.lock().map_err(operation_error)?;
+        let source = Path::new(&source_path);
+        let existing = match share {
+            MailboxSource::New { .. } => None,
+            MailboxSource::Existing(share_id) => Some(
+                engine
+                    .existing_file_share(&share_id, source, &self.device)
+                    .map_err(operation_error)?
+                    .ok_or_else(|| {
+                        SharelyError::Operation(
+                            "no share with that id was started from this file on this device, \
+                             or the file has changed since"
+                                .into(),
+                        )
+                    })?,
+            ),
+        };
         let recipients = recipients(&engine, &self.device).map_err(operation_error)?;
         let created = std::cell::Cell::new(false);
-        let result =
-            engine.send_via_mailbox(
-                Path::new(&source_path),
-                chunk_size,
+        let create = |header: &proto::ShareHeader, size: u64| {
+            server.create_mailbox_share(keys, header, size)?;
+            created.set(true);
+            Ok(())
+        };
+        let upload = |index: u32, ciphertext: &[u8]| {
+            Ok(server.upload_mailbox_chunk(keys, &share_id, index, ciphertext)?)
+        };
+        let complete = || Ok(server.complete_mailbox_share(keys, &share_id)?);
+        let result = match (&share, &existing) {
+            (_, Some(prepared)) => engine.send_prepared_via_mailbox(
+                source,
+                prepared,
+                &self.device,
+                &recipients,
+                create,
+                upload,
+                complete,
+            ),
+            (MailboxSource::New { chunk_size }, None) => engine.send_via_mailbox(
+                source,
+                *chunk_size,
                 share_id,
                 &self.device,
                 &recipients,
-                |header, size| {
-                    server.create_mailbox_share(keys, header, size)?;
-                    created.set(true);
-                    Ok(())
-                },
-                |index, ciphertext| {
-                    Ok(server.upload_mailbox_chunk(keys, &share_id, index, ciphertext)?)
-                },
-                || Ok(server.complete_mailbox_share(keys, &share_id)?),
-            );
+                create,
+                upload,
+                complete,
+            ),
+            (MailboxSource::Existing(_), None) => unreachable!("checked above"),
+        };
         match result {
             Ok(share) => Ok(MailboxSendInfo {
                 share_id: share_id.to_vec(),
@@ -3690,44 +3712,6 @@ mod tests {
         assert_eq!(groups.len(), 1);
         assert!(client.delete_recipient_group(group.group_id).unwrap());
         assert!(client.list_recipient_groups().unwrap().is_empty());
-
-        drop(client);
-        let _ = std::fs::remove_dir_all(directory);
-    }
-
-    #[test]
-    fn facade_caches_paid_purchase_entitlement() {
-        let directory =
-            std::env::temp_dir().join(format!("sharely-ffi-billing-{}", std::process::id()));
-        std::fs::create_dir_all(&directory).unwrap();
-        let database = directory.join("client.sqlite");
-        let client = SharelyClient::new(database.to_string_lossy().into_owned()).unwrap();
-
-        let entitlement = client
-            .submit_purchase(
-                "account-123".into(),
-                "play".into(),
-                "sandbox-purchase-token".into(),
-            )
-            .unwrap();
-        assert_eq!(entitlement.plan_id, "paid");
-        assert_eq!(entitlement.recipients_per_share, 50);
-        assert_eq!(
-            client.get_entitlement("account-123".into()).unwrap(),
-            Some(entitlement)
-        );
-        assert!(
-            client
-                .checkout_url("account-123".into())
-                .unwrap()
-                .contains("account")
-        );
-        assert!(
-            client
-                .manage_url("account-123".into())
-                .unwrap()
-                .contains("portal")
-        );
 
         drop(client);
         let _ = std::fs::remove_dir_all(directory);
