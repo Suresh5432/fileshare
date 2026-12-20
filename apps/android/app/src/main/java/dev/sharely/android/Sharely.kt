@@ -87,7 +87,8 @@ suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
 
 /** A message for the user from a failed call. */
 fun Throwable.userMessage(): String = when (this) {
-    is SharelyException.Network -> "Could not reach the server: ${message ?: "network error"}"
+    is SharelyException.Network -> "Could not reach the server: $v1"
+    is SharelyException.LimitReached -> v1
     is SharelyException.StaleAccountChain -> "This device's account list is out of date. Refresh the account and try again."
     else -> message ?: javaClass.simpleName
 }

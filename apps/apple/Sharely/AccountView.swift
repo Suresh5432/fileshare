@@ -7,7 +7,7 @@ struct AccountView: View {
     @State private var serverUrl = Sharely.shared.serverUrl ?? ""
     @State private var account: AccountInfo?
     @State private var fingerprint = ""
-    @State private var plan: String?
+    @State private var usage: UsageInfo?
     @State private var joinUserId = ""
     @State private var joinRequest: String?
     @State private var approveText = ""
@@ -109,7 +109,7 @@ struct AccountView: View {
                 state.perform("Deleting the account…") {
                     try await sharely.call { try $0.deleteAccount() }
                     account = nil
-                    plan = nil
+                    usage = nil
                     return "Your account was deleted."
                 }
             }
@@ -202,16 +202,32 @@ struct AccountView: View {
                 }
             }
             .disabled(state.busy)
-            Button("Show plan") {
-                state.perform("Loading the plan…") {
-                    let entitlement = try await sharely.call { try $0.fetchEntitlement() }
-                    let links = entitlement.activeShareLinks.map(String.init) ?? "unlimited"
-                    plan = "Plan: \(entitlement.planId) · mailbox \(formatBytes(entitlement.mailboxQuotaBytes)) · links \(links)"
+            Button("Show usage") {
+                state.perform("Loading usage…") {
+                    usage = try await sharely.call { try $0.fetchUsage() }
                     return nil
                 }
             }
             .disabled(state.busy)
-            if let plan { Text(plan) }
+        }
+        if let usage {
+            Section("Usage (\(usage.planId) plan)") {
+                ForEach(usage.lines, id: \.title) { line in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(line.title).font(.headline)
+                        Text(line.detail).foregroundStyle(line.limitReached ? Color.red : Color.primary)
+                        ProgressView(value: min(max(line.fraction, 0), 1))
+                            .tint(line.limitReached ? Color.red : Color.accentColor)
+                        Text(line.rules).font(.footnote).foregroundStyle(.secondary)
+                        if line.limitReached {
+                            Text(line.explanation).font(.footnote).foregroundStyle(.red)
+                        }
+                    }
+                }
+                Text("Sending nearby or over the internet does not count and has no limit.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
         }
         Section("Devices") {
             ForEach(account.devices, id: \.deviceId) { device in

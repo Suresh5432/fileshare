@@ -557,6 +557,22 @@ fileprivate struct FfiConverterInt64: FfiConverterPrimitive {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterDouble: FfiConverterPrimitive {
+    typealias FfiType = Double
+    typealias SwiftType = Double
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Double {
+        return try lift(readDouble(&buf))
+    }
+
+    public static func write(_ value: Double, into buf: inout [UInt8]) {
+        writeDouble(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterBool : FfiConverter {
     typealias FfiType = Int8
     typealias SwiftType = Bool
@@ -1756,6 +1772,12 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * Choose how internet transfers connect. `Relayed` until set.
      */
     func setInternetMode(mode: InternetMode) throws 
+    
+    /**
+     * What this account uses of its plan's server allowances. LAN and internet
+     * transfers between devices are not counted and have no limit.
+     */
+    func fetchUsage() throws  -> UsageInfo
     
 }
 open class SharelyClient: SharelyClientProtocol, @unchecked Sendable {
@@ -3320,6 +3342,19 @@ open func setInternetMode(mode: InternetMode)throws   {try rustCallWithError(Ffi
         FfiConverterTypeInternetMode_lower(mode),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * What this account uses of its plan's server allowances. LAN and internet
+     * transfers between devices are not counted and have no limit.
+     */
+open func fetchUsage()throws  -> UsageInfo  {
+    return try  FfiConverterTypeUsageInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_fetch_usage(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
 }
     
 
@@ -5580,6 +5615,228 @@ public func FfiConverterTypeSyncOpUpload_lift(_ buf: RustBuffer) throws -> SyncO
 }
 
 
+public struct UsageInfo: Equatable, Hashable {
+    public var planId: String
+    /**
+     * Mailbox shares not yet downloaded by everyone or expired.
+     */
+    public var mailboxUsedBytes: UInt64
+    public var mailboxQuotaBytes: UInt64
+    public var mailboxShares: UInt64
+    public var mailboxShareBytes: UInt64
+    public var recipientsPerShare: UInt32
+    public var shareExpiryDays: UInt32
+    public var activeShareLinks: UInt64
+    /**
+     * `None` means unlimited.
+     */
+    public var activeShareLinksLimit: UInt32?
+    public var linkShareBytes: UInt64
+    public var keptFilesUsedBytes: UInt64
+    public var keptFilesQuotaBytes: UInt64
+    /**
+     * One line per allowance, in the order to show them.
+     */
+    public var lines: [UsageLine]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(planId: String, 
+        /**
+         * Mailbox shares not yet downloaded by everyone or expired.
+         */mailboxUsedBytes: UInt64, mailboxQuotaBytes: UInt64, mailboxShares: UInt64, mailboxShareBytes: UInt64, recipientsPerShare: UInt32, shareExpiryDays: UInt32, activeShareLinks: UInt64, 
+        /**
+         * `None` means unlimited.
+         */activeShareLinksLimit: UInt32?, linkShareBytes: UInt64, keptFilesUsedBytes: UInt64, keptFilesQuotaBytes: UInt64, 
+        /**
+         * One line per allowance, in the order to show them.
+         */lines: [UsageLine]) {
+        self.planId = planId
+        self.mailboxUsedBytes = mailboxUsedBytes
+        self.mailboxQuotaBytes = mailboxQuotaBytes
+        self.mailboxShares = mailboxShares
+        self.mailboxShareBytes = mailboxShareBytes
+        self.recipientsPerShare = recipientsPerShare
+        self.shareExpiryDays = shareExpiryDays
+        self.activeShareLinks = activeShareLinks
+        self.activeShareLinksLimit = activeShareLinksLimit
+        self.linkShareBytes = linkShareBytes
+        self.keptFilesUsedBytes = keptFilesUsedBytes
+        self.keptFilesQuotaBytes = keptFilesQuotaBytes
+        self.lines = lines
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension UsageInfo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUsageInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UsageInfo {
+        return
+            try UsageInfo(
+                planId: FfiConverterString.read(from: &buf), 
+                mailboxUsedBytes: FfiConverterUInt64.read(from: &buf), 
+                mailboxQuotaBytes: FfiConverterUInt64.read(from: &buf), 
+                mailboxShares: FfiConverterUInt64.read(from: &buf), 
+                mailboxShareBytes: FfiConverterUInt64.read(from: &buf), 
+                recipientsPerShare: FfiConverterUInt32.read(from: &buf), 
+                shareExpiryDays: FfiConverterUInt32.read(from: &buf), 
+                activeShareLinks: FfiConverterUInt64.read(from: &buf), 
+                activeShareLinksLimit: FfiConverterOptionUInt32.read(from: &buf), 
+                linkShareBytes: FfiConverterUInt64.read(from: &buf), 
+                keptFilesUsedBytes: FfiConverterUInt64.read(from: &buf), 
+                keptFilesQuotaBytes: FfiConverterUInt64.read(from: &buf), 
+                lines: FfiConverterSequenceTypeUsageLine.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: UsageInfo, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.planId, into: &buf)
+        FfiConverterUInt64.write(value.mailboxUsedBytes, into: &buf)
+        FfiConverterUInt64.write(value.mailboxQuotaBytes, into: &buf)
+        FfiConverterUInt64.write(value.mailboxShares, into: &buf)
+        FfiConverterUInt64.write(value.mailboxShareBytes, into: &buf)
+        FfiConverterUInt32.write(value.recipientsPerShare, into: &buf)
+        FfiConverterUInt32.write(value.shareExpiryDays, into: &buf)
+        FfiConverterUInt64.write(value.activeShareLinks, into: &buf)
+        FfiConverterOptionUInt32.write(value.activeShareLinksLimit, into: &buf)
+        FfiConverterUInt64.write(value.linkShareBytes, into: &buf)
+        FfiConverterUInt64.write(value.keptFilesUsedBytes, into: &buf)
+        FfiConverterUInt64.write(value.keptFilesQuotaBytes, into: &buf)
+        FfiConverterSequenceTypeUsageLine.write(value.lines, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUsageInfo_lift(_ buf: RustBuffer) throws -> UsageInfo {
+    return try FfiConverterTypeUsageInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeUsageInfo_lower(_ value: UsageInfo) -> RustBuffer {
+    return FfiConverterTypeUsageInfo.lower(value)
+}
+
+
+public struct UsageLine: Equatable, Hashable {
+    /**
+     * "Mailbox", "Share links" or "Synced folders".
+     */
+    public var title: String
+    /**
+     * For example "1.2 GB of 5 GB used".
+     */
+    public var detail: String
+    /**
+     * The plan's rules for this allowance, for example "Shares expire after 7 days".
+     */
+    public var rules: String
+    /**
+     * What is used, from 0.0 to 1.0, for a progress bar.
+     */
+    public var fraction: Double
+    /**
+     * Nothing more fits: show it as a warning, with `explanation`.
+     */
+    public var limitReached: Bool
+    /**
+     * Why it is full and what frees it; empty while there is room.
+     */
+    public var explanation: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * "Mailbox", "Share links" or "Synced folders".
+         */title: String, 
+        /**
+         * For example "1.2 GB of 5 GB used".
+         */detail: String, 
+        /**
+         * The plan's rules for this allowance, for example "Shares expire after 7 days".
+         */rules: String, 
+        /**
+         * What is used, from 0.0 to 1.0, for a progress bar.
+         */fraction: Double, 
+        /**
+         * Nothing more fits: show it as a warning, with `explanation`.
+         */limitReached: Bool, 
+        /**
+         * Why it is full and what frees it; empty while there is room.
+         */explanation: String) {
+        self.title = title
+        self.detail = detail
+        self.rules = rules
+        self.fraction = fraction
+        self.limitReached = limitReached
+        self.explanation = explanation
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension UsageLine: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUsageLine: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UsageLine {
+        return
+            try UsageLine(
+                title: FfiConverterString.read(from: &buf), 
+                detail: FfiConverterString.read(from: &buf), 
+                rules: FfiConverterString.read(from: &buf), 
+                fraction: FfiConverterDouble.read(from: &buf), 
+                limitReached: FfiConverterBool.read(from: &buf), 
+                explanation: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: UsageLine, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.detail, into: &buf)
+        FfiConverterString.write(value.rules, into: &buf)
+        FfiConverterDouble.write(value.fraction, into: &buf)
+        FfiConverterBool.write(value.limitReached, into: &buf)
+        FfiConverterString.write(value.explanation, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUsageLine_lift(_ buf: RustBuffer) throws -> UsageLine {
+    return try FfiConverterTypeUsageLine.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeUsageLine_lower(_ value: UsageLine) -> RustBuffer {
+    return FfiConverterTypeUsageLine.lower(value)
+}
+
+
 /**
  * Where this device stands with its account on the server.
  */
@@ -5851,6 +6108,13 @@ enum SharelyError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
      */
     case Network(String
     )
+    /**
+     * The plan's server allowance does not fit this request (mailbox space, share
+     * size, recipients, share links). The message says why and what frees room;
+     * `fetch_usage` shows how much is used.
+     */
+    case LimitReached(String
+    )
 
     
 
@@ -5889,6 +6153,9 @@ public struct FfiConverterTypeSharelyError: FfiConverterRustBuffer {
         case 3: return .Network(
             try FfiConverterString.read(from: &buf)
             )
+        case 4: return .LimitReached(
+            try FfiConverterString.read(from: &buf)
+            )
 
          default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -5913,6 +6180,11 @@ public struct FfiConverterTypeSharelyError: FfiConverterRustBuffer {
         
         case let .Network(v1):
             writeInt(&buf, Int32(3))
+            FfiConverterString.write(v1, into: &buf)
+            
+        
+        case let .LimitReached(v1):
+            writeInt(&buf, Int32(4))
             FfiConverterString.write(v1, into: &buf)
             
         }
@@ -6654,6 +6926,31 @@ fileprivate struct FfiConverterSequenceTypeSyncOpUpload: FfiConverterRustBuffer 
         return seq
     }
 }
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeUsageLine: FfiConverterRustBuffer {
+    typealias SwiftType = [UsageLine]
+
+    public static func write(_ value: [UsageLine], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeUsageLine.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [UsageLine] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [UsageLine]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeUsageLine.read(from: &buf))
+        }
+        return seq
+    }
+}
 /**
  * Encode text, such as a join request or an account id, as a QR code
  * (error correction level M).
@@ -7004,6 +7301,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_set_internet_mode() != 25630) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_usage() != 8519) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_constructor_sharelyclient_new() != 43306) {
