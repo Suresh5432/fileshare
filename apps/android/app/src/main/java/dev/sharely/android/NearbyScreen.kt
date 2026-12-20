@@ -23,109 +23,59 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import uniffi.sharely_ffi.ContactInfo
-import uniffi.sharely_ffi.PeerInfo
-import uniffi.sharely_ffi.ShareSummary
 import java.io.File
-import java.security.SecureRandom
-
-/** Who a nearby send may go to; the other device must prove it is one of them. */
-private sealed interface Target {
-    data object Own : Target
-    data class ToContact(val contact: ContactInfo) : Target
-    data object Anyone : Target
-}
 
 /** Direct transfer to a device on the same network, without the server. */
 @Composable
 fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val state = rememberActionState()
-    var picked by remember(incomingFile) { mutableStateOf(incomingFile) }
-    var peers by remember { mutableStateOf<List<PeerInfo>>(emptyList()) }
-    var selectedPeer by remember { mutableStateOf<String?>(null) }
-    var received by remember { mutableStateOf<ReceivedFile?>(null) }
-    var hasAccount by remember { mutableStateOf(false) }
-    var contacts by remember { mutableStateOf<List<ContactInfo>>(emptyList()) }
-    var target by remember { mutableStateOf<Target?>(null) }
-    var knownOnly by remember { mutableStateOf(sharely.receiveKnownDevicesOnly) }
-    /** A device met in an unchecked transfer, which can be saved as a contact. */
-    var unknownPeer by remember { mutableStateOf<ShareSummary?>(null) }
-    var peerName by remember { mutableStateOf("") }
+    val vm: NearbyViewModel = viewModel(key = "nearby", factory = NearbyViewModel.factory(context, sharely))
+    val state = vm.state
 
-    LaunchedEffect(Unit) {
-        runCatching {
-            val loaded = io { (sharely.client.ownAccount() != null) to sharely.client.listContacts() }
-            hasAccount = loaded.first
-            contacts = loaded.second
-            target = when {
-                hasAccount -> Target.Own
-                contacts.isNotEmpty() -> Target.ToContact(contacts.first())
-                else -> Target.Anyone
-            }
-        }.onFailure { state.show(it.userMessage(), error = true) }
-    }
+    LaunchedEffect(vm) { vm.load() }
+    LaunchedEffect(incomingFile) { vm.setPicked(incomingFile) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        picked = uri
-        state.show(if (uri == null) "No file selected." else "Chosen: ${context.displayName(uri)}. Find a device to send it to.")
+        vm.setPicked(uri)
+        vm.show(if (uri == null) "No file selected." else "Chosen: ${context.displayName(uri)}. Find a device to send it to.")
     }
     LaunchedEffect(incomingFile) {
         if (incomingFile != null) {
-            state.show("Shared from another app: ${context.displayName(incomingFile)}. Find a nearby device to send it.")
+            vm.show("Shared from another app: ${context.displayName(incomingFile)}. Find a nearby device to send it.")
         }
     }
     val saver = rememberLauncherForActivityResult(SaveReceivedFile()) { uri ->
-        val file = received?.file ?: return@rememberLauncherForActivityResult
+        val file = state.received?.file ?: return@rememberLauncherForActivityResult
         if (uri != null) {
-            scope.perform(state, "Saving…") {
-                io { context.copyToUri(file, uri) }
-                "Saved."
-            }
+            runCatching { io { context.copyToUri(file, uri) }; vm.show("Saved.") }
+                .onFailure { vm.show(it.userMessage(), true) }
         }
     }
     fun startNearbyReceive() {
-        state.busy = true
-        state.show("Waiting for a sender on the local network…")
-        TransferService.start(context, TransferService.OP_NEARBY, knownOnly)
+        vm.startNearbyReceive()
+        TransferService.start(context, TransferService.OP_NEARBY, state.knownOnly)
     }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startNearbyReceive()
-        else state.show("Allow notifications so Sharely can show transfer progress while receiving.", error = true)
-    }
-
-    fun outcome(summary: ShareSummary, verb: String, checked: Boolean): String {
-        val who = summary.peerContactName ?: "the other device"
-        if (!checked && summary.peerContactName == null) {
-            unknownPeer = summary
-            peerName = ""
-        }
-        return "$verb ${summary.chunkCount} chunks ($who).\nFingerprint: ${summary.peerFingerprint}"
+        else vm.show("Allow notifications so Sharely can show transfer progress while receiving.", error = true)
     }
 
     DisposableEffect(Unit) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 if (intent.action != TransferService.ACTION_RESULT) return
-                state.busy = false
                 val error = intent.getStringExtra(TransferService.EXTRA_ERROR)
                 if (error != null) {
-                    state.show(error, error = true)
+                    vm.failReceive(error)
                     return
                 }
                 val path = intent.getStringExtra(TransferService.EXTRA_FILE) ?: return
                 val summary = intent.toShareSummary() ?: return
-                received = ReceivedFile(File(path), summary.mediaType)
-                state.show(outcome(summary, "Received", knownOnly))
+                vm.receive(ReceivedFile(File(path), summary.mediaType), summary)
             }
         }
         context.registerTransferReceiver(receiver)
@@ -136,13 +86,13 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
         SectionTitle("Send to a nearby device")
         WideButton("Choose file", enabled = !state.busy) { picker.launch(arrayOf("*/*")) }
         Text("Send to:", style = MaterialTheme.typography.titleSmall)
-        if (hasAccount) TargetRow("My other devices", target == Target.Own) { target = Target.Own }
-        contacts.forEach { contact ->
-            val chosen = (target as? Target.ToContact)?.contact?.contactId?.contentEquals(contact.contactId) == true
-            TargetRow(contact.name, chosen) { target = Target.ToContact(contact) }
+        if (state.hasAccount) TargetRow("My other devices", state.target == NearbyTarget.Own) { vm.setTarget(NearbyTarget.Own) }
+        state.contacts.forEach { contact ->
+            val chosen = (state.target as? NearbyTarget.ToContact)?.contact?.contactId?.contentEquals(contact.contactId) == true
+            TargetRow(contact.name, chosen) { vm.setTarget(NearbyTarget.ToContact(contact)) }
         }
-        TargetRow("Anyone (not checked)", target == Target.Anyone) { target = Target.Anyone }
-        if (target == Target.Anyone) {
+        TargetRow("Anyone (not checked)", state.target == NearbyTarget.Anyone) { vm.setTarget(NearbyTarget.Anyone) }
+        if (state.target == NearbyTarget.Anyone) {
             Text(
                 "The file goes to whichever device answers at that address. Compare the fingerprint afterwards, or add the person as a contact first.",
                 style = MaterialTheme.typography.bodySmall,
@@ -150,75 +100,39 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
             )
         }
         WideButton("Find devices", enabled = !state.busy) {
-            scope.perform(state, "Searching the local network…") {
-                peers = io { context.withMulticastLock { sharely.client.discoverPeers(750u) } }
-                selectedPeer = null
-                if (peers.isEmpty()) "No devices found. On the other device, tap Receive and keep Sharely open."
-                else {
-                    val named = peers.count { it.name != null }
-                    "Found ${peers.size} device(s), $named of them yours or a contact's. Choose one below."
-                }
-            }
+            vm.discover(context)
         }
         // Known devices first; they proved who they are to this search.
-        peers.sortedBy { it.name == null }.forEach { peer ->
+        state.peers.sortedBy { it.name == null }.forEach { peer ->
             val label = peer.name?.let { name -> if (peer.isOwnDevice) "$name (my device)" else name }
                 ?: "Unknown device · ${peer.address}"
             OutlinedButton(
                 onClick = {
-                    selectedPeer = peer.address
-                    // Send to whoever the device proved to be.
-                    val contactId = peer.contactId
-                    when {
-                        peer.isOwnDevice && hasAccount -> target = Target.Own
-                        contactId != null ->
-                            contacts.firstOrNull { it.contactId.contentEquals(contactId) }?.let { target = Target.ToContact(it) }
-                    }
-                    state.show("Selected $label.")
+                    vm.select(peer, label)
                 },
                 enabled = !state.busy,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(if (selectedPeer == peer.address) "Selected: $label" else label)
+                Text(if (state.selectedPeer == peer.address) "Selected: $label" else label)
             }
         }
         WideButton(
             "Send",
-            enabled = picked != null && selectedPeer != null && target != null && !state.busy,
+            enabled = state.picked != null && state.selectedPeer != null && state.target != null && !state.busy,
             state = state,
         ) {
-            val uri = picked ?: return@WideButton
-            val address = selectedPeer ?: return@WideButton
-            val to = target ?: return@WideButton
-            scope.perform(state, "Sending to $address…") {
-                val summary = io {
-                    val source = context.copyToCache(uri)
-                    try {
-                        val shareId = ByteArray(16).also(SecureRandom()::nextBytes)
-                        when (to) {
-                            Target.Own -> sharely.client.sendFileToOwnDevice(source.absolutePath, CHUNK_SIZE, shareId, address)
-                            is Target.ToContact -> sharely.client.sendFileToContact(
-                                source.absolutePath, CHUNK_SIZE, shareId, address, to.contact.contactId,
-                            )
-                            Target.Anyone -> sharely.client.sendFile(source.absolutePath, CHUNK_SIZE, shareId, address)
-                        }
-                    } finally {
-                        source.parentFile?.deleteRecursively()
-                    }
-                }
-                outcome(summary, "Sent", checked = to != Target.Anyone)
-            }
+            val uri = state.picked ?: return@WideButton
+            val address = state.selectedPeer ?: return@WideButton
+            val to = state.target ?: return@WideButton
+            vm.send(uri, address, to)
         }
 
         SectionTitle("Receive")
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Switch(checked = knownOnly, onCheckedChange = {
-                knownOnly = it
-                sharely.receiveKnownDevicesOnly = it
-            })
+            Switch(checked = state.knownOnly, onCheckedChange = vm::setKnownOnly)
             Text("  Only from my devices and contacts")
         }
-        if (!knownOnly) {
+        if (!state.knownOnly) {
             Text(
                 "Any device on this network can send you a file. Compare the fingerprint afterwards.",
                 style = MaterialTheme.typography.bodySmall,
@@ -231,36 +145,37 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
             ) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
             else startNearbyReceive()
         }
-        received?.let {
+        state.received?.let {
             WideButton("Save ${it.file.name}…", enabled = !state.busy) { saver.launch(it) }
         }
 
-        unknownPeer?.let { peer ->
+        state.unknownPeer?.let { peer ->
             InfoCard {
                 Text("Save this device as a contact?", style = MaterialTheme.typography.titleSmall)
                 Text("Fingerprint: ${peer.peerFingerprint}", style = MaterialTheme.typography.bodySmall)
                 Text("Check it matches the fingerprint on the other device's People tab.", style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(
-                    value = peerName,
-                    onValueChange = { peerName = it },
+                    value = state.peerName,
+                    onValueChange = vm::setPeerName,
                     label = { Text("Name") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row {
-                    TextButton(enabled = !state.busy && peerName.isNotBlank(), onClick = {
-                        scope.perform(state, "Saving…") {
-                            val contact = io { sharely.client.savePeerAsContact(peer.peerDeviceId, peerName.trim(), true) }
-                            contacts = io { sharely.client.listContacts() }
-                            unknownPeer = null
-                            "Saved ${contact.name} as a verified contact."
-                        }
-                    }) { Text("Fingerprints match — save") }
-                    TextButton(onClick = { unknownPeer = null }) { Text("Not now") }
+                    TextButton(enabled = !state.busy && state.peerName.isNotBlank(), onClick = vm::saveUnknownPeer) { Text("Fingerprints match — save") }
+                    TextButton(onClick = { vm.dismissUnknownPeer() }) { Text("Not now") }
                 }
             }
         }
-        StatusLine(state)
+        NearbyStatusLine(state)
+    }
+}
+
+@Composable
+private fun NearbyStatusLine(state: NearbyUiState) {
+    if (state.busy) androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+    state.message?.let { message ->
+        Text(message, color = if (state.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
     }
 }
 

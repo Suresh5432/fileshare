@@ -14,12 +14,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.lifecycle.viewmodel.compose.viewModel
 import uniffi.sharely_ffi.ContactInfo
 import uniffi.sharely_ffi.RecipientGroupInfo
 
@@ -27,69 +27,30 @@ import uniffi.sharely_ffi.RecipientGroupInfo
 @Composable
 fun PeopleScreen(sharely: Sharely) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val state = rememberActionState()
-    var accountId by remember { mutableStateOf<String?>(null) }
-    var deviceKey by remember { mutableStateOf("") }
-    var fingerprint by remember { mutableStateOf("") }
-    var contacts by remember { mutableStateOf<List<ContactInfo>>(emptyList()) }
-    var groups by remember { mutableStateOf<List<RecipientGroupInfo>>(emptyList()) }
-
-    var newName by remember { mutableStateOf("") }
-    var newCode by remember { mutableStateOf("") }
-    var newVerified by remember { mutableStateOf(false) }
-
-    var groupName by remember { mutableStateOf("") }
-    var groupMembers by remember { mutableStateOf(setOf<String>()) }
-
+    val peopleViewModel: PeopleViewModel = viewModel(factory = PeopleViewModel.factory(sharely))
+    val state = peopleViewModel.state
+    val qrState = rememberActionState()
+    var verifying by remember { mutableStateOf<ContactInfo?>(null) }
     var renaming by remember { mutableStateOf<ContactInfo?>(null) }
     var removing by remember { mutableStateOf<ContactInfo?>(null) }
     var deletingGroup by remember { mutableStateOf<RecipientGroupInfo?>(null) }
 
-    suspend fun reload() {
-        val loaded = io {
-            Triple(sharely.client.listContacts(), sharely.client.listRecipientGroups(), sharely.client.ownAccount())
-        }
-        contacts = loaded.first
-        groups = loaded.second
-        accountId = loaded.third?.userId?.toHex()
+    val scanNewContact = rememberQrScanner(qrState) { scanned ->
+        peopleViewModel.addFromQr(scanned)
     }
-
-    val scanNewContact = rememberQrScanner(state) { scanned ->
-        val name = newName.trim()
-        scope.perform(state, "Adding…") {
-            val contact = io { sharely.client.addContactFromQr(name, scanned) }
-            newName = ""
-            reload()
-            "Added ${contact.name} (${contact.devices.size} device(s)), verified by QR."
-        }
-    }
-    var verifying by remember { mutableStateOf<ContactInfo?>(null) }
-    val scanToVerify = rememberQrScanner(state) { scanned ->
-        val contact = verifying ?: return@rememberQrScanner
+    val scanToVerify = rememberQrScanner(qrState) { scanned ->
+        verifying?.let { peopleViewModel.verifyByQr(it, scanned) }
         verifying = null
-        scope.perform(state, "Checking…") {
-            io { sharely.client.verifyContactByQr(contact.contactId, scanned) }
-            reload()
-            "${contact.name} is verified by QR."
-        }
     }
 
-    LaunchedEffect(Unit) {
-        runCatching {
-            val device = io { sharely.client.deviceInfo() }
-            deviceKey = device.publicKey.toHex()
-            fingerprint = device.fingerprint
-            reload()
-        }.onFailure { state.show(it.userMessage(), error = true) }
-    }
+    LaunchedEffect(peopleViewModel) { peopleViewModel.load() }
 
     ScreenColumn {
         SectionTitle("Your details")
         InfoCard {
-            val id = accountId
+            val id = state.accountId
             Text("Let the other person scan this on their People tab:")
-            QrImage(id ?: deviceKey)
+            QrImage(id ?: state.deviceKey)
             if (id != null) {
                 Text("Account ID — give this to people who want to send to all your devices:")
                 Text(id, style = MaterialTheme.typography.bodySmall)
@@ -101,56 +62,43 @@ fun PeopleScreen(sharely: Sharely) {
                 Text("Create or join an account on the Account tab to get an account ID. Until then, share this device's key.")
             }
             Text("This device's key:")
-            Text(deviceKey, style = MaterialTheme.typography.bodySmall)
+            Text(state.deviceKey, style = MaterialTheme.typography.bodySmall)
             Row {
-                TextButton(onClick = { context.copyText("Sharely device key", deviceKey) }) { Text("Copy") }
-                TextButton(onClick = { context.shareText(deviceKey) }) { Text("Share") }
+                TextButton(onClick = { context.copyText("Sharely device key", state.deviceKey) }) { Text("Copy") }
+                TextButton(onClick = { context.shareText(state.deviceKey) }) { Text("Share") }
             }
-            Text("Fingerprint: $fingerprint", style = MaterialTheme.typography.bodySmall)
+            Text("Fingerprint: ${state.fingerprint}", style = MaterialTheme.typography.bodySmall)
         }
 
         SectionTitle("Add a contact")
         OutlinedTextField(
-            value = newName,
-            onValueChange = { newName = it },
+            value = state.newName,
+            onValueChange = peopleViewModel::setNewName,
             label = { Text("Name") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
             modifier = Modifier.fillMaxWidth(),
         )
-        WideButton("Scan their QR code", enabled = !state.busy && newName.isNotBlank()) { scanNewContact() }
+        WideButton("Scan their QR code", enabled = !state.busy && state.newName.isNotBlank()) { scanNewContact() }
         Text("Or paste their code:", style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(
-            value = newCode,
-            onValueChange = { newCode = it },
+            value = state.newCode,
+            onValueChange = peopleViewModel::setNewCode,
             label = { Text("Their account ID or device key") },
             modifier = Modifier.fillMaxWidth(),
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = newVerified, onCheckedChange = { newVerified = it })
+            Checkbox(checked = state.newVerified, onCheckedChange = peopleViewModel::setNewVerified)
             Text("I got this from them directly, or compared the fingerprint with their screen")
         }
-        WideButton("Add contact", enabled = !state.busy && newName.isNotBlank() && newCode.isNotBlank()) {
-            scope.perform(state, "Adding…") {
-                val bytes = newCode.hexToBytes() ?: error("That is not an account ID or device key.")
-                val contact = io {
-                    when (bytes.size) {
-                        32 -> sharely.client.addAccountContact(newName.trim(), bytes, newVerified)
-                        64 -> sharely.client.addContact(newName.trim(), bytes, newVerified)
-                        else -> error("An account ID has 64 characters and a device key 128.")
-                    }
-                }
-                newName = ""
-                newCode = ""
-                newVerified = false
-                reload()
-                "Added ${contact.name} (${contact.devices.size} device(s))."
-            }
-        }
+        WideButton(
+            "Add contact",
+            enabled = !state.busy && state.newName.isNotBlank() && state.newCode.isNotBlank(),
+        ) { peopleViewModel.add(state.newName, state.newCode, state.newVerified) }
 
         SectionTitle("Contacts")
-        if (contacts.isEmpty()) Text("No contacts yet.")
-        contacts.forEach { contact ->
+        if (state.contacts.isEmpty()) Text("No contacts yet.")
+        state.contacts.forEach { contact ->
             InfoCard {
                 Text(contact.name, style = MaterialTheme.typography.titleSmall)
                 Text(
@@ -165,22 +113,14 @@ fun PeopleScreen(sharely: Sharely) {
                 }
                 Row {
                     if (contact.verification == "first_use") {
-                        TextButton(enabled = !state.busy, onClick = {
-                            scope.perform(state, "Saving…") {
-                                io { sharely.client.verifyContact(contact.contactId) }
-                                reload()
-                                "${contact.name} is marked as verified."
-                            }
-                        }) { Text("Verified") }
+                        TextButton(enabled = !state.busy, onClick = { peopleViewModel.verify(contact) }) {
+                            Text("Verified")
+                        }
                     }
                     if (contact.userId != null) {
-                        TextButton(enabled = !state.busy, onClick = {
-                            scope.perform(state, "Fetching their devices…") {
-                                val updated = io { sharely.client.refreshContact(contact.contactId) }
-                                reload()
-                                "${updated.name} has ${updated.devices.count { !it.revoked }} device(s)."
-                            }
-                        }) { Text("Refresh") }
+                        TextButton(enabled = !state.busy, onClick = { peopleViewModel.refresh(contact) }) {
+                            Text("Refresh")
+                        }
                     }
                 }
                 Row {
@@ -197,51 +137,49 @@ fun PeopleScreen(sharely: Sharely) {
         }
 
         SectionTitle("Groups")
-        groups.forEach { group ->
+        state.groups.forEach { group ->
             InfoCard {
                 Text(group.name, style = MaterialTheme.typography.titleSmall)
-                Text(memberNames(group, contacts), style = MaterialTheme.typography.bodySmall)
+                Text(memberNames(group, state.contacts), style = MaterialTheme.typography.bodySmall)
                 TextButton(enabled = !state.busy, onClick = { deletingGroup = group }) { Text("Delete") }
             }
         }
-        if (contacts.isEmpty()) {
+        if (state.contacts.isEmpty()) {
             Text("Add contacts to make a group.")
         } else {
             OutlinedTextField(
-                value = groupName,
-                onValueChange = { groupName = it },
+                value = state.groupName,
+                onValueChange = peopleViewModel::setGroupName,
                 label = { Text("New group name") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            contacts.forEach { contact ->
+            state.contacts.forEach { contact ->
                 val key = contact.contactId.toHex()
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
-                        checked = key in groupMembers,
-                        onCheckedChange = { checked -> groupMembers = if (checked) groupMembers + key else groupMembers - key },
+                        checked = key in state.groupMembers,
+                        onCheckedChange = { peopleViewModel.setGroupMember(key, it) },
                     )
                     Text(contact.name)
                 }
             }
-            WideButton("Create group", enabled = !state.busy && groupName.isNotBlank() && groupMembers.isNotEmpty()) {
-                scope.perform(state, "Creating…") {
-                    val devices = contacts
-                        .filter { it.contactId.toHex() in groupMembers }
-                        .flatMap { contact -> contact.devices.filterNot { it.revoked }.map { it.deviceId } }
-                    val group = io { sharely.client.createRecipientGroup(groupName.trim(), devices) }
-                    groupName = ""
-                    groupMembers = emptySet()
-                    reload()
-                    "Created ${group.name}. Send to it from the Inbox tab."
-                }
-            }
+            WideButton(
+                "Create group",
+                enabled = !state.busy && state.groupName.isNotBlank() && state.groupMembers.isNotEmpty(),
+            ) { peopleViewModel.createGroup(state.groupName, state.groupMembers) }
             Text(
                 "A group sends to every device of its contacts, including devices they add later.",
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-        StatusLine(state)
+        state.message?.let { message ->
+            Text(
+                message,
+                color = if (state.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        StatusLine(qrState)
     }
 
     renaming?.let { contact ->
@@ -251,13 +189,9 @@ fun PeopleScreen(sharely: Sharely) {
             title = { Text("Rename contact") },
             text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true) },
             confirmButton = {
-                TextButton(enabled = name.isNotBlank(), onClick = {
+                TextButton(enabled = name.isNotBlank() && !state.busy, onClick = {
                     renaming = null
-                    scope.perform(state, "Renaming…") {
-                        io { sharely.client.renameContact(contact.contactId, name.trim()) }
-                        reload()
-                        null
-                    }
+                    peopleViewModel.rename(contact, name)
                 }) { Text("Rename") }
             },
             dismissButton = { TextButton(onClick = { renaming = null }) { Text("Cancel") } },
@@ -269,11 +203,8 @@ fun PeopleScreen(sharely: Sharely) {
             text = "You will no longer be able to send to or receive from their devices until you add them again.",
             confirm = "Remove",
             onConfirm = {
-                scope.perform(state, "Removing…") {
-                    io { sharely.client.removeContact(contact.contactId) }
-                    reload()
-                    "Removed ${contact.name}."
-                }
+                removing = null
+                peopleViewModel.remove(contact)
             },
             onDismiss = { removing = null },
         )
@@ -284,11 +215,8 @@ fun PeopleScreen(sharely: Sharely) {
             text = "The contacts in it stay.",
             confirm = "Delete",
             onConfirm = {
-                scope.perform(state, "Deleting…") {
-                    io { sharely.client.deleteRecipientGroup(group.groupId) }
-                    reload()
-                    "Deleted ${group.name}."
-                }
+                deletingGroup = null
+                peopleViewModel.deleteGroup(group)
             },
             onDismiss = { deletingGroup = null },
         )
