@@ -111,7 +111,7 @@ fun InboxScreen(sharely: Sharely) {
     ScreenColumn {
         SectionTitle("Send")
         WideButton("Choose file", enabled = !state.busy) { picker.launch(arrayOf("*/*")) }
-        WideButton("Send to my other devices", enabled = !state.busy && picked != null) {
+        WideButton("Send to my other devices", enabled = !state.busy && picked != null, state = state) {
             send("your devices") { path -> sharely.client.sendToOwnDevicesViaMailbox(path, CHUNK_SIZE) }
         }
         contacts.forEach { contact ->
@@ -157,7 +157,7 @@ fun InboxScreen(sharely: Sharely) {
             }
         }
         received?.let { file ->
-            WideButton("Save received file…", enabled = !state.busy) { saver.launch("sharely-file") }
+            WideButton("Save received file…", enabled = !state.busy) { saver.launch(it.name) }
             Text(formatBytes(file.length().toULong()), style = MaterialTheme.typography.bodySmall)
         }
         StatusLine(state)

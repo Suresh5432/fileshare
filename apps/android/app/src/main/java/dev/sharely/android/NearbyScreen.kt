@@ -110,8 +110,8 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
                     return
                 }
                 val path = intent.getStringExtra(TransferService.EXTRA_FILE) ?: return
-                received = File(path)
                 val summary = intent.toShareSummary() ?: return
+                received = File(path)
                 state.show(outcome(summary, "Received", knownOnly))
             }
         }
@@ -169,7 +169,11 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
                 Text(if (selectedPeer == peer.address) "Selected: $label" else label)
             }
         }
-        WideButton("Send", enabled = picked != null && selectedPeer != null && target != null && !state.busy) {
+        WideButton(
+            "Send",
+            enabled = picked != null && selectedPeer != null && target != null && !state.busy,
+            state = state,
+        ) {
             val uri = picked ?: return@WideButton
             val address = selectedPeer ?: return@WideButton
             val to = target ?: return@WideButton
@@ -211,7 +215,7 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
             TransferService.start(context, TransferService.OP_NEARBY, knownOnly)
         }
         received?.let {
-            WideButton("Save received file…", enabled = !state.busy) { saver.launch("sharely-file") }
+            WideButton("Save received file…", enabled = !state.busy) { saver.launch(it.name) }
         }
 
         unknownPeer?.let { peer ->
