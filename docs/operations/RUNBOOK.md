@@ -22,7 +22,7 @@
 | `SHARELY_URL_SIGNING_KEY` | 64 hex characters. Signs mailbox chunk URLs; every instance behind one address must share it. Without it each process picks a random key and URLs stop working on restart. |
 | `SHARELY_CHECKOUT_WEBHOOK_SECRET` | At least 32 bytes. Without it checkout webhooks are refused. |
 | `SHARELY_PAYMENTS_SANDBOX` | `1` accepts unverified purchases and store webhooks. Development only. |
-| `SHARELY_RATE_LIMITS` | `off` turns off per-client rate limits. They are on by default: sign-in and account creation allow a burst of 20 then one request every 2 s; other routes 600 then 50 a second. Refused requests get `429` with `Retry-After`. |
+| `SHARELY_RATE_LIMITS` | `off` turns off per-client rate limits; `shared` keeps them in Postgres so every instance on one database enforces one limit (set it whenever more than one instance runs). They are on by default, per process: sign-in and account creation allow a burst of 20 then one request every 2 s; other routes 600 then 50 a second. Refused requests get `429` with `Retry-After`. In shared mode an instance takes 30 general tokens at a time, so each instance may admit up to 30 requests beyond the limit per client; sign-in is exact. If the database is slow (over 250 ms) or unreachable, instances limit per process for 5 s and log `shared rate limits unavailable`. |
 | `SHARELY_TRUST_PROXY` | `1` takes the client address from the last `X-Forwarded-For` entry. Set it only when the server is reachable through your proxy alone, or clients can choose their own address. Without it every client behind the proxy shares one limit. |
 
 ## Deployment

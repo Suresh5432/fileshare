@@ -17,6 +17,7 @@ pub struct RetentionReport {
     pub auth_challenges: u64,
     pub auth_tokens: u64,
     pub push_notifications: u64,
+    pub rate_limit_buckets: u64,
 }
 
 /// Delete everything past its lifetime. Expired mailbox shares take their chunks
@@ -40,6 +41,10 @@ pub async fn run_retention(pool: &PgPool) -> Result<RetentionReport, sqlx::Error
              WHERE (delivered_at IS NOT NULL OR abandoned_at IS NOT NULL
                     OR created_at < now() - interval '7 days')
                AND created_at < now() - interval '1 day'")
+        .await?,
+        // A bucket past its arrival time is full again; its row holds nothing.
+        rate_limit_buckets: run("DELETE FROM rate_limit_buckets
+             WHERE tat < extract(epoch FROM now()) - 60")
         .await?,
     })
 }

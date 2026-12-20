@@ -34,7 +34,7 @@ Keychain, LAN discovery on real Wi-Fi, and background behaviour.
 
 | Area | Done | Open |
 |---|---|---|
-| 1. Shared work | 23 | 23 |
+| 1. Shared work | 24 | 22 |
 | 2. Android | 8 | 19 |
 | 3. iOS (optional) | 0 | 9 |
 | 4. Web (option A / B) | 0 | 3 / 5 |
@@ -166,8 +166,10 @@ free-only removes this whole section from the critical path.
       storage.
 - [ ] Push delivery (FCM, APNs); notifications are only queued in
       `push_notifications`.
-- [ ] Rate limits are kept in each server process; with several instances behind a
-      load balancer, share them (for example in Redis) or limit at the proxy.
+- [x] Rate limits shared between instances: `SHARELY_RATE_LIMITS=shared` keeps
+      the buckets in Postgres (GCRA in `rate_limit_take`, migration 0013), with
+      leased tokens so a request rarely costs a write, and per-process limits while
+      the database is unreachable.
 - [ ] Synced-folder bodies rely on a mailbox share that each device downloads once
       and that expires; a device added later, or one that lost its copy, needs
       another device to resend. Keep bodies on the server for as long as the folder

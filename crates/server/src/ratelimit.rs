@@ -7,6 +7,14 @@
 //! /64. Behind a reverse proxy the client address comes from the last
 //! `X-Forwarded-For` entry, which only that proxy can have written; enable it
 //! only when the server is reachable through the proxy alone.
+//!
+//! By default the buckets live in each process, so N instances behind a load
+//! balancer allow N times the limit. `SHARELY_RATE_LIMITS=shared` keeps them in
+//! Postgres instead (GCRA, one row per client and class). To avoid a database
+//! write per request, an instance takes a lease of several tokens at once and
+//! spends them locally: at most one lease per instance and client is admitted
+//! beyond the shared limit. Sign-in leases one token at a time, so it is exact.
+//! When the database cannot be reached, the per-process buckets take over.
 
 use axum::{
     Json,
@@ -22,6 +30,8 @@ use std::{
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
+
+use sqlx::PgPool;
 
 use crate::ApiError;
 
@@ -42,6 +52,8 @@ pub struct RateLimits {
     pub general: Bucket,
     /// Take the client address from the last `X-Forwarded-For` entry.
     pub trust_forwarded_for: bool,
+    /// Keep the buckets in Postgres, shared by every instance.
+    pub shared: bool,
 }
 
 impl Default for RateLimits {
@@ -56,20 +68,24 @@ impl Default for RateLimits {
                 per_second: 50.0,
             },
             trust_forwarded_for: false,
+            shared: false,
         }
     }
 }
 
 impl RateLimits {
-    /// The defaults, unless `SHARELY_RATE_LIMITS=off`. `SHARELY_TRUST_PROXY=1`
-    /// reads client addresses from `X-Forwarded-For`.
+    /// The defaults, unless `SHARELY_RATE_LIMITS=off`; `SHARELY_RATE_LIMITS=shared`
+    /// shares them between instances. `SHARELY_TRUST_PROXY=1` reads client
+    /// addresses from `X-Forwarded-For`.
     pub fn from_env() -> Option<Self> {
-        if std::env::var("SHARELY_RATE_LIMITS").is_ok_and(|value| value == "off") {
+        let mode = std::env::var("SHARELY_RATE_LIMITS").unwrap_or_default();
+        if mode == "off" {
             return None;
         }
         Some(Self {
             trust_forwarded_for: std::env::var("SHARELY_TRUST_PROXY")
                 .is_ok_and(|value| value == "1"),
+            shared: mode == "shared",
             ..Self::default()
         })
     }
@@ -81,9 +97,24 @@ enum Class {
     General,
 }
 
+impl Class {
+    fn name(self) -> &'static str {
+        match self {
+            Class::SignIn => "sign_in",
+            Class::General => "general",
+        }
+    }
+}
+
 struct Tokens {
     available: f64,
     updated: Instant,
+}
+
+/// Tokens leased from the shared bucket and not yet spent.
+struct Lease {
+    left: u32,
+    taken: Instant,
 }
 
 /// Shared limiter state; cheap to clone.
@@ -91,7 +122,22 @@ struct Tokens {
 pub struct RateLimiter {
     limits: Arc<RateLimits>,
     buckets: Arc<Mutex<HashMap<(IpAddr, Class), Tokens>>>,
+    shared: Option<PgPool>,
+    leases: Arc<Mutex<HashMap<(IpAddr, Class), Lease>>>,
+    /// After a database failure, the per-process buckets are used until then.
+    shared_down_until: Arc<Mutex<Option<Instant>>>,
 }
+
+/// A shared take slower than this falls back to the per-process bucket.
+const SHARED_TIMEOUT: Duration = Duration::from_millis(250);
+/// How long to stay on the per-process buckets after a failure.
+const SHARED_RETRY_AFTER: Duration = Duration::from_secs(5);
+
+/// Unspent leased tokens are dropped after this long, so an idle client cannot
+/// return with a full bucket plus an old lease.
+const LEASE_LIFETIME: Duration = Duration::from_secs(10);
+/// A general-class lease is this share of the burst.
+const LEASE_SHARE: u32 = 20;
 
 /// Forget clients idle this long; their buckets would be full again anyway.
 const IDLE: Duration = Duration::from_secs(600);
@@ -99,19 +145,106 @@ const IDLE: Duration = Duration::from_secs(600);
 const PRUNE_AT: usize = 50_000;
 
 impl RateLimiter {
+    /// Buckets in this process.
     pub fn new(limits: RateLimits) -> Self {
         Self {
             limits: Arc::new(limits),
-            buckets: Arc::new(Mutex::new(HashMap::new())),
+            buckets: Arc::default(),
+            shared: None,
+            leases: Arc::default(),
+            shared_down_until: Arc::default(),
+        }
+    }
+
+    /// Buckets in Postgres, shared with every instance using the same database.
+    pub fn shared(limits: RateLimits, pool: PgPool) -> Self {
+        Self {
+            shared: Some(pool),
+            ..Self::new(limits)
+        }
+    }
+
+    fn bucket(&self, class: Class) -> Bucket {
+        match class {
+            Class::SignIn => self.limits.sign_in,
+            Class::General => self.limits.general,
+        }
+    }
+
+    fn lease_size(&self, class: Class) -> u32 {
+        match class {
+            Class::SignIn => 1,
+            Class::General => (self.limits.general.burst / LEASE_SHARE).max(1),
+        }
+    }
+
+    /// Take one token from the shared bucket (through a local lease), falling back
+    /// to the per-process bucket when the database fails.
+    async fn take_shared(
+        &self,
+        pool: &PgPool,
+        client: IpAddr,
+        class: Class,
+    ) -> Result<(), Duration> {
+        let now = Instant::now();
+        {
+            let mut leases = self.leases.lock().unwrap_or_else(|p| p.into_inner());
+            if leases.len() >= PRUNE_AT {
+                leases.retain(|_, lease| now.duration_since(lease.taken) < LEASE_LIFETIME);
+            }
+            if let Some(lease) = leases.get_mut(&(client, class))
+                && lease.left > 0
+                && now.duration_since(lease.taken) < LEASE_LIFETIME
+            {
+                lease.left -= 1;
+                return Ok(());
+            }
+        }
+        if self
+            .shared_down_until
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .is_some_and(|until| now < until)
+        {
+            return self.take(client, class, now);
+        }
+        let bucket = self.bucket(class);
+        let want = self.lease_size(class).min(bucket.burst.max(1));
+        let key = format!("{}:{client}", class.name());
+        let taken = tokio::time::timeout(SHARED_TIMEOUT, lease_tokens(pool, &key, bucket, want))
+            .await
+            .unwrap_or_else(|_| Err(sqlx::Error::PoolTimedOut));
+        match taken {
+            Ok(Ok(granted)) => {
+                if granted > 1 {
+                    self.leases
+                        .lock()
+                        .unwrap_or_else(|p| p.into_inner())
+                        .insert(
+                            (client, class),
+                            Lease {
+                                left: granted - 1,
+                                taken: now,
+                            },
+                        );
+                }
+                Ok(())
+            }
+            Ok(Err(wait)) => Err(wait),
+            Err(error) => {
+                tracing::warn!(%error, "shared rate limits unavailable; limiting per process");
+                *self
+                    .shared_down_until
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner()) = Some(now + SHARED_RETRY_AFTER);
+                self.take(client, class, now)
+            }
         }
     }
 
     /// Take one token, or say how long until one is available.
     fn take(&self, client: IpAddr, class: Class, now: Instant) -> Result<(), Duration> {
-        let bucket = match class {
-            Class::SignIn => self.limits.sign_in,
-            Class::General => self.limits.general,
-        };
+        let bucket = self.bucket(class);
         let mut buckets = self
             .buckets
             .lock()
@@ -153,6 +286,31 @@ impl RateLimiter {
             .extensions()
             .get::<ConnectInfo<SocketAddr>>()
             .map(|ConnectInfo(address)| address.ip())
+    }
+}
+
+/// Take up to `want` tokens from a shared GCRA bucket: the number granted (at
+/// least one), or how long until one is available. Uses the database clock, so
+/// instances need not agree on the time.
+async fn lease_tokens(
+    pool: &PgPool,
+    key: &str,
+    bucket: Bucket,
+    want: u32,
+) -> Result<Result<u32, Duration>, sqlx::Error> {
+    let step = 1.0 / bucket.per_second.max(1e-6);
+    let (granted, wait): (f64, f64) =
+        sqlx::query_as("SELECT granted, wait FROM rate_limit_take($1, $2, $3, $4)")
+            .bind(key)
+            .bind(f64::from(want))
+            .bind(f64::from(bucket.burst))
+            .bind(step)
+            .fetch_one(pool)
+            .await?;
+    if granted >= 1.0 {
+        Ok(Ok(granted as u32))
+    } else {
+        Ok(Err(Duration::from_secs_f64(wait.clamp(0.0, 3600.0))))
     }
 }
 
@@ -206,7 +364,12 @@ pub(crate) async fn limit(
         // No address to key on (not served with connect info): do not guess.
         return next.run(request).await;
     };
-    match limiter.take(client_key(client), class_of(&request), Instant::now()) {
+    let (client, class) = (client_key(client), class_of(&request));
+    let taken = match &limiter.shared {
+        Some(pool) => limiter.take_shared(pool, client, class).await,
+        None => limiter.take(client, class, Instant::now()),
+    };
+    match taken {
         Ok(()) => next.run(request).await,
         Err(wait) => {
             let mut response = (
