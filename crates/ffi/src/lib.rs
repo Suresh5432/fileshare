@@ -19,7 +19,9 @@ use zeroize::Zeroizing;
 uniffi::setup_scaffolding!();
 
 mod internet;
+mod usage;
 pub use internet::{InternetMode, RECEIVE_SIGNAL_KIND};
+pub use usage::{UsageInfo, UsageLine, format_bytes};
 
 #[derive(Debug, Error, uniffi::Error)]
 pub enum SharelyError {
@@ -32,6 +34,11 @@ pub enum SharelyError {
     /// The server could not be reached. Nothing was changed there; retry later.
     #[error("{0}")]
     Network(String),
+    /// The plan's server allowance does not fit this request (mailbox space, share
+    /// size, recipients, share links). The message says why and what frees room;
+    /// `fetch_usage` shows how much is used.
+    #[error("{0}")]
+    LimitReached(String),
 }
 
 #[derive(Debug, uniffi::Record)]
@@ -3600,6 +3607,12 @@ fn engine_error(error: anyhow::Error) -> SharelyError {
         .find_map(|cause| cause.downcast_ref::<sharely_net::NetError>())
     {
         Some(sharely_net::NetError::Transport(_)) => SharelyError::Network(format!("{error:#}")),
+        Some(sharely_net::NetError::Api { status, message }) => {
+            match usage::limit_explanation(*status, message) {
+                Some(explanation) => SharelyError::LimitReached(explanation),
+                None => SharelyError::Operation(format!("{error:#}")),
+            }
+        }
         _ => SharelyError::Operation(format!("{error:#}")),
     }
 }
@@ -3614,8 +3627,14 @@ fn unix_now() -> u64 {
 }
 
 fn network_error(error: sharely_net::NetError) -> SharelyError {
-    match error {
+    match &error {
         sharely_net::NetError::Transport(_) => SharelyError::Network(error.to_string()),
+        sharely_net::NetError::Api { status, message } => {
+            match usage::limit_explanation(*status, message) {
+                Some(explanation) => SharelyError::LimitReached(explanation),
+                None => SharelyError::Operation(error.to_string()),
+            }
+        }
         _ => SharelyError::Operation(error.to_string()),
     }
 }

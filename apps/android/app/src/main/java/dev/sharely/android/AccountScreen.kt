@@ -2,6 +2,7 @@ package dev.sharely.android
 
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -22,6 +23,7 @@ import uniffi.sharely_ffi.AccountDeviceInfo
 import uniffi.sharely_ffi.AccountInfo
 import uniffi.sharely_ffi.AccountStatus
 import uniffi.sharely_ffi.JoinRequestInfo
+import uniffi.sharely_ffi.UsageInfo
 
 @Composable
 fun AccountScreen(sharely: Sharely) {
@@ -30,7 +32,7 @@ fun AccountScreen(sharely: Sharely) {
     val state = rememberActionState()
     var serverUrl by remember { mutableStateOf(sharely.serverUrl.orEmpty()) }
     var account by remember { mutableStateOf<AccountInfo?>(null) }
-    var plan by remember { mutableStateOf<String?>(null) }
+    var usage by remember { mutableStateOf<UsageInfo?>(null) }
     var fingerprint by remember { mutableStateOf("") }
     var joinUserId by remember { mutableStateOf("") }
     var joinRequest by remember { mutableStateOf<String?>(null) }
@@ -191,15 +193,13 @@ fun AccountScreen(sharely: Sharely) {
                     }
                 }) { Text("Refresh") }
                 TextButton(enabled = !state.busy, onClick = {
-                    scope.perform(state, "Loading the plan…") {
-                        val entitlement = io { sharely.client.fetchEntitlement() }
-                        plan = "Plan: ${entitlement.planId} · mailbox ${formatBytes(entitlement.mailboxQuotaBytes)}" +
-                            " · links ${entitlement.activeShareLinks?.toString() ?: "unlimited"}"
+                    scope.perform(state, "Loading usage…") {
+                        usage = io { sharely.client.fetchUsage() }
                         null
                     }
-                }) { Text("Show plan") }
+                }) { Text("Show usage") }
             }
-            plan?.let { Text(it) }
+            usage?.let { UsageCard(it) }
 
             SectionTitle("Devices")
             current.devices.forEach { device ->
@@ -270,7 +270,7 @@ fun AccountScreen(sharely: Sharely) {
                 scope.perform(state, "Deleting the account…") {
                     io { sharely.client.deleteAccount() }
                     account = null
-                    plan = null
+                    usage = null
                     "Your account was deleted."
                 }
             },
@@ -294,4 +294,32 @@ fun AccountScreen(sharely: Sharely) {
             onDismiss = { removing = null },
         )
     }
+}
+
+/** What the account uses of its plan's server allowances. */
+@Composable
+private fun UsageCard(usage: UsageInfo) {
+    SectionTitle("Usage (${usage.planId} plan)")
+    usage.lines.forEach { line ->
+        InfoCard {
+            Text(line.title, style = MaterialTheme.typography.titleSmall)
+            Text(
+                line.detail,
+                color = if (line.limitReached) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            )
+            LinearProgressIndicator(
+                progress = { line.fraction.toFloat() },
+                modifier = Modifier.fillMaxWidth(),
+                color = if (line.limitReached) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+            )
+            Text(line.rules, style = MaterialTheme.typography.bodySmall)
+            if (line.limitReached) {
+                Text(line.explanation, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+    Text(
+        "Sending nearby or over the internet does not count and has no limit.",
+        style = MaterialTheme.typography.bodySmall,
+    )
 }

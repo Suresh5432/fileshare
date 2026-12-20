@@ -31,7 +31,7 @@ fn file_path_id(file_id: &str) -> ApiResult<[u8; 16]> {
     unhex_array(file_id).ok_or_else(|| error(StatusCode::BAD_REQUEST, "invalid file_id"))
 }
 
-fn user_bytes(auth: &AuthDevice) -> ApiResult<Vec<u8>> {
+pub(crate) fn user_bytes(auth: &AuthDevice) -> ApiResult<Vec<u8>> {
     unhex(&auth.user_id).ok_or_else(|| error(StatusCode::UNAUTHORIZED, "invalid session"))
 }
 

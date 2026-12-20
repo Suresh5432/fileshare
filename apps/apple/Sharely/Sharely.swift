@@ -92,6 +92,7 @@ func describe(_ error: Error) -> String {
         case .Network(let message): return "Could not reach the server: \(message)"
         case .StaleAccountChain: return "This device's account list is out of date. Refresh the account and try again."
         case .Operation(let message): return message
+        case .LimitReached(let message): return message
         }
     }
     return error.localizedDescription
