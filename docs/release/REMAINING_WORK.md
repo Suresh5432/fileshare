@@ -75,9 +75,16 @@ both apps and the CLI, and tested against the real server and PostgreSQL.
       Android workflow) and Apple targets (the XCFramework build in CI).
 - [x] The Android and iOS apps call all of the above: account, pairing, device
       removal, mailbox, share links, clipboard, notes and folders screens.
-- [ ] Mailbox uploads through signed chunk URLs and a platform background-transfer
-      service (`BackgroundUploader` on Android, a background `URLSession` on iOS), so
-      a send survives the app being suspended, and resumable uploads.
+- [x] Mailbox uploads through signed chunk URLs and a platform background-transfer
+      service: `set_background_uploader`, `send_to_contact_in_background`,
+      `send_to_own_devices_in_background`, `background_upload_finished`,
+      `resume_background_sends`, `cancel_background_send`. Chunks are staged as
+      files and the send is kept in the client database, so it survives the app
+      being stopped, and an upload resumes from the chunks the server has. Tested
+      against the real server and PostgreSQL.
+- [ ] Implement `BackgroundUploader` in the apps (WorkManager on Android, a
+      background `URLSession` on iOS and macOS) and call `resume_background_sends`
+      at launch.
 - [ ] Mailbox as one more source for the receiver-driven LAN transfer, instead of a
       separate path.
 - [ ] Push registration from the clients (`/v1/push/registration`); the endpoint

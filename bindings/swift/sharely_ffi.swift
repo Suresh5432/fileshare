@@ -646,6 +646,250 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
 
 
 /**
+ * The platform's background upload service: a background `URLSession` on iOS
+ * and macOS, WorkManager on Android. It keeps uploading staged mailbox chunks
+ * while the app is suspended or after it was stopped. Set it with
+ * `SharelyClient::set_background_uploader`.
+ */
+public protocol BackgroundUploader: AnyObject, Sendable {
+    
+    /**
+     * Queue an HTTP `PUT` of the file at `staged_path` (the body is the file's
+     * bytes, `application/octet-stream`) to `url`, and return once it is queued.
+     * The URL carries its own signature, needs no token and stops working 15
+     * minutes after it was issued. When the upload ends, successfully or not,
+     * report it with `SharelyClient::background_upload_finished`. The same chunk
+     * may be queued again by `resume_background_sends`; uploading it twice is
+     * harmless. This is never called while the client holds a lock, so it may
+     * call back into the client.
+     */
+    func enqueue(shareId: Data, chunkIndex: UInt32, stagedPath: String, url: String) throws 
+    
+}
+/**
+ * The platform's background upload service: a background `URLSession` on iOS
+ * and macOS, WorkManager on Android. It keeps uploading staged mailbox chunks
+ * while the app is suspended or after it was stopped. Set it with
+ * `SharelyClient::set_background_uploader`.
+ */
+open class BackgroundUploaderImpl: BackgroundUploader, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_sharely_ffi_fn_clone_backgrounduploader(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_sharely_ffi_fn_free_backgrounduploader(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Queue an HTTP `PUT` of the file at `staged_path` (the body is the file's
+     * bytes, `application/octet-stream`) to `url`, and return once it is queued.
+     * The URL carries its own signature, needs no token and stops working 15
+     * minutes after it was issued. When the upload ends, successfully or not,
+     * report it with `SharelyClient::background_upload_finished`. The same chunk
+     * may be queued again by `resume_background_sends`; uploading it twice is
+     * harmless. This is never called while the client holds a lock, so it may
+     * call back into the client.
+     */
+open func enqueue(shareId: Data, chunkIndex: UInt32, stagedPath: String, url: String)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_backgrounduploader_enqueue(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(shareId),
+        FfiConverterUInt32.lower(chunkIndex),
+        FfiConverterString.lower(stagedPath),
+        FfiConverterString.lower(url),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceBackgroundUploader {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceBackgroundUploader = UniffiVTableCallbackInterfaceBackgroundUploader(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeBackgroundUploader.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface BackgroundUploader: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeBackgroundUploader.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface BackgroundUploader: handle missing in uniffiClone")
+            }
+        },
+        enqueue: { (
+            uniffiHandle: UInt64,
+            shareId: RustBuffer,
+            chunkIndex: UInt32,
+            stagedPath: RustBuffer,
+            url: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            nonisolated(unsafe) let shareId = shareId
+            nonisolated(unsafe) let stagedPath = stagedPath
+            nonisolated(unsafe) let url = url
+
+            let makeCall: @Sendable () throws -> () = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeBackgroundUploader.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.enqueue(
+                     shareId: try FfiConverterData.lift(shareId),
+                     chunkIndex: try FfiConverterUInt32.lift(chunkIndex),
+                     stagedPath: try FfiConverterString.lift(stagedPath),
+                     url: try FfiConverterString.lift(url)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeSharelyError_lower
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceBackgroundUploader> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceBackgroundUploader>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitBackgroundUploader() {
+    uniffi_sharely_ffi_fn_init_callback_vtable_backgrounduploader(UniffiCallbackInterfaceBackgroundUploader.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBackgroundUploader: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<BackgroundUploader>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = BackgroundUploader
+
+    public static func lift(_ handle: UInt64) throws -> BackgroundUploader {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return BackgroundUploaderImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: BackgroundUploader) -> UInt64 {
+         if let rustImpl = value as? BackgroundUploaderImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BackgroundUploader {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: BackgroundUploader, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBackgroundUploader_lift(_ handle: UInt64) throws -> BackgroundUploader {
+    return try FfiConverterTypeBackgroundUploader.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeBackgroundUploader_lower(_ value: BackgroundUploader) -> UInt64 {
+    return FfiConverterTypeBackgroundUploader.lower(value)
+}
+
+
+
+
+
+
+/**
  * The platform keystore (Keychain, Android Keystore, DPAPI, Secret Service).
  * It seals the device's 64-byte key seed; the core never stores it unsealed when
  * a keystore is supplied (ADR 0003).
@@ -950,7 +1194,27 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      */
     func approveDevice(request: String) throws  -> AccountInfo
     
+    /**
+     * Background sends not yet complete, oldest first.
+     */
+    func backgroundSends() throws  -> [BackgroundSendInfo]
+    
+    /**
+     * Report that the background uploader finished a chunk, with the HTTP status
+     * it got (0 if no response arrived). Once every chunk is in, the share is
+     * completed on the server and its staged files are deleted. An expired URL
+     * (403) is replaced and the chunk queued again at once; other failures wait
+     * for `resume_background_sends`.
+     */
+    func backgroundUploadFinished(shareId: Data, chunkIndex: UInt32, httpStatus: UInt16) throws  -> BackgroundSendInfo
+    
     func cacheEntitlement(accountId: String, entitlement: EntitlementInfo) throws 
+    
+    /**
+     * Stop a background send: withdraw the share from the server and delete the
+     * staged files. Uploads still queued fail with 404; ignore their reports.
+     */
+    func cancelBackgroundSend(shareId: Data) throws 
     
     func checkoutUrl(accountId: String) throws  -> String
     
@@ -1208,6 +1472,14 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func resendFolderFile(docId: Data, path: String, bodyDirectory: String, chunkSize: UInt32) throws  -> FolderFile
     
     /**
+     * Hand every unfinished background send to the uploader again with fresh
+     * URLs: at launch (after `set_background_uploader`), when the network comes
+     * back, or after an upload failed. Chunks still queued from before may be
+     * queued twice; that is harmless.
+     */
+    func resumeBackgroundSends() throws  -> [BackgroundSendInfo]
+    
+    /**
      * Remove another device from the account, for example a lost phone. It can
      * no longer sign in, and nothing sent after this reaches it; what it already
      * received stays on it. Unsent document edits are re-sealed for the devices
@@ -1246,6 +1518,17 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func sendFileToOwnDevice(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String) throws  -> ShareSummary
     
     /**
+     * Like `send_to_contact_via_mailbox`, but the upload continues while the app
+     * is suspended: the file is encrypted into chunk files under
+     * `staging_directory` (an app cache folder; the file needs that much free
+     * space again), and each chunk is handed to the background uploader. Report
+     * each finished upload with `background_upload_finished`; the share reaches
+     * the recipients once every chunk is in. If the server cannot be reached the
+     * send is kept as "uploading" for `resume_background_sends`.
+     */
+    func sendToContactInBackground(sourcePath: String, chunkSize: UInt32, contactId: Data, stagingDirectory: String) throws  -> BackgroundSendInfo
+    
+    /**
      * Upload a file to the server mailbox for every device of a contact. The
      * contact's devices download it later with `receive_from_mailbox`, even if
      * none of them is online now.
@@ -1259,9 +1542,22 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func sendToGroupViaMailbox(sourcePath: String, chunkSize: UInt32, groupId: Data) throws  -> MailboxSendInfo
     
     /**
+     * Like `send_to_own_devices_via_mailbox`, through the background uploader.
+     * See `send_to_contact_in_background`.
+     */
+    func sendToOwnDevicesInBackground(sourcePath: String, chunkSize: UInt32, stagingDirectory: String) throws  -> BackgroundSendInfo
+    
+    /**
      * Upload a file to the server mailbox for this account's other devices.
      */
     func sendToOwnDevicesViaMailbox(sourcePath: String, chunkSize: UInt32) throws  -> MailboxSendInfo
+    
+    /**
+     * Set the platform's background upload service, used by the
+     * `send_..._in_background` calls and `resume_background_sends`. Set it at
+     * every launch, before resuming.
+     */
+    func setBackgroundUploader(uploader: BackgroundUploader) throws 
     
     func setClipboardSync(enabled: Bool) throws 
     
@@ -1527,12 +1823,56 @@ open func approveDevice(request: String)throws  -> AccountInfo  {
 })
 }
     
+    /**
+     * Background sends not yet complete, oldest first.
+     */
+open func backgroundSends()throws  -> [BackgroundSendInfo]  {
+    return try  FfiConverterSequenceTypeBackgroundSendInfo.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_background_sends(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Report that the background uploader finished a chunk, with the HTTP status
+     * it got (0 if no response arrived). Once every chunk is in, the share is
+     * completed on the server and its staged files are deleted. An expired URL
+     * (403) is replaced and the chunk queued again at once; other failures wait
+     * for `resume_background_sends`.
+     */
+open func backgroundUploadFinished(shareId: Data, chunkIndex: UInt32, httpStatus: UInt16)throws  -> BackgroundSendInfo  {
+    return try  FfiConverterTypeBackgroundSendInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_background_upload_finished(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(shareId),
+        FfiConverterUInt32.lower(chunkIndex),
+        FfiConverterUInt16.lower(httpStatus),uniffiCallStatus
+    )
+})
+}
+    
 open func cacheEntitlement(accountId: String, entitlement: EntitlementInfo)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
     uniffi_sharely_ffi_fn_method_sharelyclient_cache_entitlement(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(accountId),
         FfiConverterTypeEntitlementInfo_lower(entitlement),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Stop a background send: withdraw the share from the server and delete the
+     * staged files. Uploads still queued fail with 404; ignore their reports.
+     */
+open func cancelBackgroundSend(shareId: Data)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_cancel_background_send(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(shareId),uniffiCallStatus
     )
 }
 }
@@ -2229,6 +2569,21 @@ open func resendFolderFile(docId: Data, path: String, bodyDirectory: String, chu
 }
     
     /**
+     * Hand every unfinished background send to the uploader again with fresh
+     * URLs: at launch (after `set_background_uploader`), when the network comes
+     * back, or after an upload failed. Chunks still queued from before may be
+     * queued twice; that is harmless.
+     */
+open func resumeBackgroundSends()throws  -> [BackgroundSendInfo]  {
+    return try  FfiConverterSequenceTypeBackgroundSendInfo.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_resume_background_sends(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Remove another device from the account, for example a lost phone. It can
      * no longer sign in, and nothing sent after this reaches it; what it already
      * received stays on it. Unsent document edits are re-sealed for the devices
@@ -2337,6 +2692,28 @@ open func sendFileToOwnDevice(sourcePath: String, chunkSize: UInt32, shareId: Da
 }
     
     /**
+     * Like `send_to_contact_via_mailbox`, but the upload continues while the app
+     * is suspended: the file is encrypted into chunk files under
+     * `staging_directory` (an app cache folder; the file needs that much free
+     * space again), and each chunk is handed to the background uploader. Report
+     * each finished upload with `background_upload_finished`; the share reaches
+     * the recipients once every chunk is in. If the server cannot be reached the
+     * send is kept as "uploading" for `resume_background_sends`.
+     */
+open func sendToContactInBackground(sourcePath: String, chunkSize: UInt32, contactId: Data, stagingDirectory: String)throws  -> BackgroundSendInfo  {
+    return try  FfiConverterTypeBackgroundSendInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_send_to_contact_in_background(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sourcePath),
+        FfiConverterUInt32.lower(chunkSize),
+        FfiConverterData.lower(contactId),
+        FfiConverterString.lower(stagingDirectory),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Upload a file to the server mailbox for every device of a contact. The
      * contact's devices download it later with `receive_from_mailbox`, even if
      * none of them is online now.
@@ -2370,6 +2747,22 @@ open func sendToGroupViaMailbox(sourcePath: String, chunkSize: UInt32, groupId: 
 }
     
     /**
+     * Like `send_to_own_devices_via_mailbox`, through the background uploader.
+     * See `send_to_contact_in_background`.
+     */
+open func sendToOwnDevicesInBackground(sourcePath: String, chunkSize: UInt32, stagingDirectory: String)throws  -> BackgroundSendInfo  {
+    return try  FfiConverterTypeBackgroundSendInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_send_to_own_devices_in_background(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sourcePath),
+        FfiConverterUInt32.lower(chunkSize),
+        FfiConverterString.lower(stagingDirectory),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Upload a file to the server mailbox for this account's other devices.
      */
 open func sendToOwnDevicesViaMailbox(sourcePath: String, chunkSize: UInt32)throws  -> MailboxSendInfo  {
@@ -2381,6 +2774,20 @@ open func sendToOwnDevicesViaMailbox(sourcePath: String, chunkSize: UInt32)throw
         FfiConverterUInt32.lower(chunkSize),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Set the platform's background upload service, used by the
+     * `send_..._in_background` calls and `resume_background_sends`. Set it at
+     * every launch, before resuming.
+     */
+open func setBackgroundUploader(uploader: BackgroundUploader)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_set_background_uploader(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeBackgroundUploader_lower(uploader),uniffiCallStatus
+    )
+}
 }
     
 open func setClipboardSync(enabled: Bool)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
@@ -2691,6 +3098,123 @@ public func FfiConverterTypeAccountInfo_lift(_ buf: RustBuffer) throws -> Accoun
 #endif
 @Sendable public func FfiConverterTypeAccountInfo_lower(_ value: AccountInfo) -> RustBuffer {
     return FfiConverterTypeAccountInfo.lower(value)
+}
+
+
+/**
+ * A mailbox send handed to the platform's background upload service.
+ */
+public struct BackgroundSendInfo: Equatable, Hashable {
+    public var shareId: Data
+    public var chunkCount: UInt32
+    /**
+     * Chunks the server is known to have.
+     */
+    public var uploadedChunks: UInt32
+    /**
+     * Ciphertext bytes, counted against the mailbox quota.
+     */
+    public var sizeBytes: UInt64
+    /**
+     * Devices the share was sealed to.
+     */
+    public var recipientDevices: UInt32
+    /**
+     * "uploading": chunks are queued, or waiting for `resume_background_sends`
+     * (for example while offline). "complete": the recipients can download it and
+     * the staged files are deleted. "failed": the server refused or no longer has
+     * the share (for example it expired); its staged files are deleted. Send the
+     * file again.
+     */
+    public var state: String
+    /**
+     * Why the last step failed, if it did: a network error while "uploading", or
+     * the server's refusal for "failed".
+     */
+    public var error: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(shareId: Data, chunkCount: UInt32, 
+        /**
+         * Chunks the server is known to have.
+         */uploadedChunks: UInt32, 
+        /**
+         * Ciphertext bytes, counted against the mailbox quota.
+         */sizeBytes: UInt64, 
+        /**
+         * Devices the share was sealed to.
+         */recipientDevices: UInt32, 
+        /**
+         * "uploading": chunks are queued, or waiting for `resume_background_sends`
+         * (for example while offline). "complete": the recipients can download it and
+         * the staged files are deleted. "failed": the server refused or no longer has
+         * the share (for example it expired); its staged files are deleted. Send the
+         * file again.
+         */state: String, 
+        /**
+         * Why the last step failed, if it did: a network error while "uploading", or
+         * the server's refusal for "failed".
+         */error: String?) {
+        self.shareId = shareId
+        self.chunkCount = chunkCount
+        self.uploadedChunks = uploadedChunks
+        self.sizeBytes = sizeBytes
+        self.recipientDevices = recipientDevices
+        self.state = state
+        self.error = error
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension BackgroundSendInfo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBackgroundSendInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> BackgroundSendInfo {
+        return
+            try BackgroundSendInfo(
+                shareId: FfiConverterData.read(from: &buf), 
+                chunkCount: FfiConverterUInt32.read(from: &buf), 
+                uploadedChunks: FfiConverterUInt32.read(from: &buf), 
+                sizeBytes: FfiConverterUInt64.read(from: &buf), 
+                recipientDevices: FfiConverterUInt32.read(from: &buf), 
+                state: FfiConverterString.read(from: &buf), 
+                error: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: BackgroundSendInfo, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.shareId, into: &buf)
+        FfiConverterUInt32.write(value.chunkCount, into: &buf)
+        FfiConverterUInt32.write(value.uploadedChunks, into: &buf)
+        FfiConverterUInt64.write(value.sizeBytes, into: &buf)
+        FfiConverterUInt32.write(value.recipientDevices, into: &buf)
+        FfiConverterString.write(value.state, into: &buf)
+        FfiConverterOptionString.write(value.error, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBackgroundSendInfo_lift(_ buf: RustBuffer) throws -> BackgroundSendInfo {
+    return try FfiConverterTypeBackgroundSendInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeBackgroundSendInfo_lower(_ value: BackgroundSendInfo) -> RustBuffer {
+    return FfiConverterTypeBackgroundSendInfo.lower(value)
 }
 
 
@@ -4961,6 +5485,31 @@ fileprivate struct FfiConverterSequenceTypeAccountDeviceInfo: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeBackgroundSendInfo: FfiConverterRustBuffer {
+    typealias SwiftType = [BackgroundSendInfo]
+
+    public static func write(_ value: [BackgroundSendInfo], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeBackgroundSendInfo.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [BackgroundSendInfo] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [BackgroundSendInfo]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeBackgroundSendInfo.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeChunkRange: FfiConverterRustBuffer {
     typealias SwiftType = [ChunkRange]
 
@@ -5288,6 +5837,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_func_qr_code() != 36253) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_backgrounduploader_enqueue() != 47221) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_keystore_seal() != 57397) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5315,7 +5867,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_approve_device() != 30106) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_background_sends() != 36623) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_background_upload_finished() != 29295) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_cache_entitlement() != 26062) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_cancel_background_send() != 15413) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_checkout_url() != 47637) {
@@ -5480,6 +6041,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_resend_folder_file() != 17166) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_resume_background_sends() != 27388) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_revoke_device() != 7643) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5501,13 +6065,22 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_own_device() != 45768) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_contact_in_background() != 5708) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_contact_via_mailbox() != 3608) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_group_via_mailbox() != 11881) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_own_devices_in_background() != 64871) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_own_devices_via_mailbox() != 31422) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_set_background_uploader() != 9847) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_set_clipboard_sync() != 11621) {
@@ -5550,6 +6123,7 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
 
+    uniffiCallbackInitBackgroundUploader()
     uniffiCallbackInitKeyStore()
     return InitializationResult.ok
 }()
