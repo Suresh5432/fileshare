@@ -120,6 +120,7 @@ fun InboxScreen(sharely: Sharely) {
             WideButton("Save ${file.file.name}…", enabled = !state.busy) { saver.launch(file) }
             Text(formatBytes(file.file.length().toULong()), style = MaterialTheme.typography.bodySmall)
         }
+        ReceiveProgress(state.receiving)
         state.message?.let { message ->
             Text(
                 message,

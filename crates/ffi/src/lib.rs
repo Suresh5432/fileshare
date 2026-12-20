@@ -1,6 +1,6 @@
 use sharely_core::envelope::{fingerprint, public_keys};
 use sharely_core::{
-    Blocking, Contact, LocalDevice, ShareEngine, TrustPolicy, Verification, block_on,
+    Blocking, Contact, LocalDevice, ShareEngine, TrustPolicy, Verification, Watch, block_on,
     received_file_name,
 };
 use std::{
@@ -42,6 +42,10 @@ pub enum SharelyError {
     /// `fetch_usage` shows how much is used.
     #[error("{0}")]
     LimitReached(String),
+    /// The transfer was stopped with `TransferWatch::cancel`. The chunks already
+    /// received are kept, so receiving the same share again picks up from there.
+    #[error("{0}")]
+    Cancelled(String),
 }
 
 #[derive(Debug, uniffi::Record)]
@@ -369,6 +373,81 @@ pub trait BackgroundUploader: Send + Sync {
         staged_path: String,
         url: String,
     ) -> Result<(), SharelyError>;
+}
+
+/// How far a receive has come. Byte counts are estimates from the chunk size:
+/// only the last chunk may be smaller, so `bytes_done` and `total_bytes` can be
+/// up to one chunk high.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct TransferProgress {
+    /// Chunks held, including any kept from an earlier attempt or another route.
+    pub chunks_done: u32,
+    pub chunk_count: u32,
+    pub bytes_done: u64,
+    pub total_bytes: u64,
+    /// From 0 to 1; 1 for an empty file.
+    pub fraction: f64,
+}
+
+impl From<sharely_core::Progress> for TransferProgress {
+    fn from(progress: sharely_core::Progress) -> Self {
+        let chunk_size = u64::from(progress.chunk_size);
+        TransferProgress {
+            chunks_done: progress.chunks_done,
+            chunk_count: progress.chunk_count,
+            bytes_done: u64::from(progress.chunks_done) * chunk_size,
+            total_bytes: u64::from(progress.chunk_count) * chunk_size,
+            fraction: if progress.chunk_count == 0 {
+                1.0
+            } else {
+                f64::from(progress.chunks_done) / f64::from(progress.chunk_count)
+            },
+        }
+    }
+}
+
+/// Told how a receive is going. Implemented by the app.
+#[uniffi::export(with_foreign)]
+pub trait TransferListener: Send + Sync {
+    /// Called on the thread running the receive: once the share is known, then
+    /// after each chunk. Return quickly; this must not call back into the client.
+    fn progress(&self, progress: TransferProgress);
+}
+
+/// Progress and cancellation for one receive. Create one, pass it to the
+/// receive, and call `cancel` from any thread to stop it: a receive waiting for
+/// a sender, or in the middle of a share, ends with `SharelyError::Cancelled`.
+/// Use a new one for each receive; once cancelled it stays cancelled.
+#[derive(uniffi::Object)]
+pub struct TransferWatch {
+    watch: sharely_core::Watch,
+}
+
+#[uniffi::export]
+impl TransferWatch {
+    #[uniffi::constructor(default(listener = None))]
+    pub fn new(listener: Option<Arc<dyn TransferListener>>) -> Arc<Self> {
+        let watch = match listener {
+            Some(listener) => sharely_core::Watch::with_listener(move |progress| {
+                listener.progress(progress.into())
+            }),
+            None => sharely_core::Watch::new(),
+        };
+        Arc::new(TransferWatch { watch })
+    }
+
+    pub fn cancel(&self) {
+        self.watch.cancel();
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.watch.is_cancelled()
+    }
+}
+
+/// The watch a receive reports to: the caller's, or one nobody looks at.
+fn watch_of(watch: &Option<Arc<TransferWatch>>) -> Arc<TransferWatch> {
+    watch.clone().unwrap_or_else(|| TransferWatch::new(None))
 }
 
 /// A mailbox send handed to the platform's background upload service.
@@ -1342,11 +1421,14 @@ impl SharelyClient {
     /// verify it, and tell the server it arrived. Only shares from this account's
     /// devices or a contact's are accepted. Calling it again after a failure
     /// fetches only the chunks still missing.
+    #[uniffi::method(default(watch = None))]
     pub fn receive_from_mailbox(
         &self,
         share_id: Vec<u8>,
         output_directory: String,
+        watch: Option<Arc<TransferWatch>>,
     ) -> Result<ShareSummary, SharelyError> {
+        let watch = watch_of(&watch);
         self.recorded(
             {
                 let mut draft = Draft::receive(Route::Mailbox);
@@ -1373,10 +1455,14 @@ impl SharelyClient {
                 let received = {
                     let engine = self.engine.lock().map_err(operation_error)?;
                     engine
-                        .receive_via_mailbox(&header, &output, &self.device, |index| {
-                            Ok(server.download_mailbox_chunk(keys, &share_id, index)?)
-                        })
-                        .map_err(engine_error)?
+                        .receive_via_mailbox_watched(
+                            &header,
+                            &output,
+                            &self.device,
+                            |index| Ok(server.download_mailbox_chunk(keys, &share_id, index)?),
+                            &watch.watch,
+                        )
+                        .map_err(transfer_error)?
                 };
                 server
                     .mark_mailbox_downloaded(keys, &share_id)
@@ -1686,32 +1772,42 @@ impl SharelyClient {
 
     /// Receive one share, accepting it only from another device of this account
     /// or a device of a saved contact.
+    #[uniffi::method(default(watch = None))]
     pub fn receive_file_from_known_devices(
         &self,
         output_directory: String,
         device_id: Vec<u8>,
+        watch: Option<Arc<TransferWatch>>,
     ) -> Result<ShareSummary, SharelyError> {
         let device = &self.device;
-        self.receive_with_trust(output_directory, device_id, |engine| {
+        self.receive_with_trust(output_directory, device_id, watch, |engine| {
             engine.trust_for_known_devices(device)
         })
     }
 
+    /// Receive one share from any device, trusting it on first use. `watch`
+    /// reports progress and can cancel, as for the other receives.
+    #[uniffi::method(default(watch = None))]
     pub fn receive_file(
         &self,
         output_directory: String,
         device_id: Vec<u8>,
+        watch: Option<Arc<TransferWatch>>,
     ) -> Result<ShareSummary, SharelyError> {
-        self.receive_with_trust(output_directory, device_id, |_| Ok(TrustPolicy::FirstUse))
+        self.receive_with_trust(output_directory, device_id, watch, |_| {
+            Ok(TrustPolicy::FirstUse)
+        })
     }
 
     /// Receive one share, accepting it only from a device of a saved contact.
+    #[uniffi::method(default(watch = None))]
     pub fn receive_file_from_contacts(
         &self,
         output_directory: String,
         device_id: Vec<u8>,
+        watch: Option<Arc<TransferWatch>>,
     ) -> Result<ShareSummary, SharelyError> {
-        self.receive_with_trust(output_directory, device_id, |engine| {
+        self.receive_with_trust(output_directory, device_id, watch, |engine| {
             engine.trust_for_all_contacts()
         })
     }
@@ -2320,7 +2416,7 @@ impl SharelyClient {
         })?;
         let incoming = PathBuf::from(&body_directory).join("incoming");
         let summary = self
-            .receive_from_mailbox(share_id, incoming.to_string_lossy().into_owned())
+            .receive_from_mailbox(share_id, incoming.to_string_lossy().into_owned(), None)
             .map_err(|error| match error {
                 SharelyError::Network(message) => SharelyError::Network(format!(
                     "{message} (if this device already downloaded it, or it expired, resend it from a device that has it)"
@@ -2704,8 +2800,10 @@ impl SharelyClient {
         &self,
         output_directory: String,
         device_id: Vec<u8>,
+        watch: Option<Arc<TransferWatch>>,
         trust: impl FnOnce(&ShareEngine) -> anyhow::Result<TrustPolicy>,
     ) -> Result<ShareSummary, SharelyError> {
+        let watch = watch_of(&watch);
         self.recorded(
             Draft::receive(Route::Nearby),
             |draft, summary: &ShareSummary| {
@@ -2725,8 +2823,9 @@ impl SharelyClient {
                     PathBuf::from(output_directory),
                     device_id,
                     &trust,
+                    &watch.watch,
                 )
-                .map_err(operation_error)?;
+                .map_err(transfer_error)?;
                 self.remember(peer)?;
                 Ok(summary)
             },
@@ -3024,6 +3123,7 @@ fn receive_file(
     output_directory: PathBuf,
     device_id: [u8; 16],
     trust: &TrustPolicy,
+    watch: &Watch,
 ) -> anyhow::Result<(ShareSummary, proto::DeviceRecord)> {
     let server = TcpTransport::listen("0.0.0.0:0")?;
     let address = server.local_addr()?;
@@ -3034,24 +3134,40 @@ fn receive_file(
         address.port(),
         Box::new(move |message| keys.sign(crypto::keys::SignContext::LanPresence, message)),
     )?;
-    receive_file_from_server(engine, device, output_directory, &server, trust)
+    receive_file_from_server(engine, device, output_directory, &server, trust, watch)
 }
 
+/// Wait for one sender on `server` and receive its share. Cancelling `watch`
+/// stops the wait, or closes the connection mid-transfer.
 fn receive_file_from_server(
     engine: &ShareEngine,
     device: &LocalDevice,
     output_directory: PathBuf,
     server: &TcpServer,
     trust: &TrustPolicy,
+    watch: &Watch,
 ) -> anyhow::Result<(ShareSummary, proto::DeviceRecord)> {
-    let connection = server.accept()?;
-    block_on(receive_share(
+    let mut connection = server
+        .accept_until(|| watch.is_cancelled())?
+        .ok_or(sharely_core::Cancelled)?;
+    watch.on_cancel(connection.closer()?);
+    let received = block_on(receive_share(
         engine,
         device,
         output_directory,
         &mut Blocking(connection),
         trust,
-    ))
+        watch,
+    ));
+    // The connection is gone; a late cancel has nothing left to close.
+    watch.clear_hooks();
+    // A read failing because cancel closed the socket is a cancellation.
+    match received {
+        Err(error) if watch.is_cancelled() && !sharely_core::watch::is_cancelled(&error) => {
+            Err(error.context(sharely_core::Cancelled))
+        }
+        received => received,
+    }
 }
 
 /// Receive one share from an accepted connection into `output_directory`.
@@ -3061,17 +3177,19 @@ async fn receive_share<C: transport::AsyncConnection>(
     output_directory: PathBuf,
     connection: &mut C,
     trust: &TrustPolicy,
+    watch: &Watch,
 ) -> anyhow::Result<(ShareSummary, proto::DeviceRecord)> {
     std::fs::create_dir_all(&output_directory)?;
     // The share's own file name, the one `receive_from_mailbox` uses too. A
     // transfer cut short leaves its chunks there for the next attempt, over any
     // route (LAN, internet or mailbox), to keep.
     let received = engine
-        .receive_file_as(
+        .receive_file_watched(
             connection,
             |header| Ok(output_directory.join(received_file_name(&header.id))),
             device,
             trust,
+            watch,
         )
         .await?;
     // Complete: now it moves to the sender's file name.
@@ -3831,6 +3949,16 @@ fn network_error(error: sharely_net::NetError) -> SharelyError {
     }
 }
 
+/// A receive's error: `Cancelled` if it was cancelled, otherwise as
+/// `engine_error`.
+fn transfer_error(error: anyhow::Error) -> SharelyError {
+    if sharely_core::watch::is_cancelled(&error) {
+        SharelyError::Cancelled(sharely_core::Cancelled.to_string())
+    } else {
+        engine_error(error)
+    }
+}
+
 fn operation_error(error: impl std::fmt::Display) -> SharelyError {
     SharelyError::Operation(error.to_string())
 }
@@ -3956,6 +4084,7 @@ mod tests {
                 receiver_directory,
                 &server,
                 &TrustPolicy::FirstUse,
+                &Watch::default(),
             )
             .unwrap();
             (receiver_output, summary, client.device_info().fingerprint)
@@ -3986,6 +4115,163 @@ mod tests {
         assert_eq!(received.file_name, "source.bin");
         assert_eq!(std::fs::read(received_path).unwrap(), payload);
         drop(sender);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// Records progress, and cancels its watch once `cancel_after` chunks are in.
+    struct Recorder {
+        seen: Mutex<Vec<TransferProgress>>,
+        cancel_after: Option<u32>,
+        watch: std::sync::OnceLock<Arc<TransferWatch>>,
+    }
+
+    impl TransferListener for Recorder {
+        fn progress(&self, progress: TransferProgress) {
+            let done = progress.chunks_done;
+            self.seen.lock().unwrap().push(progress);
+            if self.cancel_after.is_some_and(|after| done >= after)
+                && let Some(watch) = self.watch.get()
+            {
+                watch.cancel();
+            }
+        }
+    }
+
+    fn recorder(cancel_after: Option<u32>) -> (Arc<Recorder>, Arc<TransferWatch>) {
+        let recorder = Arc::new(Recorder {
+            seen: Mutex::default(),
+            cancel_after,
+            watch: std::sync::OnceLock::new(),
+        });
+        let watch = TransferWatch::new(Some(recorder.clone()));
+        recorder.watch.set(watch.clone()).ok().unwrap();
+        (recorder, watch)
+    }
+
+    /// Send `payload` in 8-byte chunks to a receiver reporting to `watch`, and
+    /// return the receiver's result.
+    fn watched_transfer(
+        directory: &Path,
+        payload: &[u8],
+        watch: Arc<TransferWatch>,
+    ) -> Result<ShareSummary, SharelyError> {
+        std::fs::create_dir_all(directory).unwrap();
+        let source = directory.join("source.bin");
+        std::fs::write(&source, payload).unwrap();
+        let server = TcpTransport::listen("127.0.0.1:0").unwrap();
+        let address = server.local_addr().unwrap().to_string();
+        let receiver_database = directory.join("receiver.sqlite");
+        let output_directory = directory.join("received");
+        let receiver = std::thread::spawn(move || {
+            let client =
+                SharelyClient::new(receiver_database.to_string_lossy().into_owned()).unwrap();
+            let engine = client.engine.lock().unwrap();
+            receive_file_from_server(
+                &engine,
+                &client.device,
+                output_directory,
+                &server,
+                &TrustPolicy::FirstUse,
+                &watch.watch,
+            )
+            .map(|(summary, _)| summary)
+            .map_err(transfer_error)
+        });
+        let sender = SharelyClient::new(
+            directory
+                .join("sender.sqlite")
+                .to_string_lossy()
+                .into_owned(),
+        )
+        .unwrap();
+        {
+            let engine = sender.engine.lock().unwrap();
+            // A cancelled receiver hangs up, so the sender may fail.
+            let _ = send_file(
+                &engine,
+                &sender.device,
+                &source,
+                8,
+                [12; 16],
+                &address,
+                &TrustPolicy::FirstUse,
+            );
+        }
+        receiver.join().unwrap()
+    }
+
+    #[test]
+    fn a_watched_receive_reports_each_chunk() {
+        let directory =
+            std::env::temp_dir().join(format!("sharely-ffi-progress-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        let (recorder, watch) = recorder(None);
+        let summary = watched_transfer(&directory, &[7u8; 30], watch).unwrap();
+        assert_eq!(summary.chunk_count, 4);
+        let seen = recorder.seen.lock().unwrap();
+        let done: Vec<u32> = seen.iter().map(|progress| progress.chunks_done).collect();
+        assert_eq!(done, vec![0, 1, 2, 3, 4]);
+        let last = seen.last().unwrap();
+        assert_eq!(
+            (last.chunk_count, last.total_bytes, last.fraction),
+            (4, 32, 1.0)
+        );
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn cancelling_mid_transfer_stops_the_receive_and_keeps_its_chunks() {
+        let directory =
+            std::env::temp_dir().join(format!("sharely-ffi-cancel-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        let (recorder, watch) = recorder(Some(2));
+        let error = watched_transfer(&directory, &[9u8; 80], watch.clone()).unwrap_err();
+        assert!(matches!(error, SharelyError::Cancelled(_)), "{error:?}");
+        assert!(watch.is_cancelled());
+        let done = recorder.seen.lock().unwrap().last().unwrap().chunks_done;
+        assert!((2..10).contains(&done), "{done}");
+        // The partial file stays under the share's own name for the next attempt.
+        let partial = std::fs::read_dir(directory.join("received"))
+            .unwrap()
+            .filter_map(Result::ok)
+            .any(|entry| entry.file_name().to_string_lossy().starts_with("share-"));
+        assert!(partial);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn cancelling_stops_a_receive_waiting_for_a_sender() {
+        let directory =
+            std::env::temp_dir().join(format!("sharely-ffi-cancel-wait-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let client =
+            SharelyClient::new(directory.join("r.sqlite").to_string_lossy().into_owned()).unwrap();
+        let watch = TransferWatch::new(None);
+        let canceller = watch.clone();
+        let cancelling = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            canceller.cancel();
+        });
+        let started = std::time::Instant::now();
+        let server = TcpTransport::listen("127.0.0.1:0").unwrap();
+        let error = {
+            let engine = client.engine.lock().unwrap();
+            receive_file_from_server(
+                &engine,
+                &client.device,
+                directory.join("received"),
+                &server,
+                &TrustPolicy::FirstUse,
+                &watch.watch,
+            )
+            .map_err(transfer_error)
+            .unwrap_err()
+        };
+        assert!(matches!(error, SharelyError::Cancelled(_)), "{error:?}");
+        assert!(started.elapsed() < std::time::Duration::from_secs(3));
+        cancelling.join().unwrap();
+        drop(client);
         std::fs::remove_dir_all(directory).unwrap();
     }
 
@@ -4095,6 +4381,7 @@ mod tests {
                         directory.join(format!("in-{share}")),
                         &server,
                         &trust,
+                        &Watch::default(),
                     )
                     .map(|(summary, _)| summary)
                 });
@@ -4178,6 +4465,7 @@ mod tests {
                         directory.join(format!("in-{share}")),
                         &server,
                         &trust,
+                        &Watch::default(),
                     );
                     drop(engine);
                     result.map(|(summary, peer)| {

@@ -29,6 +29,8 @@ data class InboxUiState(
     val canceling: BackgroundSendInfo? = null,
     val received: ReceivedFile? = null,
     val pendingShareId: ByteArray? = null,
+    /** A receive is running in TransferService. */
+    val receiving: Boolean = false,
     val busy: Boolean = false,
     val message: String? = null,
     val isError: Boolean = false,
@@ -188,14 +190,16 @@ class InboxViewModel(private val repository: InboxRepository) : ViewModel() {
 
     fun startReceive(shareId: ByteArray) {
         repository.startReceive(shareId)
-        state = state.copy(busy = true, message = "Downloading and decrypting…", isError = false)
+        state = state.copy(busy = true, receiving = true, message = "Downloading and decrypting…", isError = false)
     }
 
     fun onTransferResult(intent: Intent) {
         if (intent.action != TransferService.ACTION_RESULT) return
         val error = intent.getStringExtra(TransferService.EXTRA_ERROR)
         if (error != null) {
-            state = state.copy(busy = false, message = error, isError = true)
+            // A cancel the user asked for is not a failure.
+            val cancelled = intent.getBooleanExtra(TransferService.EXTRA_CANCELLED, false)
+            state = state.copy(busy = false, receiving = false, message = error, isError = !cancelled)
             return
         }
         val filePath = intent.getStringExtra(TransferService.EXTRA_FILE)
@@ -203,6 +207,7 @@ class InboxViewModel(private val repository: InboxRepository) : ViewModel() {
         val id = intent.getByteArrayExtra(TransferService.EXTRA_SHARE_ID)
         state = state.copy(
             busy = false,
+            receiving = false,
             received = filePath?.let { ReceivedFile(File(it), mediaType) } ?: state.received,
             inbox = if (id == null) state.inbox else state.inbox.filterNot { it.shareId.contentEquals(id) },
             message = if (id == null) null else "Received. Save it somewhere to open it.",

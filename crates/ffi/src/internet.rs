@@ -139,6 +139,7 @@ impl SharelyClient {
                             PathBuf::from(&output_directory),
                             &mut connection,
                             &trust,
+                            &sharely_core::Watch::default(),
                         )
                         .await
                     };

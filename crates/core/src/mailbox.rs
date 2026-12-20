@@ -13,6 +13,7 @@
 //!   signed header. The server holds no key, so it cannot forge, reorder, swap or
 //!   truncate chunks; it can only withhold them.
 
+use crate::watch::{Progress, Watch};
 use anyhow::{Context, Result, ensure};
 use crypto::keys::DevicePublicKeys;
 use crypto::{decrypt_chunk, encrypt_chunk};
@@ -289,8 +290,23 @@ impl ShareEngine {
         header: &ShareHeader,
         output: &Path,
         me: &LocalDevice,
-        mut fetch: impl FnMut(u32) -> Result<Vec<u8>>,
+        fetch: impl FnMut(u32) -> Result<Vec<u8>>,
     ) -> Result<ReceivedShare> {
+        self.receive_via_mailbox_watched(header, output, me, fetch, &Watch::default())
+    }
+
+    /// Like `receive_via_mailbox`, reporting progress to `watch` and stopping
+    /// with `Cancelled` before the next chunk once it is cancelled. The chunks
+    /// already written are kept for the next attempt.
+    pub fn receive_via_mailbox_watched(
+        &self,
+        header: &ShareHeader,
+        output: &Path,
+        me: &LocalDevice,
+        mut fetch: impl FnMut(u32) -> Result<Vec<u8>>,
+        watch: &Watch,
+    ) -> Result<ReceivedShare> {
+        watch.check()?;
         ensure!(header.kind == ShareKind::File, "share is not a file");
         ensure!(
             header.cipher == CipherId::ChaCha20Poly1305,
@@ -312,8 +328,17 @@ impl ShareEngine {
             .create(true)
             .truncate(!resuming)
             .open(output)?;
-        for (start, end) in bitmap.missing_ranges(header.chunk_count) {
+        let missing_ranges = bitmap.missing_ranges(header.chunk_count);
+        let missing: u32 = missing_ranges.iter().map(|&(start, end)| end - start).sum();
+        let mut progress = Progress {
+            chunks_done: header.chunk_count - missing,
+            chunk_count: header.chunk_count,
+            chunk_size: header.chunk_size,
+        };
+        watch.report(progress);
+        for (start, end) in missing_ranges {
             for index in start..end {
+                watch.check()?;
                 let ciphertext = fetch(index).with_context(|| format!("download chunk {index}"))?;
                 ensure!(
                     ciphertext.len() <= header.chunk_size as usize + 16,
@@ -339,6 +364,8 @@ impl ShareEngine {
                 // Record the chunk only once its bytes are on disk.
                 file.sync_data()?;
                 self.mark_chunk_received(&header.id, index, header.chunk_count)?;
+                progress.chunks_done += 1;
+                watch.report(progress);
             }
         }
         file.sync_all()?;
