@@ -16,7 +16,8 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 
-use crate::accounts::{AuthDevice, database_error, error, hex, unhex, unhex_array};
+use crate::accounts::{AuthDevice, database_error, error, hex, storage_error, unhex, unhex_array};
+use crate::blobs::Staged;
 use crate::mailbox::MAX_CHUNK_BYTES;
 use crate::{ApiError, AppState, mailbox_limits_for_owner};
 
@@ -172,13 +173,32 @@ pub async fn upload_chunk(
     if bytes.len() > MAX_CHUNK_BYTES {
         return Err(error(StatusCode::PAYLOAD_TOO_LARGE, "chunk is too large"));
     }
+    let staged = state
+        .blobs
+        .stage("files", bytes)
+        .await
+        .map_err(storage_error)?;
+    let result = record_chunk(&state, &user, &file_id, index, &staged).await;
+    if result.is_err() {
+        staged.abandon(&state.pool).await;
+    }
+    result
+}
+
+async fn record_chunk(
+    state: &AppState,
+    user: &[u8],
+    file_id: &[u8],
+    index: u32,
+    staged: &Staged,
+) -> ApiResult<StatusCode> {
     let mut transaction = state.pool.begin().await.map_err(database_error)?;
     let file = sqlx::query(
         "SELECT chunk_count, size_bytes, uploaded_bytes, completed_at IS NOT NULL AS complete
          FROM kept_files WHERE user_id = $1 AND file_id = $2 FOR UPDATE",
     )
-    .bind(&user)
-    .bind(file_id.as_slice())
+    .bind(user)
+    .bind(file_id)
     .fetch_optional(&mut *transaction)
     .await
     .map_err(database_error)?
@@ -193,17 +213,17 @@ pub async fn upload_chunk(
         ));
     }
     let previous: i64 = sqlx::query_scalar(
-        "SELECT length(ciphertext)::BIGINT FROM kept_file_chunks
+        "SELECT ciphertext_bytes::BIGINT FROM kept_file_chunks
          WHERE user_id = $1 AND file_id = $2 AND chunk_index = $3",
     )
-    .bind(&user)
-    .bind(file_id.as_slice())
+    .bind(user)
+    .bind(file_id)
     .bind(index as i32)
     .fetch_optional(&mut *transaction)
     .await
     .map_err(database_error)?
     .unwrap_or(0);
-    let uploaded = file.get::<i64, _>("uploaded_bytes") - previous + bytes.len() as i64;
+    let uploaded = file.get::<i64, _>("uploaded_bytes") - previous + i64::from(staged.len);
     if uploaded > file.get::<i64, _>("size_bytes") {
         return Err(error(
             StatusCode::PAYLOAD_TOO_LARGE,
@@ -211,20 +231,25 @@ pub async fn upload_chunk(
         ));
     }
     sqlx::query(
-        "INSERT INTO kept_file_chunks (user_id, file_id, chunk_index, ciphertext)
-         VALUES ($1, $2, $3, $4)
-         ON CONFLICT (user_id, file_id, chunk_index) DO UPDATE SET ciphertext = EXCLUDED.ciphertext",
+        "INSERT INTO kept_file_chunks
+             (user_id, file_id, chunk_index, ciphertext, object_key, ciphertext_bytes)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (user_id, file_id, chunk_index) DO UPDATE
+         SET ciphertext = EXCLUDED.ciphertext, object_key = EXCLUDED.object_key,
+             ciphertext_bytes = EXCLUDED.ciphertext_bytes",
     )
-    .bind(&user)
-    .bind(file_id.as_slice())
+    .bind(user)
+    .bind(file_id)
     .bind(index as i32)
-    .bind(bytes.as_ref())
+    .bind(staged.inline.as_deref())
+    .bind(staged.object_key.as_deref())
+    .bind(staged.len)
     .execute(&mut *transaction)
     .await
     .map_err(database_error)?;
     sqlx::query("UPDATE kept_files SET uploaded_bytes = $3 WHERE user_id = $1 AND file_id = $2")
-        .bind(&user)
-        .bind(file_id.as_slice())
+        .bind(user)
+        .bind(file_id)
         .bind(uploaded)
         .execute(&mut *transaction)
         .await
@@ -276,8 +301,8 @@ pub async fn download_chunk(
 ) -> ApiResult<Bytes> {
     let file_id = file_path_id(&file_id)?;
     let user = user_bytes(&auth)?;
-    let ciphertext: Option<Vec<u8>> = sqlx::query_scalar(
-        "SELECT c.ciphertext FROM kept_file_chunks c
+    let stored: Option<(Option<Vec<u8>>, Option<String>)> = sqlx::query_as(
+        "SELECT c.ciphertext, c.object_key FROM kept_file_chunks c
          JOIN kept_files f ON f.user_id = c.user_id AND f.file_id = c.file_id
          WHERE c.user_id = $1 AND c.file_id = $2 AND c.chunk_index = $3
            AND f.completed_at IS NOT NULL",
@@ -288,9 +313,13 @@ pub async fn download_chunk(
     .fetch_optional(&state.pool)
     .await
     .map_err(database_error)?;
-    ciphertext
-        .map(Bytes::from)
-        .ok_or_else(|| error(StatusCode::NOT_FOUND, "chunk not found"))
+    let (inline, object_key) =
+        stored.ok_or_else(|| error(StatusCode::NOT_FOUND, "chunk not found"))?;
+    state
+        .blobs
+        .load(inline, object_key)
+        .await
+        .map_err(storage_error)
 }
 
 /// `DELETE /v1/files/{file_id}`: drop a kept file and release its quota.

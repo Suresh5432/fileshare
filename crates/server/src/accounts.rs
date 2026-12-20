@@ -36,6 +36,11 @@ pub(crate) fn database_error<E>(_: E) -> (StatusCode, Json<ApiError>) {
     error(StatusCode::SERVICE_UNAVAILABLE, "database unavailable")
 }
 
+pub(crate) fn storage_error(failure: anyhow::Error) -> (StatusCode, Json<ApiError>) {
+    tracing::warn!(error = %format!("{failure:#}"), "chunk storage failed");
+    error(StatusCode::SERVICE_UNAVAILABLE, "storage unavailable")
+}
+
 pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }

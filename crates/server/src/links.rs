@@ -17,7 +17,8 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 
-use crate::accounts::{AuthDevice, database_error, error, hex, unhex};
+use crate::accounts::{AuthDevice, database_error, error, hex, storage_error, unhex};
+use crate::blobs::Staged;
 use crate::mailbox::MAX_CHUNK_BYTES;
 use crate::{ApiError, AppState, decode_share_id, mailbox_limits_for_owner};
 
@@ -196,13 +197,32 @@ pub async fn upload_chunk(
     if bytes.len() > MAX_CHUNK_BYTES {
         return Err(error(StatusCode::PAYLOAD_TOO_LARGE, "chunk is too large"));
     }
+    let staged = state
+        .blobs
+        .stage("links", bytes)
+        .await
+        .map_err(storage_error)?;
+    let result = record_chunk(&state, &auth, &link_id, index, &staged).await;
+    if result.is_err() {
+        staged.abandon(&state.pool).await;
+    }
+    result
+}
+
+async fn record_chunk(
+    state: &AppState,
+    auth: &AuthDevice,
+    link_id: &[u8],
+    index: u32,
+    staged: &Staged,
+) -> ApiResult<StatusCode> {
     let mut transaction = state.pool.begin().await.map_err(database_error)?;
     let link = sqlx::query(
         "SELECT chunk_count, size_bytes, uploaded_bytes, completed_at IS NOT NULL AS completed
          FROM link_shares
          WHERE link_id = $1 AND owner_id = $2 AND expires_at > now() FOR UPDATE",
     )
-    .bind(&link_id)
+    .bind(link_id)
     .bind(&auth.user_id)
     .fetch_optional(&mut *transaction)
     .await
@@ -218,15 +238,15 @@ pub async fn upload_chunk(
         ));
     }
     let previous: i64 = sqlx::query_scalar(
-        "SELECT length(ciphertext)::BIGINT FROM link_chunks WHERE link_id = $1 AND chunk_index = $2",
+        "SELECT ciphertext_bytes::BIGINT FROM link_chunks WHERE link_id = $1 AND chunk_index = $2",
     )
-    .bind(&link_id)
+    .bind(link_id)
     .bind(index as i32)
     .fetch_optional(&mut *transaction)
     .await
     .map_err(database_error)?
     .unwrap_or(0);
-    let uploaded = link.get::<i64, _>("uploaded_bytes") - previous + bytes.len() as i64;
+    let uploaded = link.get::<i64, _>("uploaded_bytes") - previous + i64::from(staged.len);
     if uploaded > link.get::<i64, _>("size_bytes") {
         return Err(error(
             StatusCode::PAYLOAD_TOO_LARGE,
@@ -234,17 +254,22 @@ pub async fn upload_chunk(
         ));
     }
     sqlx::query(
-        "INSERT INTO link_chunks (link_id, chunk_index, ciphertext) VALUES ($1, $2, $3)
-         ON CONFLICT (link_id, chunk_index) DO UPDATE SET ciphertext = EXCLUDED.ciphertext",
+        "INSERT INTO link_chunks (link_id, chunk_index, ciphertext, object_key, ciphertext_bytes)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (link_id, chunk_index) DO UPDATE
+         SET ciphertext = EXCLUDED.ciphertext, object_key = EXCLUDED.object_key,
+             ciphertext_bytes = EXCLUDED.ciphertext_bytes",
     )
-    .bind(&link_id)
+    .bind(link_id)
     .bind(index as i32)
-    .bind(bytes.as_ref())
+    .bind(staged.inline.as_deref())
+    .bind(staged.object_key.as_deref())
+    .bind(staged.len)
     .execute(&mut *transaction)
     .await
     .map_err(database_error)?;
     sqlx::query("UPDATE link_shares SET uploaded_bytes = $2 WHERE link_id = $1")
-        .bind(&link_id)
+        .bind(link_id)
         .bind(uploaded)
         .execute(&mut *transaction)
         .await
@@ -362,8 +387,8 @@ pub async fn public_chunk(
     if !live {
         return Err(error(StatusCode::NOT_FOUND, "link not found"));
     }
-    let ciphertext: Vec<u8> = sqlx::query_scalar(
-        "SELECT ciphertext FROM link_chunks WHERE link_id = $1 AND chunk_index = $2",
+    let (inline, object_key): (Option<Vec<u8>>, Option<String>) = sqlx::query_as(
+        "SELECT ciphertext, object_key FROM link_chunks WHERE link_id = $1 AND chunk_index = $2",
     )
     .bind(&link_id)
     .bind(index as i32)
@@ -371,6 +396,11 @@ pub async fn public_chunk(
     .await
     .map_err(database_error)?
     .ok_or_else(|| error(StatusCode::NOT_FOUND, "chunk not found"))?;
+    let ciphertext = state
+        .blobs
+        .load(inline, object_key)
+        .await
+        .map_err(storage_error)?;
     Ok(Response::builder()
         .header(header::CONTENT_TYPE, "application/octet-stream")
         .header(header::CACHE_CONTROL, "no-store")

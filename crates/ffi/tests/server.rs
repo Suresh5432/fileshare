@@ -37,7 +37,9 @@ fn start_server() -> Option<(tokio::runtime::Runtime, String)> {
         migrate(&pool).await.expect("migrations apply");
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
-        let app = router(AppState::new(pool));
+        let app = router(AppState::new(pool).with_blob_store(
+            sharely_server::blobs::BlobStore::from_env().expect("SHARELY_S3_* configuration"),
+        ));
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         format!("http://{address}")
     });

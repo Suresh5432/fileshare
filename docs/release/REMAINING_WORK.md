@@ -28,7 +28,7 @@ Keychain, LAN discovery on real Wi-Fi, and background behaviour.
 | Web | Share-link download page at `/l/<link_id>` (`apps/web-link`) | Download only; no web app |
 | macOS | Nothing; `apps/apple/Sharely.xcodeproj` targets iPhone only | Not started |
 | Windows | `apps/windows/README.md`; the Rust workspace, including `sharely-ffi`, builds and tests on Windows in CI | Not started |
-| Server | Accounts, sign-in, mailbox, links, clipboard, document sync, billing, rate limits, account deletion | Not deployed; file data still in Postgres; push delivery needs provider keys |
+| Server | Accounts, sign-in, mailbox, links, clipboard, document sync, billing, rate limits, account deletion | Not deployed; object storage and push delivery need provider credentials |
 
 ## Where things stand
 
@@ -175,8 +175,11 @@ free-only removes this whole section from the critical path.
       the account locally and say why: `account_status()` in the facade, shown in
       the Android and iOS Account tabs. A removal counts only if another device
       signed it, and a deletion only if the same server held the account before.
-- [ ] Move mailbox and link ciphertext from Postgres `BYTEA` to S3-compatible object
-      storage.
+- [x] Chunk ciphertext in S3-compatible object storage (`SHARELY_S3_*`): mailbox,
+      link and kept-file chunks are written to the bucket and their rows keep only
+      the key; a trigger queues objects of deleted or rewritten rows for deletion.
+      Postgres stays the default, and chunks stored there before stay readable. CI
+      runs the server tests both ways (SeaweedFS for the bucket).
 - [x] Push delivery from the server: FCM HTTP v1 with a service-account key and
       APNs over HTTP/2 with a token-signing key, every 5 seconds, with retries and
       removal of unregistered tokens (`SHARELY_FCM_SERVICE_ACCOUNT_FILE`,

@@ -22,7 +22,8 @@ use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 use sqlx::Row;
 
-use crate::accounts::{AuthDevice, database_error, error, hex, unhex, unhex_array};
+use crate::accounts::{AuthDevice, database_error, error, hex, storage_error, unhex, unhex_array};
+use crate::blobs::Staged;
 use crate::{ApiError, AppState, decode_share_id, mailbox_limits_for_owner};
 
 type ApiResult<T> = Result<T, (StatusCode, Json<ApiError>)>;
@@ -333,10 +334,28 @@ pub async fn delete_share(
 
 /// Store one chunk. Only before the share is completed, and never past the size
 /// the owner declared (and paid quota for).
-async fn put_chunk(state: &AppState, share_id: &[u8], index: u32, bytes: &[u8]) -> ApiResult<()> {
+async fn put_chunk(state: &AppState, share_id: &[u8], index: u32, bytes: Bytes) -> ApiResult<()> {
     if bytes.len() > MAX_CHUNK_BYTES {
         return Err(error(StatusCode::PAYLOAD_TOO_LARGE, "chunk is too large"));
     }
+    let staged = state
+        .blobs
+        .stage("mailbox", bytes)
+        .await
+        .map_err(storage_error)?;
+    let result = record_chunk(state, share_id, index, &staged).await;
+    if result.is_err() {
+        staged.abandon(&state.pool).await;
+    }
+    result
+}
+
+async fn record_chunk(
+    state: &AppState,
+    share_id: &[u8],
+    index: u32,
+    staged: &Staged,
+) -> ApiResult<()> {
     let mut transaction = state.pool.begin().await.map_err(database_error)?;
     let share = sqlx::query(
         r#"SELECT chunk_count, size_bytes, uploaded_bytes, completed_at IS NOT NULL AS completed
@@ -357,7 +376,7 @@ async fn put_chunk(state: &AppState, share_id: &[u8], index: u32, bytes: &[u8]) 
         ));
     }
     let previous: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(length(ciphertext), 0)::BIGINT FROM mailbox_chunks
+        "SELECT ciphertext_bytes::BIGINT FROM mailbox_chunks
          WHERE share_id = $1 AND chunk_index = $2",
     )
     .bind(share_id)
@@ -366,7 +385,7 @@ async fn put_chunk(state: &AppState, share_id: &[u8], index: u32, bytes: &[u8]) 
     .await
     .map_err(database_error)?
     .unwrap_or(0);
-    let uploaded = share.get::<i64, _>("uploaded_bytes") - previous + bytes.len() as i64;
+    let uploaded = share.get::<i64, _>("uploaded_bytes") - previous + i64::from(staged.len);
     if uploaded > share.get::<i64, _>("size_bytes") {
         return Err(error(
             StatusCode::PAYLOAD_TOO_LARGE,
@@ -374,13 +393,17 @@ async fn put_chunk(state: &AppState, share_id: &[u8], index: u32, bytes: &[u8]) 
         ));
     }
     sqlx::query(
-        r#"INSERT INTO mailbox_chunks (share_id, chunk_index, ciphertext)
-           VALUES ($1, $2, $3)
-           ON CONFLICT (share_id, chunk_index) DO UPDATE SET ciphertext = EXCLUDED.ciphertext"#,
+        r#"INSERT INTO mailbox_chunks (share_id, chunk_index, ciphertext, object_key, ciphertext_bytes)
+           VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (share_id, chunk_index) DO UPDATE
+           SET ciphertext = EXCLUDED.ciphertext, object_key = EXCLUDED.object_key,
+               ciphertext_bytes = EXCLUDED.ciphertext_bytes"#,
     )
     .bind(share_id)
     .bind(index as i32)
-    .bind(bytes)
+    .bind(staged.inline.as_deref())
+    .bind(staged.object_key.as_deref())
+    .bind(staged.len)
     .execute(&mut *transaction)
     .await
     .map_err(database_error)?;
@@ -395,8 +418,8 @@ async fn put_chunk(state: &AppState, share_id: &[u8], index: u32, bytes: &[u8]) 
 }
 
 async fn get_chunk(state: &AppState, share_id: &[u8], index: u32) -> ApiResult<Bytes> {
-    let ciphertext: Option<Vec<u8>> = sqlx::query_scalar(
-        r#"SELECT c.ciphertext
+    let stored: Option<(Option<Vec<u8>>, Option<String>)> = sqlx::query_as(
+        r#"SELECT c.ciphertext, c.object_key
            FROM mailbox_chunks c
            JOIN mailbox_shares s ON s.share_id = c.share_id
            WHERE c.share_id = $1 AND c.chunk_index = $2 AND s.expires_at > now()"#,
@@ -406,9 +429,13 @@ async fn get_chunk(state: &AppState, share_id: &[u8], index: u32) -> ApiResult<B
     .fetch_optional(&state.pool)
     .await
     .map_err(database_error)?;
-    ciphertext
-        .map(Bytes::from)
-        .ok_or_else(|| error(StatusCode::NOT_FOUND, "chunk not found"))
+    let (inline, object_key) =
+        stored.ok_or_else(|| error(StatusCode::NOT_FOUND, "chunk not found"))?;
+    state
+        .blobs
+        .load(inline, object_key)
+        .await
+        .map_err(storage_error)
 }
 
 /// `PUT /v1/mailbox/shares/{share_id}/chunks/{index}`: owner only.
@@ -425,7 +452,7 @@ pub async fn upload_chunk(
             "only the owner uploads chunks",
         ));
     }
-    put_chunk(&state, &share_id, index, &bytes).await?;
+    put_chunk(&state, &share_id, index, bytes).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -784,7 +811,7 @@ pub async fn put_blob(
 ) -> ApiResult<StatusCode> {
     let share_id = share_path_id(&share_id)?;
     check_query(&state, &share_id, index, &query, UrlMethod::Put)?;
-    put_chunk(&state, &share_id, index, &bytes).await?;
+    put_chunk(&state, &share_id, index, bytes).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

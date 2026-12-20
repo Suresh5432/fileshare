@@ -88,3 +88,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test -p sharely-server
       - run: cargo test -p sharely-net -p sharely-ffi
+      # The same tests with chunk ciphertext in an S3-compatible bucket.
+      - run: scripts/ci/start-test-s3.sh >> "$GITHUB_ENV"
+      - run: cargo test -p sharely-server
+      - run: cargo test -p sharely-net -p sharely-ffi

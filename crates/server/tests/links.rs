@@ -21,7 +21,11 @@ async fn a_link_is_created_uploaded_and_downloaded_without_the_key_reaching_the_
     )
     .unwrap();
     std::fs::write(page_dir.join("link.js"), "export {};").unwrap();
-    let app = router(AppState::new(pool.clone()).with_web_link_dir(&page_dir));
+    let app = router(
+        AppState::new(pool.clone())
+            .with_web_link_dir(&page_dir)
+            .with_blob_store(common::blob_store()),
+    );
     let alice = DeviceKeys::generate();
     let bob = DeviceKeys::generate();
     new_account(&app, &alice).await;
@@ -232,7 +236,7 @@ async fn a_link_is_created_uploaded_and_downloaded_without_the_key_reaching_the_
 #[tokio::test]
 async fn link_limits_follow_the_plan() {
     let Some(pool) = pool().await else { return };
-    let app = router(AppState::new(pool.clone()));
+    let app = router(AppState::new(pool.clone()).with_blob_store(common::blob_store()));
     let alice = DeviceKeys::generate();
     new_account(&app, &alice).await;
     let token = login(&app, &alice).await.1.unwrap();
