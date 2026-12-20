@@ -3,7 +3,7 @@ use sharely_server::{
     AppState,
     blobs::{self, BlobStore},
     deletion, mailbox, migrate,
-    payments::PaymentConfig,
+    payments::{PaymentConfig, Payments, reconcile},
     push::{HttpPushSender, PushConfig},
     ratelimit::RateLimits,
     router, workers,
@@ -142,11 +142,31 @@ async fn main() -> Result<()> {
         .await
         .with_context(|| format!("bind to {}", config.listen))?;
     tracing::info!(address = %config.listen, "Sharely server listening");
-    let payments = PaymentConfig::from_env();
-    if payments.checkout_webhook_secret.is_none() {
-        tracing::warn!(
-            "SHARELY_CHECKOUT_WEBHOOK_SECRET is unset or shorter than 32 bytes; checkout webhooks will be refused"
-        );
+    let payment_config = PaymentConfig::from_env().context("payment configuration")?;
+    let payments = Payments::new(payment_config).context("payment providers")?;
+    if payments.is_empty() {
+        tracing::info!("no payment provider is configured; paid plans cannot be bought");
+    } else {
+        tracing::info!(?payments, "payment providers are configured");
+        payments
+            .register_products(&pool)
+            .await
+            .context("register payment products")?;
+        let reconcile_pool = pool.clone();
+        let reconcile_payments = payments.clone();
+        tokio::spawn(async move {
+            let mut interval = tokio::time::interval(Duration::from_secs(600));
+            loop {
+                interval.tick().await;
+                match reconcile::run(&reconcile_pool, &reconcile_payments, 200).await {
+                    Ok(report) if report != Default::default() => {
+                        tracing::info!(?report, "payment reconciliation pass")
+                    }
+                    Ok(_) => {}
+                    Err(error) => tracing::warn!(%error, "payment reconciliation failed"),
+                }
+            }
+        });
     }
     let mut state = AppState::new(pool)
         .with_blob_store(blob_store)

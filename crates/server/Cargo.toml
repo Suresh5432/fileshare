@@ -27,9 +27,11 @@ sqlx = { version = "0.8", features = ["macros", "migrate", "postgres", "runtime-
 tokio = { workspace = true, features = ["fs", "sync", "time"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+x509-parser = { version = "0.18", default-features = false, features = ["verify"] }
 
 [dev-dependencies]
 sharely-core = { path = "../core" }
 zeroize = { workspace = true }
 tokio = { workspace = true }
 tower = { version = "0.5", features = ["util"] }
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem", "crypto"] }

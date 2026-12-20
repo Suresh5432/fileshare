@@ -211,6 +211,11 @@ enum AccountCommand {
         #[arg(long)]
         user_id: String,
     },
+    /// Print a card checkout link (Stripe) for the paid plan. Open it in a
+    /// browser, then run `account show` to see the new plan.
+    Upgrade,
+    /// Print the card billing portal link, to change the card or cancel.
+    Billing,
 }
 
 #[derive(Debug, Subcommand)]
@@ -427,6 +432,14 @@ fn main() -> Result<()> {
                     server.update_chain(&user_id, &chain)?;
                     engine.set_own_chain(&me.keys, &chain)?;
                     println!("revoked; run `sharely docs sync` to re-send unsent edits");
+                }
+                AccountCommand::Upgrade => {
+                    println!("{}", server.checkout_url(&me.keys)?);
+                    return Ok(());
+                }
+                AccountCommand::Billing => {
+                    println!("{}", server.billing_portal_url(&me.keys)?);
+                    return Ok(());
                 }
                 AccountCommand::Join { user_id } => {
                     let user_id: [u8; 32] = hex_decode(&user_id)?

@@ -510,6 +510,18 @@ pub async fn delete_account(
         transaction.commit().await.map_err(database_error)?;
         return Err(refused());
     }
+    // A card subscription would go on charging once the account is gone. Store
+    // subscriptions can only be cancelled by the user, in the store.
+    if let Some(stripe) = &state.payments.stripe
+        && let Err(problem) = stripe.cancel_for_account(&state.pool, &user_id).await
+    {
+        transaction.commit().await.map_err(database_error)?;
+        tracing::warn!(%problem, "could not cancel card subscriptions of an account being deleted");
+        return Err(error(
+            StatusCode::BAD_GATEWAY,
+            "could not cancel the card subscription; try again",
+        ));
+    }
 
     erase_account(&mut transaction, &user)
         .await
@@ -533,7 +545,7 @@ pub async fn erase_account(
             .fetch_all(&mut **transaction)
             .await?;
     let device_hex: Vec<String> = devices.iter().map(|id| hex(id)).collect();
-    let statements: [(&str, Binding); 11] = [
+    let statements: [(&str, Binding); 12] = [
         // Shares others sent only to this account's devices: nobody can fetch them now.
         (
             "DELETE FROM mailbox_shares s
@@ -578,6 +590,10 @@ pub async fn erase_account(
         ),
         (
             "DELETE FROM billing_subscriptions WHERE user_id = $1",
+            Binding::UserHex,
+        ),
+        (
+            "DELETE FROM billing_customers WHERE user_id = $1",
             Binding::UserHex,
         ),
         // Chain entries, devices, tokens, push registrations, clipboard items and

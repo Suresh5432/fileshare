@@ -1,3 +1,4 @@
+import StoreKit
 import SwiftUI
 import UIKit
 
@@ -8,6 +9,11 @@ struct AccountView: View {
     @State private var account: AccountInfo?
     @State private var fingerprint = ""
     @State private var usage: UsageInfo?
+    @State private var plan: EntitlementInfo?
+    @State private var products: [Product] = []
+    /// What the server sells through the App Store; nil on a free-only server,
+    /// and then no purchase is offered.
+    @State private var store: StoreProductsInfo?
     @State private var joinUserId = ""
     @State private var joinRequest: String?
     @State private var approveText = ""
@@ -229,6 +235,7 @@ struct AccountView: View {
                     .foregroundStyle(.secondary)
             }
         }
+        planSection
         Section("Devices") {
             ForEach(account.devices, id: \.deviceId) { device in
                 HStack {
@@ -279,6 +286,84 @@ struct AccountView: View {
                 .font(.footnote)
             Button("Delete account…", role: .destructive) { deleting = true }
                 .disabled(state.busy)
+        }
+    }
+}
+
+extension AccountView {
+    /// The account's plan, and buying or managing the paid one in the App Store.
+    @ViewBuilder
+    var planSection: some View {
+        Section("Plan") {
+            if let plan {
+                let paid = plan.planId != "free"
+                Text(paid ? "Paid plan" : "Free plan").font(.headline)
+                if paid, let until = plan.validUntil {
+                    Text("Paid up to \(Date(timeIntervalSince1970: TimeInterval(until)).formatted(date: .abbreviated, time: .omitted))")
+                        .font(.footnote)
+                }
+                if paid {
+                    Button("Manage subscription") {
+                        if let url = URL(string: "https://apps.apple.com/account/subscriptions") {
+                            UIApplication.shared.open(url)
+                        }
+                    }
+                }
+            }
+            if let store, products.isEmpty {
+                Button("See the paid plan") {
+                    state.perform("Loading plans…") {
+                        products = try await Product.products(for: store.productIds)
+                        return products.isEmpty ? "No plan is on sale in the App Store yet." : nil
+                    }
+                }
+                .disabled(state.busy)
+            }
+            ForEach(products, id: \.id) { product in
+                Button("Subscribe: \(product.displayName), \(product.displayPrice)") {
+                    buy(product)
+                }
+                .disabled(state.busy || plan?.planId != "free")
+            }
+            if store != nil {
+                Button("Restore purchases") {
+                    state.perform("Restoring purchases…") {
+                        try await AppStore.sync()
+                        for await result in Transaction.currentEntitlements {
+                            await StorePurchases.shared.deliver(result)
+                        }
+                        plan = try await sharely.call { try $0.fetchEntitlement() }
+                        return plan?.planId == "free" ? "No subscription found for this Apple ID." : "Paid plan restored."
+                    }
+                }
+                .disabled(state.busy)
+            }
+        }
+        .task {
+            plan = try? await sharely.call { try $0.fetchEntitlement() }
+            store = (try? await sharely.call { try $0.purchaseOptions() })?.storekit
+        }
+    }
+
+    private func buy(_ product: Product) {
+        state.perform("Opening the App Store…") {
+            guard let token = store?.accountToken, let accountToken = UUID(uuidString: token) else {
+                throw AppError("Load the plans again and retry.")
+            }
+            switch try await product.purchase(options: [.appAccountToken(accountToken)]) {
+            case .success(let verification):
+                guard let entitlement = await StorePurchases.shared.deliver(verification) else {
+                    throw AppError("The purchase went through, but the server could not confirm it yet. Sharely will try again on its next start.")
+                }
+                plan = entitlement
+                return "Paid plan active."
+            case .pending:
+                return "The purchase is waiting for approval. The plan starts once it is approved."
+            case .userCancelled:
+                return nil
+            @unknown default:
+                return nil
+            }
         }
     }
 }

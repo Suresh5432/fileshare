@@ -201,6 +201,8 @@ fun AccountScreen(sharely: Sharely) {
             }
             usage?.let { UsageCard(it) }
 
+            PlanSection(sharely, state)
+
             SectionTitle("Devices")
             current.devices.forEach { device ->
                 InfoCard {

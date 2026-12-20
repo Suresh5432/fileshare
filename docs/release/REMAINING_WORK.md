@@ -21,9 +21,10 @@ Keychain, LAN discovery on real Wi-Fi, and background behaviour.
 
 ## First release scope
 
-The first release is free and has limited usage and connection allowances. Payments
-and paid plans are deferred. No purchase or checkout flow is required for the first
-release; the client must display usage and explain when limits are reached.
+The first release is free and has limited usage and connection allowances. Paid plans
+are built (Stripe, Google Play and the App Store, section 1.4) but stay off until a
+provider is configured on the server; with none configured the apps offer no purchase.
+The client must display usage and explain when limits are reached.
 
 Initial free-tier usage limits follow `docs/build-design.md`: 2 GB per mailbox share,
 5 GB mailbox quota, 7-day share expiry, 10 recipients per share, and 3 active share
@@ -47,9 +48,9 @@ enforcement before release.
 
 | Area | Done | Open |
 |---|---|---|
-| 1. Shared work | 35 | 16 |
+| 1. Shared work | 42 | 10 |
 | 2. Android | 9 | 18 |
-| 3. iOS (optional) | 0 | 9 |
+| 3. iOS (optional) | 1 | 8 |
 | 4. Web (option A / B) | 0 | 3 / 5 |
 | 5. macOS and Windows | 1 | 14 |
 
@@ -166,25 +167,40 @@ other device is offline.
 
 ### 1.4 Payments
 
-Deferred after the first release. Launch free with the usage limits above. Paid plans
-stay unavailable until provider verification and entitlement lifecycle handling are
-production-ready.
+Built and tested against mocked provider APIs; off until configured (`RUNBOOK.md`,
+"Payments"). Launch free by leaving every provider unset.
 
 - [x] Remove purchase, checkout and subscription-management methods from the FFI and
       generated Kotlin and Swift bindings for the free release.
-- [ ] Reintroduce purchase submission only through authenticated server verification,
-      caching only server-issued entitlements.
-- [ ] Add configured, authenticated checkout and portal sessions with validated
-      account identity and redirect destinations before enabling paid plans.
-- [ ] Server-side Google Play purchase verification and Real-time Developer
-      Notifications (Pub/Sub) intake.
-- [ ] Server-side App Store verification (signed JWS notifications), if iOS or macOS
-      ship through the App Store.
-- [ ] A real hosted-checkout provider for web and desktop.
-- [ ] Add idempotent subscription lifecycle processing for renewals, cancellations,
-      refunds and chargebacks, with reconciliation and provider evidence.
-- [ ] Add provider sandbox integration tests and document secret rotation and webhook
-      operations before enabling paid plans.
+- [x] Purchase submission only through authenticated server verification
+      (`submit_purchase`, `POST /billing/purchases`); the client caches only the
+      entitlement the server returns, and the local grant (`cache_entitlement`) is gone.
+- [x] Authenticated checkout and portal sessions (`checkout_url`,
+      `billing_portal_url`; `sharely account upgrade|billing`): the account is bound
+      through Checkout's `client_reference_id` and subscription metadata, a Stripe
+      customer can belong to one account only, and redirects are configured `https`
+      URLs, never taken from the request.
+- [x] Google Play: purchases checked with the Play Developer API, bound to the
+      account through the obfuscated account id, and acknowledged; Real-time Developer
+      Notifications through authenticated Pub/Sub push (Google OIDC). The Android app
+      buys through Play Billing (Account → Plan).
+- [x] App Store: StoreKit 2 transactions and Server Notifications V2 verified as JWS
+      chained to Apple Root CA - G3, bound to the account through `appAccountToken`;
+      optional App Store Server API status checks.
+- [x] Stripe as the hosted-checkout provider for web and desktop, with the Customer
+      Portal for management.
+- [x] Idempotent lifecycle processing (`payments/lifecycle.rs`): renewals, grace,
+      account hold, pause, cancellation, expiry, upgrades, refunds and disputes
+      (revoked, and cancelled at Stripe); stale events cannot roll a subscription back.
+      Every event is stored before processing, and a worker retries failures and
+      re-checks subscriptions with the provider every 10 minutes. Deleting an account
+      cancels its Stripe subscriptions.
+- [x] Integration tests against mocked Stripe, Google and Apple endpoints (real
+      signatures, certificate chains and tokens; `crates/server/tests/payments.rs`),
+      and webhook setup, failed-event handling and secret rotation in the runbook.
+- [ ] Run each provider's sandbox end to end (Stripe test mode, a Play licence tester,
+      a StoreKit sandbox account) once the accounts exist; the app purchase screens
+      have not run on a device.
 
 ### 1.5 Server hardening
 
@@ -237,14 +253,12 @@ production-ready.
       The plan's `kept_files_quota_bytes` (1 GiB free, 100 GiB paid) caps them; when
       full, a new body goes through the mailbox as before. Like the mailbox, the
       ciphertext is in Postgres until the object-storage item above.
-- [x] TLS termination, production secrets (`SHARELY_URL_SIGNING_KEY`,
-      `SHARELY_CHECKOUT_WEBHOOK_SECRET`) and `SHARELY_PAYMENTS_SANDBOX` unset:
+- [x] TLS termination and production secrets (`SHARELY_URL_SIGNING_KEY`):
       `deploy/` runs the server behind Caddy (certificates, HTTPS redirect, HSTS,
       a clean `X-Forwarded-For`); `SHARELY_ENV=production` refuses to start without
-      the URL signing key and a metrics token, or with sandbox payments or rate
-      limits off; `/metrics` takes a bearer token; `generate-production-secrets.sh`
-      and a smoke test that checks TLS and the token. The checkout secret stays a
-      warning until payments are decided (1.4).
+      the URL signing key and a metrics token, or with App Store sandbox purchases, a
+      Stripe test key or rate limits off; `/metrics` takes a bearer token;
+      `generate-production-secrets.sh` and a smoke test that checks TLS and the token.
 
 ### 1.6 Production hosting
 
@@ -331,7 +345,9 @@ The SwiftUI app mirrors the Android tabs and builds for the simulator in CI.
       onboarding.
 - [ ] APNs push for background clipboard, notes and folder sync.
 - [ ] The "start over" screen (section 1.3).
-- [ ] StoreKit purchases, unless launching free-only.
+- [x] StoreKit purchases (Account → Plan), sent to the server for verification;
+      transactions arriving later are delivered from app start. Not yet run on a
+      device or against the sandbox.
 - [ ] LAN discovery on a real iPhone. The local-network prompt text is set, but UDP
       broadcast needs Apple's multicast networking entitlement
       (`com.apple.developer.networking.multicast`), which must be requested from
@@ -407,7 +423,8 @@ Both need an application built from scratch. Recommended: one shared desktop app
 6. The shared desktop app for macOS and Windows.
 7. Internet transfers (Iroh and the relay), so devices on different networks can share
    directly.
-8. Payments, if not launching free-only; then iOS and the full web app if wanted.
+8. Payments, if not launching free-only: configure the providers and run their
+   sandboxes (1.4); then iOS and the full web app if wanted.
 
 ## Needs you, not code
 

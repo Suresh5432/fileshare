@@ -424,6 +424,22 @@ pub struct EntitlementInfo {
     pub valid_until: Option<u64>,
 }
 
+/// What `purchase_options` reports.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PurchaseOptionsInfo {
+    /// Card checkout through `checkout_url` is available.
+    pub card_checkout: bool,
+    pub play: Option<StoreProductsInfo>,
+    pub storekit: Option<StoreProductsInfo>,
+}
+
+/// A store's products, and the token that binds a purchase to this account.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct StoreProductsInfo {
+    pub product_ids: Vec<String>,
+    pub account_token: String,
+}
+
 /// A QR code to draw: `size` by `size` modules, row by row, `true` for dark.
 /// Leave a light margin of four modules around it.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -960,6 +976,76 @@ impl SharelyClient {
             .save_entitlement(&hex(&user_id), &entitlement)
             .map_err(operation_error)?;
         Ok(entitlement_info(entitlement))
+    }
+
+    /// What this server sells and how: whether card checkout is available
+    /// (`checkout_url`), and for Google Play and the App Store the product ids
+    /// and the account token to buy with. Pass `play.account_token` to Play
+    /// Billing as the obfuscated account id, and `storekit.account_token` to
+    /// StoreKit as the `appAccountToken` (it is a UUID); the server refuses
+    /// purchases made without them.
+    pub fn purchase_options(&self) -> Result<PurchaseOptionsInfo, SharelyError> {
+        let server = self.server()?;
+        let options = server
+            .purchase_options(&self.device.keys)
+            .map_err(network_error)?;
+        let store = |store: Option<sharely_net::StoreOptions>| {
+            store.map(|store| StoreProductsInfo {
+                product_ids: store.product_ids,
+                account_token: store.account_token,
+            })
+        };
+        Ok(PurchaseOptionsInfo {
+            card_checkout: options.stripe,
+            play: store(options.play),
+            storekit: store(options.storekit),
+        })
+    }
+
+    /// Hand a completed store purchase to the server and cache the plan it
+    /// grants. `provider` is `play`, with the purchase token, or `storekit`,
+    /// with the transaction's `jwsRepresentation`. The server checks the
+    /// purchase with the store (and acknowledges Play purchases), so call this
+    /// for every purchase the store reports, including restored ones and ones
+    /// delivered while the app was closed.
+    pub fn submit_purchase(
+        &self,
+        provider: String,
+        token: String,
+    ) -> Result<EntitlementInfo, SharelyError> {
+        if !matches!(provider.as_str(), "play" | "storekit") {
+            return Err(SharelyError::Operation(
+                "provider must be play or storekit".into(),
+            ));
+        }
+        let server = self.server()?;
+        let user_id = self.own_user_id()?;
+        let entitlement = server
+            .submit_purchase(&self.device.keys, &provider, &token)
+            .map_err(network_error)?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine
+            .save_entitlement(&hex(&user_id), &entitlement)
+            .map_err(operation_error)?;
+        Ok(entitlement_info(entitlement))
+    }
+
+    /// A card checkout page (Stripe) for the paid plan, for desktop and the
+    /// web. Open it in the browser, then call `fetch_entitlement` when the user
+    /// comes back. Mobile apps buy through their store instead.
+    pub fn checkout_url(&self) -> Result<String, SharelyError> {
+        self.server()?
+            .checkout_url(&self.device.keys)
+            .map_err(network_error)
+    }
+
+    /// The card billing portal (Stripe), where someone who paid by card
+    /// changes their card or cancels. Store subscriptions are managed in the
+    /// store's own settings.
+    pub fn billing_portal_url(&self) -> Result<String, SharelyError> {
+        self.server()?
+            .billing_portal_url(&self.device.keys)
+            .map_err(network_error)
     }
 
     /// Upload a file to the server mailbox for every device of a contact. The
@@ -2461,27 +2547,6 @@ impl SharelyClient {
             .load_entitlement(&account_id)
             .map_err(operation_error)
             .map(|entitlement| entitlement.map(entitlement_info))
-    }
-
-    pub fn cache_entitlement(
-        &self,
-        account_id: String,
-        entitlement: EntitlementInfo,
-    ) -> Result<(), SharelyError> {
-        let entitlement = proto::Entitlement {
-            plan_id: entitlement.plan_id,
-            mailbox_share_bytes: entitlement.mailbox_share_bytes,
-            mailbox_quota_bytes: entitlement.mailbox_quota_bytes,
-            share_expiry_days: entitlement.share_expiry_days,
-            recipients_per_share: entitlement.recipients_per_share,
-            active_share_links: entitlement.active_share_links,
-            link_share_bytes: entitlement.link_share_bytes,
-            valid_until: entitlement.valid_until,
-        };
-        let engine = self.engine.lock().map_err(operation_error)?;
-        engine
-            .save_entitlement(&account_id, &entitlement)
-            .map_err(operation_error)
     }
 }
 

@@ -201,46 +201,56 @@ impl ServerClient {
         }
     }
 
-    /// `GET /billing/entitlement` for the signed-in device's account.
     /// What the account uses of its plan's server allowances (`/v1/usage`).
     pub fn usage(&self, keys: &DeviceKeys) -> Result<Usage> {
         self.authorized(keys, "GET", "/v1/usage", None)
     }
 
+    /// `GET /billing/entitlement` for the signed-in device's account.
     pub fn entitlement(&self, keys: &DeviceKeys) -> Result<Entitlement> {
         let record: EntitlementRecord =
             self.authorized(keys, "GET", "/billing/entitlement", None)?;
-        let limit = |name: &str| {
-            record
-                .limits
-                .get(name)
-                .and_then(Value::as_u64)
-                .ok_or_else(|| {
-                    NetError::Protocol(format!("entitlement is missing the {name} limit"))
-                })
-        };
-        let small = |name: &str| {
-            limit(name).and_then(|value| {
-                u32::try_from(value)
-                    .map_err(|_| NetError::Protocol(format!("{name} limit is out of range")))
-            })
-        };
-        Ok(Entitlement {
-            mailbox_share_bytes: limit("mailbox_share_bytes")?,
-            mailbox_quota_bytes: limit("mailbox_quota_bytes")?,
-            share_expiry_days: small("share_expiry_days")?,
-            recipients_per_share: small("recipients_per_share")?,
-            // Absent or null means unlimited.
-            active_share_links: match record.limits.get("active_share_links") {
-                None | Some(Value::Null) => None,
-                Some(_) => Some(small("active_share_links")?),
-            },
-            link_share_bytes: limit("link_share_bytes")?,
-            valid_until: record
-                .valid_until_unix
-                .and_then(|seconds| u64::try_from(seconds).ok()),
-            plan_id: record.plan_id,
-        })
+        record.into_entitlement()
+    }
+
+    /// `GET /billing/purchase-options`: the providers the server takes, their
+    /// product ids, and the account identifiers to pass to Play Billing
+    /// (`obfuscatedAccountId`) and StoreKit (`appAccountToken`).
+    pub fn purchase_options(&self, keys: &DeviceKeys) -> Result<PurchaseOptions> {
+        self.authorized(keys, "GET", "/billing/purchase-options", None)
+    }
+
+    /// `POST /billing/purchases`: hand a store purchase to the server, which
+    /// verifies it with the store. `provider` is `play` (a purchase token) or
+    /// `storekit` (a transaction's JWS representation). Returns the account's
+    /// entitlement afterwards.
+    pub fn submit_purchase(
+        &self,
+        keys: &DeviceKeys,
+        provider: &str,
+        token: &str,
+    ) -> Result<Entitlement> {
+        let record: EntitlementRecord = self.authorized(
+            keys,
+            "POST",
+            "/billing/purchases",
+            Some(serde_json::json!({ "provider": provider, "token": token })),
+        )?;
+        record.into_entitlement()
+    }
+
+    /// `POST /billing/checkout-session`: a Stripe Checkout page for the paid
+    /// plan, to open in the browser.
+    pub fn checkout_url(&self, keys: &DeviceKeys) -> Result<String> {
+        let record: UrlRecord = self.authorized(keys, "POST", "/billing/checkout-session", None)?;
+        Ok(record.url)
+    }
+
+    /// `POST /billing/portal-session`: the Stripe Customer Portal, where a
+    /// customer who paid by card changes their card or cancels.
+    pub fn billing_portal_url(&self, keys: &DeviceKeys) -> Result<String> {
+        let record: UrlRecord = self.authorized(keys, "POST", "/billing/portal-session", None)?;
+        Ok(record.url)
     }
 
     /// A JSON request as the signed-in device. Signs in first when needed, and once
@@ -1378,12 +1388,70 @@ pub struct Usage {
     pub kept_files_quota_bytes: u64,
 }
 
+/// What `GET /billing/purchase-options` returns.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct PurchaseOptions {
+    /// Stripe Checkout is available.
+    pub stripe: bool,
+    pub play: Option<StoreOptions>,
+    pub storekit: Option<StoreOptions>,
+}
+
+/// A store's products and the account identifier to buy them with.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct StoreOptions {
+    pub product_ids: Vec<String>,
+    pub account_token: String,
+}
+
+#[derive(Deserialize)]
+struct UrlRecord {
+    url: String,
+}
+
 #[derive(Deserialize)]
 struct EntitlementRecord {
     plan_id: String,
     limits: Value,
     #[serde(default)]
     valid_until_unix: Option<i64>,
+}
+
+impl EntitlementRecord {
+    fn into_entitlement(self) -> Result<Entitlement> {
+        let record = self;
+        let limit = |name: &str| {
+            record
+                .limits
+                .get(name)
+                .and_then(Value::as_u64)
+                .ok_or_else(|| {
+                    NetError::Protocol(format!("entitlement is missing the {name} limit"))
+                })
+        };
+        let small = |name: &str| {
+            limit(name).and_then(|value| {
+                u32::try_from(value)
+                    .map_err(|_| NetError::Protocol(format!("{name} limit is out of range")))
+            })
+        };
+        Ok(Entitlement {
+            mailbox_share_bytes: limit("mailbox_share_bytes")?,
+            mailbox_quota_bytes: limit("mailbox_quota_bytes")?,
+            share_expiry_days: small("share_expiry_days")?,
+            recipients_per_share: small("recipients_per_share")?,
+            // Absent or null means unlimited.
+            active_share_links: match record.limits.get("active_share_links") {
+                None | Some(Value::Null) => None,
+                Some(_) => Some(small("active_share_links")?),
+            },
+            link_share_bytes: limit("link_share_bytes")?,
+            valid_until: record
+                .valid_until_unix
+                .and_then(|seconds| u64::try_from(seconds).ok()),
+            plan_id: record.plan_id,
+        })
+    }
 }
 
 /// One page of a document's ops as `(seq, item)`, and whether more follow.

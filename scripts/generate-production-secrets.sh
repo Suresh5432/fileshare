@@ -1,7 +1,8 @@
 #!/usr/bin/env sh
 # Print fresh secrets for deploy/production.env. Run once per deployment and
 # store the output in the secret manager; every instance must share the URL
-# signing key, so do not regenerate it for an existing deployment.
+# signing key, so do not regenerate it for an existing deployment. Payment
+# provider secrets come from the providers themselves (see the runbook).
 set -eu
 
 if ! command -v openssl >/dev/null 2>&1; then
@@ -11,4 +12,3 @@ fi
 
 echo "SHARELY_URL_SIGNING_KEY=$(openssl rand -hex 32)"
 echo "SHARELY_METRICS_TOKEN=$(openssl rand -hex 32)"
-echo "SHARELY_CHECKOUT_WEBHOOK_SECRET=$(openssl rand -hex 32)"
