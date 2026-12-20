@@ -137,26 +137,13 @@ fun Intent.toShareSummary(): uniffi.sharely_ffi.ShareSummary? {
     return uniffi.sharely_ffi.ShareSummary(
         shareId = shareId,
         chunkCount = chunks.toUInt(),
+        path = getStringExtra(TransferService.EXTRA_FILE).orEmpty(),
         fileName = getStringExtra(TransferService.EXTRA_FILE_NAME).orEmpty(),
-        mediaType = getStringExtra(TransferService.EXTRA_MEDIA_TYPE).orEmpty(),
+        mediaType = getStringExtra(TransferService.EXTRA_MEDIA_TYPE) ?: "application/octet-stream",
         peerFingerprint = getStringExtra(TransferService.EXTRA_FINGERPRINT).orEmpty(),
         peerDeviceId = getByteArrayExtra(TransferService.EXTRA_DEVICE_ID) ?: ByteArray(0),
         peerContactName = getStringExtra(TransferService.EXTRA_CONTACT),
     )
-}
-
-/** Use the sender's signed name while stripping path components and unsafe names. */
-fun receivedFileName(name: String, shareId: ByteArray): String {
-    val leaf = name.substringAfterLast('/').substringAfterLast('\\')
-        .replace(Regex("[/\\\\:*?\"<>|\\p{Cntrl}]"), "_")
-        .trim().trimStart('.')
-    return leaf.ifEmpty { "share-${shareId.toHex()}" }
-}
-
-fun mimeTypeForFileName(name: String?): String {
-    val extension = name?.substringAfterLast('.', "")?.lowercase().orEmpty()
-    return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
-        ?: "application/octet-stream"
 }
 
 fun String.hexToBytes(): ByteArray? {

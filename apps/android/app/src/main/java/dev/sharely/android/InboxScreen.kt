@@ -55,7 +55,10 @@ fun InboxScreen(sharely: Sharely) {
                     state.show(error, error = true)
                     return
                 }
-                intent.getStringExtra(TransferService.EXTRA_FILE)?.let { received = ReceivedFile(File(it), intent.getStringExtra(TransferService.EXTRA_MEDIA_TYPE).orEmpty()) }
+                intent.getStringExtra(TransferService.EXTRA_FILE)?.let {
+                    val mediaType = intent.getStringExtra(TransferService.EXTRA_MEDIA_TYPE) ?: "application/octet-stream"
+                    received = ReceivedFile(File(it), mediaType)
+                }
                 val id = intent.getByteArrayExtra(TransferService.EXTRA_SHARE_ID)
                 if (id != null) {
                     inbox = inbox.filterNot { it.shareId.contentEquals(id) }

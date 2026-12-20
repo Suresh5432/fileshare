@@ -52,8 +52,8 @@ class TransferService : Service() {
                     }
                     else -> error("Unknown transfer operation.")
                 }
-                val file = File(directory, receivedFileName(summary.fileName, summary.shareId))
-                result(summary, file, null)
+                // The core saved it under the sender's file name, made safe.
+                result(summary, File(summary.path), null)
                 update("Transfer complete")
             } catch (error: Exception) {
                 result(null, null, error.userMessage())
