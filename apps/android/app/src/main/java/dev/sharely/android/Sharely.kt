@@ -87,7 +87,8 @@ suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
 
 /** A message for the user from a failed call. */
 fun Throwable.userMessage(): String = when (this) {
-    is SharelyException.Network -> "Could not reach the server: ${message ?: "network error"}"
+    is SharelyException.Network -> "Could not reach the server: $v1"
+    is SharelyException.LimitReached -> v1
     is SharelyException.StaleAccountChain -> "This device's account list is out of date. Refresh the account and try again."
     else -> message ?: javaClass.simpleName
 }
@@ -110,7 +111,7 @@ fun Intent.toShareSummary(): uniffi.sharely_ffi.ShareSummary? {
         chunkCount = chunks.toUInt(),
         fileName = getStringExtra(TransferService.EXTRA_FILE_NAME).orEmpty(),
         peerFingerprint = getStringExtra(TransferService.EXTRA_FINGERPRINT).orEmpty(),
-        peerDeviceId = getByteArrayExtra(TransferService.EXTRA_DEVICE_ID).orEmpty(),
+        peerDeviceId = getByteArrayExtra(TransferService.EXTRA_DEVICE_ID) ?: ByteArray(0),
         peerContactName = getStringExtra(TransferService.EXTRA_CONTACT),
     )
 }

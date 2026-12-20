@@ -19,7 +19,7 @@ struct ClipboardView: View {
                 .disabled(enabled == nil || state.busy)
                 Text("Items are end-to-end encrypted, go only to your own devices and are deleted from the server after 10 minutes.")
                     .font(.footnote)
-                Button("Send what I copied") { sendClipboard() }
+                ActionButton("Send what I copied", state: state) { sendClipboard() }
                     .disabled(enabled != true || state.busy)
             }
             if let lastReceived {

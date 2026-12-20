@@ -111,7 +111,7 @@ fun InboxScreen(sharely: Sharely) {
     ScreenColumn {
         SectionTitle("Send")
         WideButton("Choose file", enabled = !state.busy) { picker.launch(arrayOf("*/*")) }
-        WideButton("Send to my other devices", enabled = !state.busy && picked != null) {
+        WideButton("Send to my other devices", enabled = !state.busy && picked != null, state = state) {
             send("your devices") { path -> sharely.client.sendToOwnDevicesViaMailbox(path, CHUNK_SIZE) }
         }
         contacts.forEach { contact ->

@@ -16,7 +16,7 @@ struct InboxView: View {
             Section("Send") {
                 Button("Choose file") { picking = true }.disabled(state.busy)
                 if let picked { Text(picked.lastPathComponent).font(.footnote) }
-                Button("Send to my other devices") {
+                ActionButton("Send to my other devices", state: state) {
                     send(to: "your devices") { client, path in
                         try client.sendToOwnDevicesViaMailbox(sourcePath: path, chunkSize: chunkSize)
                     }

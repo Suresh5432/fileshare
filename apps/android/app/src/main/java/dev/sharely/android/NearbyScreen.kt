@@ -169,7 +169,11 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
                 Text(if (selectedPeer == peer.address) "Selected: $label" else label)
             }
         }
-        WideButton("Send", enabled = picked != null && selectedPeer != null && target != null && !state.busy) {
+        WideButton(
+            "Send",
+            enabled = picked != null && selectedPeer != null && target != null && !state.busy,
+            state = state,
+        ) {
             val uri = picked ?: return@WideButton
             val address = selectedPeer ?: return@WideButton
             val to = target ?: return@WideButton
@@ -251,7 +255,7 @@ private fun TargetRow(label: String, selected: Boolean, onSelect: () -> Unit) {
     }
 }
 
-private fun <T> Context.withMulticastLock(block: () -> T): T {
+internal fun <T> Context.withMulticastLock(block: () -> T): T {
     val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
     val lock = wifi.createMulticastLock("sharely-discovery")
     lock.setReferenceCounted(false)
