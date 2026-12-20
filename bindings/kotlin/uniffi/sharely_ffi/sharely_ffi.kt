@@ -815,8 +815,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_cancel_background_send(
     ): Int
-    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_checkout_url(
-    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_clear_server_clipboard(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_clipboard_last_seq(
@@ -888,8 +886,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_list_share_links(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_mailbox_inbox(
-    ): Int
-    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_manage_url(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_mark_sync_op_posted(
     ): Int
@@ -984,8 +980,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_sign_in(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_splice_note(
-    ): Int
-    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_submit_purchase(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_sync_cursor(
     ): Int
@@ -1082,8 +1076,6 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_cancel_background_send(`ptr`: Long,`shareId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_sharely_ffi_fn_method_sharelyclient_checkout_url(`ptr`: Long,`accountId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_clear_server_clipboard(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_clipboard_last_seq(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -1155,8 +1147,6 @@ internal object UniffiLib {
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_list_share_links(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_mailbox_inbox(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_sharely_ffi_fn_method_sharelyclient_manage_url(`ptr`: Long,`accountId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_mark_sync_op_posted(`ptr`: Long,`id`: Long,uniffi_out_err: Pointer, 
     ): Byte
@@ -1252,8 +1242,6 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_splice_note(`ptr`: Long,`docId`: RustBuffer.ByValue,`position`: Long,`delete`: Long,`insert`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_sharely_ffi_fn_method_sharelyclient_submit_purchase(`ptr`: Long,`accountId`: RustBuffer.ByValue,`provider`: RustBuffer.ByValue,`token`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_sync_cursor(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_sync_documents(`ptr`: Long,`waitSeconds`: Long,uniffi_out_err: Pointer, 
@@ -1441,9 +1429,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_cancel_background_send() and 0xFFFF) != 15413) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_checkout_url() and 0xFFFF) != 47637) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_clear_server_clipboard() and 0xFFFF) != 11644) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1550,9 +1535,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_mailbox_inbox() and 0xFFFF) != 35603) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_manage_url() and 0xFFFF) != 51543) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_mark_sync_op_posted() and 0xFFFF) != 4557) {
@@ -1694,9 +1676,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_splice_note() and 0xFFFF) != 391) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_submit_purchase() and 0xFFFF) != 262) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_sync_cursor() and 0xFFFF) != 22478) {
@@ -3027,8 +3006,6 @@ public interface SharelyClientInterface {
      */
     fun `cancelBackgroundSend`(`shareId`: kotlin.ByteArray)
     
-    fun `checkoutUrl`(`accountId`: kotlin.String): kotlin.String
-    
     /**
      * Remove the account's clipboard item from the server, for example when the
      * user turns clipboard sync off.
@@ -3216,8 +3193,6 @@ public interface SharelyClientInterface {
      * Mailbox shares waiting for this device.
      */
     fun `mailboxInbox`(): List<MailboxEntry>
-    
-    fun `manageUrl`(`accountId`: kotlin.String): kotlin.String
     
     fun `markSyncOpPosted`(`id`: kotlin.Long): kotlin.Boolean
     
@@ -3500,8 +3475,6 @@ public interface SharelyClientInterface {
      * count Unicode scalar values.
      */
     fun `spliceNote`(`docId`: kotlin.ByteArray, `position`: kotlin.ULong, `delete`: kotlin.ULong, `insert`: kotlin.String)
-    
-    fun `submitPurchase`(`accountId`: kotlin.String, `provider`: kotlin.String, `token`: kotlin.String): EntitlementInfo
     
     /**
      * The `after` for `GET /v1/sync/changes`.
@@ -3935,21 +3908,6 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
 }
     }
     
-    
-
-    
-    @Throws(SharelyException::class)override fun `checkoutUrl`(`accountId`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCallWithError(SharelyException) { _status ->
-    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_checkout_url(
-        it,
-        
-        FfiConverterString.lower(`accountId`),_status)
-}
-    }
-    )
-    }
     
 
     
@@ -4590,21 +4548,6 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_mailbox_inbox(
         it,
         _status)
-}
-    }
-    )
-    }
-    
-
-    
-    @Throws(SharelyException::class)override fun `manageUrl`(`accountId`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCallWithError(SharelyException) { _status ->
-    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_manage_url(
-        it,
-        
-        FfiConverterString.lower(`accountId`),_status)
 }
     }
     )
@@ -5537,23 +5480,6 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
 }
     }
     
-    
-
-    
-    @Throws(SharelyException::class)override fun `submitPurchase`(`accountId`: kotlin.String, `provider`: kotlin.String, `token`: kotlin.String): EntitlementInfo {
-            return FfiConverterTypeEntitlementInfo.lift(
-    callWithHandle {
-    uniffiRustCallWithError(SharelyException) { _status ->
-    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_submit_purchase(
-        it,
-        
-        FfiConverterString.lower(`accountId`),
-        FfiConverterString.lower(`provider`),
-        FfiConverterString.lower(`token`),_status)
-}
-    }
-    )
-    }
     
 
     

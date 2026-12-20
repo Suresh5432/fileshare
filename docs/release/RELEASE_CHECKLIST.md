@@ -3,13 +3,41 @@
 ## Build identity
 
 - [ ] Set the production application ID and version name.
-- [ ] Increment `versionCode`.
+- [ ] Increment `versionCode` through `SHARELY_ANDROID_VERSION_CODE`.
 - [ ] Configure a production server and TLS endpoint.
 - [ ] Remove placeholder checkout URLs and provider tokens.
 - [ ] Verify signing keys and certificates are separate for debug and release.
 - [ ] Verify the Android release manifest disables cleartext traffic.
 - [ ] Verify backup is disabled and received files remain app-private.
 - [ ] Verify R8/ProGuard keeps all UniFFI and JNI classes required at runtime.
+
+## First release: free tier
+
+- [ ] First release has no payment, purchase, or checkout flow; billing is deferred.
+- [x] Payment and checkout methods are removed from the FFI and generated Kotlin
+      and Swift bindings for the first release.
+- [x] Define free-tier server usage allowances: 2 GB per mailbox share, 5 GB mailbox
+      quota, 7-day share expiry, 10 recipients per share, and 3 active share links
+      with a 2 GB link size cap. LAN transfers that do not use the server remain free
+      and unlimited; no connection-count cap is defined for LAN peers.
+- [ ] Enforce and verify those allowances on the server, including quota accounting,
+      expiry, link and recipient caps, and clear limit errors. Connection allowances
+      must apply to server-backed connections only; define a numeric cap before release
+      if the product intends to cap concurrent devices or sessions.
+- [ ] Show users their usage and connection limits and explain when they are reached.
+- [ ] Store listing and help materials describe the free-tier limits accurately.
+
+## Deferred payments: groundwork
+
+- [ ] Keep payment and checkout entry points disabled in the first release.
+- [ ] Remove local paid-entitlement grants; only accept entitlements verified and
+      issued by the server.
+- [ ] Replace placeholder checkout and management URLs with configured provider
+      sessions before enabling paid plans.
+- [ ] Verify provider purchases and process lifecycle events idempotently, including
+      renewal, cancellation, refund and chargeback.
+- [ ] Complete provider sandbox, reconciliation, webhook security and secret-rotation
+      checks before turning on paid plans.
 
 ## Security review
 
@@ -27,6 +55,7 @@
 - [ ] 1 GiB benchmark in release mode above 50 MiB/s
 - [ ] Android `assembleDebug`
 - [ ] Android `assembleRelease`
+- [ ] Android `bundleRelease`
 - [ ] binding drift checks for Kotlin and Swift
 - [ ] WebAssembly crypto target check
 
@@ -35,10 +64,6 @@
 - [ ] 1 GB LAN transfer on two physical Android devices.
 - [ ] Kill and resume while the receiver restarts.
 - [ ] Route and network disconnection recovery.
-- [ ] Store sandbox purchase and restore.
-- [ ] Checkout sandbox purchase and portal.
-- [ ] Duplicate, renew, cancel, refund and chargeback webhook replay.
-- [ ] Provider reconciliation passes against the recorded fixtures.
 - [ ] Real-device failures added to `core::sim` before closure.
 
 ## Store submission
@@ -48,7 +73,6 @@
 - [ ] Data Safety declarations match implementation.
 - [ ] App signing/Play App Signing configured.
 - [ ] Release AAB uploaded to a closed/internal track.
-- [ ] In-app purchase products created and approved.
 - [ ] Support contact and incident process published.
 
 ## Final blocker gate

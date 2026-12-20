@@ -19,6 +19,19 @@ Every item marked done is covered by tests in the Rust workspace and builds in C
 real hardware is unverified: the camera and QR scanning, Android Keystore and the
 Keychain, LAN discovery on real Wi-Fi, and background behaviour.
 
+## First release scope
+
+The first release is free and has limited usage and connection allowances. Payments
+and paid plans are deferred. No purchase or checkout flow is required for the first
+release; the client must display usage and explain when limits are reached.
+
+Initial free-tier usage limits follow `docs/build-design.md`: 2 GB per mailbox share,
+5 GB mailbox quota, 7-day share expiry, 10 recipients per share, and 3 active share
+links with a 2 GB link size cap. Server-backed relay use is rate-limited. LAN transfers
+that do not use the server remain free and unlimited and have no connection-count cap.
+Any cap on concurrent devices or server sessions needs a numeric limit and server-side
+enforcement before release.
+
 ## Status by target
 
 | Target | What exists | State |
@@ -153,19 +166,32 @@ other device is offline.
 
 ### 1.4 Payments
 
-The client calls are stubs, so the paid plan cannot be bought anywhere yet. Launching
-free-only removes this whole section from the critical path.
+Deferred after the first release. Launch free with the usage limits above. Paid plans
+stay unavailable until provider verification and entitlement lifecycle handling are
+production-ready.
 
-- [ ] Decide: launch free-only, or with payments.
-- [ ] Replace the client stubs in `crates/ffi/src/lib.rs`: `submit_purchase` grants the
-      paid plan locally, and `checkout_url` / `manage_url` return `checkout.example`.
+- [x] Remove purchase, checkout and subscription-management methods from the FFI and
+      generated Kotlin and Swift bindings for the free release.
+- [ ] Reintroduce purchase submission only through authenticated server verification,
+      caching only server-issued entitlements.
+- [ ] Add configured, authenticated checkout and portal sessions with validated
+      account identity and redirect destinations before enabling paid plans.
 - [ ] Server-side Google Play purchase verification and Real-time Developer
       Notifications (Pub/Sub) intake.
 - [ ] Server-side App Store verification (signed JWS notifications), if iOS or macOS
       ship through the App Store.
 - [ ] A real hosted-checkout provider for web and desktop.
+- [ ] Add idempotent subscription lifecycle processing for renewals, cancellations,
+      refunds and chargebacks, with reconciliation and provider evidence.
+- [ ] Add provider sandbox integration tests and document secret rotation and webhook
+      operations before enabling paid plans.
 
 ### 1.5 Server hardening
+
+- [ ] Verify free-tier usage enforcement and quota accounting for mailbox shares,
+      expiry, recipients and active links against the documented limits above.
+- [ ] Define and enforce any intended concurrent-device or server-session cap; LAN
+      peer transfers are not connection-limited by the server.
 
 - [x] Rate limiting per client address (strict for sign-in and account creation),
       with `429` and `Retry-After`; see `SHARELY_RATE_LIMITS` and
@@ -266,7 +292,7 @@ the environment. Commit them to tick these off.
 - [ ] Syncing a real directory on disk (watching it and sending changed files); the
       app keeps folder files inside itself.
 - [ ] Runtime permissions as needed (notifications on API 33+, nearby devices).
-- [ ] Play Billing integration, unless launching free-only.
+- [ ] Show free-tier usage limits and explain limit handling.
 - [ ] Crash reporting, with the choice disclosed in the privacy materials.
 
 ### Store submission
