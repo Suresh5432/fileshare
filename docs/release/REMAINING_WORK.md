@@ -34,7 +34,7 @@ Keychain, LAN discovery on real Wi-Fi, and background behaviour.
 
 | Area | Done | Open |
 |---|---|---|
-| 1. Shared work | 19 | 26 |
+| 1. Shared work | 20 | 25 |
 | 2. Android | 8 | 19 |
 | 3. iOS (optional) | 0 | 9 |
 | 4. Web (option A / B) | 0 | 3 / 5 |
@@ -87,8 +87,10 @@ both apps and the CLI, and tested against the real server and PostgreSQL.
       at launch.
 - [ ] Mailbox as one more source for the receiver-driven LAN transfer, instead of a
       separate path.
-- [ ] Push registration from the clients (`/v1/push/registration`); the endpoint
-      exists but no client calls it (needed by 1.5 push delivery).
+- [x] Push registration from the clients (`/v1/push/registration`):
+      `register_push_token` ("apns" or "fcm") and `unregister_push_token`. Removing a
+      device or deleting the account drops its token on the server. The apps still
+      have to obtain a token from FCM or APNs and pass it in (sections 2 and 3).
 
 ### 1.2 Internet transfers
 

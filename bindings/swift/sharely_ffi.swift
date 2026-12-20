@@ -1453,6 +1453,15 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      */
     func refreshContact(contactId: Data) throws  -> ContactInfo
     
+    /**
+     * Register this device's push token so the server can wake it when a mailbox
+     * share, clipboard item or note change is waiting. `platform` is "apns" (iOS
+     * and macOS) or "fcm" (Android). Pushes carry no content: the app fetches
+     * what is waiting with its own sign-in. Call it at every launch and whenever
+     * the platform hands out a new token; it replaces any earlier one.
+     */
+    func registerPushToken(platform: String, token: String) throws 
+    
     func removeContact(contactId: Data) throws  -> Bool
     
     /**
@@ -1606,6 +1615,12 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * document is open.
      */
     func syncDocuments(waitSeconds: UInt64) throws  -> DocumentSyncReport
+    
+    /**
+     * Stop push wake-ups for this device, for example when the user turns
+     * notifications off. Removing a device or deleting the account does this too.
+     */
+    func unregisterPushToken() throws 
     
     /**
      * Record that the user compared this contact's fingerprint on both screens.
@@ -2505,6 +2520,23 @@ open func refreshContact(contactId: Data)throws  -> ContactInfo  {
 })
 }
     
+    /**
+     * Register this device's push token so the server can wake it when a mailbox
+     * share, clipboard item or note change is waiting. `platform` is "apns" (iOS
+     * and macOS) or "fcm" (Android). Pushes carry no content: the app fetches
+     * what is waiting with its own sign-in. Call it at every launch and whenever
+     * the platform hands out a new token; it replaces any earlier one.
+     */
+open func registerPushToken(platform: String, token: String)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_register_push_token(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(platform),
+        FfiConverterString.lower(token),uniffiCallStatus
+    )
+}
+}
+    
 open func removeContact(contactId: Data)throws  -> Bool  {
     return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
@@ -2907,6 +2939,18 @@ open func syncDocuments(waitSeconds: UInt64)throws  -> DocumentSyncReport  {
         FfiConverterUInt64.lower(waitSeconds),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Stop push wake-ups for this device, for example when the user turns
+     * notifications off. Removing a device or deleting the account does this too.
+     */
+open func unregisterPushToken()throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_unregister_push_token(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -6026,6 +6070,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_refresh_contact() != 59251) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_register_push_token() != 34985) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_remove_contact() != 38847) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -6108,6 +6155,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_sync_documents() != 44444) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_unregister_push_token() != 9644) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_verify_contact() != 53965) {
