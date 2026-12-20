@@ -230,12 +230,19 @@ production-ready.
       The plan's `kept_files_quota_bytes` (1 GiB free, 100 GiB paid) caps them; when
       full, a new body goes through the mailbox as before. Like the mailbox, the
       ciphertext is in Postgres until the object-storage item above.
-- [ ] TLS termination, production secrets (`SHARELY_URL_SIGNING_KEY`,
-      `SHARELY_CHECKOUT_WEBHOOK_SECRET`) and `SHARELY_PAYMENTS_SANDBOX` unset.
+- [x] TLS termination, production secrets (`SHARELY_URL_SIGNING_KEY`,
+      `SHARELY_CHECKOUT_WEBHOOK_SECRET`) and `SHARELY_PAYMENTS_SANDBOX` unset:
+      `deploy/` runs the server behind Caddy (certificates, HTTPS redirect, HSTS,
+      a clean `X-Forwarded-For`); `SHARELY_ENV=production` refuses to start without
+      the URL signing key and a metrics token, or with sandbox payments or rate
+      limits off; `/metrics` takes a bearer token; `generate-production-secrets.sh`
+      and a smoke test that checks TLS and the token. The checkout secret stays a
+      warning until payments are decided (1.4).
 
 ### 1.6 Production hosting
 
-- [ ] Domain and TLS certificate.
+- [ ] Domain, pointed at the host; Caddy then gets the TLS certificate (runbook,
+      "Production configuration").
 - [ ] Deployed server, managed Postgres and object storage.
 - [ ] Backups, monitoring and alerts wired to `docs/operations/`; publish the backup
       retention period, since backups keep deleted accounts until they expire.

@@ -1,0 +1,48 @@
+# Production: Caddy terminates TLS in front of the server. PostgreSQL and the
+# object store are managed services named in production.env.
+#
+#   cp deploy/production.env.example deploy/production.env   # then fill it in
+#   docker compose --env-file deploy/production.env -f deploy/compose.production.yml up -d --build
+#
+# Only Caddy publishes ports; the server is reachable through it alone, which is
+# what SHARELY_TRUST_PROXY=1 requires.
+services:
+  server:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    env_file: production.env
+    environment:
+      SHARELY_ENV: production
+      SHARELY_TRUST_PROXY: "1"
+      LISTEN_ADDR: 0.0.0.0:8080
+    expose:
+      - "8080"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/healthz >/dev/null"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  caddy:
+    image: caddy:2-alpine
+    environment:
+      SHARELY_DOMAIN: ${SHARELY_DOMAIN:?set SHARELY_DOMAIN in production.env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      server:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  # Certificates and the ACME account; keep across deployments.
+  caddy-data:
+  caddy-config:

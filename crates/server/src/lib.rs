@@ -16,6 +16,7 @@ pub mod files;
 pub mod links;
 pub mod mailbox;
 pub mod payments;
+pub mod production;
 pub mod push;
 pub mod ratelimit;
 pub mod usage;
@@ -98,6 +99,8 @@ pub struct AppState {
     payments: payments::PaymentConfig,
     /// Signs mailbox chunk URLs.
     url_key: Arc<[u8; 32]>,
+    /// Bearer token `/metrics` requires, if set (`SHARELY_METRICS_TOKEN`).
+    metrics_token: Option<Arc<str>>,
     /// Built share-link page (`scripts/build-web-link.sh`), if installed.
     web_link_dir: Option<Arc<std::path::PathBuf>>,
     /// Wakes clipboard long polls when an item is posted.
@@ -117,6 +120,7 @@ impl AppState {
             metrics: Arc::new(ServerMetrics::default()),
             payments: payments::PaymentConfig::default(),
             url_key: Arc::new(crypto::random_key()),
+            metrics_token: None,
             web_link_dir: None,
             clipboard: Arc::new(tokio::sync::Notify::new()),
             documents: Arc::new(tokio::sync::Notify::new()),
@@ -145,6 +149,12 @@ impl AppState {
 
     /// The key mailbox chunk URLs are signed with. Instances behind one address must
     /// share it; by default each process picks a random one.
+    /// Require `Authorization: Bearer <token>` on `/metrics`.
+    pub fn with_metrics_token(mut self, token: impl Into<Arc<str>>) -> Self {
+        self.metrics_token = Some(token.into());
+        self
+    }
+
     pub fn with_url_key(mut self, key: [u8; 32]) -> Self {
         self.url_key = Arc::new(key);
         self
@@ -1502,7 +1512,24 @@ async fn readiness(State(state): State<AppState>) -> (StatusCode, Json<HealthSta
     }
 }
 
-async fn metrics_handler(State(state): State<AppState>) -> Response {
+async fn metrics_handler(
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+) -> Response {
+    if let Some(token) = &state.metrics_token {
+        let presented = headers
+            .get(axum::http::header::AUTHORIZATION)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.strip_prefix("Bearer "))
+            .unwrap_or_default();
+        if !production::token_matches(token, presented) {
+            return Response::builder()
+                .status(StatusCode::UNAUTHORIZED)
+                .header(axum::http::header::WWW_AUTHENTICATE, "Bearer")
+                .body(Body::from("metrics need the operator's token\n"))
+                .unwrap();
+        }
+    }
     Response::builder()
         .header("content-type", "text/plain; version=0.0.4")
         .body(Body::from(state.metrics.prometheus()))
@@ -1518,6 +1545,43 @@ mod tests {
     use super::*;
     use axum::{body::Body, http::Request};
     use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn metrics_need_the_token_when_one_is_set() {
+        let pool = PgPool::connect_lazy("postgres://sharely:sharely@127.0.0.1/sharely").unwrap();
+        let token = "a-metrics-token-of-at-least-32-characters";
+        let app = router(AppState::new(pool.clone()).with_metrics_token(token));
+        let status = |authorization: Option<String>| {
+            let app = app.clone();
+            async move {
+                let mut request = Request::builder().uri("/metrics");
+                if let Some(value) = authorization {
+                    request = request.header("authorization", value);
+                }
+                app.oneshot(request.body(Body::empty()).unwrap())
+                    .await
+                    .unwrap()
+                    .status()
+            }
+        };
+        assert_eq!(status(None).await, StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            status(Some("Bearer wrong".into())).await,
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(status(Some(token.into())).await, StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            status(Some(format!("Bearer {token}"))).await,
+            StatusCode::OK
+        );
+
+        // Without a token they stay open, as before.
+        let open = router(AppState::new(pool))
+            .oneshot(Request::get("/metrics").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(open.status(), StatusCode::OK);
+    }
 
     #[tokio::test]
     async fn liveness_does_not_depend_on_database() {
