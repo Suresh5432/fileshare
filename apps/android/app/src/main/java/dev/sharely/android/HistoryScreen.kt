@@ -36,7 +36,7 @@ fun HistoryScreen() {
             .orEmpty()
     }
 
-    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(mimeTypeForFileName(selected?.name))) { uri ->
         val file = selected ?: return@rememberLauncherForActivityResult
         if (uri != null) {
             scope.perform(state, "Saving ${file.name}…") {
