@@ -3,10 +3,14 @@ package dev.sharely.android
 import android.content.Context
 import android.content.BroadcastReceiver
 import android.content.Intent
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.net.Uri
 import android.net.wifi.WifiManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
@@ -88,6 +92,15 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
                 "Saved."
             }
         }
+    }
+    fun startNearbyReceive() {
+        state.busy = true
+        state.show("Waiting for a sender on the local network…")
+        TransferService.start(context, TransferService.OP_NEARBY, knownOnly)
+    }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startNearbyReceive()
+        else state.show("Allow notifications so Sharely can show transfer progress while receiving.", error = true)
     }
 
     fun outcome(summary: ShareSummary, verb: String, checked: Boolean): String {
@@ -210,9 +223,10 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
             )
         }
         WideButton("Receive from a nearby device", enabled = !state.busy) {
-            state.busy = true
-            state.show("Waiting for a sender on the local network…")
-            TransferService.start(context, TransferService.OP_NEARBY, knownOnly)
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            else startNearbyReceive()
         }
         received?.let {
             WideButton("Save received file…", enabled = !state.busy) { saver.launch(it.name) }
