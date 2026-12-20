@@ -28,13 +28,13 @@ Keychain, LAN discovery on real Wi-Fi, and background behaviour.
 | Web | Share-link download page at `/l/<link_id>` (`apps/web-link`) | Download only; no web app |
 | macOS | Nothing; `apps/apple/Sharely.xcodeproj` targets iPhone only | Not started |
 | Windows | `apps/windows/README.md`; the Rust workspace, including `sharely-ffi`, builds and tests on Windows in CI | Not started |
-| Server | Accounts, sign-in, mailbox, links, clipboard, document sync, billing, rate limits, account deletion | Not deployed; file data still in Postgres; no push delivery |
+| Server | Accounts, sign-in, mailbox, links, clipboard, document sync, billing, rate limits, account deletion | Not deployed; file data still in Postgres; push delivery needs provider keys |
 
 ## Where things stand
 
 | Area | Done | Open |
 |---|---|---|
-| 1. Shared work | 23 | 23 |
+| 1. Shared work | 24 | 22 |
 | 2. Android | 8 | 19 |
 | 3. iOS (optional) | 0 | 9 |
 | 4. Web (option A / B) | 0 | 3 / 5 |
@@ -171,8 +171,11 @@ free-only removes this whole section from the critical path.
       signed it, and a deletion only if the same server held the account before.
 - [ ] Move mailbox and link ciphertext from Postgres `BYTEA` to S3-compatible object
       storage.
-- [ ] Push delivery (FCM, APNs); notifications are only queued in
-      `push_notifications`.
+- [x] Push delivery from the server: FCM HTTP v1 with a service-account key and
+      APNs over HTTP/2 with a token-signing key, every 5 seconds, with retries and
+      removal of unregistered tokens (`SHARELY_FCM_SERVICE_ACCOUNT_FILE`,
+      `SHARELY_APNS_*` in `docs/operations/RUNBOOK.md`). The apps do not handle
+      pushes yet: see the Android and iOS sections.
 - [ ] Rate limits are kept in each server process; with several instances behind a
       load balancer, share them (for example in Redis) or limit at the proxy.
 - [x] Synced-folder bodies are kept on the server (`/v1/files`) for as long as a
