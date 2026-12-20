@@ -2,9 +2,12 @@
 //!
 //! Set TEST_DATABASE_URL to run; without it the test prints a note and passes.
 
-use sharely_ffi::{AccountStatus, SharelyClient, SharelyError};
+use sharely_ffi::{
+    AccountStatus, SharelyClient, SharelyError, TransferListener, TransferProgress, TransferWatch,
+};
 use sharely_server::{AppState, migrate, router};
 use sqlx::postgres::PgPoolOptions;
+use std::sync::{Arc, Mutex, OnceLock};
 
 fn database(name: &str) -> String {
     let directory =
@@ -167,6 +170,7 @@ fn a_file_reaches_an_offline_contact_through_the_mailbox() {
         .receive_from_mailbox(
             sent.share_id.clone(),
             received_directory.to_string_lossy().into_owned(),
+            None,
         )
         .unwrap();
     assert_eq!(summary.peer_contact_name.as_deref(), Some("Alice"));
@@ -192,6 +196,7 @@ fn a_file_reaches_an_offline_contact_through_the_mailbox() {
         .receive_from_mailbox(
             again.share_id,
             received_directory.to_string_lossy().into_owned(),
+            None,
         )
         .unwrap();
     assert_eq!(
@@ -205,7 +210,8 @@ fn a_file_reaches_an_offline_contact_through_the_mailbox() {
     assert!(matches!(
         bob.receive_from_mailbox(
             sent.share_id,
-            received_directory.to_string_lossy().into_owned()
+            received_directory.to_string_lossy().into_owned(),
+            None
         ),
         Err(SharelyError::Operation(_))
     ));
@@ -233,7 +239,7 @@ fn a_share_from_a_stranger_is_listed_but_not_received() {
     let output =
         std::env::temp_dir().join(format!("sharely-ffi-stranger-out-{}", std::process::id()));
     let error = bob
-        .receive_from_mailbox(sent.share_id, output.to_string_lossy().into_owned())
+        .receive_from_mailbox(sent.share_id, output.to_string_lossy().into_owned(), None)
         .unwrap_err();
     assert!(error.to_string().contains("neither"), "{error}");
 
@@ -272,7 +278,11 @@ fn chunks_up_to_the_server_maximum_get_through() {
     assert_eq!(sent.chunk_count, 2);
     let output = directory.join("received");
     let summary = bob
-        .receive_from_mailbox(sent.share_id.clone(), output.to_string_lossy().into_owned())
+        .receive_from_mailbox(
+            sent.share_id.clone(),
+            output.to_string_lossy().into_owned(),
+            None,
+        )
         .unwrap();
     assert_eq!(summary.path, output.join("video.bin").to_string_lossy());
     assert_eq!(summary.media_type, "application/octet-stream");
@@ -482,6 +492,7 @@ fn a_share_started_nearby_is_handed_to_the_mailbox_under_its_id() {
         .receive_from_mailbox(
             share_id.clone(),
             received_directory.to_string_lossy().into_owned(),
+            None,
         )
         .unwrap();
     assert_eq!(summary.peer_contact_name.as_deref(), Some("Alice"));
@@ -548,6 +559,7 @@ fn usage_counts_what_the_server_keeps_and_explains_a_full_allowance() {
     bob.receive_from_mailbox(
         sent.share_id,
         directory.join("bob").to_string_lossy().into_owned(),
+        None,
     )
     .unwrap();
     assert_eq!(alice.fetch_usage().unwrap().mailbox_used_bytes, 0);
@@ -608,6 +620,7 @@ fn transfers_are_kept_in_each_devices_history() {
         .receive_from_mailbox(
             sent.share_id.clone(),
             directory.join("bob").to_string_lossy().into_owned(),
+            None,
         )
         .unwrap();
 
@@ -639,7 +652,7 @@ fn transfers_are_kept_in_each_devices_history() {
 
     // A failure is kept too, with why.
     assert!(
-        bob.receive_from_mailbox(vec![9; 16], directory.to_string_lossy().into_owned())
+        bob.receive_from_mailbox(vec![9; 16], directory.to_string_lossy().into_owned(), None)
             .is_err()
     );
     let failed = &bob.transfer_history(10).unwrap()[0];
@@ -977,7 +990,11 @@ fn an_account_contact_and_a_group_reach_every_device() {
         assert_eq!(inbox[0].sender_name.as_deref(), Some("Bob"));
         let output = directory.join(name);
         device
-            .receive_from_mailbox(sent.share_id.clone(), output.to_string_lossy().into_owned())
+            .receive_from_mailbox(
+                sent.share_id.clone(),
+                output.to_string_lossy().into_owned(),
+                None,
+            )
             .unwrap();
     }
 
@@ -1567,6 +1584,7 @@ fn a_background_send_survives_a_restart_and_reaches_the_contact() {
         .receive_from_mailbox(
             sent.share_id.clone(),
             received.to_string_lossy().into_owned(),
+            None,
         )
         .unwrap();
     assert_eq!(std::fs::read(&summary.path).unwrap(), bytes);
@@ -1993,4 +2011,85 @@ fn a_file_crosses_the_internet_to_an_own_device_and_a_contact() {
     let _ = std::fs::remove_dir_all(&inbox);
     let _ = std::fs::remove_dir_all(&bob_inbox);
     let _ = std::fs::remove_dir_all(&phone_inbox);
+}
+
+/// Records progress, and cancels its watch once `cancel_after` chunks are in.
+struct Recorder {
+    seen: Mutex<Vec<u32>>,
+    cancel_after: Option<u32>,
+    watch: OnceLock<Arc<TransferWatch>>,
+}
+
+impl TransferListener for Recorder {
+    fn progress(&self, progress: TransferProgress) {
+        self.seen.lock().unwrap().push(progress.chunks_done);
+        if self
+            .cancel_after
+            .is_some_and(|after| progress.chunks_done >= after)
+        {
+            self.watch.get().unwrap().cancel();
+        }
+    }
+}
+
+fn watched(cancel_after: Option<u32>) -> (Arc<Recorder>, Arc<TransferWatch>) {
+    let recorder = Arc::new(Recorder {
+        seen: Mutex::default(),
+        cancel_after,
+        watch: OnceLock::new(),
+    });
+    let watch = TransferWatch::new(Some(recorder.clone()));
+    recorder.watch.set(watch.clone()).ok().unwrap();
+    (recorder, watch)
+}
+
+#[test]
+fn a_cancelled_mailbox_download_resumes_where_it_stopped() {
+    let Some((_runtime, url)) = start_server() else {
+        return;
+    };
+    let alice = registered("alice-cancel", &url);
+    let bob = registered("bob-cancel", &url);
+    let bob_contact = add_as_contact(&alice, &bob, "Bob");
+    add_as_contact(&bob, &alice, "Alice");
+
+    let directory =
+        std::env::temp_dir().join(format!("sharely-ffi-mailbox-cancel-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).unwrap();
+    let source = directory.join("video.bin");
+    let bytes: Vec<u8> = (0..300_000u32).map(|i| (i * 13 % 251) as u8).collect();
+    std::fs::write(&source, &bytes).unwrap();
+    let sent = alice
+        .send_to_contact_via_mailbox(source.to_string_lossy().into_owned(), 65_536, bob_contact)
+        .unwrap();
+    assert_eq!(sent.chunk_count, 5);
+    let output = directory.join("bob").to_string_lossy().into_owned();
+
+    // Cancelled once two chunks are in.
+    let (first, watch) = watched(Some(2));
+    let error = bob
+        .receive_from_mailbox(sent.share_id.clone(), output.clone(), Some(watch))
+        .unwrap_err();
+    assert!(matches!(error, SharelyError::Cancelled(_)), "{error:?}");
+    assert_eq!(*first.seen.lock().unwrap(), vec![0, 1, 2]);
+    // Still in the inbox: it was not marked downloaded.
+    assert_eq!(bob.mailbox_inbox().unwrap().len(), 1);
+
+    // The next attempt starts from the two chunks already held.
+    let (second, watch) = watched(None);
+    let summary = bob
+        .receive_from_mailbox(sent.share_id, output, Some(watch))
+        .unwrap();
+    assert_eq!(*second.seen.lock().unwrap(), vec![2, 3, 4, 5]);
+    assert_eq!(std::fs::read(&summary.path).unwrap(), bytes);
+
+    // History shows the cancelled attempt, then the one that worked.
+    let history = bob.transfer_history(10).unwrap();
+    assert!(
+        history.iter().any(|entry| !entry.succeeded
+            && entry.error.as_deref() == Some("the transfer was cancelled")),
+        "{history:?}"
+    );
+    std::fs::remove_dir_all(directory).unwrap();
 }

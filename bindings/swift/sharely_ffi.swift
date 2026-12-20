@@ -1494,18 +1494,22 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      */
     func receiveClipboard(waitSeconds: UInt64) throws  -> ClipboardClip?
     
-    func receiveFile(outputDirectory: String, deviceId: Data) throws  -> ShareSummary
+    /**
+     * Receive one share from any device, trusting it on first use. `watch`
+     * reports progress and can cancel, as for the other receives.
+     */
+    func receiveFile(outputDirectory: String, deviceId: Data, watch: TransferWatch?) throws  -> ShareSummary
     
     /**
      * Receive one share, accepting it only from a device of a saved contact.
      */
-    func receiveFileFromContacts(outputDirectory: String, deviceId: Data) throws  -> ShareSummary
+    func receiveFileFromContacts(outputDirectory: String, deviceId: Data, watch: TransferWatch?) throws  -> ShareSummary
     
     /**
      * Receive one share, accepting it only from another device of this account
      * or a device of a saved contact.
      */
-    func receiveFileFromKnownDevices(outputDirectory: String, deviceId: Data) throws  -> ShareSummary
+    func receiveFileFromKnownDevices(outputDirectory: String, deviceId: Data, watch: TransferWatch?) throws  -> ShareSummary
     
     /**
      * Download a mailbox share into `output_directory` as `share-<share id hex>`,
@@ -1513,7 +1517,7 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * devices or a contact's are accepted. Calling it again after a failure
      * fetches only the chunks still missing.
      */
-    func receiveFromMailbox(shareId: Data, outputDirectory: String) throws  -> ShareSummary
+    func receiveFromMailbox(shareId: Data, outputDirectory: String, watch: TransferWatch?) throws  -> ShareSummary
     
     /**
      * Fetch the signals waiting for this device, oldest first, and remove them
@@ -2692,13 +2696,18 @@ open func receiveClipboard(waitSeconds: UInt64)throws  -> ClipboardClip?  {
 })
 }
     
-open func receiveFile(outputDirectory: String, deviceId: Data)throws  -> ShareSummary  {
+    /**
+     * Receive one share from any device, trusting it on first use. `watch`
+     * reports progress and can cancel, as for the other receives.
+     */
+open func receiveFile(outputDirectory: String, deviceId: Data, watch: TransferWatch? = nil)throws  -> ShareSummary  {
     return try  FfiConverterTypeShareSummary_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
     uniffi_sharely_ffi_fn_method_sharelyclient_receive_file(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(outputDirectory),
-        FfiConverterData.lower(deviceId),uniffiCallStatus
+        FfiConverterData.lower(deviceId),
+        FfiConverterOptionTypeTransferWatch.lower(watch),uniffiCallStatus
     )
 })
 }
@@ -2706,13 +2715,14 @@ open func receiveFile(outputDirectory: String, deviceId: Data)throws  -> ShareSu
     /**
      * Receive one share, accepting it only from a device of a saved contact.
      */
-open func receiveFileFromContacts(outputDirectory: String, deviceId: Data)throws  -> ShareSummary  {
+open func receiveFileFromContacts(outputDirectory: String, deviceId: Data, watch: TransferWatch? = nil)throws  -> ShareSummary  {
     return try  FfiConverterTypeShareSummary_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
     uniffi_sharely_ffi_fn_method_sharelyclient_receive_file_from_contacts(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(outputDirectory),
-        FfiConverterData.lower(deviceId),uniffiCallStatus
+        FfiConverterData.lower(deviceId),
+        FfiConverterOptionTypeTransferWatch.lower(watch),uniffiCallStatus
     )
 })
 }
@@ -2721,13 +2731,14 @@ open func receiveFileFromContacts(outputDirectory: String, deviceId: Data)throws
      * Receive one share, accepting it only from another device of this account
      * or a device of a saved contact.
      */
-open func receiveFileFromKnownDevices(outputDirectory: String, deviceId: Data)throws  -> ShareSummary  {
+open func receiveFileFromKnownDevices(outputDirectory: String, deviceId: Data, watch: TransferWatch? = nil)throws  -> ShareSummary  {
     return try  FfiConverterTypeShareSummary_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
     uniffi_sharely_ffi_fn_method_sharelyclient_receive_file_from_known_devices(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(outputDirectory),
-        FfiConverterData.lower(deviceId),uniffiCallStatus
+        FfiConverterData.lower(deviceId),
+        FfiConverterOptionTypeTransferWatch.lower(watch),uniffiCallStatus
     )
 })
 }
@@ -2738,13 +2749,14 @@ open func receiveFileFromKnownDevices(outputDirectory: String, deviceId: Data)th
      * devices or a contact's are accepted. Calling it again after a failure
      * fetches only the chunks still missing.
      */
-open func receiveFromMailbox(shareId: Data, outputDirectory: String)throws  -> ShareSummary  {
+open func receiveFromMailbox(shareId: Data, outputDirectory: String, watch: TransferWatch? = nil)throws  -> ShareSummary  {
     return try  FfiConverterTypeShareSummary_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
     uniffi_sharely_ffi_fn_method_sharelyclient_receive_from_mailbox(
             self.uniffiCloneHandle(),
         FfiConverterData.lower(shareId),
-        FfiConverterString.lower(outputDirectory),uniffiCallStatus
+        FfiConverterString.lower(outputDirectory),
+        FfiConverterOptionTypeTransferWatch.lower(watch),uniffiCallStatus
     )
 })
 }
@@ -3454,6 +3466,368 @@ public func FfiConverterTypeSharelyClient_lift(_ handle: UInt64) throws -> Share
 #endif
 @Sendable public func FfiConverterTypeSharelyClient_lower(_ value: SharelyClient) -> UInt64 {
     return FfiConverterTypeSharelyClient.lower(value)
+}
+
+
+
+
+
+
+/**
+ * Told how a receive is going. Implemented by the app.
+ */
+public protocol TransferListener: AnyObject, Sendable {
+    
+    /**
+     * Called on the thread running the receive: once the share is known, then
+     * after each chunk. Return quickly; this must not call back into the client.
+     */
+    func progress(progress: TransferProgress) 
+    
+}
+/**
+ * Told how a receive is going. Implemented by the app.
+ */
+open class TransferListenerImpl: TransferListener, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_sharely_ffi_fn_clone_transferlistener(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_sharely_ffi_fn_free_transferlistener(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Called on the thread running the receive: once the share is known, then
+     * after each chunk. Return quickly; this must not call back into the client.
+     */
+open func progress(progress: TransferProgress)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_transferlistener_progress(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeTransferProgress_lower(progress),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceTransferListener {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceTransferListener = UniffiVTableCallbackInterfaceTransferListener(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeTransferListener.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface TransferListener: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeTransferListener.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface TransferListener: handle missing in uniffiClone")
+            }
+        },
+        progress: { (
+            uniffiHandle: UInt64,
+            progress: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            nonisolated(unsafe) let progress = progress
+
+            let makeCall: @Sendable () throws -> () = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeTransferListener.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.progress(
+                     progress: try FfiConverterTypeTransferProgress_lift(progress)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceTransferListener> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceTransferListener>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitTransferListener() {
+    uniffi_sharely_ffi_fn_init_callback_vtable_transferlistener(UniffiCallbackInterfaceTransferListener.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTransferListener: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<TransferListener>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = TransferListener
+
+    public static func lift(_ handle: UInt64) throws -> TransferListener {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return TransferListenerImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: TransferListener) -> UInt64 {
+         if let rustImpl = value as? TransferListenerImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TransferListener {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: TransferListener, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTransferListener_lift(_ handle: UInt64) throws -> TransferListener {
+    return try FfiConverterTypeTransferListener.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeTransferListener_lower(_ value: TransferListener) -> UInt64 {
+    return FfiConverterTypeTransferListener.lower(value)
+}
+
+
+
+
+
+
+/**
+ * Progress and cancellation for one receive. Create one, pass it to the
+ * receive, and call `cancel` from any thread to stop it: a receive waiting for
+ * a sender, or in the middle of a share, ends with `SharelyError::Cancelled`.
+ * Use a new one for each receive; once cancelled it stays cancelled.
+ */
+public protocol TransferWatchProtocol: AnyObject, Sendable {
+    
+    func cancel() 
+    
+    func isCancelled()  -> Bool
+    
+}
+/**
+ * Progress and cancellation for one receive. Create one, pass it to the
+ * receive, and call `cancel` from any thread to stop it: a receive waiting for
+ * a sender, or in the middle of a share, ends with `SharelyError::Cancelled`.
+ * Use a new one for each receive; once cancelled it stays cancelled.
+ */
+open class TransferWatch: TransferWatchProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_sharely_ffi_fn_clone_transferwatch(self.handle, $0) }
+    }
+public convenience init(listener: TransferListener? = nil) {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_constructor_transferwatch_new(
+        FfiConverterOptionTypeTransferListener.lower(listener),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_sharely_ffi_fn_free_transferwatch(handle, $0) }
+    }
+
+    
+
+    
+open func cancel()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_transferwatch_cancel(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func isCancelled() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_transferwatch_is_cancelled(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTransferWatch: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = TransferWatch
+
+    public static func lift(_ handle: UInt64) throws -> TransferWatch {
+        return TransferWatch(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: TransferWatch) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TransferWatch {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: TransferWatch, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTransferWatch_lift(_ handle: UInt64) throws -> TransferWatch {
+    return try FfiConverterTypeTransferWatch.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeTransferWatch_lower(_ value: TransferWatch) -> UInt64 {
+    return FfiConverterTypeTransferWatch.lower(value)
 }
 
 
@@ -5705,6 +6079,89 @@ public func FfiConverterTypeSyncOpUpload_lift(_ buf: RustBuffer) throws -> SyncO
 }
 
 
+/**
+ * How far a receive has come. Byte counts are estimates from the chunk size:
+ * only the last chunk may be smaller, so `bytes_done` and `total_bytes` can be
+ * up to one chunk high.
+ */
+public struct TransferProgress: Equatable, Hashable {
+    /**
+     * Chunks held, including any kept from an earlier attempt or another route.
+     */
+    public var chunksDone: UInt32
+    public var chunkCount: UInt32
+    public var bytesDone: UInt64
+    public var totalBytes: UInt64
+    /**
+     * From 0 to 1; 1 for an empty file.
+     */
+    public var fraction: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Chunks held, including any kept from an earlier attempt or another route.
+         */chunksDone: UInt32, chunkCount: UInt32, bytesDone: UInt64, totalBytes: UInt64, 
+        /**
+         * From 0 to 1; 1 for an empty file.
+         */fraction: Double) {
+        self.chunksDone = chunksDone
+        self.chunkCount = chunkCount
+        self.bytesDone = bytesDone
+        self.totalBytes = totalBytes
+        self.fraction = fraction
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension TransferProgress: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTransferProgress: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TransferProgress {
+        return
+            try TransferProgress(
+                chunksDone: FfiConverterUInt32.read(from: &buf), 
+                chunkCount: FfiConverterUInt32.read(from: &buf), 
+                bytesDone: FfiConverterUInt64.read(from: &buf), 
+                totalBytes: FfiConverterUInt64.read(from: &buf), 
+                fraction: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TransferProgress, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.chunksDone, into: &buf)
+        FfiConverterUInt32.write(value.chunkCount, into: &buf)
+        FfiConverterUInt64.write(value.bytesDone, into: &buf)
+        FfiConverterUInt64.write(value.totalBytes, into: &buf)
+        FfiConverterDouble.write(value.fraction, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTransferProgress_lift(_ buf: RustBuffer) throws -> TransferProgress {
+    return try FfiConverterTypeTransferProgress.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeTransferProgress_lower(_ value: TransferProgress) -> RustBuffer {
+    return FfiConverterTypeTransferProgress.lower(value)
+}
+
+
 public struct TransferRecord: Equatable, Hashable {
     public var id: Int64
     public var direction: TransferDirection
@@ -6329,6 +6786,12 @@ enum SharelyError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
      */
     case LimitReached(String
     )
+    /**
+     * The transfer was stopped with `TransferWatch::cancel`. The chunks already
+     * received are kept, so receiving the same share again picks up from there.
+     */
+    case Cancelled(String
+    )
 
     
 
@@ -6370,6 +6833,9 @@ public struct FfiConverterTypeSharelyError: FfiConverterRustBuffer {
         case 4: return .LimitReached(
             try FfiConverterString.read(from: &buf)
             )
+        case 5: return .Cancelled(
+            try FfiConverterString.read(from: &buf)
+            )
 
          default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -6399,6 +6865,11 @@ public struct FfiConverterTypeSharelyError: FfiConverterRustBuffer {
         
         case let .LimitReached(v1):
             writeInt(&buf, Int32(4))
+            FfiConverterString.write(v1, into: &buf)
+            
+        
+        case let .Cancelled(v1):
+            writeInt(&buf, Int32(5))
             FfiConverterString.write(v1, into: &buf)
             
         }
@@ -6748,6 +7219,54 @@ fileprivate struct FfiConverterOptionData: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterData.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeTransferListener: FfiConverterRustBuffer {
+    typealias SwiftType = TransferListener?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeTransferListener.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeTransferListener.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeTransferWatch: FfiConverterRustBuffer {
+    typealias SwiftType = TransferWatch?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeTransferWatch.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeTransferWatch.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -7565,16 +8084,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_clipboard() != 24798) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file() != 41032) {
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file() != 31090) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_from_contacts() != 27309) {
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_from_contacts() != 60676) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_from_known_devices() != 57104) {
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_from_known_devices() != 56377) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_from_mailbox() != 16575) {
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_from_mailbox() != 30949) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_signals() != 8122) {
@@ -7712,15 +8231,28 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_usage() != 8519) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_transferlistener_progress() != 17465) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_transferwatch_cancel() != 64280) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_transferwatch_is_cancelled() != 61295) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_constructor_sharelyclient_new() != 43306) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_constructor_sharelyclient_with_keystore() != 58478) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_constructor_transferwatch_new() != 6560) {
+        return InitializationResult.apiChecksumMismatch
+    }
 
     uniffiCallbackInitBackgroundUploader()
     uniffiCallbackInitKeyStore()
+    uniffiCallbackInitTransferListener()
     return InitializationResult.ok
 }()
 

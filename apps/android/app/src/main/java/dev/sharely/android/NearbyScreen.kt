@@ -54,6 +54,8 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
     var peers by remember { mutableStateOf<List<PeerInfo>>(emptyList()) }
     var selectedPeer by remember { mutableStateOf<String?>(null) }
     var received by remember { mutableStateOf<ReceivedFile?>(null) }
+    /** A receive is running in TransferService. */
+    var receiving by remember { mutableStateOf(false) }
     var hasAccount by remember { mutableStateOf(false) }
     var contacts by remember { mutableStateOf<List<ContactInfo>>(emptyList()) }
     var target by remember { mutableStateOf<Target?>(null) }
@@ -94,6 +96,7 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
         }
     }
     fun startNearbyReceive() {
+        receiving = true
         state.busy = true
         state.show("Waiting for a sender on the local network…")
         TransferService.start(context, TransferService.OP_NEARBY, knownOnly)
@@ -117,9 +120,11 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
             override fun onReceive(context: Context, intent: Intent) {
                 if (intent.action != TransferService.ACTION_RESULT) return
                 state.busy = false
+                receiving = false
                 val error = intent.getStringExtra(TransferService.EXTRA_ERROR)
                 if (error != null) {
-                    state.show(error, error = true)
+                    // A cancel the user asked for is not a failure.
+                    state.show(error, error = !intent.getBooleanExtra(TransferService.EXTRA_CANCELLED, false))
                     return
                 }
                 val path = intent.getStringExtra(TransferService.EXTRA_FILE) ?: return
@@ -261,6 +266,7 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
             }
         }
         StatusLine(state)
+        ReceiveProgress(state, receiving)
     }
 }
 

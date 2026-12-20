@@ -45,14 +45,18 @@ fun InboxScreen(sharely: Sharely) {
     var backgroundSends by remember { mutableStateOf<List<BackgroundSendInfo>>(emptyList()) }
     var canceling by remember { mutableStateOf<BackgroundSendInfo?>(null) }
     var received by remember { mutableStateOf<ReceivedFile?>(null) }
+    /** A receive is running in TransferService. */
+    var receiving by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 if (intent.action != TransferService.ACTION_RESULT) return
                 state.busy = false
+                receiving = false
                 val error = intent.getStringExtra(TransferService.EXTRA_ERROR)
                 if (error != null) {
-                    state.show(error, error = true)
+                    // A cancel the user asked for is not a failure.
+                    state.show(error, error = !intent.getBooleanExtra(TransferService.EXTRA_CANCELLED, false))
                     return
                 }
                 intent.getStringExtra(TransferService.EXTRA_FILE)?.let {
@@ -84,6 +88,7 @@ fun InboxScreen(sharely: Sharely) {
     }
     var pendingShareId by remember { mutableStateOf<ByteArray?>(null) }
     fun startMailboxReceive(shareId: ByteArray) {
+        receiving = true
         pendingShareId = null
         state.busy = true
         state.show("Downloading and decrypting…")
@@ -238,6 +243,7 @@ fun InboxScreen(sharely: Sharely) {
             Text(formatBytes(file.file.length().toULong()), style = MaterialTheme.typography.bodySmall)
         }
         StatusLine(state)
+        ReceiveProgress(state, receiving)
     }
 
     canceling?.let { send ->

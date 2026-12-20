@@ -264,6 +264,13 @@ typedef void (*UniffiCallbackInterfaceKeyStoreMethod1)(uint64_t, RustBuffer, Rus
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_TRANSFER_LISTENER_METHOD0
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_TRANSFER_LISTENER_METHOD0
+typedef void (*UniffiCallbackInterfaceTransferListenerMethod0)(uint64_t, RustBuffer, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
 #ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_BACKGROUND_UPLOADER
 #define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_BACKGROUND_UPLOADER
 typedef struct UniffiVTableCallbackInterfaceBackgroundUploader {
@@ -281,6 +288,15 @@ typedef struct UniffiVTableCallbackInterfaceKeyStore {
     UniffiCallbackInterfaceKeyStoreMethod0 _Nonnull seal;
     UniffiCallbackInterfaceKeyStoreMethod1 _Nonnull unseal;
 } UniffiVTableCallbackInterfaceKeyStore;
+
+#endif
+#ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_TRANSFER_LISTENER
+#define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_TRANSFER_LISTENER
+typedef struct UniffiVTableCallbackInterfaceTransferListener {
+    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
+    UniffiCallbackInterfaceClone _Nonnull uniffiClone;
+    UniffiCallbackInterfaceTransferListenerMethod0 _Nonnull progress;
+} UniffiVTableCallbackInterfaceTransferListener;
 
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_CLONE_BACKGROUNDUPLOADER
@@ -645,22 +661,22 @@ RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_receive_clipboard(uint64_t
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_RECEIVE_FILE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_RECEIVE_FILE
-RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_receive_file(uint64_t ptr, RustBuffer output_directory, RustBuffer device_id, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_receive_file(uint64_t ptr, RustBuffer output_directory, RustBuffer device_id, RustBuffer watch, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_RECEIVE_FILE_FROM_CONTACTS
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_RECEIVE_FILE_FROM_CONTACTS
-RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_receive_file_from_contacts(uint64_t ptr, RustBuffer output_directory, RustBuffer device_id, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_receive_file_from_contacts(uint64_t ptr, RustBuffer output_directory, RustBuffer device_id, RustBuffer watch, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_RECEIVE_FILE_FROM_KNOWN_DEVICES
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_RECEIVE_FILE_FROM_KNOWN_DEVICES
-RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_receive_file_from_known_devices(uint64_t ptr, RustBuffer output_directory, RustBuffer device_id, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_receive_file_from_known_devices(uint64_t ptr, RustBuffer output_directory, RustBuffer device_id, RustBuffer watch, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_RECEIVE_FROM_MAILBOX
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_RECEIVE_FROM_MAILBOX
-RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_receive_from_mailbox(uint64_t ptr, RustBuffer share_id, RustBuffer output_directory, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_receive_from_mailbox(uint64_t ptr, RustBuffer share_id, RustBuffer output_directory, RustBuffer watch, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_RECEIVE_SIGNALS
@@ -886,6 +902,51 @@ void uniffi_sharely_ffi_fn_method_sharelyclient_set_internet_mode(uint64_t ptr, 
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_FETCH_USAGE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_FETCH_USAGE
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_fetch_usage(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_CLONE_TRANSFERLISTENER
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_CLONE_TRANSFERLISTENER
+uint64_t uniffi_sharely_ffi_fn_clone_transferlistener(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_FREE_TRANSFERLISTENER
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_FREE_TRANSFERLISTENER
+void uniffi_sharely_ffi_fn_free_transferlistener(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_INIT_CALLBACK_VTABLE_TRANSFERLISTENER
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_INIT_CALLBACK_VTABLE_TRANSFERLISTENER
+void uniffi_sharely_ffi_fn_init_callback_vtable_transferlistener(const UniffiVTableCallbackInterfaceTransferListener* _Nonnull vtable
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_TRANSFERLISTENER_PROGRESS
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_TRANSFERLISTENER_PROGRESS
+void uniffi_sharely_ffi_fn_method_transferlistener_progress(uint64_t ptr, RustBuffer progress, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_CLONE_TRANSFERWATCH
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_CLONE_TRANSFERWATCH
+uint64_t uniffi_sharely_ffi_fn_clone_transferwatch(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_FREE_TRANSFERWATCH
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_FREE_TRANSFERWATCH
+void uniffi_sharely_ffi_fn_free_transferwatch(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_CONSTRUCTOR_TRANSFERWATCH_NEW
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_CONSTRUCTOR_TRANSFERWATCH_NEW
+uint64_t uniffi_sharely_ffi_fn_constructor_transferwatch_new(RustBuffer listener, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_TRANSFERWATCH_CANCEL
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_TRANSFERWATCH_CANCEL
+void uniffi_sharely_ffi_fn_method_transferwatch_cancel(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_TRANSFERWATCH_IS_CANCELLED
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_TRANSFERWATCH_IS_CANCELLED
+int8_t uniffi_sharely_ffi_fn_method_transferwatch_is_cancelled(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_FUNC_QR_CODE
@@ -1825,6 +1886,24 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_usage(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_TRANSFERLISTENER_PROGRESS
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_TRANSFERLISTENER_PROGRESS
+uint16_t uniffi_sharely_ffi_checksum_method_transferlistener_progress(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_TRANSFERWATCH_CANCEL
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_TRANSFERWATCH_CANCEL
+uint16_t uniffi_sharely_ffi_checksum_method_transferwatch_cancel(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_TRANSFERWATCH_IS_CANCELLED
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_TRANSFERWATCH_IS_CANCELLED
+uint16_t uniffi_sharely_ffi_checksum_method_transferwatch_is_cancelled(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_CONSTRUCTOR_SHARELYCLIENT_NEW
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_CONSTRUCTOR_SHARELYCLIENT_NEW
 uint16_t uniffi_sharely_ffi_checksum_constructor_sharelyclient_new(void
@@ -1834,6 +1913,12 @@ uint16_t uniffi_sharely_ffi_checksum_constructor_sharelyclient_new(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_CONSTRUCTOR_SHARELYCLIENT_WITH_KEYSTORE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_CONSTRUCTOR_SHARELYCLIENT_WITH_KEYSTORE
 uint16_t uniffi_sharely_ffi_checksum_constructor_sharelyclient_with_keystore(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_CONSTRUCTOR_TRANSFERWATCH_NEW
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_CONSTRUCTOR_TRANSFERWATCH_NEW
+uint16_t uniffi_sharely_ffi_checksum_constructor_transferwatch_new(void
     
 );
 #endif

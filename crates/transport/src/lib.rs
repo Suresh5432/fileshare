@@ -270,6 +270,32 @@ impl TcpServer {
         Ok(TcpConnection { stream })
     }
 
+    /// Wait for a connection, giving up with `None` once `stop` returns true.
+    /// `stop` is checked about every 100 ms.
+    pub fn accept_until(&self, stop: impl Fn() -> bool) -> Result<Option<TcpConnection>> {
+        self.listener.set_nonblocking(true)?;
+        let accepted = loop {
+            match self.listener.accept() {
+                Ok((stream, _)) => break Ok(Some(stream)),
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    if stop() {
+                        break Ok(None);
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+                Err(error) => break Err(error),
+            }
+        };
+        self.listener.set_nonblocking(false)?;
+        let Some(stream) = accepted? else {
+            return Ok(None);
+        };
+        // Some platforms hand a non-blocking listener's sockets out non-blocking.
+        stream.set_nonblocking(false)?;
+        stream.set_nodelay(true)?;
+        Ok(Some(TcpConnection { stream }))
+    }
+
     pub fn local_addr(&self) -> Result<std::net::SocketAddr> {
         Ok(self.listener.local_addr()?)
     }
@@ -294,6 +320,15 @@ impl TcpConnection {
 
     pub fn peer_addr(&self) -> Result<SocketAddr> {
         Ok(self.stream.peer_addr()?)
+    }
+
+    /// Something that closes this connection from another thread, so a read or
+    /// write blocked on it returns at once with an error.
+    pub fn closer(&self) -> Result<impl FnOnce() + Send + 'static> {
+        let stream = self.stream.try_clone()?;
+        Ok(move || {
+            let _ = stream.shutdown(std::net::Shutdown::Both);
+        })
     }
 }
 
@@ -510,6 +545,51 @@ fn discover_lan_peers_at(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn accept_until_gives_up_and_still_accepts_later() {
+        let server = TcpTransport::listen("127.0.0.1:0").unwrap();
+        let started = std::time::Instant::now();
+        assert!(server.accept_until(|| true).unwrap().is_none());
+        assert!(started.elapsed() < std::time::Duration::from_secs(2));
+
+        let address = server.local_addr().unwrap();
+        let client = std::thread::spawn(move || {
+            let mut connection = TcpConnection::connect(address).unwrap();
+            connection
+                .send(&WireMessage::Hello {
+                    version: 1,
+                    device_id: [3u8; 16],
+                    capabilities: 7,
+                })
+                .unwrap();
+        });
+        let mut connection = server.accept_until(|| false).unwrap().unwrap();
+        assert!(matches!(
+            connection.receive().unwrap(),
+            Some(WireMessage::Hello { version: 1, .. })
+        ));
+        client.join().unwrap();
+    }
+
+    #[test]
+    fn a_closer_wakes_a_blocked_read() {
+        let server = TcpTransport::listen("127.0.0.1:0").unwrap();
+        let address = server.local_addr().unwrap();
+        // The client connects and then sends nothing.
+        let client = TcpConnection::connect(address).unwrap();
+        let mut connection = server.accept().unwrap();
+        let close = connection.closer().unwrap();
+        let closing = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            close();
+        });
+        let started = std::time::Instant::now();
+        assert!(!matches!(connection.receive(), Ok(Some(_))));
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+        closing.join().unwrap();
+        drop(client);
+    }
 
     #[test]
     fn noise_transport_mutually_authenticates_and_round_trips() {
