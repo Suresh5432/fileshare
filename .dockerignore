@@ -2,4 +2,10 @@ target
 .git
 .idea
 bindings
-apps
+apps/android
+apps/apple
+apps/linux
+apps/windows
+apps/web-link/README.md
+apps/web-link/test
+apps/web-link/dist
