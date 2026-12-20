@@ -182,7 +182,11 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
                 Text(if (selectedPeer == peer.address) "Selected: $label" else label)
             }
         }
-        WideButton("Send", enabled = picked != null && selectedPeer != null && target != null && !state.busy) {
+        WideButton(
+            "Send",
+            enabled = picked != null && selectedPeer != null && target != null && !state.busy,
+            state = state,
+        ) {
             val uri = picked ?: return@WideButton
             val address = selectedPeer ?: return@WideButton
             val to = target ?: return@WideButton

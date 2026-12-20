@@ -5,12 +5,18 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
@@ -18,6 +24,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
 
 class MainActivity : ComponentActivity() {
     private var sharedFile by mutableStateOf<Uri?>(null)
@@ -53,7 +61,21 @@ class MainActivity : ComponentActivity() {
                         return@Surface
                     }
                     Column {
-                        ScrollableTabRow(selectedTabIndex = selectedTab) {
+                        // The selected tab sits in a pill that glides to the next one.
+                        ScrollableTabRow(
+                            selectedTabIndex = selectedTab,
+                            indicator = { positions ->
+                                Box(
+                                    Modifier
+                                        .tabIndicatorOffset(positions[selectedTab])
+                                        .fillMaxHeight()
+                                        .padding(horizontal = 4.dp, vertical = 6.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                                )
+                            },
+                            divider = {},
+                        ) {
                             TABS.forEachIndexed { index, title ->
                                 Tab(selected = selectedTab == index, onClick = { selectedTab = index }, text = { Text(title) })
                             }

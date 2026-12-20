@@ -162,7 +162,7 @@ fun InboxScreen(sharely: Sharely) {
     ScreenColumn {
         SectionTitle("Send")
         WideButton("Choose file", enabled = !state.busy) { picker.launch(arrayOf("*/*")) }
-        WideButton("Send to my other devices", enabled = !state.busy && picked != null) {
+        WideButton("Send to my other devices", enabled = !state.busy && picked != null, state = state) {
             sendInBackground("your devices") { path, staging ->
                 sharely.client.sendToOwnDevicesInBackground(path, CHUNK_SIZE, staging)
             }
