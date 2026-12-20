@@ -57,7 +57,7 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
     var hasAccount by remember { mutableStateOf(false) }
     var contacts by remember { mutableStateOf<List<ContactInfo>>(emptyList()) }
     var target by remember { mutableStateOf<Target?>(null) }
-    var knownOnly by remember { mutableStateOf(true) }
+    var knownOnly by remember { mutableStateOf(sharely.receiveKnownDevicesOnly) }
     /** A device met in an unchecked transfer, which can be saved as a contact. */
     var unknownPeer by remember { mutableStateOf<ShareSummary?>(null) }
     var peerName by remember { mutableStateOf("") }
@@ -208,7 +208,10 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
 
         SectionTitle("Receive")
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Switch(checked = knownOnly, onCheckedChange = { knownOnly = it })
+            Switch(checked = knownOnly, onCheckedChange = {
+                knownOnly = it
+                sharely.receiveKnownDevicesOnly = it
+            })
             Text("  Only from my devices and contacts")
         }
         if (!knownOnly) {
