@@ -64,6 +64,19 @@ class Sharely private constructor(private val context: Context) {
         get() = preferences.getBoolean("receive_known_devices_only", true)
         set(value) = preferences.edit().putBoolean("receive_known_devices_only", value).apply()
 
+    var backgroundDocumentSyncEnabled: Boolean
+        get() = preferences.getBoolean("background_document_sync", false)
+        set(value) = preferences.edit().putBoolean("background_document_sync", value).apply()
+
+    fun directorySyncTree(docId: ByteArray): Uri? =
+        preferences.getString("directory_sync_${docId.toHex()}", null)?.let(Uri::parse)
+
+    fun setDirectorySyncTree(docId: ByteArray, tree: Uri?) {
+        val key = "directory_sync_${docId.toHex()}"
+        if (tree == null) preferences.edit().remove(key).apply()
+        else preferences.edit().putString(key, tree.toString()).apply()
+    }
+
     /** Check and save the server address. Plain http works only for localhost. */
     fun connect(url: String) {
         client.connectServer(url.trim())

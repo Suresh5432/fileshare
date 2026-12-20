@@ -11,13 +11,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.compose.viewModel
 import uniffi.sharely_ffi.TransferDirection
 import uniffi.sharely_ffi.TransferRecord
 import uniffi.sharely_ffi.TransferRoute
@@ -27,39 +26,31 @@ import java.io.File
 @Composable
 fun HistoryScreen(sharely: Sharely) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val state = rememberActionState()
-    var transfers by remember { mutableStateOf<List<TransferRecord>>(emptyList()) }
+    val historyViewModel: HistoryViewModel = viewModel(
+        factory = HistoryViewModel.factory(context, sharely),
+    )
+    val state = historyViewModel.state
     var clearing by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf<ReceivedFile?>(null) }
     val saver = rememberLauncherForActivityResult(SaveReceivedFile()) { uri ->
         val file = saving?.file ?: return@rememberLauncherForActivityResult
         if (uri != null) {
-            scope.perform(state, "Saving…") {
-                io { context.copyToUri(file, uri) }
-                "Saved."
-            }
+            historyViewModel.saveReceived(file, uri)
         }
     }
 
-    fun reload() {
-        scope.perform(state, "Loading…") {
-            transfers = io { sharely.client.transferHistory(HISTORY_LIMIT) }
-            null
-        }
-    }
-    LaunchedEffect(Unit) { reload() }
+    LaunchedEffect(historyViewModel) { historyViewModel.refresh() }
 
     ScreenColumn {
         SectionTitle("History")
         Text("What this device sent and received. Kept only on this device.", style = MaterialTheme.typography.bodySmall)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(enabled = !state.busy, onClick = { reload() }) { Text("Refresh") }
-            TextButton(enabled = !state.busy && transfers.isNotEmpty(), onClick = { clearing = true }) { Text("Clear") }
+            OutlinedButton(enabled = !state.busy, onClick = historyViewModel::refresh) { Text("Refresh") }
+            TextButton(enabled = !state.busy && state.transfers.isNotEmpty(), onClick = { clearing = true }) { Text("Clear") }
         }
-        if (transfers.isEmpty()) Text("Nothing sent or received yet.", style = MaterialTheme.typography.bodySmall)
-        transfers.forEach { transfer ->
-            key(transfer.id) {
+        if (state.transfers.isEmpty()) Text("Nothing sent or received yet.", style = MaterialTheme.typography.bodySmall)
+        state.transfers.forEach { transfer ->
+            androidx.compose.runtime.key(transfer.id) {
                 InfoCard {
                     Text(
                         "${if (transfer.direction == TransferDirection.SENT) "↑" else "↓"} " +
@@ -85,18 +76,19 @@ fun HistoryScreen(sharely: Sharely) {
                                 saver.launch(received)
                             }) { Text("Save…") }
                         }
-                        TextButton(enabled = !state.busy, onClick = {
-                            scope.perform(state, "Forgetting…") {
-                                io { sharely.client.deleteTransfer(transfer.id) }
-                                transfers = transfers.filterNot { it.id == transfer.id }
-                                null
-                            }
-                        }) { Text("Forget") }
+                        TextButton(enabled = !state.busy, onClick = { historyViewModel.forget(transfer) }) {
+                            Text("Forget")
+                        }
                     }
                 }
             }
         }
-        StatusLine(state)
+        state.message?.let { message ->
+            Text(
+                message,
+                color = if (state.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 
     if (clearing) {
@@ -105,20 +97,14 @@ fun HistoryScreen(sharely: Sharely) {
             text = "Files you received stay where they are.",
             confirm = "Clear",
             onConfirm = {
-                scope.perform(state, "Clearing…") {
-                    io { sharely.client.clearTransferHistory() }
-                    transfers = emptyList()
-                    "History cleared."
-                }
+                clearing = false
+                historyViewModel.clear()
             },
             onDismiss = { clearing = false },
         )
     }
 }
 
-private val HISTORY_LIMIT = 200u
-
-/** "Sent to Bob · mailbox · 1.2 MB · 5 minutes ago". */
 private fun describe(transfer: TransferRecord): String {
     val who = transfer.peerName ?: when (transfer.route) {
         TransferRoute.LINK -> "a link"

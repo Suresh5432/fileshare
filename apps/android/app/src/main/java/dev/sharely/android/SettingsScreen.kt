@@ -20,11 +20,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.viewmodel.compose.viewModel
 
 @Composable
 fun SettingsScreen(sharely: Sharely) {
     val context = LocalContext.current
-    var knownOnly by remember { mutableStateOf(sharely.receiveKnownDevicesOnly) }
+    val settingsViewModel: SettingsViewModel = viewModel(
+        factory = SettingsViewModel.factory(context, sharely),
+    )
+    val state = settingsViewModel.state
     var notificationsGranted by remember {
         mutableStateOf(
             Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(
@@ -42,9 +46,8 @@ fun SettingsScreen(sharely: Sharely) {
         InfoCard {
             Text("Nearby receiving", style = MaterialTheme.typography.titleSmall)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(checked = knownOnly, onCheckedChange = {
-                    knownOnly = it
-                    sharely.receiveKnownDevicesOnly = it
+                Switch(checked = state.knownDevicesOnly, onCheckedChange = {
+                    settingsViewModel.setKnownDevicesOnly(it)
                 })
                 Text("  Accept only from my devices and contacts")
             }
@@ -68,8 +71,19 @@ fun SettingsScreen(sharely: Sharely) {
         }
         InfoCard {
             Text("Server", style = MaterialTheme.typography.titleSmall)
-            Text(sharely.serverUrl ?: "Not configured")
+            Text(state.serverUrl ?: "Not configured")
             Text("Change the server address from Account settings.", style = MaterialTheme.typography.bodySmall)
+        }
+        InfoCard {
+            Text("Background notes and folders", style = MaterialTheme.typography.titleSmall)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(checked = state.backgroundDocumentSync, onCheckedChange = settingsViewModel::setBackgroundDocumentSync)
+                Text("  Sync when the app is closed")
+            }
+            Text(
+                "Android checks for document changes periodically when a network is available. Clipboard updates still require Sharely to be open.",
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
         Text("Sharely keeps received files private until you save a copy.")
     }

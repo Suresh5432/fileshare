@@ -1,0 +1,60 @@
+package dev.sharely.android
+
+import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+data class SettingsUiState(
+    val knownDevicesOnly: Boolean,
+    val backgroundDocumentSync: Boolean,
+    val serverUrl: String?,
+)
+
+/** Owns settings persistence and background work scheduling for the Settings screen. */
+class SettingsRepository(context: Context, private val sharely: Sharely) {
+    private val appContext = context.applicationContext
+
+    fun load(): SettingsUiState = SettingsUiState(
+        knownDevicesOnly = sharely.receiveKnownDevicesOnly,
+        backgroundDocumentSync = sharely.backgroundDocumentSyncEnabled,
+        serverUrl = sharely.serverUrl,
+    )
+
+    fun setKnownDevicesOnly(enabled: Boolean) {
+        sharely.receiveKnownDevicesOnly = enabled
+    }
+
+    fun setBackgroundDocumentSync(enabled: Boolean) {
+        sharely.backgroundDocumentSyncEnabled = enabled
+        if (enabled) DocumentSyncWorker.enable(appContext) else DocumentSyncWorker.disable(appContext)
+    }
+}
+
+class SettingsViewModel(private val repository: SettingsRepository) : ViewModel() {
+    var state by mutableStateOf(repository.load())
+        private set
+
+    fun setKnownDevicesOnly(enabled: Boolean) {
+        repository.setKnownDevicesOnly(enabled)
+        state = state.copy(knownDevicesOnly = enabled)
+    }
+
+    fun setBackgroundDocumentSync(enabled: Boolean) {
+        repository.setBackgroundDocumentSync(enabled)
+        state = state.copy(backgroundDocumentSync = enabled)
+    }
+
+    companion object {
+        fun factory(context: Context, sharely: Sharely): ViewModelProvider.Factory =
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                    require(modelClass.isAssignableFrom(SettingsViewModel::class.java))
+                    return SettingsViewModel(SettingsRepository(context, sharely)) as T
+                }
+            }
+    }
+}

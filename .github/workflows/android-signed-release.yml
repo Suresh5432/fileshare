@@ -18,7 +18,7 @@ jobs:
       - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android,x86_64-linux-android
+          targets: armv7-linux-androideabi,aarch64-linux-android,x86_64-linux-android
       - run: cargo install cargo-ndk --locked
       - run: scripts/build-android-native.sh
       - run: |
@@ -34,9 +34,7 @@ jobs:
           SHARELY_UPLOAD_STORE_PASSWORD: ${{ secrets.SHARELY_UPLOAD_STORE_PASSWORD }}
           SHARELY_UPLOAD_KEY_PASSWORD: ${{ secrets.SHARELY_UPLOAD_KEY_PASSWORD }}
       - uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: "8.9"
-      - run: gradle assembleRelease
+      - run: ./gradlew bundleRelease assembleRelease
         working-directory: apps/android
         env:
           SHARELY_UPLOAD_KEYSTORE: ${{ runner.temp }}/sharely-upload.jks
@@ -44,8 +42,10 @@ jobs:
           SHARELY_UPLOAD_STORE_PASSWORD: ${{ secrets.SHARELY_UPLOAD_STORE_PASSWORD }}
           SHARELY_UPLOAD_KEY_PASSWORD: ${{ secrets.SHARELY_UPLOAD_KEY_PASSWORD }}
       - run: scripts/verify-android-release.sh apps/android/app/build/outputs/apk/release/app-release.apk
+      - run: scripts/verify-android-bundle.sh apps/android/app/build/outputs/bundle/release/app-release.aab
       - run: |
           sha256sum apps/android/app/build/outputs/apk/release/app-release.apk > app-release.apk.sha256
+          sha256sum apps/android/app/build/outputs/bundle/release/app-release.aab > app-release.aab.sha256
           git rev-parse HEAD > app-release.commit
       - uses: actions/upload-artifact@v7
         with:
@@ -55,4 +55,6 @@ jobs:
           path: |
             apps/android/app/build/outputs/apk/release/app-release.apk
             app-release.apk.sha256
+            apps/android/app/build/outputs/bundle/release/app-release.aab
+            app-release.aab.sha256
             app-release.commit
