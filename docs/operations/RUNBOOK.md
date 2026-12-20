@@ -109,6 +109,48 @@ start, and devices find new items by polling.
   (`chunk object deletion pass` in the logs); keys that keep failing stay queued
   with `last_error` and back off to hourly retries.
 
+## Account deletion requests
+
+People who still have the app delete their account in it (Account → Delete account),
+signed by their device, with no operator involved. People who no longer have the app
+use the page at `https://<server>/account/delete`, the deletion URL given to Google
+Play. A request there deletes nothing: it records a contact address and whatever the
+person could tell us, and logs `an account deletion request was received` with its
+reference (`DR-XXXX-XXXX-XXXX`).
+
+Handle open requests at least weekly (Google Play expects deletion within a
+reasonable time; aim for under 30 days):
+
+```sh
+sharely-server deletion-requests
+```
+
+1. Verify that the person owns the account before deleting anything. Suitable
+   evidence: the user id or a device fingerprint from the Account tab together with a
+   store receipt, or a reply from the same address the store purchase was made with.
+   An email address alone is not enough; the server does not store one per account.
+2. Delete the account and close the request in one step (the same deletion as in the
+   app, in one transaction):
+
+   ```sh
+   sharely-server delete-account <user_id> <reference>
+   ```
+
+   If the account no longer exists the request is closed with `no account`.
+3. If ownership cannot be verified, close the request without deleting:
+
+   ```sh
+   sharely-server close-deletion-request <reference> could not be verified
+   ```
+
+4. Answer the person at their contact address, quoting the reference. Remind them that
+   a store subscription must be cancelled in the store.
+
+The commands need `DATABASE_URL`, and run the migrations first like the server does.
+Closed requests, with their contact addresses, are deleted 30 days after closing by the
+retention worker. The form is rate-limited like sign-in, and refuses new requests while
+10,000 are open.
+
 ## Incident response
 
 1. declare incident severity;

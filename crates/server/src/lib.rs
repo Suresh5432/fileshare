@@ -10,6 +10,7 @@ use axum::{
 pub mod accounts;
 pub mod blobs;
 pub mod clipboard;
+pub mod deletion;
 pub mod documents;
 pub mod files;
 pub mod links;
@@ -264,6 +265,8 @@ pub fn router(state: AppState) -> Router {
             "/v1/public/links/{link_id}/chunks/{chunk_index}",
             get(links::public_chunk),
         )
+        .route("/account/delete", get(deletion::page))
+        .route("/v1/deletion-requests", post(deletion::create))
         .route("/l/{link_id}", get(links::page))
         .route("/l/assets/{file}", get(links::asset))
         .route(

@@ -340,7 +340,9 @@ fn client_key(address: IpAddr) -> IpAddr {
 fn class_of(request: &Request<Body>) -> Class {
     let path = request.uri().path();
     let sign_in = (path == "/v1/accounts" && request.method() == axum::http::Method::POST)
-        || path.starts_with("/v1/auth/");
+        || path.starts_with("/v1/auth/")
+        // Unauthenticated and stored for a person to read: as strict as sign-in.
+        || path == "/v1/deletion-requests";
     if sign_in {
         Class::SignIn
     } else {
@@ -415,6 +417,20 @@ mod tests {
         let later = start + Duration::from_secs(1);
         assert!(limiter.take(alice, Class::SignIn, later).is_ok());
         assert!(limiter.take(alice, Class::SignIn, later).is_err());
+    }
+
+    #[test]
+    fn unauthenticated_writes_get_the_strict_bucket() {
+        let request = |method: &str, path: &str| {
+            Request::builder()
+                .method(method)
+                .uri(path)
+                .body(Body::empty())
+                .unwrap()
+        };
+        assert!(class_of(&request("POST", "/v1/deletion-requests")) == Class::SignIn);
+        assert!(class_of(&request("POST", "/v1/auth/token")) == Class::SignIn);
+        assert!(class_of(&request("GET", "/account/delete")) == Class::General);
     }
 
     #[test]
