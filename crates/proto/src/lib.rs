@@ -212,6 +212,24 @@ pub enum ReceiptEvent {
     Declined,
 }
 
+/// A short message from one device to another through the server's signal queue,
+/// for example to set up a direct connection. Signed by the sender, so the server
+/// can neither forge one nor change it; it is not encrypted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Signal {
+    pub sender: DeviceId,
+    pub recipient: DeviceId,
+    pub kind: String,
+    pub body: Vec<u8>,
+    pub sent_at: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignedSignal {
+    pub signal: Signal,
+    pub signature: Vec<u8>,
+}
+
 /// A recipient device's statement about a share. Signed, so status stays correct
 /// for transfers the server never carried (spec section 7).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
