@@ -1,6 +1,8 @@
 package dev.sharely.android
 
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.Intent
 import android.net.Uri
 import android.net.wifi.WifiManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -15,6 +17,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -94,6 +97,26 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
             peerName = ""
         }
         return "$verb ${summary.chunkCount} chunks ($who).\nFingerprint: ${summary.peerFingerprint}"
+    }
+
+    DisposableEffect(Unit) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action != TransferService.ACTION_RESULT) return
+                state.busy = false
+                val error = intent.getStringExtra(TransferService.EXTRA_ERROR)
+                if (error != null) {
+                    state.show(error, error = true)
+                    return
+                }
+                val path = intent.getStringExtra(TransferService.EXTRA_FILE) ?: return
+                received = File(path)
+                val summary = intent.toShareSummary() ?: return
+                state.show(outcome(summary, "Received", knownOnly))
+            }
+        }
+        context.registerTransferReceiver(receiver)
+        onDispose { context.unregisterReceiver(receiver) }
     }
 
     ScreenColumn {
@@ -183,23 +206,9 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
             )
         }
         WideButton("Receive from a nearby device", enabled = !state.busy) {
-            val checked = knownOnly
-            scope.perform(state, "Waiting for a sender on the local network…") {
-                val directory = File(context.filesDir, "received")
-                val summary = io {
-                    check(directory.isDirectory || directory.mkdirs()) { "Could not create the received-files folder." }
-                    val deviceId = ByteArray(16).also(SecureRandom()::nextBytes)
-                    context.withMulticastLock {
-                        if (checked) {
-                            sharely.client.receiveFileFromKnownDevices(directory.absolutePath, deviceId)
-                        } else {
-                            sharely.client.receiveFile(directory.absolutePath, deviceId)
-                        }
-                    }
-                }
-                received = File(directory, "share-${summary.shareId.toHex()}")
-                outcome(summary, "Received", checked)
-            }
+            state.busy = true
+            state.show("Waiting for a sender on the local network…")
+            TransferService.start(context, TransferService.OP_NEARBY, knownOnly)
         }
         received?.let {
             WideButton("Save received file…", enabled = !state.busy) { saver.launch("sharely-file") }
