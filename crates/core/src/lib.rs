@@ -34,12 +34,6 @@ pub struct ShareEngine {
     store: Store,
 }
 
-pub trait BackgroundUploader {
-    fn stage(&mut self, share_id: &ShareId, chunk_index: u32, ciphertext: &[u8]) -> Result<String>;
-    fn upload(&mut self, staged_path: &str) -> Result<()>;
-    fn remove(&mut self, staged_path: &str) -> Result<()>;
-}
-
 impl ShareEngine {
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         Ok(Self {

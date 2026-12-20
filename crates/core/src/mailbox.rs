@@ -22,6 +22,12 @@ use std::io::{Seek, SeekFrom, Write};
 use std::path::Path;
 
 use crate::{LocalDevice, ReceivedShare, ShareEngine, TrustPolicy, envelope};
+pub use store::BackgroundSend;
+
+/// Where a staged background send keeps chunk `index`'s ciphertext.
+pub fn background_chunk_path(stage_dir: &str, index: u32) -> std::path::PathBuf {
+    Path::new(stage_dir).join(format!("{index}.chunk"))
+}
 
 /// The largest chunk the server stores, less the AEAD tag and some headroom.
 const MAX_CHUNK_SIZE: u32 = 16 * 1024 * 1024 - 64;
@@ -53,12 +59,162 @@ impl ShareEngine {
         complete: impl FnOnce() -> Result<()>,
     ) -> Result<MailboxShare> {
         ensure!(
-            chunk_size > 0 && chunk_size <= MAX_CHUNK_SIZE,
-            "chunk size must be between 1 byte and 16 MiB"
+            !recipients.is_empty(),
+            "a share needs at least one recipient"
         );
+        let share = self.encrypt_for_mailbox(
+            source,
+            chunk_size,
+            share_id,
+            me,
+            recipients,
+            create,
+            |index, ciphertext| {
+                upload(index, ciphertext).with_context(|| format!("upload chunk {index}"))
+            },
+        )?;
+        complete()?;
+        Ok(share)
+    }
+
+    /// Encrypt `source` for `recipients` for the mailbox and stage each chunk's
+    /// ciphertext as a file in a new folder under `stage_root` (an app cache
+    /// folder), for a platform background-transfer service to upload after the app
+    /// is suspended. The send is recorded so it survives a restart; nothing is
+    /// sent to the server here. See `background_chunk_path`.
+    pub fn stage_background_send(
+        &self,
+        source: &Path,
+        chunk_size: u32,
+        share_id: ShareId,
+        me: &LocalDevice,
+        recipients: &[DevicePublicKeys],
+        stage_root: &Path,
+    ) -> Result<BackgroundSend> {
         ensure!(
             !recipients.is_empty(),
             "a share needs at least one recipient"
+        );
+        let stage_dir = stage_root.join(format!(
+            "sharely-send-{}",
+            share_id
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>()
+        ));
+        std::fs::create_dir_all(&stage_dir)
+            .with_context(|| format!("create {}", stage_dir.display()))?;
+        let stage_text = stage_dir
+            .to_str()
+            .context("the staging folder path is not valid UTF-8")?
+            .to_owned();
+        let staged = self.encrypt_for_mailbox(
+            source,
+            chunk_size,
+            share_id,
+            me,
+            recipients,
+            |_, _| Ok(()),
+            |index, ciphertext| {
+                let path = background_chunk_path(&stage_text, index);
+                std::fs::write(&path, ciphertext).with_context(|| format!("stage chunk {index}"))
+            },
+        );
+        let share = match staged.and_then(|share| {
+            self.store.save_background_send(
+                &share.header,
+                share.size_bytes,
+                &stage_text,
+                recipients.len() as u32,
+            )?;
+            Ok(share)
+        }) {
+            Ok(share) => share,
+            Err(error) => {
+                let _ = std::fs::remove_dir_all(&stage_dir);
+                return Err(error);
+            }
+        };
+        Ok(BackgroundSend {
+            header: share.header,
+            size_bytes: share.size_bytes,
+            stage_dir: stage_text,
+            recipient_devices: recipients.len() as u32,
+            created: false,
+            uploaded: Vec::new(),
+        })
+    }
+
+    /// Background sends not yet completed, oldest first.
+    pub fn background_sends(&self) -> Result<Vec<BackgroundSend>> {
+        self.store.background_sends()
+    }
+
+    /// The server holds the share now.
+    pub fn mark_background_send_created(&self, share_id: &ShareId) -> Result<()> {
+        self.store.mark_background_send_created(share_id)
+    }
+
+    /// Record that a chunk reached the server and delete its staged file. Returns
+    /// the send as it now stands, or `None` if there is no such send (it was
+    /// completed or cancelled already).
+    pub fn mark_background_chunk_uploaded(
+        &self,
+        share_id: &ShareId,
+        index: u32,
+    ) -> Result<Option<BackgroundSend>> {
+        let Some(send) = self
+            .store
+            .background_sends()?
+            .into_iter()
+            .find(|send| send.header.id == *share_id)
+        else {
+            return Ok(None);
+        };
+        ensure!(
+            index < send.header.chunk_count,
+            "chunk index is out of range"
+        );
+        self.store.mark_background_chunk_uploaded(share_id, index)?;
+        let _ = std::fs::remove_file(background_chunk_path(&send.stage_dir, index));
+        Ok(self
+            .store
+            .background_sends()?
+            .into_iter()
+            .find(|send| send.header.id == *share_id))
+    }
+
+    /// Forget a background send and delete its staged chunks, once it is complete
+    /// on the server or abandoned. Returns false if there was no such send.
+    pub fn finish_background_send(&self, share_id: &ShareId) -> Result<bool> {
+        let send = self
+            .store
+            .background_sends()?
+            .into_iter()
+            .find(|send| send.header.id == *share_id);
+        let removed = self.store.remove_background_send(share_id)?;
+        if let Some(send) = send {
+            let _ = std::fs::remove_dir_all(&send.stage_dir);
+        }
+        Ok(removed)
+    }
+
+    /// Seal the header to `recipients`, call `before` with it and the total
+    /// ciphertext size, then encrypt each chunk and pass it to `each` in order.
+    #[allow(clippy::too_many_arguments)]
+    fn encrypt_for_mailbox(
+        &self,
+        source: &Path,
+        chunk_size: u32,
+        share_id: ShareId,
+        me: &LocalDevice,
+        recipients: &[DevicePublicKeys],
+        before: impl FnOnce(&ShareHeader, u64) -> Result<()>,
+        mut each: impl FnMut(u32, &[u8]) -> Result<()>,
+    ) -> Result<MailboxShare> {
+        ensure!(
+            chunk_size > 0 && chunk_size <= MAX_CHUNK_SIZE,
+            "chunk size must be between 1 byte and 16 MiB"
         );
         let prepared = self.create_file_header(source, chunk_size, share_id, me)?;
         ensure!(
@@ -75,7 +231,7 @@ impl ShareEngine {
             "source size changed since the share was prepared"
         );
         let size_bytes = data.len() as u64 + 16 * chunks.len() as u64;
-        create(&header, size_bytes)?;
+        before(&header, size_bytes)?;
         for (index, chunk) in chunks.iter().enumerate() {
             let index = index as u32;
             let is_last = index + 1 == header.chunk_count;
@@ -86,9 +242,8 @@ impl ShareEngine {
                 prepared.hashes.get(index as usize) == Some(&hash),
                 "source changed while uploading the share"
             );
-            upload(index, &ciphertext).with_context(|| format!("upload chunk {index}"))?;
+            each(index, &ciphertext)?;
         }
-        complete()?;
         Ok(MailboxShare { header, size_bytes })
     }
 

@@ -278,6 +278,51 @@ pub trait KeyStore: Send + Sync {
     fn unseal(&self, sealed: Vec<u8>) -> Result<Vec<u8>, SharelyError>;
 }
 
+/// The platform's background upload service: a background `URLSession` on iOS
+/// and macOS, WorkManager on Android. It keeps uploading staged mailbox chunks
+/// while the app is suspended or after it was stopped. Set it with
+/// `SharelyClient::set_background_uploader`.
+#[uniffi::export(with_foreign)]
+pub trait BackgroundUploader: Send + Sync {
+    /// Queue an HTTP `PUT` of the file at `staged_path` (the body is the file's
+    /// bytes, `application/octet-stream`) to `url`, and return once it is queued.
+    /// The URL carries its own signature, needs no token and stops working 15
+    /// minutes after it was issued. When the upload ends, successfully or not,
+    /// report it with `SharelyClient::background_upload_finished`. The same chunk
+    /// may be queued again by `resume_background_sends`; uploading it twice is
+    /// harmless. This is never called while the client holds a lock, so it may
+    /// call back into the client.
+    fn enqueue(
+        &self,
+        share_id: Vec<u8>,
+        chunk_index: u32,
+        staged_path: String,
+        url: String,
+    ) -> Result<(), SharelyError>;
+}
+
+/// A mailbox send handed to the platform's background upload service.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct BackgroundSendInfo {
+    pub share_id: Vec<u8>,
+    pub chunk_count: u32,
+    /// Chunks the server is known to have.
+    pub uploaded_chunks: u32,
+    /// Ciphertext bytes, counted against the mailbox quota.
+    pub size_bytes: u64,
+    /// Devices the share was sealed to.
+    pub recipient_devices: u32,
+    /// "uploading": chunks are queued, or waiting for `resume_background_sends`
+    /// (for example while offline). "complete": the recipients can download it and
+    /// the staged files are deleted. "failed": the server refused or no longer has
+    /// the share (for example it expired); its staged files are deleted. Send the
+    /// file again.
+    pub state: String,
+    /// Why the last step failed, if it did: a network error while "uploading", or
+    /// the server's refusal for "failed".
+    pub error: Option<String>,
+}
+
 #[derive(Debug, uniffi::Record)]
 pub struct ChunkRange {
     pub start: u32,
@@ -348,6 +393,8 @@ pub struct SharelyClient {
     recent_peers: Mutex<HashMap<[u8; 16], proto::DeviceRecord>>,
     /// Set by `connect_server`. Holds the login token in memory only.
     server: Mutex<Option<Arc<sharely_net::ServerClient>>>,
+    /// Set by `set_background_uploader`.
+    uploader: Mutex<Option<Arc<dyn BackgroundUploader>>>,
 }
 
 #[uniffi::export]
@@ -369,6 +416,7 @@ impl SharelyClient {
             device,
             recent_peers: Mutex::default(),
             server: Mutex::default(),
+            uploader: Mutex::default(),
         }))
     }
 
@@ -395,6 +443,7 @@ impl SharelyClient {
             device,
             recent_peers: Mutex::default(),
             server: Mutex::default(),
+            uploader: Mutex::default(),
         }))
     }
 
@@ -631,6 +680,150 @@ impl SharelyClient {
         self.send_via_mailbox(source_path, chunk_size, |engine, me| {
             engine.group_recipients(&group_id, me)
         })
+    }
+
+    /// Set the platform's background upload service, used by the
+    /// `send_..._in_background` calls and `resume_background_sends`. Set it at
+    /// every launch, before resuming.
+    pub fn set_background_uploader(
+        &self,
+        uploader: Arc<dyn BackgroundUploader>,
+    ) -> Result<(), SharelyError> {
+        *self.uploader.lock().map_err(operation_error)? = Some(uploader);
+        Ok(())
+    }
+
+    /// Like `send_to_contact_via_mailbox`, but the upload continues while the app
+    /// is suspended: the file is encrypted into chunk files under
+    /// `staging_directory` (an app cache folder; the file needs that much free
+    /// space again), and each chunk is handed to the background uploader. Report
+    /// each finished upload with `background_upload_finished`; the share reaches
+    /// the recipients once every chunk is in. If the server cannot be reached the
+    /// send is kept as "uploading" for `resume_background_sends`.
+    pub fn send_to_contact_in_background(
+        &self,
+        source_path: String,
+        chunk_size: u32,
+        contact_id: Vec<u8>,
+        staging_directory: String,
+    ) -> Result<BackgroundSendInfo, SharelyError> {
+        let contact_id = id16(contact_id, "contact id")?;
+        self.send_in_background(source_path, chunk_size, staging_directory, |engine, _| {
+            engine.contact_recipients(&contact_id)
+        })
+    }
+
+    /// Like `send_to_own_devices_via_mailbox`, through the background uploader.
+    /// See `send_to_contact_in_background`.
+    pub fn send_to_own_devices_in_background(
+        &self,
+        source_path: String,
+        chunk_size: u32,
+        staging_directory: String,
+    ) -> Result<BackgroundSendInfo, SharelyError> {
+        self.send_in_background(source_path, chunk_size, staging_directory, |engine, me| {
+            let devices = engine.own_other_devices(me)?;
+            anyhow::ensure!(!devices.is_empty(), "this account has no other devices");
+            Ok(devices)
+        })
+    }
+
+    /// Report that the background uploader finished a chunk, with the HTTP status
+    /// it got (0 if no response arrived). Once every chunk is in, the share is
+    /// completed on the server and its staged files are deleted. An expired URL
+    /// (403) is replaced and the chunk queued again at once; other failures wait
+    /// for `resume_background_sends`.
+    pub fn background_upload_finished(
+        &self,
+        share_id: Vec<u8>,
+        chunk_index: u32,
+        http_status: u16,
+    ) -> Result<BackgroundSendInfo, SharelyError> {
+        let share_id = id16(share_id, "share id")?;
+        let send = if (200..300).contains(&http_status) {
+            self.engine
+                .lock()
+                .map_err(operation_error)?
+                .mark_background_chunk_uploaded(&share_id, chunk_index)
+                .map_err(operation_error)?
+        } else {
+            self.background_send(&share_id)?
+        }
+        .ok_or_else(|| SharelyError::Operation("no background send with this share id".into()))?;
+        match http_status {
+            200..=299 if send.uploaded.len() as u32 == send.header.chunk_count => {
+                Ok(self.hand_off(send, &[]))
+            }
+            403 => Ok(self.hand_off(send, &[chunk_index])),
+            404 => {
+                // The share expired or was withdrawn on the server.
+                self.drop_background_send(&send);
+                Ok(background_send_failure(
+                    &send,
+                    "failed",
+                    Some("the server no longer has this share".into()),
+                ))
+            }
+            _ => Ok(background_send_info(&send, "uploading")),
+        }
+    }
+
+    /// Hand every unfinished background send to the uploader again with fresh
+    /// URLs: at launch (after `set_background_uploader`), when the network comes
+    /// back, or after an upload failed. Chunks still queued from before may be
+    /// queued twice; that is harmless.
+    pub fn resume_background_sends(&self) -> Result<Vec<BackgroundSendInfo>, SharelyError> {
+        let sends = self
+            .engine
+            .lock()
+            .map_err(operation_error)?
+            .background_sends()
+            .map_err(operation_error)?;
+        Ok(sends
+            .into_iter()
+            .map(|send| {
+                let pending = pending_chunks(&send);
+                self.hand_off(send, &pending)
+            })
+            .collect())
+    }
+
+    /// Background sends not yet complete, oldest first.
+    pub fn background_sends(&self) -> Result<Vec<BackgroundSendInfo>, SharelyError> {
+        Ok(self
+            .engine
+            .lock()
+            .map_err(operation_error)?
+            .background_sends()
+            .map_err(operation_error)?
+            .iter()
+            .map(|send| background_send_info(send, "uploading"))
+            .collect())
+    }
+
+    /// Stop a background send: withdraw the share from the server and delete the
+    /// staged files. Uploads still queued fail with 404; ignore their reports.
+    pub fn cancel_background_send(&self, share_id: Vec<u8>) -> Result<(), SharelyError> {
+        let share_id = id16(share_id, "share id")?;
+        let send = self.background_send(&share_id)?.ok_or_else(|| {
+            SharelyError::Operation("no background send with this share id".into())
+        })?;
+        if send.created {
+            match self
+                .server()?
+                .delete_mailbox_share(&self.device.keys, &share_id)
+            {
+                Ok(()) => {}
+                Err(error) if error.status() == Some(404) => {}
+                Err(error) => return Err(network_error(error)),
+            }
+        }
+        self.engine
+            .lock()
+            .map_err(operation_error)?
+            .finish_background_send(&share_id)
+            .map_err(operation_error)?;
+        Ok(())
     }
 
     /// Mailbox shares waiting for this device.
@@ -2352,6 +2545,13 @@ impl sharely_core::remote::SyncServer for RemoteSync<'_> {
             .map(|_| ())
             .map_err(|error| anyhow::anyhow!(error.to_string()))
     }
+
+    fn is_refusal(&self, error: &anyhow::Error) -> bool {
+        error
+            .downcast_ref::<sharely_net::NetError>()
+            .and_then(sharely_net::NetError::status)
+            == Some(403)
+    }
 }
 
 impl SharelyClient {
@@ -2432,6 +2632,192 @@ impl SharelyClient {
                 Err(engine_error(error))
             }
         }
+    }
+}
+
+impl SharelyClient {
+    fn background_uploader(&self) -> Result<Arc<dyn BackgroundUploader>, SharelyError> {
+        self.uploader
+            .lock()
+            .map_err(operation_error)?
+            .clone()
+            .ok_or_else(|| {
+                SharelyError::Operation(
+                    "no background uploader; call set_background_uploader".into(),
+                )
+            })
+    }
+
+    fn background_send(
+        &self,
+        share_id: &[u8; 16],
+    ) -> Result<Option<sharely_core::mailbox::BackgroundSend>, SharelyError> {
+        Ok(self
+            .engine
+            .lock()
+            .map_err(operation_error)?
+            .background_sends()
+            .map_err(operation_error)?
+            .into_iter()
+            .find(|send| send.header.id == *share_id))
+    }
+
+    fn send_in_background(
+        &self,
+        source_path: String,
+        chunk_size: u32,
+        staging_directory: String,
+        recipients: impl FnOnce(
+            &ShareEngine,
+            &LocalDevice,
+        ) -> anyhow::Result<Vec<crypto::keys::DevicePublicKeys>>,
+    ) -> Result<BackgroundSendInfo, SharelyError> {
+        self.server()?;
+        self.background_uploader()?;
+        let share_id: [u8; 16] = crypto::random_key()[..16]
+            .try_into()
+            .map_err(operation_error)?;
+        let send = {
+            let engine = self.engine.lock().map_err(operation_error)?;
+            let recipients = recipients(&engine, &self.device).map_err(operation_error)?;
+            engine
+                .stage_background_send(
+                    Path::new(&source_path),
+                    chunk_size,
+                    share_id,
+                    &self.device,
+                    &recipients,
+                    Path::new(&staging_directory),
+                )
+                .map_err(engine_error)?
+        };
+        let pending = pending_chunks(&send);
+        let info = self.hand_off(send, &pending);
+        if info.state == "failed" {
+            return Err(SharelyError::Operation(format!(
+                "the server refused the share; nothing was sent: {}",
+                info.error.as_deref().unwrap_or("no detail")
+            )));
+        }
+        Ok(info)
+    }
+
+    /// Create the share on the server if that has not happened yet, then queue
+    /// `chunks` with fresh upload URLs, or complete the share once every chunk is
+    /// in. Errors are reported in the result: unreachable server or uploader,
+    /// "uploading" (kept for `resume_background_sends`); refused, "failed" (dropped).
+    fn hand_off(
+        &self,
+        send: sharely_core::mailbox::BackgroundSend,
+        chunks: &[u32],
+    ) -> BackgroundSendInfo {
+        let share_id = send.header.id;
+        let result = (|| -> anyhow::Result<Option<Vec<(u32, String)>>> {
+            let server = self.server()?;
+            let keys = &self.device.keys;
+            if !send.created {
+                match server.create_mailbox_share(keys, &send.header, send.size_bytes) {
+                    Ok(()) => {}
+                    // Created before the app was stopped, but not yet recorded.
+                    Err(error) if error.status() == Some(409) => {}
+                    Err(error) => return Err(error.into()),
+                }
+                self.engine_guard()?
+                    .mark_background_send_created(&share_id)?;
+            }
+            if send.uploaded.len() as u32 == send.header.chunk_count {
+                server.complete_mailbox_share(keys, &share_id)?;
+                return Ok(None);
+            }
+            let chunks: Vec<u32> = chunks
+                .iter()
+                .copied()
+                .filter(|index| !send.uploaded.contains(index))
+                .collect();
+            let (_, urls) = server.mailbox_chunk_urls(keys, &share_id, true, &chunks)?;
+            Ok(Some(urls))
+        })();
+        let urls = match result {
+            Ok(Some(urls)) => urls,
+            Ok(None) => {
+                let _ = self
+                    .engine_guard()
+                    .and_then(|engine| engine.finish_background_send(&share_id));
+                return background_send_info(&send, "complete");
+            }
+            Err(error) => {
+                let transient = error
+                    .chain()
+                    .find_map(|cause| cause.downcast_ref::<sharely_net::NetError>())
+                    .is_none_or(|error| {
+                        matches!(error, sharely_net::NetError::Transport(_))
+                            || error.status().is_some_and(|status| status >= 500)
+                    });
+                let message = Some(format!("{error:#}"));
+                if transient {
+                    return background_send_failure(&send, "uploading", message);
+                }
+                self.drop_background_send(&send);
+                return background_send_failure(&send, "failed", message);
+            }
+        };
+        // No lock is held here: the uploader may call back into the client.
+        if let Ok(uploader) = self.background_uploader() {
+            for (index, url) in urls {
+                let path = sharely_core::mailbox::background_chunk_path(&send.stage_dir, index);
+                let queued = uploader.enqueue(
+                    share_id.to_vec(),
+                    index,
+                    path.to_string_lossy().into_owned(),
+                    url,
+                );
+                if let Err(error) = queued {
+                    return background_send_failure(&send, "uploading", Some(error.to_string()));
+                }
+            }
+        }
+        background_send_info(&send, "uploading")
+    }
+
+    /// Withdraw a send the server refused or lost, and delete its staged files.
+    fn drop_background_send(&self, send: &sharely_core::mailbox::BackgroundSend) {
+        if send.created
+            && let Ok(server) = self.server()
+        {
+            let _ = server.delete_mailbox_share(&self.device.keys, &send.header.id);
+        }
+        let _ = self
+            .engine_guard()
+            .and_then(|engine| engine.finish_background_send(&send.header.id));
+    }
+}
+
+fn pending_chunks(send: &sharely_core::mailbox::BackgroundSend) -> Vec<u32> {
+    (0..send.header.chunk_count)
+        .filter(|index| !send.uploaded.contains(index))
+        .collect()
+}
+
+fn background_send_info(
+    send: &sharely_core::mailbox::BackgroundSend,
+    state: &str,
+) -> BackgroundSendInfo {
+    background_send_failure(send, state, None)
+}
+
+fn background_send_failure(
+    send: &sharely_core::mailbox::BackgroundSend,
+    state: &str,
+    error: Option<String>,
+) -> BackgroundSendInfo {
+    BackgroundSendInfo {
+        share_id: send.header.id.to_vec(),
+        chunk_count: send.header.chunk_count,
+        uploaded_chunks: send.uploaded.len() as u32,
+        size_bytes: send.size_bytes,
+        recipient_devices: send.recipient_devices,
+        state: state.into(),
+        error,
     }
 }
 

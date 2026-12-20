@@ -1135,6 +1135,13 @@ impl sharely_core::remote::SyncServer for CliSync<'_> {
         self.engine.set_own_chain(self.keys, &chain)?;
         Ok(())
     }
+
+    fn is_refusal(&self, error: &anyhow::Error) -> bool {
+        error
+            .downcast_ref::<sharely_net::NetError>()
+            .and_then(sharely_net::NetError::status)
+            == Some(403)
+    }
 }
 
 fn identity(engine: &ShareEngine) -> Result<LocalDevice> {

@@ -34,6 +34,9 @@ pub trait SyncServer {
     /// One page of a document's ops after `after`, and whether more follow.
     fn ops(&self, doc_id: &DocId, after: u64) -> Result<OpPage>;
     fn refresh_chain(&self) -> Result<()>;
+    /// Whether `error` is the server refusing an item's recipients (HTTP 403), as
+    /// it does for items sealed to a device revoked since the chain was cached.
+    fn is_refusal(&self, error: &anyhow::Error) -> bool;
 }
 
 /// Encrypt a copied item for the account's other devices and post it. Returns its
@@ -47,14 +50,14 @@ pub fn send_clip<G: Deref<Target = ShareEngine>>(
 ) -> Result<u64> {
     let item = engine()?.seal_clip(me, mime, data)?;
     match server.post_clip(&item) {
-        Ok(seq) => Ok(seq),
         // The server refuses items sealed to a revoked device: refresh the device
         // list and seal again for the devices left.
-        Err(_) => {
+        Err(error) if server.is_refusal(&error) => {
             server.refresh_chain()?;
             let item = engine()?.seal_clip(me, mime, data)?;
             server.post_clip(&item)
         }
+        result => result,
     }
 }
 
@@ -120,7 +123,7 @@ pub fn sync_documents<G: Deref<Target = ShareEngine>>(
         let pending = engine()?.pending_sync_ops()?;
         for op in pending {
             if let Err(error) = server.post_op(&op.doc_id, &op.item, op.snapshot_through) {
-                if refreshed {
+                if refreshed || !server.is_refusal(&error) {
                     return Err(error);
                 }
                 // Ops sealed to a device revoked elsewhere are refused. Refreshing

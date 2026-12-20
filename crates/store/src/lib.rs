@@ -570,6 +570,113 @@ impl Store {
             == 1)
     }
 
+    /// Record a mailbox send whose chunks are staged in `stage_dir` for a platform
+    /// background upload.
+    pub fn save_background_send(
+        &self,
+        header: &ShareHeader,
+        size_bytes: u64,
+        stage_dir: &str,
+        recipient_devices: u32,
+    ) -> Result<()> {
+        let header_blob = postcard::to_allocvec(header).context("encode header")?;
+        self.connection.execute(
+            "INSERT INTO background_sends
+             (share_id, header_blob, size_bytes, stage_dir, recipient_devices, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params!(
+                header.id.as_slice(),
+                header_blob,
+                i64::try_from(size_bytes)?,
+                stage_dir,
+                recipient_devices,
+                unix_now()
+            ),
+        )?;
+        Ok(())
+    }
+
+    /// Background sends not yet completed, oldest first, with the chunks uploaded.
+    pub fn background_sends(&self) -> Result<Vec<BackgroundSend>> {
+        let mut statement = self.connection.prepare(
+            "SELECT share_id, header_blob, size_bytes, stage_dir, recipient_devices, created
+             FROM background_sends ORDER BY created_at, rowid",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok((
+                row.get::<_, Vec<u8>>(0)?,
+                row.get::<_, Vec<u8>>(1)?,
+                row.get::<_, i64>(2)?,
+                row.get::<_, String>(3)?,
+                row.get::<_, u32>(4)?,
+                row.get::<_, bool>(5)?,
+            ))
+        })?;
+        let sends = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+        sends
+            .into_iter()
+            .map(
+                |(share_id, header, size, stage_dir, recipient_devices, created)| {
+                    let mut chunks = self.connection.prepare(
+                        "SELECT chunk_index FROM background_send_chunks
+                     WHERE share_id=?1 ORDER BY chunk_index",
+                    )?;
+                    let uploaded = chunks
+                        .query_map(params!(share_id), |row| row.get::<_, u32>(0))?
+                        .collect::<rusqlite::Result<Vec<_>>>()?;
+                    Ok(BackgroundSend {
+                        header: postcard::from_bytes(&header).context("decode header")?,
+                        size_bytes: u64::try_from(size)?,
+                        stage_dir,
+                        recipient_devices,
+                        created,
+                        uploaded,
+                    })
+                },
+            )
+            .collect()
+    }
+
+    /// The server holds the share now: later uploads go to it.
+    pub fn mark_background_send_created(&self, share_id: &[u8; 16]) -> Result<()> {
+        self.connection.execute(
+            "UPDATE background_sends SET created=1 WHERE share_id=?1",
+            params!(share_id.as_slice()),
+        )?;
+        Ok(())
+    }
+
+    /// Record that a chunk reached the server. Returns false if the send is unknown.
+    pub fn mark_background_chunk_uploaded(&self, share_id: &[u8; 16], index: u32) -> Result<bool> {
+        let known: bool = self.connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM background_sends WHERE share_id=?1)",
+            params!(share_id.as_slice()),
+            |row| row.get(0),
+        )?;
+        if known {
+            self.connection.execute(
+                "INSERT OR IGNORE INTO background_send_chunks (share_id, chunk_index)
+                 VALUES (?1, ?2)",
+                params!(share_id.as_slice(), index),
+            )?;
+        }
+        Ok(known)
+    }
+
+    pub fn remove_background_send(&self, share_id: &[u8; 16]) -> Result<bool> {
+        let transaction = self.connection.unchecked_transaction()?;
+        transaction.execute(
+            "DELETE FROM background_send_chunks WHERE share_id=?1",
+            params!(share_id.as_slice()),
+        )?;
+        let removed = transaction.execute(
+            "DELETE FROM background_sends WHERE share_id=?1",
+            params!(share_id.as_slice()),
+        )? == 1;
+        transaction.commit()?;
+        Ok(removed)
+    }
+
     pub fn setting(&self, key: &str) -> Result<Option<String>> {
         Ok(self
             .connection
@@ -869,6 +976,27 @@ fn migrate(connection: &Connection) -> Result<()> {
         )?;
         transaction.commit()?;
     }
+    if version < 4 {
+        let transaction = connection.unchecked_transaction()?;
+        transaction.execute_batch(
+            "CREATE TABLE IF NOT EXISTS background_sends (
+                 share_id BLOB PRIMARY KEY,
+                 header_blob BLOB NOT NULL,
+                 size_bytes INTEGER NOT NULL,
+                 stage_dir TEXT NOT NULL,
+                 recipient_devices INTEGER NOT NULL,
+                 created INTEGER NOT NULL DEFAULT 0,
+                 created_at INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS background_send_chunks (
+                 share_id BLOB NOT NULL,
+                 chunk_index INTEGER NOT NULL,
+                 PRIMARY KEY (share_id, chunk_index)
+             );
+             PRAGMA user_version = 4;",
+        )?;
+        transaction.commit()?;
+    }
     Ok(())
 }
 
@@ -936,6 +1064,22 @@ impl Verification {
             other => anyhow::bail!("unknown verification {other:?}"),
         })
     }
+}
+
+/// A mailbox send staged for a platform background upload.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackgroundSend {
+    /// The sealed, signed header; `header.id` is the share id.
+    pub header: ShareHeader,
+    /// Total ciphertext bytes.
+    pub size_bytes: u64,
+    /// Where the chunk ciphertext files are.
+    pub stage_dir: String,
+    pub recipient_devices: u32,
+    /// Whether the server holds the share.
+    pub created: bool,
+    /// Chunks the server has, ascending.
+    pub uploaded: Vec<u32>,
 }
 
 /// A sealed document op waiting for upload.
@@ -1130,6 +1274,58 @@ mod tests {
             .unwrap();
         store.save_bitmap(&header.id, &bitmap).unwrap();
         assert_eq!(store.load_bitmap(&header.id).unwrap(), Some(bitmap));
+        drop(store);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn tracks_background_sends() {
+        let path =
+            std::env::temp_dir().join(format!("sharely-background-{}.sqlite", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let store = Store::open(&path).unwrap();
+        let header = ShareHeader {
+            id: [4u8; 16],
+            kind: proto::ShareKind::File,
+            manifest: String::new(),
+            cipher: proto::CipherId::ChaCha20Poly1305,
+            chunk_size: 1024,
+            chunk_count: 3,
+            sender: [0u8; 16],
+            recipients: vec![],
+            created_at: 0,
+            expires_at: 0,
+            signature: vec![],
+        };
+        store
+            .save_background_send(&header, 3072 + 48, "/stage/4", 2)
+            .unwrap();
+        assert!(store.mark_background_chunk_uploaded(&[4; 16], 2).unwrap());
+        assert!(store.mark_background_chunk_uploaded(&[4; 16], 0).unwrap());
+        assert!(store.mark_background_chunk_uploaded(&[4; 16], 2).unwrap());
+        assert!(!store.mark_background_chunk_uploaded(&[5; 16], 0).unwrap());
+        store.mark_background_send_created(&[4; 16]).unwrap();
+        drop(store);
+
+        // Survives reopening, as after the app was killed.
+        let store = Store::open(&path).unwrap();
+        let sends = store.background_sends().unwrap();
+        assert_eq!(sends.len(), 1);
+        assert_eq!(sends[0].header, header);
+        assert_eq!(sends[0].uploaded, vec![0, 2]);
+        assert!(sends[0].created);
+        assert_eq!(
+            (
+                sends[0].size_bytes,
+                sends[0].stage_dir.as_str(),
+                sends[0].recipient_devices
+            ),
+            (3120, "/stage/4", 2)
+        );
+        assert!(store.remove_background_send(&[4; 16]).unwrap());
+        assert!(!store.remove_background_send(&[4; 16]).unwrap());
+        assert!(store.background_sends().unwrap().is_empty());
+        assert!(!store.mark_background_chunk_uploaded(&[4; 16], 1).unwrap());
         drop(store);
         let _ = std::fs::remove_file(path);
     }
