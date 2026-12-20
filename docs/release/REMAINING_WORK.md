@@ -126,8 +126,11 @@ Direct transfers work on the same LAN only.
       challenge; strangers see only an address.
 - [ ] iOS has no "start over" screen when the Keychain key is gone; every action
       reports the error instead (Android has one).
-- [ ] A recipient group stores device IDs, so it misses devices a contact adds later;
-      store contacts in groups instead, or update groups when a contact is refreshed.
+- [x] Recipient groups hold contacts: a send reaches each contact's current devices,
+      including ones added later, and removing a contact removes it from its groups.
+      Groups made earlier are converted when the database opens
+      (`create_recipient_group` maps devices to their contacts; `create_contact_group`
+      takes contacts).
 
 ### 1.4 Payments
 
