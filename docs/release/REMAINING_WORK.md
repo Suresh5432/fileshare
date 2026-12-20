@@ -51,7 +51,10 @@ screen calls any of it.
 - [x] Adding a device to an account from the clients: `join_request`,
       `describe_join_request` (fingerprint to compare), `approve_device`,
       `join_account`; `sharely account join-request|approve|join`.
-- [ ] Device revocation from the clients (the chain supports it; no client call yet).
+- [x] Device revocation from the clients: `revoke_device`; `sharely account revoke`.
+      Unsent document edits are re-sealed for the devices left, and clipboard and
+      document posts refused for a revoked recipient refresh the chain and retry.
+      Tested against the real server and PostgreSQL.
 - [x] Entitlement fetch from `/billing/entitlement` instead of the local cache only
       (`fetch_entitlement`).
 - [ ] Expose the remaining endpoints through the UniFFI facade. The Kotlin and Swift
