@@ -202,6 +202,11 @@ impl ServerClient {
     }
 
     /// `GET /billing/entitlement` for the signed-in device's account.
+    /// What the account uses of its plan's server allowances (`/v1/usage`).
+    pub fn usage(&self, keys: &DeviceKeys) -> Result<Usage> {
+        self.authorized(keys, "GET", "/v1/usage", None)
+    }
+
     pub fn entitlement(&self, keys: &DeviceKeys) -> Result<Entitlement> {
         let record: EntitlementRecord =
             self.authorized(keys, "GET", "/billing/entitlement", None)?;
@@ -1353,6 +1358,24 @@ struct ChallengeRecord {
 struct TokenRecord {
     token: String,
     expires_in: i64,
+}
+
+/// The account's use of its plan's server allowances.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Usage {
+    pub plan_id: String,
+    pub mailbox_used_bytes: u64,
+    pub mailbox_quota_bytes: u64,
+    pub mailbox_shares: u64,
+    pub mailbox_share_bytes: u64,
+    pub recipients_per_share: u32,
+    pub share_expiry_days: u32,
+    pub active_share_links: u64,
+    /// `None` means unlimited.
+    pub active_share_links_limit: Option<u32>,
+    pub link_share_bytes: u64,
+    pub kept_files_used_bytes: u64,
+    pub kept_files_quota_bytes: u64,
 }
 
 #[derive(Deserialize)]

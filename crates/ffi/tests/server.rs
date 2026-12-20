@@ -368,7 +368,10 @@ fn a_share_link_opens_once_for_anyone_with_it() {
             work.clone(),
         )
         .unwrap_err();
-    assert!(error.to_string().contains("active link limit"), "{error}");
+    assert!(
+        matches!(&error, SharelyError::LimitReached(message) if message.contains("share links")),
+        "{error}"
+    );
 
     // Deleting one frees a slot, and its link stops working.
     alice.delete_share_link(link.link_id.clone()).unwrap();
@@ -470,6 +473,83 @@ fn a_share_started_nearby_is_handed_to_the_mailbox_under_its_id() {
         .unwrap();
     std::fs::write(&source, b"edited").unwrap();
     assert!(refused(other, bob.device_info().device_id).contains("changed"));
+    drop((alice, bob));
+    let _ = std::fs::remove_dir_all(directory);
+}
+
+#[test]
+fn usage_counts_what_the_server_keeps_and_explains_a_full_allowance() {
+    let Some((_runtime, url)) = start_server() else {
+        return;
+    };
+    let alice = registered("alice-usage", &url);
+    let bob = registered("bob-usage", &url);
+    let bob_contact = add_as_contact(&alice, &bob, "Bob");
+    add_as_contact(&bob, &alice, "Alice");
+
+    let fresh = alice.fetch_usage().unwrap();
+    assert_eq!(fresh.plan_id, "free");
+    assert_eq!(
+        (
+            fresh.mailbox_used_bytes,
+            fresh.mailbox_shares,
+            fresh.active_share_links
+        ),
+        (0, 0, 0)
+    );
+    assert_eq!(fresh.mailbox_quota_bytes, 5 * 1024 * 1024 * 1024);
+    assert_eq!(fresh.active_share_links_limit, Some(3));
+    assert_eq!(fresh.lines[0].detail, "0 bytes of 5 GB used");
+    assert!(fresh.lines.iter().all(|line| !line.limit_reached));
+
+    let directory = std::env::temp_dir().join(format!("sharely-ffi-usage-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).unwrap();
+    let source = directory.join("plan.pdf");
+    let file = source.to_string_lossy().into_owned();
+    std::fs::write(&source, vec![7u8; 200_000]).unwrap();
+    let work = directory.join("work").to_string_lossy().into_owned();
+
+    // A mailbox share counts until it is downloaded.
+    let sent = alice
+        .send_to_contact_via_mailbox(file.clone(), 65_536, bob_contact)
+        .unwrap();
+    let usage = alice.fetch_usage().unwrap();
+    assert_eq!(usage.mailbox_used_bytes, sent.size_bytes);
+    assert_eq!(usage.mailbox_shares, 1);
+    assert_eq!(usage.lines[0].detail, "195.4 KB of 5 GB used");
+    bob.receive_from_mailbox(
+        sent.share_id,
+        directory.join("bob").to_string_lossy().into_owned(),
+    )
+    .unwrap();
+    assert_eq!(alice.fetch_usage().unwrap().mailbox_used_bytes, 0);
+
+    // The free plan's three links, then a fourth is refused with an explanation.
+    for _ in 0..3 {
+        alice
+            .create_share_link(file.clone(), 65_536, None, None, work.clone())
+            .unwrap();
+    }
+    let usage = alice.fetch_usage().unwrap();
+    let links = &usage.lines[1];
+    assert_eq!(links.detail, "3 of 3 active");
+    assert!(links.limit_reached);
+    assert!(links.explanation.contains("Delete one"));
+    match alice.create_share_link(file.clone(), 65_536, None, None, work.clone()) {
+        Err(SharelyError::LimitReached(message)) => {
+            assert!(message.contains("share links"), "{message}");
+            assert!(message.ends_with("See Usage under Account."), "{message}");
+        }
+        other => panic!("expected LimitReached, got {other:?}"),
+    }
+    // Deleting a link makes room again.
+    let first = alice.list_share_links().unwrap().remove(0);
+    alice.delete_share_link(first.link_id).unwrap();
+    assert_eq!(alice.fetch_usage().unwrap().active_share_links, 2);
+
+    // Bob's usage is his own.
+    assert_eq!(bob.fetch_usage().unwrap().active_share_links, 0);
     drop((alice, bob));
     let _ = std::fs::remove_dir_all(directory);
 }

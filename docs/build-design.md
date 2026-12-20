@@ -359,6 +359,7 @@ plan for everyone, so enforcement paths exist before any payment code does.
 |---|---|
 | `GET /billing/plans` | Plans and limits for display |
 | `GET /billing/entitlement` | Current plan, limits, `valid_until`, signed by the server |
+| `GET /v1/usage` | What the account uses of each server allowance (mailbox bytes, active links, kept-file bytes) against its plan |
 | `POST /billing/purchases` | App submits a store transaction or purchase token; server verifies it with the store and updates the entitlement |
 | `POST /billing/checkout-session` | Desktop: returns a hosted checkout URL |
 | `POST /billing/portal-session` | Desktop: returns the provider's manage-subscription URL |

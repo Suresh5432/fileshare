@@ -26,7 +26,9 @@
       if the product intends to cap concurrent devices or sessions. Verified in
       `crates/server/tests/free_tier.rs`; no device or session cap is defined yet
       (REMAINING_WORK 1.5).
-- [ ] Show users their usage and connection limits and explain when they are reached.
+- [x] Show users their usage and connection limits and explain when they are reached.
+      Account → Show usage on Android and iOS; plan-limit refusals explain themselves.
+      No numeric connection cap is defined, so none is shown.
 - [ ] Store listing and help materials describe the free-tier limits accurately.
 
 ## Deferred payments: groundwork

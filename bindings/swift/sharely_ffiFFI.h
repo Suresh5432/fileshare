@@ -868,6 +868,11 @@ RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_send_file_over_internet(ui
 void uniffi_sharely_ffi_fn_method_sharelyclient_set_internet_mode(uint64_t ptr, RustBuffer mode, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_FETCH_USAGE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_FETCH_USAGE
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_fetch_usage(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_FUNC_QR_CODE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_FUNC_QR_CODE
 RustBuffer uniffi_sharely_ffi_fn_func_qr_code(RustBuffer text, RustCallStatus *_Nonnull out_status
@@ -1778,6 +1783,12 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_over_interne
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SET_INTERNET_MODE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SET_INTERNET_MODE
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_set_internet_mode(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_FETCH_USAGE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_FETCH_USAGE
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_usage(void
     
 );
 #endif
