@@ -34,7 +34,7 @@ Keychain, LAN discovery on real Wi-Fi, and background behaviour.
 
 | Area | Done | Open |
 |---|---|---|
-| 1. Shared work | 24 | 22 |
+| 1. Shared work | 28 | 18 |
 | 2. Android | 8 | 19 |
 | 3. iOS (optional) | 0 | 9 |
 | 4. Web (option A / B) | 0 | 3 / 5 |
@@ -176,8 +176,10 @@ free-only removes this whole section from the critical path.
       removal of unregistered tokens (`SHARELY_FCM_SERVICE_ACCOUNT_FILE`,
       `SHARELY_APNS_*` in `docs/operations/RUNBOOK.md`). The apps do not handle
       pushes yet: see the Android and iOS sections.
-- [ ] Rate limits are kept in each server process; with several instances behind a
-      load balancer, share them (for example in Redis) or limit at the proxy.
+- [x] Rate limits shared between instances: `SHARELY_RATE_LIMITS=shared` keeps
+      the buckets in Postgres (GCRA in `rate_limit_take`, migration 0013), with
+      leased tokens so a request rarely costs a write, and per-process limits while
+      the database is unreachable.
 - [x] Synced-folder bodies are kept on the server (`/v1/files`) for as long as a
       folder lists them, encrypted with a key that only the folder document holds,
       so devices added later fetch them directly. Removing a file or deleting the

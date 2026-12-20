@@ -121,8 +121,13 @@ impl AppState {
 
     /// Limit requests per client address. Serve the router with
     /// `into_make_service_with_connect_info::<SocketAddr>()` so the address is known.
+    /// With `limits.shared`, the buckets live in this state's database.
     pub fn with_rate_limits(mut self, limits: ratelimit::RateLimits) -> Self {
-        self.rate_limiter = Some(ratelimit::RateLimiter::new(limits));
+        self.rate_limiter = Some(if limits.shared {
+            ratelimit::RateLimiter::shared(limits, self.pool.clone())
+        } else {
+            ratelimit::RateLimiter::new(limits)
+        });
         self
     }
 

@@ -112,6 +112,7 @@ async fn main() -> Result<()> {
         Some(limits) => {
             tracing::info!(
                 trust_proxy = limits.trust_forwarded_for,
+                shared = limits.shared,
                 "per-client rate limits are on"
             );
             state = state.with_rate_limits(limits);
