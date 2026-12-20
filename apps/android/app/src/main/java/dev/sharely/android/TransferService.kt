@@ -98,7 +98,7 @@ class TransferService : Service() {
             putExtra(EXTRA_ERROR, error)
             summary?.let {
                 putExtra(EXTRA_SHARE_ID, it.shareId)
-                putExtra(EXTRA_CHUNKS, it.chunkCount)
+                putExtra(EXTRA_CHUNKS, it.chunkCount.toInt())
                 putExtra(EXTRA_FINGERPRINT, it.peerFingerprint)
                 putExtra(EXTRA_DEVICE_ID, it.peerDeviceId)
                 putExtra(EXTRA_CONTACT, it.peerContactName)
