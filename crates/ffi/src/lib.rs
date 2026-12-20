@@ -18,8 +18,11 @@ use zeroize::Zeroizing;
 
 uniffi::setup_scaffolding!();
 
+mod history;
+use history::{Draft, TransferRoute as Route};
 mod internet;
 mod usage;
+pub use history::{TransferDirection, TransferRecord, TransferRoute};
 pub use internet::{InternetMode, RECEIVE_SIGNAL_KIND};
 pub use usage::{UsageInfo, UsageLine, format_bytes};
 
@@ -45,9 +48,6 @@ pub enum SharelyError {
 pub struct ShareSummary {
     pub share_id: Vec<u8>,
     pub chunk_count: u32,
-    /// Sender-provided file name from the signed share header. Callers must
-    /// sanitize it before using it as a local path.
-    pub file_name: String,
     /// Fingerprint of the device on the other end, for the user to compare with
     /// what that device shows. Empty when no transfer took place.
     pub peer_fingerprint: String,
@@ -56,6 +56,15 @@ pub struct ShareSummary {
     pub peer_device_id: Vec<u8>,
     /// The contact that device belongs to, if any.
     pub peer_contact_name: Option<String>,
+    /// Where a received file was saved: under the sender's file name, made safe
+    /// and not over an existing file, in the output directory. Empty for a send.
+    pub path: String,
+    /// The sender's file name, which only the recipients can read; empty for a
+    /// send, or if the sender gave none (the file is then `share-<id>`).
+    pub file_name: String,
+    /// A MIME type guessed from the file name, for opening or saving the file;
+    /// empty for a send.
+    pub media_type: String,
 }
 
 #[derive(Debug, uniffi::Record)]
@@ -974,11 +983,17 @@ impl SharelyClient {
         chunk_size: u32,
         contact_id: Vec<u8>,
     ) -> Result<MailboxSendInfo, SharelyError> {
-        let contact_id = id16(contact_id, "contact id")?;
-        self.send_via_mailbox(
-            source_path,
-            MailboxSource::New { chunk_size },
-            |engine, _| engine.contact_recipients(&contact_id),
+        self.recorded(
+            Draft::send(Route::Mailbox, &source_path, self.contact_name(&contact_id)),
+            |draft, info: &MailboxSendInfo| draft.share_id(&info.share_id),
+            || {
+                let contact_id = id16(contact_id, "contact id")?;
+                self.send_via_mailbox(
+                    source_path,
+                    MailboxSource::New { chunk_size },
+                    |engine, _| engine.contact_recipients(&contact_id),
+                )
+            },
         )
     }
 
@@ -994,21 +1009,33 @@ impl SharelyClient {
         source_path: String,
         device_id: Vec<u8>,
     ) -> Result<MailboxSendInfo, SharelyError> {
-        let share_id = id16(share_id, "share id")?;
-        let device_id = id16(device_id, "device id")?;
-        if device_id == self.device.keys.public().device_id() {
-            return Err(SharelyError::Operation(
-                "a share cannot be sent to this device itself".into(),
-            ));
-        }
-        self.send_via_mailbox(
-            source_path,
-            MailboxSource::Existing(share_id),
-            |engine, _| {
-                let record = engine.known_device(&device_id)?.ok_or_else(|| {
-                    anyhow::anyhow!("that device is neither one of this account's nor a contact's")
-                })?;
-                Ok(vec![public_keys(&record)?])
+        self.recorded(
+            Draft::send(
+                Route::Mailbox,
+                &source_path,
+                self.device_contact_name(&device_id),
+            ),
+            |draft, info: &MailboxSendInfo| draft.share_id(&info.share_id),
+            || {
+                let share_id = id16(share_id, "share id")?;
+                let device_id = id16(device_id, "device id")?;
+                if device_id == self.device.keys.public().device_id() {
+                    return Err(SharelyError::Operation(
+                        "a share cannot be sent to this device itself".into(),
+                    ));
+                }
+                self.send_via_mailbox(
+                    source_path,
+                    MailboxSource::Existing(share_id),
+                    |engine, _| {
+                        let record = engine.known_device(&device_id)?.ok_or_else(|| {
+                            anyhow::anyhow!(
+                                "that device is neither one of this account's nor a contact's"
+                            )
+                        })?;
+                        Ok(vec![public_keys(&record)?])
+                    },
+                )
             },
         )
     }
@@ -1019,13 +1046,19 @@ impl SharelyClient {
         source_path: String,
         chunk_size: u32,
     ) -> Result<MailboxSendInfo, SharelyError> {
-        self.send_via_mailbox(
-            source_path,
-            MailboxSource::New { chunk_size },
-            |engine, me| {
-                let devices = engine.own_other_devices(me)?;
-                anyhow::ensure!(!devices.is_empty(), "this account has no other devices");
-                Ok(devices)
+        self.recorded(
+            Draft::send(Route::Mailbox, &source_path, Some("Your devices".into())),
+            |draft, info: &MailboxSendInfo| draft.share_id(&info.share_id),
+            || {
+                self.send_via_mailbox(
+                    source_path,
+                    MailboxSource::New { chunk_size },
+                    |engine, me| {
+                        let devices = engine.own_other_devices(me)?;
+                        anyhow::ensure!(!devices.is_empty(), "this account has no other devices");
+                        Ok(devices)
+                    },
+                )
             },
         )
     }
@@ -1038,11 +1071,17 @@ impl SharelyClient {
         chunk_size: u32,
         group_id: Vec<u8>,
     ) -> Result<MailboxSendInfo, SharelyError> {
-        let group_id = id16(group_id, "group id")?;
-        self.send_via_mailbox(
-            source_path,
-            MailboxSource::New { chunk_size },
-            |engine, me| engine.group_recipients(&group_id, me),
+        self.recorded(
+            Draft::send(Route::Mailbox, &source_path, self.group_name(&group_id)),
+            |draft, info: &MailboxSendInfo| draft.share_id(&info.share_id),
+            || {
+                let group_id = id16(group_id, "group id")?;
+                self.send_via_mailbox(
+                    source_path,
+                    MailboxSource::New { chunk_size },
+                    |engine, me| engine.group_recipients(&group_id, me),
+                )
+            },
         )
     }
 
@@ -1222,43 +1261,63 @@ impl SharelyClient {
         share_id: Vec<u8>,
         output_directory: String,
     ) -> Result<ShareSummary, SharelyError> {
-        let share_id = id16(share_id, "share id")?;
-        let server = self.server()?;
-        let keys = &self.device.keys;
-        let header = server
-            .mailbox_header(keys, &share_id)
-            .map_err(network_error)?;
-        let directory = PathBuf::from(output_directory);
-        std::fs::create_dir_all(&directory).map_err(operation_error)?;
-        let output = directory.join(received_file_name(&share_id));
-        let received = {
-            let engine = self.engine.lock().map_err(operation_error)?;
-            engine
-                .receive_via_mailbox(&header, &output, &self.device, |index| {
-                    Ok(server.download_mailbox_chunk(keys, &share_id, index)?)
-                })
-                .map_err(engine_error)?
-        };
-        server
-            .mark_mailbox_downloaded(keys, &share_id)
-            .map_err(network_error)?;
-        let peer = received.sender.clone();
-        let contact = {
-            let engine = self.engine.lock().map_err(operation_error)?;
-            engine
-                .contact_for_device(&peer.device_id)
-                .map_err(operation_error)?
-        };
-        let summary = ShareSummary {
-            share_id: share_id.to_vec(),
-            chunk_count: received.header.chunk_count,
-            file_name: received.header.manifest.clone(),
-            peer_fingerprint: fingerprint(&public_keys(&peer).map_err(operation_error)?),
-            peer_device_id: peer.device_id.to_vec(),
-            peer_contact_name: contact.map(|contact| contact.name),
-        };
-        self.remember(peer)?;
-        Ok(summary)
+        self.recorded(
+            {
+                let mut draft = Draft::receive(Route::Mailbox);
+                draft.share_id(&share_id);
+                draft
+            },
+            |draft, summary: &ShareSummary| {
+                draft.share_id(&summary.share_id);
+                draft.peer(&summary.peer_device_id, summary.peer_contact_name.as_ref());
+                if !summary.path.is_empty() {
+                    draft.saved(&summary.path, &summary.file_name);
+                }
+            },
+            || {
+                let share_id = id16(share_id, "share id")?;
+                let server = self.server()?;
+                let keys = &self.device.keys;
+                let header = server
+                    .mailbox_header(keys, &share_id)
+                    .map_err(network_error)?;
+                let directory = PathBuf::from(output_directory);
+                std::fs::create_dir_all(&directory).map_err(operation_error)?;
+                let output = directory.join(received_file_name(&share_id));
+                let received = {
+                    let engine = self.engine.lock().map_err(operation_error)?;
+                    engine
+                        .receive_via_mailbox(&header, &output, &self.device, |index| {
+                            Ok(server.download_mailbox_chunk(keys, &share_id, index)?)
+                        })
+                        .map_err(engine_error)?
+                };
+                server
+                    .mark_mailbox_downloaded(keys, &share_id)
+                    .map_err(network_error)?;
+                let peer = received.sender.clone();
+                let contact = {
+                    let engine = self.engine.lock().map_err(operation_error)?;
+                    engine
+                        .contact_for_device(&peer.device_id)
+                        .map_err(operation_error)?
+                };
+                let summary = ShareSummary {
+                    share_id: share_id.to_vec(),
+                    chunk_count: received.header.chunk_count,
+                    peer_fingerprint: fingerprint(&public_keys(&peer).map_err(operation_error)?),
+                    peer_device_id: peer.device_id.to_vec(),
+                    peer_contact_name: contact.map(|contact| contact.name),
+                    path: String::new(),
+                    file_name: String::new(),
+                    media_type: String::new(),
+                };
+                let summary = with_received_file(summary, &output, received.manifest.as_ref())
+                    .map_err(operation_error)?;
+                self.remember(peer)?;
+                Ok(summary)
+            },
+        )
     }
 
     /// Encrypt a file and upload it as a share link anyone with the link can open
@@ -1273,61 +1332,71 @@ impl SharelyClient {
         max_downloads: Option<u32>,
         work_directory: String,
     ) -> Result<ShareLinkInfo, SharelyError> {
-        let server = self.server()?;
-        let keys = &self.device.keys;
-        let reserved = std::cell::Cell::new(None);
-        let work = Path::new(&work_directory)
-            .join(format!("sharely-link-{}", hex(&crypto::random_key()[..8])));
-        let result = sharely_core::link::upload_link(
-            Path::new(&source_path),
-            chunk_size,
-            &work,
-            |chunk_count, size_bytes| {
-                let link = server.create_link(
-                    keys,
-                    &sharely_net::LinkRequest {
-                        size_bytes,
-                        chunk_size,
-                        chunk_count,
-                        cipher: sharely_core::link::LINK_CIPHER.id(),
-                        expires_days,
-                        max_downloads,
+        self.recorded(
+            Draft::send(
+                Route::Link,
+                &source_path,
+                Some("Anyone with the link".into()),
+            ),
+            |draft, link: &ShareLinkInfo| draft.share_id(&link.link_id),
+            || {
+                let server = self.server()?;
+                let keys = &self.device.keys;
+                let reserved = std::cell::Cell::new(None);
+                let work = Path::new(&work_directory)
+                    .join(format!("sharely-link-{}", hex(&crypto::random_key()[..8])));
+                let result = sharely_core::link::upload_link(
+                    Path::new(&source_path),
+                    chunk_size,
+                    &work,
+                    |chunk_count, size_bytes| {
+                        let link = server.create_link(
+                            keys,
+                            &sharely_net::LinkRequest {
+                                size_bytes,
+                                chunk_size,
+                                chunk_count,
+                                cipher: sharely_core::link::LINK_CIPHER.id(),
+                                expires_days,
+                                max_downloads,
+                            },
+                        )?;
+                        reserved.set(Some(link.link_id));
+                        Ok(link.link_id)
                     },
-                )?;
-                reserved.set(Some(link.link_id));
-                Ok(link.link_id)
+                    |link_id, index, ciphertext| {
+                        Ok(server.upload_link_chunk(keys, link_id, index, ciphertext)?)
+                    },
+                    |link_id| {
+                        server.complete_link(keys, link_id)?;
+                        Ok(())
+                    },
+                );
+                let uploaded = match result {
+                    Ok(uploaded) => uploaded,
+                    Err(error) => {
+                        // Free the plan's link slot. If this fails too, the link expires.
+                        if let Some(link_id) = reserved.get() {
+                            let _ = server.delete_link(keys, &link_id);
+                        }
+                        return Err(engine_error(error));
+                    }
+                };
+                let info = server
+                    .list_links(keys)
+                    .map_err(network_error)?
+                    .into_iter()
+                    .find(|link| link.link_id == uploaded.link_id)
+                    .ok_or_else(|| SharelyError::Operation("the new link is not listed".into()))?;
+                let url = sharely_core::link::link_url(
+                    server.base_url(),
+                    &uploaded.link_id,
+                    &uploaded.key,
+                    &uploaded.file_name,
+                );
+                Ok(share_link_info(info, Some(url)))
             },
-            |link_id, index, ciphertext| {
-                Ok(server.upload_link_chunk(keys, link_id, index, ciphertext)?)
-            },
-            |link_id| {
-                server.complete_link(keys, link_id)?;
-                Ok(())
-            },
-        );
-        let uploaded = match result {
-            Ok(uploaded) => uploaded,
-            Err(error) => {
-                // Free the plan's link slot. If this fails too, the link expires.
-                if let Some(link_id) = reserved.get() {
-                    let _ = server.delete_link(keys, &link_id);
-                }
-                return Err(engine_error(error));
-            }
-        };
-        let info = server
-            .list_links(keys)
-            .map_err(network_error)?
-            .into_iter()
-            .find(|link| link.link_id == uploaded.link_id)
-            .ok_or_else(|| SharelyError::Operation("the new link is not listed".into()))?;
-        let url = sharely_core::link::link_url(
-            server.base_url(),
-            &uploaded.link_id,
-            &uploaded.key,
-            &uploaded.file_name,
-        );
-        Ok(share_link_info(info, Some(url)))
+        )
     }
 
     /// This account's unexpired share links. Their URLs are not available: the
@@ -1360,41 +1429,47 @@ impl SharelyClient {
         url: String,
         output_directory: String,
     ) -> Result<OpenedLink, SharelyError> {
-        let link = sharely_core::link::parse_link_url(&url).map_err(operation_error)?;
-        let origin = url
-            .split_once('#')
-            .map_or(url.as_str(), |(before, _)| before)
-            .rsplit_once("/l/")
-            .map(|(origin, _)| origin)
-            .ok_or_else(|| SharelyError::Operation("not a share link".into()))?;
-        let server = sharely_net::ServerClient::new(origin).map_err(network_error)?;
-        let layout = server.public_link(&link.link_id).map_err(network_error)?;
-        let directory = PathBuf::from(output_directory);
-        std::fs::create_dir_all(&directory).map_err(operation_error)?;
-        let name = sharely_core::link::safe_file_name(&link.file_name);
-        let partial = directory.join(format!(".{}.part", hex(&link.link_id)));
-        let result = sharely_core::link::download_link(
-            &link,
-            layout.cipher,
-            layout.chunk_size,
-            layout.chunk_count,
-            &partial,
-            |index| Ok(server.public_link_chunk(&link.link_id, index)?),
-        );
-        let size_bytes = match result {
-            Ok(size) => size,
-            Err(error) => {
-                let _ = std::fs::remove_file(&partial);
-                return Err(engine_error(error));
-            }
-        };
-        let path = sharely_core::link::unused_path(&directory, &name);
-        std::fs::rename(&partial, &path).map_err(operation_error)?;
-        Ok(OpenedLink {
-            path: path.to_string_lossy().into_owned(),
-            file_name: link.file_name.clone(),
-            size_bytes,
-        })
+        self.recorded(
+            Draft::receive(Route::Link),
+            |draft, opened: &OpenedLink| draft.saved(&opened.path, &opened.file_name),
+            || {
+                let link = sharely_core::link::parse_link_url(&url).map_err(operation_error)?;
+                let origin = url
+                    .split_once('#')
+                    .map_or(url.as_str(), |(before, _)| before)
+                    .rsplit_once("/l/")
+                    .map(|(origin, _)| origin)
+                    .ok_or_else(|| SharelyError::Operation("not a share link".into()))?;
+                let server = sharely_net::ServerClient::new(origin).map_err(network_error)?;
+                let layout = server.public_link(&link.link_id).map_err(network_error)?;
+                let directory = PathBuf::from(output_directory);
+                std::fs::create_dir_all(&directory).map_err(operation_error)?;
+                let name = sharely_core::link::safe_file_name(&link.file_name);
+                let partial = directory.join(format!(".{}.part", hex(&link.link_id)));
+                let result = sharely_core::link::download_link(
+                    &link,
+                    layout.cipher,
+                    layout.chunk_size,
+                    layout.chunk_count,
+                    &partial,
+                    |index| Ok(server.public_link_chunk(&link.link_id, index)?),
+                );
+                let size_bytes = match result {
+                    Ok(size) => size,
+                    Err(error) => {
+                        let _ = std::fs::remove_file(&partial);
+                        return Err(engine_error(error));
+                    }
+                };
+                let path = sharely_core::link::unused_path(&directory, &name);
+                std::fs::rename(&partial, &path).map_err(operation_error)?;
+                Ok(OpenedLink {
+                    path: path.to_string_lossy().into_owned(),
+                    file_name: link.file_name.clone(),
+                    size_bytes,
+                })
+            },
+        )
     }
 
     pub fn device_info(&self) -> DeviceInfo {
@@ -1423,10 +1498,12 @@ impl SharelyClient {
         Ok(ShareSummary {
             share_id: prepared.header.id.to_vec(),
             chunk_count: prepared.header.chunk_count,
-            file_name: prepared.header.manifest.clone(),
             peer_fingerprint: String::new(),
             peer_device_id: Vec::new(),
             peer_contact_name: None,
+            path: String::new(),
+            file_name: String::new(),
+            media_type: String::new(),
         })
     }
 
@@ -2164,7 +2241,7 @@ impl SharelyClient {
                 )),
                 other => other,
             })?;
-        let received = incoming.join(format!("share-{}", hex(&summary.share_id)));
+        let received = PathBuf::from(&summary.path);
         if hash_file(&received)?.0 != content_hash {
             let _ = std::fs::remove_file(&received);
             return Err(SharelyError::Operation(
@@ -2533,20 +2610,29 @@ impl SharelyClient {
         peer_address: String,
         trust: impl FnOnce(&ShareEngine) -> anyhow::Result<TrustPolicy>,
     ) -> Result<ShareSummary, SharelyError> {
-        let engine = self.engine.lock().map_err(operation_error)?;
-        let trust = trust(&engine).map_err(operation_error)?;
-        let (summary, peer) = send_file(
-            &engine,
-            &self.device,
-            Path::new(&source_path),
-            chunk_size,
-            share_id,
-            &peer_address,
-            &trust,
+        self.recorded(
+            Draft::send(Route::Nearby, &source_path, None),
+            |draft, summary: &ShareSummary| {
+                draft.share_id(&summary.share_id);
+                draft.peer(&summary.peer_device_id, summary.peer_contact_name.as_ref());
+            },
+            || {
+                let engine = self.engine.lock().map_err(operation_error)?;
+                let trust = trust(&engine).map_err(operation_error)?;
+                let (summary, peer) = send_file(
+                    &engine,
+                    &self.device,
+                    Path::new(&source_path),
+                    chunk_size,
+                    share_id,
+                    &peer_address,
+                    &trust,
+                )
+                .map_err(operation_error)?;
+                self.remember(peer)?;
+                Ok(summary)
+            },
         )
-        .map_err(operation_error)?;
-        self.remember(peer)?;
-        Ok(summary)
     }
 
     fn receive_with_trust(
@@ -2555,19 +2641,31 @@ impl SharelyClient {
         device_id: Vec<u8>,
         trust: impl FnOnce(&ShareEngine) -> anyhow::Result<TrustPolicy>,
     ) -> Result<ShareSummary, SharelyError> {
-        let device_id = id16(device_id, "device id")?;
-        let engine = self.engine.lock().map_err(operation_error)?;
-        let trust = trust(&engine).map_err(operation_error)?;
-        let (summary, peer) = receive_file(
-            &engine,
-            &self.device,
-            PathBuf::from(output_directory),
-            device_id,
-            &trust,
+        self.recorded(
+            Draft::receive(Route::Nearby),
+            |draft, summary: &ShareSummary| {
+                draft.share_id(&summary.share_id);
+                draft.peer(&summary.peer_device_id, summary.peer_contact_name.as_ref());
+                if !summary.path.is_empty() {
+                    draft.saved(&summary.path, &summary.file_name);
+                }
+            },
+            || {
+                let device_id = id16(device_id, "device id")?;
+                let engine = self.engine.lock().map_err(operation_error)?;
+                let trust = trust(&engine).map_err(operation_error)?;
+                let (summary, peer) = receive_file(
+                    &engine,
+                    &self.device,
+                    PathBuf::from(output_directory),
+                    device_id,
+                    &trust,
+                )
+                .map_err(operation_error)?;
+                self.remember(peer)?;
+                Ok(summary)
+            },
         )
-        .map_err(operation_error)?;
-        self.remember(peer)?;
-        Ok(summary)
     }
 
     /// Devices discovery can name: this account's other active devices and
@@ -2804,13 +2902,32 @@ fn summary(
     Ok(ShareSummary {
         share_id: header.id.to_vec(),
         chunk_count: header.chunk_count,
-        file_name: header.manifest.clone(),
         peer_fingerprint: fingerprint(&public_keys(peer)?),
         peer_device_id: peer.device_id.to_vec(),
         peer_contact_name: engine
             .contact_for_device(&peer.device_id)?
             .map(|contact| contact.name),
+        path: String::new(),
+        file_name: String::new(),
+        media_type: String::new(),
     })
+}
+
+/// Move a completed download to the sender's file name and say where it is.
+fn with_received_file(
+    mut summary: ShareSummary,
+    output: &Path,
+    manifest: Option<&proto::FileManifest>,
+) -> anyhow::Result<ShareSummary> {
+    let saved = sharely_core::place_received_file(output, manifest)?;
+    summary.path = saved.to_string_lossy().into_owned();
+    if let Some(manifest) = manifest {
+        summary.file_name = manifest.name.clone();
+        summary.media_type = manifest.media_type.clone();
+    } else {
+        summary.media_type = "application/octet-stream".into();
+    }
+    Ok(summary)
 }
 
 fn send_file(
@@ -2892,10 +3009,14 @@ async fn receive_share<C: transport::AsyncConnection>(
             trust,
         )
         .await?;
-    Ok((
+    // Complete: now it moves to the sender's file name.
+    let output = output_directory.join(received_file_name(&received.header.id));
+    let summary = with_received_file(
         summary(engine, &received.header, &received.sender)?,
-        received.sender,
-    ))
+        &output,
+        received.manifest.as_ref(),
+    )?;
+    Ok((summary, received.sender))
 }
 
 fn account_info(set: &crypto::chain::DeviceSet, me: &LocalDevice) -> AccountInfo {
@@ -3749,7 +3870,8 @@ mod tests {
         std::fs::create_dir_all(&directory).unwrap();
         let source = directory.join("source.bin");
         let output_directory = directory.join("received");
-        let output = output_directory.join(format!("share-{}", hex(&[11; 16])));
+        // Saved under the sender's file name once complete.
+        let output = output_directory.join("source.bin");
         let sender_database = directory.join("sender.sqlite");
         let receiver_database = directory.join("receiver.sqlite");
         let payload = b"android ffi transfer round trip";
@@ -3795,6 +3917,8 @@ mod tests {
         // Each side sees the other's fingerprint, which users compare on screen.
         assert_eq!(summary.peer_fingerprint, receiver_fingerprint);
         assert_eq!(received.peer_fingerprint, sender.device_info().fingerprint);
+        assert_eq!(received.path, received_path.to_string_lossy());
+        assert_eq!(received.file_name, "source.bin");
         assert_eq!(std::fs::read(received_path).unwrap(), payload);
         drop(sender);
         std::fs::remove_dir_all(directory).unwrap();
@@ -4181,7 +4305,7 @@ mod tests {
         let mut header = proto::ShareHeader {
             id: [9; 16],
             kind: proto::ShareKind::Clipboard,
-            manifest: String::new(),
+            manifest: Vec::new(),
             cipher: proto::CipherId::ChaCha20Poly1305,
             chunk_size: 1,
             chunk_count: 1,

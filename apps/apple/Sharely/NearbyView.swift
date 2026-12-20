@@ -59,7 +59,7 @@ struct NearbyView: View {
                 }
                 Button("Receive from a nearby device") { receive() }.disabled(state.busy)
                 if let received {
-                    ShareLink(item: received) { Label("Save or share the received file", systemImage: "square.and.arrow.up") }
+                    ShareLink(item: received) { Label("Save or share \(received.lastPathComponent)", systemImage: "square.and.arrow.up") }
                 }
             }
             if let peer = unknownPeer {
@@ -167,7 +167,7 @@ struct NearbyView: View {
                 }
                 return try client.receiveFile(outputDirectory: directory.path, deviceId: randomBytes(16))
             }
-            received = directory.appendingPathComponent("share-\(summary.shareId.hex)")
+            received = URL(fileURLWithPath: summary.path)
             return outcome(summary, "Received", checked: checked)
         }
     }

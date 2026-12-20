@@ -53,7 +53,7 @@ struct InboxView: View {
                     }
                 }
                 if let received {
-                    ShareLink(item: received) { Label("Save or share the received file", systemImage: "square.and.arrow.up") }
+                    ShareLink(item: received) { Label("Save or share \(received.lastPathComponent)", systemImage: "square.and.arrow.up") }
                 }
             }
             Section { StatusLine(state: state) }
@@ -98,7 +98,7 @@ struct InboxView: View {
             let summary = try await sharely.call {
                 try $0.receiveFromMailbox(shareId: entry.shareId, outputDirectory: directory.path)
             }
-            received = directory.appendingPathComponent("share-\(summary.shareId.hex)")
+            received = URL(fileURLWithPath: summary.path)
             inbox.removeAll { $0.shareId == entry.shareId }
             return "Received. Use Save or share to keep it."
         }

@@ -1,5 +1,6 @@
 package dev.sharely.android
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.BroadcastReceiver
 import android.content.ClipboardManager
@@ -10,7 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.provider.OpenableColumns
-import android.webkit.MimeTypeMap
+import androidx.activity.result.contract.ActivityResultContract
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uniffi.sharely_ffi.SharelyClient
@@ -93,6 +94,21 @@ class Sharely private constructor(private val context: Context) {
     }
 }
 
+/** A received file: where it is, and the type the sender's file name suggests. */
+data class ReceivedFile(val file: File, val mediaType: String)
+
+/** "Save as" offering the file's own name and type. */
+class SaveReceivedFile : ActivityResultContract<ReceivedFile, Uri?>() {
+    override fun createIntent(context: Context, input: ReceivedFile): Intent =
+        Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(input.mediaType.ifEmpty { "application/octet-stream" })
+            .putExtra(Intent.EXTRA_TITLE, input.file.name)
+
+    override fun parseResult(resultCode: Int, intent: Intent?): Uri? =
+        if (resultCode == Activity.RESULT_OK) intent?.data else null
+}
+
 /** Run a blocking client call off the main thread. */
 suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
 
@@ -120,25 +136,13 @@ fun Intent.toShareSummary(): uniffi.sharely_ffi.ShareSummary? {
     return uniffi.sharely_ffi.ShareSummary(
         shareId = shareId,
         chunkCount = chunks.toUInt(),
+        path = getStringExtra(TransferService.EXTRA_FILE).orEmpty(),
         fileName = getStringExtra(TransferService.EXTRA_FILE_NAME).orEmpty(),
+        mediaType = getStringExtra(TransferService.EXTRA_MEDIA_TYPE) ?: "application/octet-stream",
         peerFingerprint = getStringExtra(TransferService.EXTRA_FINGERPRINT).orEmpty(),
         peerDeviceId = getByteArrayExtra(TransferService.EXTRA_DEVICE_ID) ?: ByteArray(0),
         peerContactName = getStringExtra(TransferService.EXTRA_CONTACT),
     )
-}
-
-/** Use the sender's signed name while stripping path components and unsafe names. */
-fun receivedFileName(name: String, shareId: ByteArray): String {
-    val leaf = name.substringAfterLast('/').substringAfterLast('\\')
-        .replace(Regex("[/\\\\:*?\"<>|\\p{Cntrl}]"), "_")
-        .trim().trimStart('.')
-    return leaf.ifEmpty { "share-${shareId.toHex()}" }
-}
-
-fun mimeTypeForFileName(name: String?): String {
-    val extension = name?.substringAfterLast('.', "")?.lowercase().orEmpty()
-    return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
-        ?: "application/octet-stream"
 }
 
 fun String.hexToBytes(): ByteArray? {

@@ -44,7 +44,7 @@ fun InboxScreen(sharely: Sharely) {
     var inbox by remember { mutableStateOf<List<MailboxEntry>>(emptyList()) }
     var backgroundSends by remember { mutableStateOf<List<BackgroundSendInfo>>(emptyList()) }
     var canceling by remember { mutableStateOf<BackgroundSendInfo?>(null) }
-    var received by remember { mutableStateOf<File?>(null) }
+    var received by remember { mutableStateOf<ReceivedFile?>(null) }
     DisposableEffect(Unit) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
@@ -55,7 +55,10 @@ fun InboxScreen(sharely: Sharely) {
                     state.show(error, error = true)
                     return
                 }
-                intent.getStringExtra(TransferService.EXTRA_FILE)?.let { received = File(it) }
+                intent.getStringExtra(TransferService.EXTRA_FILE)?.let {
+                    val mediaType = intent.getStringExtra(TransferService.EXTRA_MEDIA_TYPE) ?: "application/octet-stream"
+                    received = ReceivedFile(File(it), mediaType)
+                }
                 val id = intent.getByteArrayExtra(TransferService.EXTRA_SHARE_ID)
                 if (id != null) {
                     inbox = inbox.filterNot { it.shareId.contentEquals(id) }
@@ -70,8 +73,8 @@ fun InboxScreen(sharely: Sharely) {
         picked = uri
         if (uri != null) state.show("Chosen: ${context.displayName(uri)}")
     }
-    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(mimeTypeForFileName(received?.name))) { uri ->
-        val file = received ?: return@rememberLauncherForActivityResult
+    val saver = rememberLauncherForActivityResult(SaveReceivedFile()) { uri ->
+        val file = received?.file ?: return@rememberLauncherForActivityResult
         if (uri != null) {
             scope.perform(state, "Saving…") {
                 io { context.copyToUri(file, uri) }
@@ -231,8 +234,8 @@ fun InboxScreen(sharely: Sharely) {
             }
         }
         received?.let { file ->
-            WideButton("Save received file…", enabled = !state.busy) { saver.launch(it.name) }
-            Text(formatBytes(file.length().toULong()), style = MaterialTheme.typography.bodySmall)
+            WideButton("Save ${file.file.name}…", enabled = !state.busy) { saver.launch(file) }
+            Text(formatBytes(file.file.length().toULong()), style = MaterialTheme.typography.bodySmall)
         }
         StatusLine(state)
     }

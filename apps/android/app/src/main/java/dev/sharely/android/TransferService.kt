@@ -52,8 +52,8 @@ class TransferService : Service() {
                     }
                     else -> error("Unknown transfer operation.")
                 }
-                val file = File(directory, receivedFileName(summary.fileName, summary.shareId))
-                result(summary, file, null)
+                // The core saved it under the sender's file name, made safe.
+                result(summary, File(summary.path), null)
                 update("Transfer complete")
             } catch (error: Exception) {
                 result(null, null, error.userMessage())
@@ -98,8 +98,9 @@ class TransferService : Service() {
             putExtra(EXTRA_ERROR, error)
             summary?.let {
                 putExtra(EXTRA_SHARE_ID, it.shareId)
-                putExtra(EXTRA_CHUNKS, it.chunkCount)
+                putExtra(EXTRA_CHUNKS, it.chunkCount.toInt())
                 putExtra(EXTRA_FILE_NAME, it.fileName)
+                putExtra(EXTRA_MEDIA_TYPE, it.mediaType)
                 putExtra(EXTRA_FINGERPRINT, it.peerFingerprint)
                 putExtra(EXTRA_DEVICE_ID, it.peerDeviceId)
                 putExtra(EXTRA_CONTACT, it.peerContactName)
@@ -121,6 +122,7 @@ class TransferService : Service() {
         const val EXTRA_ERROR = "error"
         const val EXTRA_CHUNKS = "chunks"
         const val EXTRA_FILE_NAME = "file_name"
+        const val EXTRA_MEDIA_TYPE = "media_type"
         const val EXTRA_FINGERPRINT = "fingerprint"
         const val EXTRA_DEVICE_ID = "device_id"
         const val EXTRA_CONTACT = "contact"
