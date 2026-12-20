@@ -34,7 +34,7 @@ Keychain, LAN discovery on real Wi-Fi, and background behaviour.
 
 | Area | Done | Open |
 |---|---|---|
-| 1. Shared work | 30 | 16 |
+| 1. Shared work | 32 | 14 |
 | 2. Android | 8 | 19 |
 | 3. iOS (optional) | 0 | 9 |
 | 4. Web (option A / B) | 0 | 3 / 5 |
@@ -85,8 +85,14 @@ both apps and the CLI, and tested against the real server and PostgreSQL.
 - [ ] Implement `BackgroundUploader` in the apps (WorkManager on Android, a
       background `URLSession` on iOS and macOS) and call `resume_background_sends`
       at launch.
-- [ ] Mailbox as one more source for the receiver-driven LAN transfer, instead of a
-      separate path.
+- [x] Mailbox as one more source for the receiver-driven LAN transfer, instead of a
+      separate path. A share keeps its id and content key on every route
+      (`ShareEngine::file_share`, `send_prepared_via_mailbox`; FFI
+      `send_share_via_mailbox`), LAN and mailbox receives write to the same
+      `share-<id>` file, and the receiver keeps the chunks it holds from either
+      route: only the same share (same content key and chunk layout) into the same,
+      still existing file resumes (`begin_receive`). A LAN retry no longer skips
+      chunks whose file was deleted.
 - [x] Push registration from the clients (`/v1/push/registration`):
       `register_push_token` ("apns" or "fcm") and `unregister_push_token`. Removing a
       device or deleting the account drops its token on the server. The apps still

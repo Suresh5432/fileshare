@@ -244,15 +244,9 @@ impl ShareEngine {
     ) -> Result<PreparedShare> {
         anyhow::ensure!(chunk_size > 0, "chunk size must be greater than zero");
         let data = std::fs::read(source)?;
-        let mut hashes = Vec::new();
         let key = Zeroizing::new(random_key());
-        let chunk_count = data.chunks(chunk_size as usize).len();
-        for (index, chunk) in data.chunks(chunk_size as usize).enumerate() {
-            let is_last = index + 1 == chunk_count;
-            let (_, hash) = encrypt_chunk(&key, &share_id, index as u32, is_last, chunk)
-                .map_err(anyhow::Error::msg)?;
-            hashes.push(hash);
-        }
+        let hashes = chunk_hashes(&key, &share_id, &data, chunk_size)?;
+        let chunk_count = hashes.len();
         let header = ShareHeader {
             id: share_id,
             kind: ShareKind::File,
@@ -284,6 +278,96 @@ impl ShareEngine {
             hashes,
             key,
         })
+    }
+
+    /// The share `share_id` as this device prepared it before, if `source` still
+    /// holds the same content: its header, chunk hashes and content key. Sending it
+    /// again, over any route, lets a receiver keep the chunks it already has.
+    pub fn existing_file_share(
+        &self,
+        share_id: &ShareId,
+        source: &Path,
+        me: &LocalDevice,
+    ) -> Result<Option<PreparedShare>> {
+        let Some(stored) = self.store.load_share(share_id)? else {
+            return Ok(None);
+        };
+        if stored.role != "sent"
+            || stored.source_ref.as_deref() != Some(source.to_string_lossy().as_ref())
+            || stored.header.kind != ShareKind::File
+        {
+            return Ok(None);
+        }
+        let Some(saved) = self.store.load_chunk_hashes(share_id)? else {
+            return Ok(None);
+        };
+        let Ok(key) = me.keys.unwrap_content_key(&stored.sealed_key, share_id) else {
+            return Ok(None);
+        };
+        let data = std::fs::read(source)?;
+        let hashes = chunk_hashes(&key, share_id, &data, stored.header.chunk_size)?;
+        if hashes != saved || hashes.len() != stored.header.chunk_count as usize {
+            return Ok(None);
+        }
+        Ok(Some(PreparedShare {
+            header: stored.header,
+            hashes,
+            key,
+        }))
+    }
+
+    /// `existing_file_share` if there is one with this chunk size, otherwise a new
+    /// share (`create_file_header`). A changed file always gets a new content key,
+    /// so a receiver never mixes chunks of the old and new content.
+    pub fn file_share(
+        &self,
+        source: &Path,
+        chunk_size: u32,
+        share_id: ShareId,
+        me: &LocalDevice,
+    ) -> Result<PreparedShare> {
+        match self.existing_file_share(&share_id, source, me)? {
+            Some(prepared) if prepared.header.chunk_size == chunk_size => Ok(prepared),
+            _ => self.create_file_header(source, chunk_size, share_id, me),
+        }
+    }
+
+    /// Record `header` as being received into `output` and return the chunks
+    /// already held there, whichever route brought them (LAN, internet or
+    /// mailbox). Held chunks count only if this device received the same share
+    /// before (same content key and chunk layout) into the same file, and that
+    /// file is still there; otherwise the share starts over. The second value
+    /// says whether anything is reused, so the caller knows not to truncate.
+    pub(crate) fn begin_receive(
+        &self,
+        header: &ShareHeader,
+        key: &KeyBytes,
+        me: &LocalDevice,
+        output: &Path,
+    ) -> Result<(Bitmap, bool)> {
+        let output_ref = output.to_string_lossy();
+        let same_share = match self.store.load_share(&header.id)? {
+            Some(stored) => {
+                stored.role == "received"
+                    && stored.source_ref.as_deref() == Some(output_ref.as_ref())
+                    && stored.header.chunk_count == header.chunk_count
+                    && stored.header.chunk_size == header.chunk_size
+                    && me
+                        .keys
+                        .unwrap_content_key(&stored.sealed_key, &header.id)
+                        .is_ok_and(|held| held.as_slice() == key.as_slice())
+            }
+            None => false,
+        };
+        let resuming = same_share && output.is_file();
+        if !resuming {
+            self.store.reset_bitmap(&header.id)?;
+        }
+        let my_wrapped_key = envelope::wrapped_key_for(header, &me.keys.public().device_id())?;
+        self.store
+            .save_share(header, "received", my_wrapped_key, output_ref.as_ref())?;
+        let bitmap = self.resume_bitmap_for(&header.id, header.chunk_count)?;
+        Ok((bitmap, resuming))
     }
 
     pub fn resume_bitmap(&self, share_id: &ShareId) -> Result<Bitmap> {
@@ -520,11 +604,25 @@ impl ShareEngine {
     }
 
     /// Receive one share from the device on the other end of `connection`, writing
-    /// it to `output`. Resumes from the stored bitmap if the share was seen before.
+    /// it to `output`. Resumes with the chunks already held (`begin_receive`).
     pub async fn receive_file<C: AsyncConnection>(
         &self,
         connection: &mut C,
         output: &Path,
+        me: &LocalDevice,
+        trust: &TrustPolicy,
+    ) -> Result<ReceivedShare> {
+        self.receive_file_as(connection, |_| Ok(output.to_path_buf()), me, trust)
+            .await
+    }
+
+    /// Like `receive_file`, with the output chosen once the share's verified
+    /// header is known, for example `received_file_name` in a folder, which is
+    /// where a mailbox download of the same share goes too.
+    pub async fn receive_file_as<C: AsyncConnection>(
+        &self,
+        connection: &mut C,
+        output_for: impl FnOnce(&ShareHeader) -> Result<std::path::PathBuf>,
         me: &LocalDevice,
         trust: &TrustPolicy,
     ) -> Result<ReceivedShare> {
@@ -558,14 +656,9 @@ impl ShareEngine {
         );
 
         let key = envelope::open_header(&header, &me.keys, &sender)?;
-        let my_wrapped_key = envelope::wrapped_key_for(&header, &me.keys.public().device_id())?;
-        self.store.save_share(
-            &header,
-            "received",
-            my_wrapped_key,
-            output.to_string_lossy().as_ref(),
-        )?;
-        let bitmap = self.resume_bitmap_for(&header.id, header.chunk_count)?;
+        let output = output_for(&header)?;
+        let output = output.as_path();
+        let (bitmap, resuming) = self.begin_receive(&header, &key, me, output)?;
         let missing_ranges = bitmap.missing_ranges(header.chunk_count);
         connection
             .send(&WireMessage::Accept {
@@ -588,7 +681,7 @@ impl ShareEngine {
             .read(true)
             .write(true)
             .create(true)
-            .truncate(header.chunk_count == 0)
+            .truncate(!resuming)
             .open(output)?;
         while !requested.is_empty() {
             let (share_id, index, ciphertext) = match connection.receive().await? {
@@ -631,7 +724,13 @@ impl ShareEngine {
             let offset = u64::from(index) * u64::from(header.chunk_size);
             output_file.seek(SeekFrom::Start(offset))?;
             output_file.write_all(&plaintext)?;
+            if index + 1 == header.chunk_count {
+                output_file.set_len(offset + plaintext.len() as u64)?;
+            }
             received_hashes.insert(index, chunk_hash(&ciphertext));
+            // Record the chunk only once its bytes are on disk, so another route
+            // can rely on it.
+            output_file.sync_data()?;
             self.mark_chunk_received(&header.id, index, header.chunk_count)?;
         }
 
@@ -678,6 +777,33 @@ impl ShareEngine {
             sender: sender_record,
         })
     }
+}
+
+/// The file name a received share is stored under in its folder, whichever route
+/// it arrives by, so a transfer started on one route can finish on another.
+pub fn received_file_name(share_id: &ShareId) -> String {
+    let hex: String = share_id.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!("share-{hex}")
+}
+
+/// Each chunk's ciphertext hash under `key`.
+fn chunk_hashes(
+    key: &KeyBytes,
+    share_id: &ShareId,
+    data: &[u8],
+    chunk_size: u32,
+) -> Result<Vec<[u8; 32]>> {
+    anyhow::ensure!(chunk_size > 0, "chunk size must be greater than zero");
+    let chunk_count = data.chunks(chunk_size as usize).len();
+    data.chunks(chunk_size as usize)
+        .enumerate()
+        .map(|(index, chunk)| {
+            let is_last = index + 1 == chunk_count;
+            encrypt_chunk(key, share_id, index as u32, is_last, chunk)
+                .map(|(_, hash)| hash)
+                .map_err(anyhow::Error::msg)
+        })
+        .collect()
 }
 
 /// The receiver declined the share, so retrying will not help.

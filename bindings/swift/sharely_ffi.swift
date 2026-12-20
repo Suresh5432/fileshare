@@ -1609,6 +1609,16 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func sendFileToOwnDevice(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String) throws  -> ShareSummary
     
     /**
+     * Put a share this device started over the LAN or the internet (same
+     * `share_id`, same `source_path`) in the server mailbox for one of this
+     * account's devices or a contact's device, for example when the receiver
+     * left the network before it finished. The receiver's `receive_from_mailbox`
+     * into the folder it was receiving into then fetches only the chunks it
+     * does not have yet. Refused if the file changed since the share was made.
+     */
+    func sendShareViaMailbox(shareId: Data, sourcePath: String, deviceId: Data) throws  -> MailboxSendInfo
+    
+    /**
      * Send a signal to one of this account's devices or a contact's device,
      * through the server, for example to set up a direct connection. `kind` is 1
      * to 64 characters of a-z, 0-9, '.', '-' and '_'; `body` is at most 16 KiB.
@@ -2988,6 +2998,26 @@ open func sendFileToOwnDevice(sourcePath: String, chunkSize: UInt32, shareId: Da
         FfiConverterUInt32.lower(chunkSize),
         FfiConverterData.lower(shareId),
         FfiConverterString.lower(peerAddress),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Put a share this device started over the LAN or the internet (same
+     * `share_id`, same `source_path`) in the server mailbox for one of this
+     * account's devices or a contact's device, for example when the receiver
+     * left the network before it finished. The receiver's `receive_from_mailbox`
+     * into the folder it was receiving into then fetches only the chunks it
+     * does not have yet. Refused if the file changed since the share was made.
+     */
+open func sendShareViaMailbox(shareId: Data, sourcePath: String, deviceId: Data)throws  -> MailboxSendInfo  {
+    return try  FfiConverterTypeMailboxSendInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_send_share_via_mailbox(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(shareId),
+        FfiConverterString.lower(sourcePath),
+        FfiConverterData.lower(deviceId),uniffiCallStatus
     )
 })
 }
@@ -6949,6 +6979,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_own_device() != 45768) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_share_via_mailbox() != 1042) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_signal() != 42449) {

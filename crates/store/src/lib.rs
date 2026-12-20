@@ -192,6 +192,45 @@ impl Store {
         Ok(())
     }
 
+    /// A share this device sent or received, as last saved.
+    pub fn load_share(&self, share_id: &[u8; 16]) -> Result<Option<StoredShare>> {
+        type Row = (String, Option<Vec<u8>>, Option<Vec<u8>>, Option<String>);
+        let row: Option<Row> = self
+            .connection
+            .query_row(
+                "SELECT role, header_blob, sealed_content_key, source_ref
+                 FROM shares WHERE share_id=?1",
+                params!(share_id.as_slice()),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .optional()?;
+        let Some((role, Some(header), Some(sealed_key), source_ref)) = row else {
+            return Ok(None);
+        };
+        Ok(Some(StoredShare {
+            role,
+            header: postcard::from_bytes(&header).context("decode header")?,
+            sealed_key,
+            source_ref,
+        }))
+    }
+
+    /// The ciphertext hash of each chunk, if they were saved.
+    pub fn load_chunk_hashes(&self, share_id: &[u8; 16]) -> Result<Option<Vec<[u8; 32]>>> {
+        let blob: Option<Vec<u8>> = self
+            .connection
+            .query_row(
+                "SELECT ciphertext_hashes_blob FROM share_chunks WHERE share_id=?1",
+                params!(share_id.as_slice()),
+                |row| row.get(0),
+            )
+            .optional()?;
+        match blob {
+            Some(bytes) if !bytes.is_empty() => Ok(Some(postcard::from_bytes(&bytes)?)),
+            _ => Ok(None),
+        }
+    }
+
     /// Forget which chunks of a share are held, so they are fetched again.
     pub fn reset_bitmap(&self, share_id: &[u8; 16]) -> Result<()> {
         self.connection.execute(
@@ -1119,6 +1158,17 @@ impl Verification {
             other => anyhow::bail!("unknown verification {other:?}"),
         })
     }
+}
+
+/// A row of `shares`: the header, the content key wrapped to this device, and the
+/// file it was sent from or received into.
+#[derive(Debug, Clone)]
+pub struct StoredShare {
+    /// "sent" or "received".
+    pub role: String,
+    pub header: ShareHeader,
+    pub sealed_key: Vec<u8>,
+    pub source_ref: Option<String>,
 }
 
 /// A mailbox send staged for a platform background upload.

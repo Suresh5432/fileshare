@@ -957,6 +957,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_own_device(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_share_via_mailbox(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_signal(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_contact_in_background(
@@ -1221,6 +1223,8 @@ internal object UniffiLib {
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_file_to_contact(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`shareId`: RustBuffer.ByValue,`peerAddress`: RustBuffer.ByValue,`contactId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_file_to_own_device(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`shareId`: RustBuffer.ByValue,`peerAddress`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_share_via_mailbox(`ptr`: Long,`shareId`: RustBuffer.ByValue,`sourcePath`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_signal(`ptr`: Long,`deviceId`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
@@ -1648,6 +1652,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_own_device() and 0xFFFF) != 45768) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_share_via_mailbox() and 0xFFFF) != 1042) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_signal() and 0xFFFF) != 42449) {
@@ -3399,6 +3406,16 @@ public interface SharelyClientInterface {
      * this account.
      */
     fun `sendFileToOwnDevice`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray, `peerAddress`: kotlin.String): ShareSummary
+    
+    /**
+     * Put a share this device started over the LAN or the internet (same
+     * `share_id`, same `source_path`) in the server mailbox for one of this
+     * account's devices or a contact's device, for example when the receiver
+     * left the network before it finished. The receiver's `receive_from_mailbox`
+     * into the folder it was receiving into then fetches only the chunks it
+     * does not have yet. Refused if the file changed since the share was made.
+     */
+    fun `sendShareViaMailbox`(`shareId`: kotlin.ByteArray, `sourcePath`: kotlin.String, `deviceId`: kotlin.ByteArray): MailboxSendInfo
     
     /**
      * Send a signal to one of this account's devices or a contact's device,
@@ -5230,6 +5247,31 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         FfiConverterUInt.lower(`chunkSize`),
         FfiConverterByteArray.lower(`shareId`),
         FfiConverterString.lower(`peerAddress`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Put a share this device started over the LAN or the internet (same
+     * `share_id`, same `source_path`) in the server mailbox for one of this
+     * account's devices or a contact's device, for example when the receiver
+     * left the network before it finished. The receiver's `receive_from_mailbox`
+     * into the folder it was receiving into then fetches only the chunks it
+     * does not have yet. Refused if the file changed since the share was made.
+     */
+    @Throws(SharelyException::class)override fun `sendShareViaMailbox`(`shareId`: kotlin.ByteArray, `sourcePath`: kotlin.String, `deviceId`: kotlin.ByteArray): MailboxSendInfo {
+            return FfiConverterTypeMailboxSendInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_send_share_via_mailbox(
+        it,
+        
+        FfiConverterByteArray.lower(`shareId`),
+        FfiConverterString.lower(`sourcePath`),
+        FfiConverterByteArray.lower(`deviceId`),_status)
 }
     }
     )
