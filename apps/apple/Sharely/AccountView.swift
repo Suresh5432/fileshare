@@ -329,7 +329,7 @@ extension AccountView {
                 Button("Restore purchases") {
                     state.perform("Restoring purchases…") {
                         try await AppStore.sync()
-                        for await result in Transaction.currentEntitlements {
+                        for await result in StoreKit.Transaction.currentEntitlements {
                             await StorePurchases.shared.deliver(result)
                         }
                         plan = try await sharely.call { try $0.fetchEntitlement() }

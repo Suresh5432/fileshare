@@ -280,10 +280,10 @@ final class StorePurchases: @unchecked Sendable {
     func start() {
         guard listener == nil else { return }
         listener = Task.detached(priority: .background) {
-            for await result in Transaction.unfinished {
+            for await result in StoreKit.Transaction.unfinished {
                 await StorePurchases.shared.deliver(result)
             }
-            for await result in Transaction.updates {
+            for await result in StoreKit.Transaction.updates {
                 await StorePurchases.shared.deliver(result)
             }
         }
@@ -292,7 +292,7 @@ final class StorePurchases: @unchecked Sendable {
     /// Hand a transaction to the server and return the plan it grants; nil if
     /// the server could not take it now.
     @discardableResult
-    func deliver(_ result: VerificationResult<Transaction>) async -> EntitlementInfo? {
+    func deliver(_ result: VerificationResult<StoreKit.Transaction>) async -> EntitlementInfo? {
         guard case .verified(let transaction) = result else { return nil }
         let signed = result.jwsRepresentation
         do {
