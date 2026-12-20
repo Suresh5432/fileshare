@@ -289,7 +289,8 @@ be set with `SHARELY_ANDROID_VERSION_NAME`. The production application ID and
 release version values still need to be chosen.
 
 - [x] `res/` directory: launcher icon, adaptive icon, app theme, strings.
-- [x] Gradle wrapper (`gradlew`) checked in at Gradle 8.9; CI uses the wrapper.
+- [x] Gradle wrapper (`gradlew`) checked in: Gradle's own 8.9 wrapper (jar checksum
+      matches gradle.org), with the distribution checksum pinned; CI uses it.
 - [x] `bundleRelease` (AAB) in the signed-release workflow, with bundle signature
       validation and checksummed APK/AAB artifacts.
 - [x] Native libraries built for `armeabi-v7a`, `arm64-v8a` and `x86_64`, with

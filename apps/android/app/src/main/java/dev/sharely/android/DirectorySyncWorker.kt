@@ -62,7 +62,7 @@ class DirectorySyncWorker(context: Context, params: WorkerParameters) : Coroutin
                             savedState?.getOrNull(1) != remote?.contentHash?.toHex() ||
                             remote == null || remote.size.toLong() != source.length()
                         ) {
-                            val uploaded = client.addFolderFile(docId, source.absolutePath, relativePath, bodies, CHUNK_SIZE.toInt())
+                            val uploaded = client.addFolderFile(docId, source.absolutePath, relativePath, bodies, CHUNK_SIZE)
                             stateFile.writeText("${hash.toHex()}:${uploaded.contentHash.toHex()}")
                         }
                     } finally {
