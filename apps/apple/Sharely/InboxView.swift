@@ -95,8 +95,9 @@ struct InboxView: View {
     private func receive(_ entry: MailboxEntry) {
         state.perform("Downloading and decrypting…") {
             let directory = Sharely.directory("received")
+            let watch = state.watchReceive("Downloading")
             let summary = try await sharely.call {
-                try $0.receiveFromMailbox(shareId: entry.shareId, outputDirectory: directory.path)
+                try $0.receiveFromMailbox(shareId: entry.shareId, outputDirectory: directory.path, watch: watch)
             }
             received = URL(fileURLWithPath: summary.path)
             inbox.removeAll { $0.shareId == entry.shareId }

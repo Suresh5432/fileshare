@@ -49,7 +49,7 @@ enforcement before release.
 | Area | Done | Open |
 |---|---|---|
 | 1. Shared work | 42 | 10 |
-| 2. Android | 15 | 15 |
+| 2. Android | 24 | 5 |
 | 3. iOS (optional) | 1 | 8 |
 | 4. Web (option A / B) | 0 | 3 / 5 |
 | 5. macOS and Windows | 1 | 14 |
@@ -313,12 +313,14 @@ release version values still need to be chosen.
 - [x] Nearby tab limited to own devices and contacts by default, with named devices
       in discovery.
 - [x] Delete account.
-- [x] Foreground service for nearby and mailbox receives, with an indeterminate
-      notification while a receive runs. Per-chunk progress is still unavailable
-      because the FFI does not expose progress callbacks; receive cancellation is
-      also not implemented.
+- [x] Foreground service for nearby and mailbox receives. Its notification shows
+      each receive's progress (`TransferWatch`, reported per chunk) and has a
+      Cancel action; the Nearby and Inbox screens show the same progress with a
+      Cancel button.
 - [x] Cancel, retry and resume controls for background mailbox uploads, including
-      concurrent sends. Nearby and mailbox receives cannot yet be cancelled.
+      concurrent sends. Nearby and mailbox receives can be cancelled, waiting for a
+      sender or mid-share; the chunks already received are kept, so receiving the
+      same share again continues from there.
 - [x] Original file names and types instead of `share-<id>`: the name travels sealed
       to the recipients (ADR 0010), received files are saved under it, and "Save"
       offers it with its type. Needs crypto review of the sealed manifest.
@@ -370,8 +372,8 @@ The SwiftUI app mirrors the Android tabs and builds for the simulator in CI.
 
 - [ ] Background transfers (a background `URLSession`) and progress display.
 - [ ] Share extension, so other apps can send to Sharely.
-- [ ] Cancel and retry, settings and onboarding. (Original file names and transfer
-      history are done, as on Android.)
+- [ ] Retry, settings and onboarding. (Original file names, transfer history, and
+      receive progress with Cancel are done, as on Android.)
 - [ ] APNs push for background clipboard, notes and folder sync.
 - [ ] The "start over" screen (section 1.3).
 - [x] StoreKit purchases (Account → Plan), sent to the server for verification;

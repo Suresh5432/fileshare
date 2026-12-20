@@ -70,7 +70,7 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
                 if (intent.action != TransferService.ACTION_RESULT) return
                 val error = intent.getStringExtra(TransferService.EXTRA_ERROR)
                 if (error != null) {
-                    vm.failReceive(error)
+                    vm.failReceive(error, intent.getBooleanExtra(TransferService.EXTRA_CANCELLED, false))
                     return
                 }
                 val path = intent.getStringExtra(TransferService.EXTRA_FILE) ?: return
@@ -167,13 +167,15 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
                 }
             }
         }
+        ReceiveProgress(state.receiving)
         NearbyStatusLine(state)
     }
 }
 
 @Composable
 private fun NearbyStatusLine(state: NearbyUiState) {
-    if (state.busy) androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+    // A receive shows its own progress.
+    if (state.busy && !state.receiving) androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
     state.message?.let { message ->
         Text(message, color = if (state.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
     }

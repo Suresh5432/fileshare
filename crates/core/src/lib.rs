@@ -26,8 +26,10 @@ pub mod mailbox;
 pub mod remote;
 pub mod signal;
 mod sim;
+pub mod watch;
 pub use envelope::TrustPolicy;
 pub use sim::{SimConfig, SimResult, run_simulation};
+pub use watch::{Cancelled, Progress, Watch};
 
 /// Prefix of a device seed sealed by the platform keystore. A stored seed
 /// without it was saved unsealed.
@@ -647,6 +649,22 @@ impl ShareEngine {
         me: &LocalDevice,
         trust: &TrustPolicy,
     ) -> Result<ReceivedShare> {
+        self.receive_file_watched(connection, output_for, me, trust, &Watch::default())
+            .await
+    }
+
+    /// Like `receive_file_as`, reporting progress to `watch` and stopping with
+    /// `Cancelled` at the next chunk once it is cancelled. The chunks already
+    /// written are kept for the next attempt.
+    pub async fn receive_file_watched<C: AsyncConnection>(
+        &self,
+        connection: &mut C,
+        output_for: impl FnOnce(&ShareHeader) -> Result<std::path::PathBuf>,
+        me: &LocalDevice,
+        trust: &TrustPolicy,
+        watch: &Watch,
+    ) -> Result<ReceivedShare> {
+        watch.check()?;
         let sender_record = match connection.receive().await? {
             Some(WireMessage::Identify { device }) => device,
             message => anyhow::bail!("expected Identify, received {message:?}"),
@@ -682,6 +700,13 @@ impl ShareEngine {
         let output = output.as_path();
         let (bitmap, resuming) = self.begin_receive(&header, &key, me, output)?;
         let missing_ranges = bitmap.missing_ranges(header.chunk_count);
+        let missing: u32 = missing_ranges.iter().map(|&(start, end)| end - start).sum();
+        let mut progress = Progress {
+            chunks_done: header.chunk_count - missing,
+            chunk_count: header.chunk_count,
+            chunk_size: header.chunk_size,
+        };
+        watch.report(progress);
         connection
             .send(&WireMessage::Accept {
                 share_id: header.id,
@@ -706,6 +731,7 @@ impl ShareEngine {
             .truncate(!resuming)
             .open(output)?;
         while !requested.is_empty() {
+            watch.check()?;
             let (share_id, index, ciphertext) = match connection.receive().await? {
                 Some(WireMessage::ChunkData {
                     share_id,
@@ -754,6 +780,8 @@ impl ShareEngine {
             // can rely on it.
             output_file.sync_data()?;
             self.mark_chunk_received(&header.id, index, header.chunk_count)?;
+            progress.chunks_done += 1;
+            watch.report(progress);
         }
 
         let index = match connection.receive().await? {
