@@ -16,12 +16,21 @@ use common::*;
 const CHUNK: u32 = 1024;
 
 fn sealed_header(sender: &DeviceKeys, recipients: &[&DeviceKeys], chunks: u32) -> ShareHeader {
+    sized_header(sender, recipients, chunks, CHUNK)
+}
+
+fn sized_header(
+    sender: &DeviceKeys,
+    recipients: &[&DeviceKeys],
+    chunks: u32,
+    chunk_size: u32,
+) -> ShareHeader {
     let mut header = ShareHeader {
         id: crypto::random_key()[..16].try_into().unwrap(),
         kind: ShareKind::File,
         manifest: "holiday.jpg".into(),
         cipher: CipherId::ChaCha20Poly1305,
-        chunk_size: CHUNK,
+        chunk_size,
         chunk_count: chunks,
         sender: [0; 16],
         recipients: Vec::new(),
@@ -499,69 +508,64 @@ async fn free_mailbox_limits_enforce_size_recipients_quota_and_expiry() {
     new_account(&app, &bob).await;
     let token = login(&app, &alice).await.1.unwrap();
 
-    let huge_header = sealed_header(&alice, &[&bob], 2_200_000);
-    let path = format!("/v1/mailbox/shares/{}", hex(&huge_header.id));
-    let (status, _) = call(
-        &app,
-        Method::PUT,
-        &path,
-        Some(&token),
-        Some(create_body(&huge_header, 2 * 1024 * 1024 * 1024 + 1)),
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "2 GB share cap");
+    // Shares of gigabytes in 4 KiB chunks: 600,000 chunks hold up to 2.47 GB of
+    // ciphertext and stay under the server's 1,000,000-chunk limit, so each
+    // request is refused (or accepted) for the limit it names, not for its
+    // chunk count.
+    const BIG_CHUNK: u32 = 4096;
+    const BIG_CHUNKS: u32 = 600_000;
+    const GIB: u64 = 1024 * 1024 * 1024;
+    let create = |header: ShareHeader, size_bytes: u64| {
+        let app = app.clone();
+        let token = token.clone();
+        async move {
+            call(
+                &app,
+                Method::PUT,
+                &format!("/v1/mailbox/shares/{}", hex(&header.id)),
+                Some(&token),
+                Some(json!({
+                    "header": hex(&proto::encode(&header).unwrap()),
+                    "size_bytes": size_bytes,
+                    "expires_days": 30
+                })),
+            )
+            .await
+        }
+    };
+
+    let huge = sized_header(&alice, &[&bob], BIG_CHUNKS, BIG_CHUNK);
+    let (status, body) = create(huge, 2 * GIB + 1).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "2 GB share cap: {body}");
+    assert_eq!(body["error"], "mailbox share is too large");
 
     let recipients: Vec<_> = (0..11).map(|_| DeviceKeys::generate()).collect();
     let refs: Vec<_> = recipients.iter().collect();
     let many_header = sealed_header(&alice, &refs, 1);
-    let path = format!("/v1/mailbox/shares/{}", hex(&many_header.id));
-    let (status, _) = call(
-        &app,
-        Method::PUT,
-        &path,
-        Some(&token),
-        Some(create_body(&many_header, u64::from(CHUNK + 16))),
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "10 recipient cap");
+    let (status, body) = create(many_header, u64::from(CHUNK + 16)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "10 recipient cap: {body}");
+    assert_eq!(body["error"], "too many recipients for the plan");
 
-    let first = sealed_header(&alice, &[&bob], 2_100_000);
-    let (status, body) = call(
-        &app,
-        Method::PUT,
-        &format!("/v1/mailbox/shares/{}", hex(&first.id)),
-        Some(&token),
-        Some(json!({
-            "header": hex(&proto::encode(&first).unwrap()),
-            "size_bytes": 2 * 1024 * 1024 * 1024u64,
-            "expires_days": 30
-        })),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "share fits size cap");
+    let first = sized_header(&alice, &[&bob], BIG_CHUNKS, BIG_CHUNK);
+    let (status, body) = create(first.clone(), 2 * GIB).await;
+    assert_eq!(status, StatusCode::CREATED, "share fits size cap: {body}");
     assert!(body["expires_at"].as_str().is_some());
-    let (status, _) = call(
-        &app,
-        Method::PUT,
-        &format!("/v1/mailbox/shares/{}", hex(&first.id)),
-        Some(&token),
-        Some(create_body(&first, 2 * 1024 * 1024 * 1024u64)),
-    )
-    .await;
+    let (status, _) = create(first, 2 * GIB).await;
     assert_eq!(status, StatusCode::CONFLICT, "duplicate share id");
 
-    let second = sealed_header(&alice, &[&bob], 1_200_000);
-    let (status, _) = call(
-        &app,
-        Method::PUT,
-        &format!("/v1/mailbox/shares/{}", hex(&second.id)),
-        Some(&token),
-        Some(json!({
-            "header": hex(&proto::encode(&second).unwrap()),
-            "size_bytes": 3 * 1024 * 1024 * 1024u64,
-            "expires_days": 30
-        })),
-    )
-    .await;
-    assert_eq!(status, StatusCode::PAYMENT_REQUIRED, "5 GB quota cap");
+    // 2 GB + 2 GB fit the 5 GB quota; a third 2 GB share does not.
+    let second = sized_header(&alice, &[&bob], BIG_CHUNKS, BIG_CHUNK);
+    let (status, body) = create(second, 2 * GIB).await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "second share within quota: {body}"
+    );
+    let third = sized_header(&alice, &[&bob], BIG_CHUNKS, BIG_CHUNK);
+    let (status, body) = create(third, 2 * GIB).await;
+    assert_eq!(
+        status,
+        StatusCode::PAYMENT_REQUIRED,
+        "5 GB quota cap: {body}"
+    );
 }
