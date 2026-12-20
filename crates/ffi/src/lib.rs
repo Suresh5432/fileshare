@@ -368,6 +368,10 @@ pub struct PeerInfo {
 pub struct RecipientGroupInfo {
     pub group_id: Vec<u8>,
     pub name: String,
+    /// Contacts in the group. A send reaches the devices each has at the time.
+    pub contact_ids: Vec<Vec<u8>>,
+    /// The devices a send to the group reaches now: its contacts' current devices
+    /// and its other trusted devices, not this one.
     pub device_ids: Vec<Vec<u8>>,
 }
 
@@ -2143,28 +2147,54 @@ impl SharelyClient {
             .collect())
     }
 
+    /// Make a group from devices. Each device of a saved contact makes that contact
+    /// a member, so the group follows the devices the contact adds or removes
+    /// later; this account's own devices are kept by id. Every device must be a
+    /// contact's or this account's.
     pub fn create_recipient_group(
         &self,
         name: String,
         device_ids: Vec<Vec<u8>>,
     ) -> Result<RecipientGroupInfo, SharelyError> {
-        let mut parsed = Vec::with_capacity(device_ids.len());
-        for device_id in device_ids {
-            parsed.push(<[u8; 16]>::try_from(device_id).map_err(|_| {
-                SharelyError::Operation("device id must be exactly 16 bytes".into())
-            })?);
-        }
+        let parsed = device_ids
+            .into_iter()
+            .map(|id| id16(id, "device id"))
+            .collect::<Result<Vec<_>, _>>()?;
         let engine = self.engine.lock().map_err(operation_error)?;
         let group = engine
             .create_recipient_group(&name, &parsed)
             .map_err(operation_error)?;
-        Ok(recipient_group_info(group))
+        self.recipient_group_info(&engine, group)
+    }
+
+    /// Make a group of saved contacts. A send to it reaches the devices each
+    /// contact has at the time.
+    pub fn create_contact_group(
+        &self,
+        name: String,
+        contact_ids: Vec<Vec<u8>>,
+    ) -> Result<RecipientGroupInfo, SharelyError> {
+        let parsed = contact_ids
+            .into_iter()
+            .map(|id| id16(id, "contact id"))
+            .collect::<Result<Vec<_>, _>>()?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        for contact_id in &parsed {
+            engine.contact(contact_id).map_err(operation_error)?;
+        }
+        let group = engine
+            .create_contact_group(&name, &parsed, &[])
+            .map_err(operation_error)?;
+        self.recipient_group_info(&engine, group)
     }
 
     pub fn list_recipient_groups(&self) -> Result<Vec<RecipientGroupInfo>, SharelyError> {
         let engine = self.engine.lock().map_err(operation_error)?;
         let groups = engine.list_recipient_groups().map_err(operation_error)?;
-        Ok(groups.into_iter().map(recipient_group_info).collect())
+        groups
+            .into_iter()
+            .map(|group| self.recipient_group_info(&engine, group))
+            .collect()
     }
 
     pub fn delete_recipient_group(&self, group_id: Vec<u8>) -> Result<bool, SharelyError> {
@@ -2263,11 +2293,24 @@ impl SharelyClient {
     }
 }
 
-fn recipient_group_info(group: proto::RecipientGroup) -> RecipientGroupInfo {
-    RecipientGroupInfo {
-        group_id: group.id.to_vec(),
-        name: group.name,
-        device_ids: group.device_ids.into_iter().map(|id| id.to_vec()).collect(),
+impl SharelyClient {
+    fn recipient_group_info(
+        &self,
+        engine: &ShareEngine,
+        group: proto::RecipientGroup,
+    ) -> Result<RecipientGroupInfo, SharelyError> {
+        let devices = engine
+            .group_devices(&group, &self.device.keys.public().device_id())
+            .map_err(operation_error)?;
+        Ok(RecipientGroupInfo {
+            group_id: group.id.to_vec(),
+            name: group.name,
+            contact_ids: group.contact_ids.iter().map(|id| id.to_vec()).collect(),
+            device_ids: devices
+                .iter()
+                .map(|device| device.device_id().to_vec())
+                .collect(),
+        })
     }
 }
 
@@ -3155,12 +3198,29 @@ mod tests {
         std::fs::create_dir_all(&directory).unwrap();
         let database = directory.join("client.sqlite");
         let client = SharelyClient::new(database.to_string_lossy().into_owned()).unwrap();
+        let other = SharelyClient::new(
+            directory
+                .join("other.sqlite")
+                .to_string_lossy()
+                .into_owned(),
+        )
+        .unwrap();
+        let contact = client
+            .add_contact("Mum".into(), other.device_info().public_key, true)
+            .unwrap();
 
+        // Devices that are nobody's cannot be members.
+        assert!(
+            client
+                .create_recipient_group("Family".into(), vec![vec![1u8; 16]])
+                .is_err()
+        );
         let group = client
-            .create_recipient_group("Family".into(), vec![vec![1u8; 16], vec![2u8; 16]])
+            .create_recipient_group("Family".into(), vec![other.device_info().device_id])
             .unwrap();
         assert_eq!(group.name, "Family");
-        assert_eq!(group.device_ids.len(), 2);
+        assert_eq!(group.contact_ids, vec![contact.contact_id.clone()]);
+        assert_eq!(group.device_ids, vec![other.device_info().device_id]);
 
         let groups = client.list_recipient_groups().unwrap();
         assert_eq!(groups.len(), 1);

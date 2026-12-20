@@ -827,6 +827,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_create_account(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_create_contact_group(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_create_file_share(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_create_folder(
@@ -1073,6 +1075,8 @@ internal object UniffiLib {
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_connect_server(`ptr`: Long,`serverUrl`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_create_account(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_create_contact_group(`ptr`: Long,`name`: RustBuffer.ByValue,`contactIds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_create_file_share(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`shareId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1419,6 +1423,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_create_account() and 0xFFFF) != 7357) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_create_contact_group() and 0xFFFF) != 1570) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_create_file_share() and 0xFFFF) != 5277) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1428,7 +1435,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_create_note() and 0xFFFF) != 14010) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_create_recipient_group() and 0xFFFF) != 11997) {
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_create_recipient_group() and 0xFFFF) != 35460) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_create_share_link() and 0xFFFF) != 19686) {
@@ -2984,6 +2991,12 @@ public interface SharelyClientInterface {
      */
     fun `createAccount`(): AccountInfo
     
+    /**
+     * Make a group of saved contacts. A send to it reaches the devices each
+     * contact has at the time.
+     */
+    fun `createContactGroup`(`name`: kotlin.String, `contactIds`: List<kotlin.ByteArray>): RecipientGroupInfo
+    
     fun `createFileShare`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray): ShareSummary
     
     /**
@@ -2996,6 +3009,12 @@ public interface SharelyClientInterface {
      */
     fun `createNote`(`title`: kotlin.String): kotlin.ByteArray
     
+    /**
+     * Make a group from devices. Each device of a saved contact makes that contact
+     * a member, so the group follows the devices the contact adds or removes
+     * later; this account's own devices are kept by id. Every device must be a
+     * contact's or this account's.
+     */
     fun `createRecipientGroup`(`name`: kotlin.String, `deviceIds`: List<kotlin.ByteArray>): RecipientGroupInfo
     
     /**
@@ -3878,6 +3897,26 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     
 
     
+    /**
+     * Make a group of saved contacts. A send to it reaches the devices each
+     * contact has at the time.
+     */
+    @Throws(SharelyException::class)override fun `createContactGroup`(`name`: kotlin.String, `contactIds`: List<kotlin.ByteArray>): RecipientGroupInfo {
+            return FfiConverterTypeRecipientGroupInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_create_contact_group(
+        it,
+        
+        FfiConverterString.lower(`name`),
+        FfiConverterSequenceByteArray.lower(`contactIds`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(SharelyException::class)override fun `createFileShare`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray): ShareSummary {
             return FfiConverterTypeShareSummary.lift(
     callWithHandle {
@@ -3931,6 +3970,12 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     
 
     
+    /**
+     * Make a group from devices. Each device of a saved contact makes that contact
+     * a member, so the group follows the devices the contact adds or removes
+     * later; this account's own devices are kept by id. Every device must be a
+     * contact's or this account's.
+     */
     @Throws(SharelyException::class)override fun `createRecipientGroup`(`name`: kotlin.String, `deviceIds`: List<kotlin.ByteArray>): RecipientGroupInfo {
             return FfiConverterTypeRecipientGroupInfo.lift(
     callWithHandle {
@@ -6591,6 +6636,15 @@ data class RecipientGroupInfo (
     , 
     var `name`: kotlin.String
     , 
+    /**
+     * Contacts in the group. A send reaches the devices each has at the time.
+     */
+    var `contactIds`: List<kotlin.ByteArray>
+    , 
+    /**
+     * The devices a send to the group reaches now: its contacts' current devices
+     * and its other trusted devices, not this one.
+     */
     var `deviceIds`: List<kotlin.ByteArray>
     
 ){
@@ -6611,18 +6665,21 @@ public object FfiConverterTypeRecipientGroupInfo: FfiConverterRustBuffer<Recipie
             FfiConverterByteArray.read(buf),
             FfiConverterString.read(buf),
             FfiConverterSequenceByteArray.read(buf),
+            FfiConverterSequenceByteArray.read(buf),
         )
     }
 
     override fun allocationSize(value: RecipientGroupInfo) = (
             FfiConverterByteArray.allocationSize(value.`groupId`) +
             FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterSequenceByteArray.allocationSize(value.`contactIds`) +
             FfiConverterSequenceByteArray.allocationSize(value.`deviceIds`)
     )
 
     override fun write(value: RecipientGroupInfo, buf: ByteBuffer) {
             FfiConverterByteArray.write(value.`groupId`, buf)
             FfiConverterString.write(value.`name`, buf)
+            FfiConverterSequenceByteArray.write(value.`contactIds`, buf)
             FfiConverterSequenceByteArray.write(value.`deviceIds`, buf)
     }
 }

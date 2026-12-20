@@ -31,6 +31,9 @@ pub use sim::{SimConfig, SimResult, run_simulation};
 /// without it was saved unsealed.
 const SEALED_SEED_MAGIC: &[u8] = b"sharely-sealed-seed/1\0";
 
+/// The most contacts and devices one recipient group holds.
+const MAX_GROUP_MEMBERS: usize = 50;
+
 pub struct ShareEngine {
     store: Store,
 }
@@ -42,20 +45,70 @@ impl ShareEngine {
         })
     }
 
+    /// Make a group from devices, as the apps pick them: each device that belongs
+    /// to a saved contact makes that contact a member, so the group follows the
+    /// devices the contact has later; other devices (this account's own) are kept
+    /// by id.
     pub fn create_recipient_group(
         &self,
         name: &str,
         device_ids: &[[u8; 16]],
     ) -> Result<RecipientGroup> {
-        anyhow::ensure!(!name.trim().is_empty(), "group name must not be empty");
-        anyhow::ensure!(name.len() <= 128, "group name is too long");
         anyhow::ensure!(
-            device_ids.len() <= 50,
-            "a group can contain at most 50 devices"
+            device_ids.len() <= MAX_GROUP_MEMBERS,
+            "a group can contain at most {MAX_GROUP_MEMBERS} devices"
         );
         let mut unique = HashSet::new();
         anyhow::ensure!(
             device_ids.iter().all(|device_id| unique.insert(*device_id)),
+            "group contains duplicate devices"
+        );
+        let mut contact_ids = Vec::new();
+        let mut loose = Vec::new();
+        for device_id in device_ids {
+            match self.store.contact_for_device(device_id)? {
+                Some(contact_id) if !contact_ids.contains(&contact_id) => {
+                    contact_ids.push(contact_id)
+                }
+                Some(_) => {}
+                None => {
+                    anyhow::ensure!(
+                        self.known_device(device_id)?.is_some(),
+                        "a group member must be a contact's device or one of this account's"
+                    );
+                    loose.push(*device_id)
+                }
+            }
+        }
+        self.create_contact_group(name, &contact_ids, &loose)
+    }
+
+    /// Make a group of saved contacts, plus devices of no contact (this account's
+    /// own). Sending reaches each contact's devices as they are at the time.
+    pub fn create_contact_group(
+        &self,
+        name: &str,
+        contact_ids: &[[u8; 16]],
+        device_ids: &[[u8; 16]],
+    ) -> Result<RecipientGroup> {
+        anyhow::ensure!(!name.trim().is_empty(), "group name must not be empty");
+        anyhow::ensure!(name.len() <= 128, "group name is too long");
+        anyhow::ensure!(
+            !contact_ids.is_empty() || !device_ids.is_empty(),
+            "a group needs at least one member"
+        );
+        anyhow::ensure!(
+            contact_ids.len() + device_ids.len() <= MAX_GROUP_MEMBERS,
+            "a group can contain at most {MAX_GROUP_MEMBERS} members"
+        );
+        let mut unique = HashSet::new();
+        anyhow::ensure!(
+            contact_ids.iter().all(|id| unique.insert(*id)),
+            "group contains duplicate contacts"
+        );
+        let mut unique = HashSet::new();
+        anyhow::ensure!(
+            device_ids.iter().all(|id| unique.insert(*id)),
             "group contains duplicate devices"
         );
         let key = random_key();
@@ -64,6 +117,7 @@ impl ShareEngine {
         let group = RecipientGroup {
             id,
             name: name.trim().to_string(),
+            contact_ids: contact_ids.to_vec(),
             device_ids: device_ids.to_vec(),
         };
         self.store.save_recipient_group(&group)?;

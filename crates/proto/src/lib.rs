@@ -68,6 +68,11 @@ pub struct Entitlement {
 pub struct RecipientGroup {
     pub id: GroupId,
     pub name: String,
+    /// Saved contacts in the group. Sending reaches each one's current devices, so
+    /// a device a contact adds later is included.
+    #[serde(default)]
+    pub contact_ids: Vec<[u8; 16]>,
+    /// Devices in the group that belong to no contact (this account's own).
     pub device_ids: Vec<[u8; 16]>,
 }
 
