@@ -58,6 +58,10 @@ class Sharely private constructor(private val context: Context) {
         get() = preferences.getString("server_url", null)
         private set(value) = preferences.edit().putString("server_url", value).apply()
 
+    var receiveKnownDevicesOnly: Boolean
+        get() = preferences.getBoolean("receive_known_devices_only", true)
+        set(value) = preferences.edit().putBoolean("receive_known_devices_only", value).apply()
+
     /** Check and save the server address. Plain http works only for localhost. */
     fun connect(url: String) {
         client.connectServer(url.trim())
