@@ -283,8 +283,10 @@ provider sandbox evidence and release-signing evidence.
 ### Project setup
 
 The launcher resources, Gradle wrapper, signed AAB workflow and native builds for
-32-bit ARM, 64-bit ARM and x86_64 are in place in this checkout. Release version
-inputs remain open.
+32-bit ARM, 64-bit ARM and x86_64 are in place in this checkout. `versionCode` now
+uses `SHARELY_ANDROID_VERSION_CODE` (required for release builds); `versionName` can
+be set with `SHARELY_ANDROID_VERSION_NAME`. The production application ID and
+release version values still need to be chosen.
 
 - [x] `res/` directory: launcher icon, adaptive icon, app theme, strings.
 - [x] Gradle wrapper (`gradlew`) checked in at Gradle 8.9; CI uses the wrapper.

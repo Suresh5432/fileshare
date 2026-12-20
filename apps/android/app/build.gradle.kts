@@ -4,6 +4,17 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val androidVersionCode = System.getenv("SHARELY_ANDROID_VERSION_CODE")
+    ?.let { value ->
+        value.toIntOrNull()?.takeIf { it > 0 }
+            ?: error("SHARELY_ANDROID_VERSION_CODE must be a positive integer, got '$value'")
+    }
+    ?: 1
+val androidVersionName = System.getenv("SHARELY_ANDROID_VERSION_NAME")
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+    ?: "0.1.0"
+
 android {
     namespace = "dev.sharely.android"
     compileSdk = 35
@@ -12,8 +23,8 @@ android {
         applicationId = "dev.sharely.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = androidVersionCode
+        versionName = androidVersionName
     }
 
     sourceSets["main"].java.srcDir(rootProject.file("../../bindings/kotlin"))
@@ -62,6 +73,9 @@ android {
 tasks.configureEach {
     if (name == "assembleRelease" || name == "bundleRelease") {
         doFirst {
+            check(!System.getenv("SHARELY_ANDROID_VERSION_CODE").isNullOrBlank()) {
+                "Release builds require SHARELY_ANDROID_VERSION_CODE to be set to a positive, unused integer"
+            }
             val requiredSecrets = listOf(
                 "SHARELY_UPLOAD_KEYSTORE",
                 "SHARELY_UPLOAD_KEY_ALIAS",
