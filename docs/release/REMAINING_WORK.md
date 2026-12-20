@@ -48,8 +48,8 @@ enforcement before release.
 
 | Area | Done | Open |
 |---|---|---|
-| 1. Shared work | 42 | 10 |
-| 2. Android | 15 | 15 |
+| 1. Shared work | 43 | 9 |
+| 2. Android | 23 | 6 |
 | 3. iOS (optional) | 1 | 8 |
 | 4. Web (option A / B) | 0 | 3 / 5 |
 | 5. macOS and Windows | 1 | 14 |
@@ -96,9 +96,10 @@ both apps and the CLI, and tested against the real server and PostgreSQL.
       files and the send is kept in the client database, so it survives the app
       being stopped, and an upload resumes from the chunks the server has. Tested
       against the real server and PostgreSQL.
-- [ ] Implement `BackgroundUploader` in the apps (WorkManager on Android, a
-      background `URLSession` on iOS and macOS) and call `resume_background_sends`
-      at launch.
+- [x] Implement `BackgroundUploader` in the apps and call `resume_background_sends`
+      at launch: WorkManager on Android, a background `URLSession` on iOS
+      (`BackgroundUploads.swift`), which iOS keeps uploading while the app is
+      suspended or closed and relaunches it to report. macOS has no app yet.
 - [x] Mailbox as one more source for the receiver-driven LAN transfer, instead of a
       separate path. A share keeps its id and content key on every route
       (`ShareEngine::file_share`, `send_prepared_via_mailbox`; FFI
@@ -365,7 +366,9 @@ inputs remain open.
 
 The SwiftUI app mirrors the Android tabs and builds for the simulator in CI.
 
-- [ ] Background transfers (a background `URLSession`) and progress display.
+- [ ] Background receives: mailbox and nearby receives run only while the app is
+      open. (Mailbox sends to your devices and contacts upload in the background,
+      through a background `URLSession`; group sends do not yet.)
 - [ ] Share extension, so other apps can send to Sharely.
 - [ ] Cancel and retry, settings and onboarding. (Original file names and transfer
       history are done, as on Android.)
