@@ -85,9 +85,6 @@ class ActionState {
     /** Counts outcomes, so the same message twice still replays its mark. */
     var outcome by mutableIntStateOf(0)
 
-    /** How far the running work is, from 0 to 1, when it is known. */
-    var progress by mutableStateOf<Float?>(null)
-
     fun show(text: String?, error: Boolean = false, success: Boolean = false) {
         message = text
         isError = error
@@ -134,14 +131,7 @@ fun ScreenColumn(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 fun StatusLine(state: ActionState) {
-    if (state.busy) {
-        val fraction = state.progress
-        if (fraction != null) {
-            LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
-        } else {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        }
-    }
+    if (state.busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
     state.message?.let { text ->
         Row(
             verticalAlignment = Alignment.CenterVertically,

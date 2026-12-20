@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -69,7 +70,7 @@ class NotesViewModel(private val repository: NotesRepository) : ViewModel() {
 
     suspend fun syncWhileVisible() {
         reload()
-        while (kotlin.coroutines.coroutineContext.isActive && repository.serverConfigured()) {
+        while (currentCoroutineContext().isActive && repository.serverConfigured()) {
             try {
                 val report = repository.sync(20uL)
                 if (report.changedDocIds.isNotEmpty()) {

@@ -49,7 +49,7 @@ enforcement before release.
 | Area | Done | Open |
 |---|---|---|
 | 1. Shared work | 42 | 10 |
-| 2. Android | 15 | 15 |
+| 2. Android | 24 | 5 |
 | 3. iOS (optional) | 1 | 8 |
 | 4. Web (option A / B) | 0 | 3 / 5 |
 | 5. macOS and Windows | 1 | 14 |
@@ -283,18 +283,21 @@ provider sandbox evidence and release-signing evidence.
 ### Project setup
 
 The launcher resources, Gradle wrapper, signed AAB workflow and native builds for
-32-bit ARM, 64-bit ARM and x86_64 are in place in this checkout. Release version
-inputs remain open.
+32-bit ARM, 64-bit ARM and x86_64 are in place in this checkout. `versionCode` now
+uses `SHARELY_ANDROID_VERSION_CODE` (required for release builds); `versionName` can
+be set with `SHARELY_ANDROID_VERSION_NAME`. The production application ID and
+release version values still need to be chosen.
 
 - [x] `res/` directory: launcher icon, adaptive icon, app theme, strings.
-- [x] Gradle wrapper (`gradlew`) checked in at Gradle 8.9; CI uses the wrapper.
+- [x] Gradle wrapper (`gradlew`) checked in: Gradle's own 8.9 wrapper (jar checksum
+      matches gradle.org), with the distribution checksum pinned; CI uses it.
 - [x] `bundleRelease` (AAB) in the signed-release workflow, with bundle signature
       validation and checksummed APK/AAB artifacts.
 - [x] Native libraries built for `armeabi-v7a`, `arm64-v8a` and `x86_64`, with
       CI checking that each output exists.
-- [ ] Migrate the remaining screens to view models and a repository layer. Settings,
-      Notes and History now use this pattern; other screens still call the client or
-      app state directly.
+- [x] Move Android screen operations behind view models and repositories. Settings,
+      Notes, History, Links, Clipboard, Folders, People, Inbox, Nearby and Account now
+      use this pattern; Android UI screens no longer call the FFI client directly.
 
 ### Features
 

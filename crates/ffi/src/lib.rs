@@ -3147,7 +3147,7 @@ fn receive_file_from_server(
     trust: &TrustPolicy,
     watch: &Watch,
 ) -> anyhow::Result<(ShareSummary, proto::DeviceRecord)> {
-    let connection = server
+    let mut connection = server
         .accept_until(|| watch.is_cancelled())?
         .ok_or(sharely_core::Cancelled)?;
     watch.on_cancel(connection.closer()?);

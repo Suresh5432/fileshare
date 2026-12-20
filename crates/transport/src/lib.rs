@@ -3,7 +3,9 @@ use proto::WireMessage;
 use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream, ToSocketAddrs, UdpSocket};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 #[cfg(feature = "iroh-transport")]
 mod iroh_transport;
@@ -267,7 +269,7 @@ impl TcpServer {
     pub fn accept(&self) -> Result<TcpConnection> {
         let (stream, _) = self.listener.accept()?;
         stream.set_nodelay(true)?;
-        Ok(TcpConnection { stream })
+        Ok(TcpConnection::from_stream(stream))
     }
 
     /// Wait for a connection, giving up with `None` once `stop` returns true.
@@ -293,7 +295,7 @@ impl TcpServer {
         // Some platforms hand a non-blocking listener's sockets out non-blocking.
         stream.set_nonblocking(false)?;
         stream.set_nodelay(true)?;
-        Ok(Some(TcpConnection { stream }))
+        Ok(Some(TcpConnection::from_stream(stream)))
     }
 
     pub fn local_addr(&self) -> Result<std::net::SocketAddr> {
@@ -303,19 +305,88 @@ impl TcpServer {
 
 pub struct TcpConnection {
     stream: TcpStream,
+    /// The read timeout the caller set, if any.
+    read_timeout: Option<Duration>,
+    /// Set by a closer. While a closer exists, reads wake every
+    /// [`CLOSE_POLL`] to check it: on Windows, shutting a socket down from
+    /// another thread does not wake a blocked read.
+    closed: Option<Arc<AtomicBool>>,
 }
 
+/// How often a read checks whether its connection was closed.
+const CLOSE_POLL: Duration = Duration::from_millis(100);
+
 impl TcpConnection {
+    fn from_stream(stream: TcpStream) -> Self {
+        Self {
+            stream,
+            read_timeout: None,
+            closed: None,
+        }
+    }
+
     pub fn connect(address: impl ToSocketAddrs) -> Result<Self> {
         let stream = TcpStream::connect(address)?;
         stream.set_nodelay(true)?;
-        Ok(Self { stream })
+        Ok(Self::from_stream(stream))
     }
 
-    pub fn set_timeout(&self, timeout: std::time::Duration) -> Result<()> {
-        self.stream.set_read_timeout(Some(timeout))?;
+    pub fn set_timeout(&mut self, timeout: Duration) -> Result<()> {
+        self.read_timeout = Some(timeout);
+        self.stream
+            .set_read_timeout(Some(self.socket_read_timeout()))?;
         self.stream.set_write_timeout(Some(timeout))?;
         Ok(())
+    }
+
+    /// The timeout to give the socket: the caller's, made short enough to
+    /// notice a close while a closer exists.
+    fn socket_read_timeout(&self) -> Duration {
+        match (self.read_timeout, &self.closed) {
+            (Some(timeout), Some(_)) => timeout.min(CLOSE_POLL),
+            (Some(timeout), None) => timeout,
+            (None, _) => CLOSE_POLL,
+        }
+    }
+
+    /// Fill `buf`, keeping what has arrived across the socket's short timeouts.
+    /// Returns `Ok(false)` if the peer closed before the first byte.
+    fn read_full(&mut self, buf: &mut [u8]) -> std::io::Result<bool> {
+        use std::io::ErrorKind;
+        let mut filled = 0;
+        let mut idle_since = Instant::now();
+        while filled < buf.len() {
+            match self.stream.read(&mut buf[filled..]) {
+                Ok(0) if filled == 0 => return Ok(false),
+                Ok(0) => return Err(ErrorKind::UnexpectedEof.into()),
+                Ok(read) => {
+                    filled += read;
+                    idle_since = Instant::now();
+                }
+                Err(error) if error.kind() == ErrorKind::Interrupted => {}
+                Err(error)
+                    if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) =>
+                {
+                    let Some(closed) = &self.closed else {
+                        return Err(error);
+                    };
+                    if closed.load(Ordering::SeqCst) {
+                        return Err(std::io::Error::new(
+                            ErrorKind::ConnectionAborted,
+                            "the connection was closed",
+                        ));
+                    }
+                    if self
+                        .read_timeout
+                        .is_some_and(|timeout| idle_since.elapsed() >= timeout)
+                    {
+                        return Err(error);
+                    }
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(true)
     }
 
     pub fn peer_addr(&self) -> Result<SocketAddr> {
@@ -324,9 +395,15 @@ impl TcpConnection {
 
     /// Something that closes this connection from another thread, so a read or
     /// write blocked on it returns at once with an error.
-    pub fn closer(&self) -> Result<impl FnOnce() + Send + 'static> {
+    pub fn closer(&mut self) -> Result<impl FnOnce() + Send + 'static> {
         let stream = self.stream.try_clone()?;
+        let closed = self.closed.get_or_insert_with(Default::default).clone();
+        self.stream
+            .set_read_timeout(Some(self.socket_read_timeout()))?;
         Ok(move || {
+            closed.store(true, Ordering::SeqCst);
+            // Wakes a blocked read or write at once where the platform allows;
+            // elsewhere the read notices the flag within CLOSE_POLL.
             let _ = stream.shutdown(std::net::Shutdown::Both);
         })
     }
@@ -344,17 +421,17 @@ impl Connection for TcpConnection {
 
     fn receive(&mut self) -> Result<Option<WireMessage>> {
         let mut len_bytes = [0u8; 4];
-        match self.stream.read_exact(&mut len_bytes) {
-            Ok(_) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(None),
-            Err(error) => return Err(error.into()),
+        if !self.read_full(&mut len_bytes)? {
+            return Ok(None);
         }
         let len = u32::from_be_bytes(len_bytes) as usize;
         if len > 16 * 1024 * 1024 {
             anyhow::bail!("wire frame exceeds 16 MiB");
         }
         let mut bytes = vec![0u8; len];
-        self.stream.read_exact(&mut bytes)?;
+        if !self.read_full(&mut bytes)? {
+            return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into());
+        }
         Ok(Some(proto::decode(&bytes)?))
     }
 }
@@ -580,6 +657,7 @@ mod tests {
         let client = TcpConnection::connect(address).unwrap();
         let mut connection = server.accept().unwrap();
         let close = connection.closer().unwrap();
+        // The close is noticed even if the platform does not wake the read.
         let closing = std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(100));
             close();
@@ -588,6 +666,55 @@ mod tests {
         assert!(!matches!(connection.receive(), Ok(Some(_))));
         assert!(started.elapsed() < std::time::Duration::from_secs(5));
         closing.join().unwrap();
+        drop(client);
+    }
+
+    #[test]
+    fn a_frame_split_across_close_polls_arrives_whole() {
+        let server = TcpTransport::listen("127.0.0.1:0").unwrap();
+        let address = server.local_addr().unwrap();
+        let sender = std::thread::spawn(move || {
+            let mut stream = TcpStream::connect(address).unwrap();
+            let bytes = proto::encode(&WireMessage::Hello {
+                version: 1,
+                device_id: [7; 16],
+                capabilities: 0,
+            })
+            .unwrap();
+            let mut frame = (bytes.len() as u32).to_be_bytes().to_vec();
+            frame.extend_from_slice(&bytes);
+            // Half the frame, then the rest after several close polls.
+            let (first, rest) = frame.split_at(2);
+            stream.write_all(first).unwrap();
+            std::thread::sleep(CLOSE_POLL * 3);
+            stream.write_all(rest).unwrap();
+            stream
+        });
+        let mut connection = server.accept().unwrap();
+        let _close = connection.closer().unwrap();
+        assert!(matches!(
+            connection.receive(),
+            Ok(Some(WireMessage::Hello { version: 1, .. }))
+        ));
+        drop(sender.join().unwrap());
+        assert!(matches!(connection.receive(), Ok(None)));
+    }
+
+    #[test]
+    fn a_read_timeout_still_applies_with_a_closer() {
+        let server = TcpTransport::listen("127.0.0.1:0").unwrap();
+        let address = server.local_addr().unwrap();
+        let client = TcpConnection::connect(address).unwrap();
+        let mut connection = server.accept().unwrap();
+        let _close = connection.closer().unwrap();
+        connection.set_timeout(CLOSE_POLL * 3).unwrap();
+        let started = Instant::now();
+        assert!(connection.receive().is_err());
+        let waited = started.elapsed();
+        assert!(
+            waited >= CLOSE_POLL * 3 && waited < Duration::from_secs(5),
+            "{waited:?}"
+        );
         drop(client);
     }
 
@@ -729,8 +856,8 @@ mod tests {
         let address = server.local_addr().unwrap();
         let sender = std::thread::spawn(move || TcpConnection::connect(address).unwrap());
 
-        let receiver = server.accept().unwrap();
-        let sender = sender.join().unwrap();
+        let mut receiver = server.accept().unwrap();
+        let mut sender = sender.join().unwrap();
         assert_eq!(
             receiver.peer_addr().unwrap().ip(),
             sender.peer_addr().unwrap().ip()
