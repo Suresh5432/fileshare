@@ -22,12 +22,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.platform.LocalContext
 import uniffi.sharely_ffi.ContactInfo
 import uniffi.sharely_ffi.MailboxEntry
 import uniffi.sharely_ffi.RecipientGroupInfo
+import uniffi.sharely_ffi.BackgroundSendInfo
 import java.io.File
 
 /** Files sent through the server, for when the other device is not nearby. */
@@ -40,8 +42,9 @@ fun InboxScreen(sharely: Sharely) {
     var contacts by remember { mutableStateOf<List<ContactInfo>>(emptyList()) }
     var groups by remember { mutableStateOf<List<RecipientGroupInfo>>(emptyList()) }
     var inbox by remember { mutableStateOf<List<MailboxEntry>>(emptyList()) }
+    var backgroundSends by remember { mutableStateOf<List<BackgroundSendInfo>>(emptyList()) }
+    var canceling by remember { mutableStateOf<BackgroundSendInfo?>(null) }
     var received by remember { mutableStateOf<ReceivedFile?>(null) }
-    var received by remember { mutableStateOf<File?>(null) }
     DisposableEffect(Unit) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
@@ -108,6 +111,33 @@ fun InboxScreen(sharely: Sharely) {
         }
     }
 
+    fun sendInBackground(label: String, upload: (String, String) -> uniffi.sharely_ffi.BackgroundSendInfo) {
+        val uri = picked ?: return
+        scope.perform(state, "Encrypting and queueing for $label…") {
+            val info = io {
+                val source = context.copyToCache(uri)
+                val staging = File(context.filesDir, "mailbox-staging")
+                try {
+                    check(staging.isDirectory || staging.mkdirs()) { "Could not create the upload staging folder." }
+                    upload(source.absolutePath, staging.absolutePath)
+                } finally {
+                    source.parentFile?.deleteRecursively()
+                }
+            }
+            picked = null
+            backgroundSends = io { sharely.client.backgroundSends() }
+            "Queued ${formatBytes(info.sizeBytes)} for $label (${info.recipientDevices} device(s)). Upload continues in the background."
+        }
+    }
+
+    LaunchedEffect(backgroundSends.isNotEmpty()) {
+        while (backgroundSends.isNotEmpty()) {
+            delay(2_000)
+            runCatching { io { sharely.client.backgroundSends() } }
+                .onSuccess { backgroundSends = it }
+        }
+    }
+
     fun refresh() {
         scope.perform(state, "Checking the inbox…") {
             // Synced-folder files are fetched from the Folders tab.
@@ -125,6 +155,7 @@ fun InboxScreen(sharely: Sharely) {
     LaunchedEffect(Unit) {
         contacts = runCatching { io { sharely.client.listContacts() } }.getOrDefault(emptyList())
         groups = runCatching { io { sharely.client.listRecipientGroups() } }.getOrDefault(emptyList())
+        backgroundSends = runCatching { io { sharely.client.backgroundSends() } }.getOrDefault(emptyList())
         refresh()
     }
 
@@ -132,13 +163,15 @@ fun InboxScreen(sharely: Sharely) {
         SectionTitle("Send")
         WideButton("Choose file", enabled = !state.busy) { picker.launch(arrayOf("*/*")) }
         WideButton("Send to my other devices", enabled = !state.busy && picked != null, state = state) {
-            send("your devices") { path -> sharely.client.sendToOwnDevicesViaMailbox(path, CHUNK_SIZE) }
+            sendInBackground("your devices") { path, staging ->
+                sharely.client.sendToOwnDevicesInBackground(path, CHUNK_SIZE, staging)
+            }
         }
         contacts.forEach { contact ->
             OutlinedButton(
                 onClick = {
-                    send(contact.name) { path ->
-                        sharely.client.sendToContactViaMailbox(path, CHUNK_SIZE, contact.contactId)
+                    sendInBackground(contact.name) { path, staging ->
+                        sharely.client.sendToContactInBackground(path, CHUNK_SIZE, contact.contactId, staging)
                     }
                 },
                 enabled = !state.busy && picked != null,
@@ -155,6 +188,24 @@ fun InboxScreen(sharely: Sharely) {
                 enabled = !state.busy && picked != null,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Send to group ${group.name}") }
+        }
+
+        if (backgroundSends.isNotEmpty()) {
+            SectionTitle("Background uploads")
+            OutlinedButton(enabled = !state.busy, onClick = {
+                scope.perform(state, "Resuming uploads…") {
+                    io { sharely.client.resumeBackgroundSends() }
+                    backgroundSends = io { sharely.client.backgroundSends() }
+                    "Pending uploads were queued again."
+                }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Resume pending uploads") }
+            backgroundSends.forEach { send ->
+                InfoCard {
+                    Text("Upload ${send.shareId.toHex().take(12)}", style = MaterialTheme.typography.titleSmall)
+                    Text("${send.uploadedChunks} of ${send.chunkCount} chunks uploaded · ${formatBytes(send.sizeBytes)} · ${send.recipientDevices} device(s)")
+                    TextButton(enabled = !state.busy, onClick = { canceling = send }) { Text("Cancel upload") }
+                }
+            }
         }
 
         SectionTitle("Inbox")
@@ -184,5 +235,23 @@ fun InboxScreen(sharely: Sharely) {
             Text(formatBytes(file.file.length().toULong()), style = MaterialTheme.typography.bodySmall)
         }
         StatusLine(state)
+    }
+
+    canceling?.let { send ->
+        ConfirmDialog(
+            title = "Cancel upload?",
+            text = "Sharely will withdraw this mailbox share and remove its staged chunks. Recipients will not be able to receive it.",
+            confirm = "Cancel upload",
+            onConfirm = {
+                canceling = null
+                scope.perform(state, "Cancelling upload…") {
+                    io { sharely.client.cancelBackgroundSend(send.shareId) }
+                    sharely.cancelBackgroundWork(send.shareId, send.chunkCount)
+                    backgroundSends = io { sharely.client.backgroundSends() }
+                    "Upload cancelled."
+                }
+            },
+            onDismiss = { canceling = null },
+        )
     }
 }

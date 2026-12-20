@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uniffi.sharely_ffi.SharelyClient
 import uniffi.sharely_ffi.SharelyException
+import uniffi.sharely_ffi.BackgroundUploader
 import java.io.File
 import java.util.UUID
 
@@ -36,6 +37,7 @@ class Sharely private constructor(private val context: Context) {
         runCatching {
             SharelyClient.withKeystore(database.absolutePath, deviceName(), DeviceKeystore()).also { client ->
                 serverUrl?.let { url -> runCatching { client.connectServer(url) } }
+                client.setBackgroundUploader(AndroidBackgroundUploader(context))
             }
         }
     }
@@ -66,6 +68,10 @@ class Sharely private constructor(private val context: Context) {
     fun connect(url: String) {
         client.connectServer(url.trim())
         serverUrl = url.trim()
+    }
+
+    fun cancelBackgroundWork(shareId: ByteArray, chunkCount: UInt) {
+        AndroidBackgroundUploader(context).cancel(shareId, chunkCount)
     }
 
     /**
