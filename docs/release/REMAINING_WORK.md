@@ -47,8 +47,8 @@ enforcement before release.
 
 | Area | Done | Open |
 |---|---|---|
-| 1. Shared work | 42 | 10 |
-| 2. Android | 24 | 5 |
+| 1. Shared work | 43 | 9 |
+| 2. Android | 25 | 5 |
 | 3. iOS (optional) | 1 | 8 |
 | 4. Web (option A / B) | 0 | 3 / 5 |
 | 5. macOS and Windows | 1 | 14 |
@@ -119,9 +119,10 @@ both apps and the CLI, and tested against the real server and PostgreSQL.
       files and the send is kept in the client database, so it survives the app
       being stopped, and an upload resumes from the chunks the server has. Tested
       against the real server and PostgreSQL.
-- [ ] Implement `BackgroundUploader` in the apps (WorkManager on Android, a
-      background `URLSession` on iOS and macOS) and call `resume_background_sends`
-      at launch.
+- [x] Implement `BackgroundUploader` in the apps and call `resume_background_sends`
+      at launch: WorkManager on Android, a background `URLSession` on iOS
+      (`BackgroundUploads.swift`), which iOS keeps uploading while the app is
+      suspended or closed and relaunches it to report. macOS has no app yet.
 - [x] Mailbox as one more source for the receiver-driven LAN transfer, instead of a
       separate path. A share keeps its id and content key on every route
       (`ShareEngine::file_share`, `send_prepared_via_mailbox`; FFI
@@ -321,6 +322,8 @@ release version values still need to be chosen.
 - [x] Move Android screen operations behind view models and repositories. Settings,
       Notes, History, Links, Clipboard, Folders, People, Inbox, Nearby and Account now
       use this pattern; Android UI screens no longer call the FFI client directly.
+- [x] Add R8 keep rules for generated UniFFI bindings and JNA. Verify the minified
+      release APK on a device before closing the release checklist item.
 
 ### Features
 
@@ -336,12 +339,14 @@ release version values still need to be chosen.
 - [x] Nearby tab limited to own devices and contacts by default, with named devices
       in discovery.
 - [x] Delete account.
-- [x] Foreground service for nearby and mailbox receives, with an indeterminate
-      notification while a receive runs. Per-chunk progress is still unavailable
-      because the FFI does not expose progress callbacks; receive cancellation is
-      also not implemented.
+- [x] Foreground service for nearby and mailbox receives. Its notification shows
+      each receive's progress (`TransferWatch`, reported per chunk) and has a
+      Cancel action; the Nearby and Inbox screens show the same progress with a
+      Cancel button.
 - [x] Cancel, retry and resume controls for background mailbox uploads, including
-      concurrent sends. Nearby and mailbox receives cannot yet be cancelled.
+      concurrent sends. Nearby and mailbox receives can be cancelled, waiting for a
+      sender or mid-share; the chunks already received are kept, so receiving the
+      same share again continues from there.
 - [x] Original file names and types instead of `share-<id>`: the name travels sealed
       to the recipients (ADR 0010), received files are saved under it, and "Save"
       offers it with its type. Needs crypto review of the sealed manifest.
@@ -391,10 +396,12 @@ release version values still need to be chosen.
 
 The SwiftUI app mirrors the Android tabs and builds for the simulator in CI.
 
-- [ ] Background transfers (a background `URLSession`) and progress display.
+- [ ] Background receives: mailbox and nearby receives run only while the app is
+      open. (Mailbox sends to your devices and contacts upload in the background,
+      through a background `URLSession`; group sends do not yet.)
 - [ ] Share extension, so other apps can send to Sharely.
-- [ ] Cancel and retry, settings and onboarding. (Original file names and transfer
-      history are done, as on Android.)
+- [ ] Retry, settings and onboarding. (Original file names, transfer history, and
+      receive progress with Cancel are done, as on Android.)
 - [ ] APNs push for background clipboard, notes and folder sync.
 - [ ] The "start over" screen (section 1.3).
 - [x] StoreKit purchases (Account → Plan), sent to the server for verification;

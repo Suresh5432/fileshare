@@ -33,6 +33,8 @@ final class Sharely: @unchecked Sendable {
             if let url = UserDefaults.standard.string(forKey: Sharely.serverKey) {
                 try? client.connectServer(serverUrl: url)
             }
+            // Mailbox sends upload through a background URLSession.
+            try? client.setBackgroundUploader(uploader: BackgroundUploads.shared)
             self.client = client
             openError = nil
         } catch {
@@ -50,6 +52,13 @@ final class Sharely: @unchecked Sendable {
         let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
         try await call { try $0.connectServer(serverUrl: trimmed) }
         UserDefaults.standard.set(trimmed, forKey: Sharely.serverKey)
+    }
+
+    /// Call the client on this thread, for callers already off the main thread
+    /// that must finish before they return, such as a background-session report.
+    func callNow<T>(_ work: (SharelyClient) throws -> T) throws -> T {
+        guard let client else { throw AppError(openError ?? "Sharely could not open its database.") }
+        return try work(client)
     }
 
     func call<T>(_ work: @escaping (SharelyClient) throws -> T) async throws -> T {
@@ -94,6 +103,7 @@ func describe(_ error: Error) -> String {
         case .StaleAccountChain: return "This device's account list is out of date. Refresh the account and try again."
         case .Operation(let message): return message
         case .LimitReached(let message): return message
+        case .Cancelled: return "Cancelled. What already arrived is kept, so receiving the same share again continues from there."
         }
     }
     return error.localizedDescription
@@ -137,6 +147,19 @@ final class ActionState: ObservableObject {
     @Published var isSuccess = false
     /// Counts outcomes, so the same message twice still replays its mark.
     @Published var outcome = 0
+    /// How far the running receive is, from 0 to 1, once it is known.
+    @Published var progress: Double?
+    /// The running receive, while it can be cancelled.
+    @Published var watch: TransferWatch?
+
+    /// A watch for a receive started from this screen: it shows the receive's
+    /// progress here and lets the status line cancel it.
+    func watchReceive(_ verb: String) -> TransferWatch {
+        let watch = TransferWatch(listener: ProgressForwarder(state: self, verb: verb))
+        self.watch = watch
+        progress = nil
+        return watch
+    }
 
     func show(_ text: String?, error: Bool = false, success: Bool = false) {
         message = text
@@ -155,8 +178,15 @@ final class ActionState: ObservableObject {
             do {
                 show(try await body(), success: true)
             } catch {
-                show(describe(error), error: true)
+                // A cancel the user asked for is not a failure.
+                if let sharelyError = error as? SharelyError, case .Cancelled = sharelyError {
+                    show(describe(error))
+                } else {
+                    show(describe(error), error: true)
+                }
             }
+            watch = nil
+            progress = nil
             busy = false
         }
     }
@@ -166,7 +196,19 @@ struct StatusLine: View {
     @ObservedObject var state: ActionState
 
     var body: some View {
-        if state.busy { ProgressView() }
+        if state.busy {
+            if let progress = state.progress {
+                ProgressView(value: progress)
+            } else {
+                ProgressView()
+            }
+        }
+        if state.busy, let watch = state.watch {
+            Button("Cancel receive", role: .cancel) {
+                watch.cancel()
+                state.show("Cancelling…")
+            }
+        }
         if let message = state.message {
             HStack(spacing: 8) {
                 if !state.busy && (state.isSuccess || state.isError) {
@@ -261,6 +303,27 @@ struct ActionButton: View {
         }
         .onChange(of: state.busy) { busy in
             if !busy { started = false }
+        }
+    }
+}
+
+/// Passes a receive's progress to the screen that started it.
+private final class ProgressForwarder: TransferListener, @unchecked Sendable {
+    private weak var state: ActionState?
+    private let verb: String
+
+    init(state: ActionState, verb: String) {
+        self.state = state
+        self.verb = verb
+    }
+
+    func progress(progress: TransferProgress) {
+        let fraction = progress.fraction
+        let text = "\(verb): \(formatBytes(progress.bytesDone)) of \(formatBytes(progress.totalBytes))"
+        Task { @MainActor [weak state] in
+            guard let state, state.busy else { return }
+            state.progress = fraction
+            state.message = text
         }
     }
 }

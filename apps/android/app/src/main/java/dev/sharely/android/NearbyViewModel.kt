@@ -32,6 +32,8 @@ data class NearbyUiState(
     val knownOnly: Boolean = true,
     val unknownPeer: ShareSummary? = null,
     val peerName: String = "",
+    /** A receive is running in TransferService. */
+    val receiving: Boolean = false,
     val busy: Boolean = false,
     val message: String? = null,
     val isError: Boolean = false,
@@ -110,10 +112,14 @@ class NearbyViewModel(private val repository: NearbyRepository) : ViewModel() {
         state = state.copy(message = message, isError = error)
     }
     fun receive(file: ReceivedFile, summary: ShareSummary) {
-        state = state.copy(busy = false, received = file)
+        state = state.copy(busy = false, receiving = false, received = file)
         show(outcome(summary, "Received", state.knownOnly))
     }
-    fun failReceive(message: String) { state = state.copy(busy = false); show(message, true) }
+    /** A cancel the user asked for is shown, but not as a failure. */
+    fun failReceive(message: String, cancelled: Boolean = false) {
+        state = state.copy(busy = false, receiving = false)
+        show(message, !cancelled)
+    }
     fun discover(context: Context) = perform("Searching the local network…") {
         val peers = repository.discover(context)
         state = state.copy(peers = peers, selectedPeer = null)
@@ -122,7 +128,7 @@ class NearbyViewModel(private val repository: NearbyRepository) : ViewModel() {
     }
 
     fun startNearbyReceive() {
-        state = state.copy(busy = true, message = "Waiting for a sender on the local network…", isError = false)
+        state = state.copy(busy = true, receiving = true, message = "Waiting for a sender on the local network…", isError = false)
     }
     fun select(peer: PeerInfo, label: String) {
         val target = when {

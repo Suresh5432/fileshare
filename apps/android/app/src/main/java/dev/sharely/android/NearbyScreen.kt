@@ -25,7 +25,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.Alignment
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalContext
 import java.io.File
 
@@ -48,10 +50,12 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
             vm.show("Shared from another app: ${context.displayName(incomingFile)}. Find a nearby device to send it.")
         }
     }
+    val scope = rememberCoroutineScope()
     val saver = rememberLauncherForActivityResult(SaveReceivedFile()) { uri ->
         val file = state.received?.file ?: return@rememberLauncherForActivityResult
-        if (uri != null) {
-            runCatching { io { context.copyToUri(file, uri) }; vm.show("Saved.") }
+        if (uri != null) scope.launch {
+            runCatching { io { context.copyToUri(file, uri) } }
+                .onSuccess { vm.show("Saved.") }
                 .onFailure { vm.show(it.userMessage(), true) }
         }
     }
@@ -70,7 +74,7 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
                 if (intent.action != TransferService.ACTION_RESULT) return
                 val error = intent.getStringExtra(TransferService.EXTRA_ERROR)
                 if (error != null) {
-                    vm.failReceive(error)
+                    vm.failReceive(error, intent.getBooleanExtra(TransferService.EXTRA_CANCELLED, false))
                     return
                 }
                 val path = intent.getStringExtra(TransferService.EXTRA_FILE) ?: return
@@ -119,7 +123,6 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
         WideButton(
             "Send",
             enabled = state.picked != null && state.selectedPeer != null && state.target != null && !state.busy,
-            state = state,
         ) {
             val uri = state.picked ?: return@WideButton
             val address = state.selectedPeer ?: return@WideButton
@@ -167,13 +170,15 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
                 }
             }
         }
+        ReceiveProgress(state.receiving)
         NearbyStatusLine(state)
     }
 }
 
 @Composable
 private fun NearbyStatusLine(state: NearbyUiState) {
-    if (state.busy) androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+    // A receive shows its own progress.
+    if (state.busy && !state.receiving) androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
     state.message?.let { message ->
         Text(message, color = if (state.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
     }

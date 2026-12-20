@@ -3,6 +3,7 @@ package dev.sharely.android
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -15,20 +16,41 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import uniffi.sharely_ffi.SharelyException
 import uniffi.sharely_ffi.ShareSummary
+import uniffi.sharely_ffi.TransferListener
+import uniffi.sharely_ffi.TransferProgress
+import uniffi.sharely_ffi.TransferWatch
 import java.io.File
 import java.security.SecureRandom
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
-/** Owns receive operations so they continue when the activity is backgrounded. */
+/**
+ * Owns receive operations so they continue when the activity is backgrounded.
+ * The notification shows each receive's progress and can cancel it.
+ */
 class TransferService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** The receives running now, so Cancel reaches them. */
+    private val watches = ConcurrentHashMap.newKeySet<TransferWatch>()
+    private val running = AtomicInteger(0)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_CANCEL) {
+            watches.forEach { it.cancel() }
+            if (running.get() == 0) stopSelf()
+            return START_NOT_STICKY
+        }
         val operation = intent?.getStringExtra(EXTRA_OPERATION)
-            ?: return START_NOT_STICKY.also { stopSelf(startId) }
+            ?: return START_NOT_STICKY.also { if (running.get() == 0) stopSelf() }
         startForeground(NOTIFICATION_ID, notification("Preparing transfer…"))
+        running.incrementAndGet()
+        val watch = TransferWatch(ProgressNotifier(if (operation == OP_MAILBOX) "Downloading" else "Receiving"))
+        watches.add(watch)
         scope.launch {
             try {
                 val directory = File(filesDir, "received").apply {
@@ -40,43 +62,70 @@ class TransferService : Service() {
                         val deviceId = ByteArray(16).also(SecureRandom()::nextBytes)
                         update("Waiting for a sender on the local network…")
                         withMulticastLock {
-                            if (knownOnly) sharelyReceiveKnown(directory, deviceId)
-                            else sharelyReceiveAny(directory, deviceId)
+                            if (knownOnly) sharelyReceiveKnown(directory, deviceId, watch)
+                            else sharelyReceiveAny(directory, deviceId, watch)
                         }
                     }
                     OP_MAILBOX -> {
                         val shareId = intent?.getByteArrayExtra(EXTRA_SHARE_ID)
                             ?: error("The mailbox share id is missing.")
                         update("Downloading and decrypting from inbox…")
-                        Sharely.get(this@TransferService).client.receiveFromMailbox(shareId, directory.absolutePath)
+                        Sharely.get(this@TransferService).client.receiveFromMailbox(shareId, directory.absolutePath, watch)
                     }
                     else -> error("Unknown transfer operation.")
                 }
                 // The core saved it under the sender's file name, made safe.
                 result(summary, File(summary.path), null)
-                update("Transfer complete")
+            } catch (error: SharelyException.Cancelled) {
+                result(null, null, error.userMessage(), cancelled = true)
             } catch (error: Exception) {
                 result(null, null, error.userMessage())
-                update("Transfer failed")
             } finally {
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf(startId)
+                watches.remove(watch)
+                watch.close()
+                if (running.decrementAndGet() == 0) {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
             }
         }
         return START_NOT_STICKY
     }
 
-    private fun sharelyReceiveKnown(directory: File, deviceId: ByteArray): ShareSummary =
-        Sharely.get(this).client.receiveFileFromKnownDevices(directory.absolutePath, deviceId)
+    private fun sharelyReceiveKnown(directory: File, deviceId: ByteArray, watch: TransferWatch): ShareSummary =
+        Sharely.get(this).client.receiveFileFromKnownDevices(directory.absolutePath, deviceId, watch)
 
-    private fun sharelyReceiveAny(directory: File, deviceId: ByteArray): ShareSummary =
-        Sharely.get(this).client.receiveFile(directory.absolutePath, deviceId)
+    private fun sharelyReceiveAny(directory: File, deviceId: ByteArray, watch: TransferWatch): ShareSummary =
+        Sharely.get(this).client.receiveFile(directory.absolutePath, deviceId, watch)
 
-    private fun update(text: String) {
-        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(text))
+    /**
+     * Shows a receive's progress in the notification and tells the open screens,
+     * at most a few times a second.
+     */
+    private inner class ProgressNotifier(private val verb: String) : TransferListener {
+        @Volatile private var lastShown = 0L
+
+        override fun progress(progress: TransferProgress) {
+            val now = System.currentTimeMillis()
+            val finished = progress.chunksDone == progress.chunkCount
+            if (!finished && progress.chunksDone != 0u && now - lastShown < 250) return
+            lastShown = now
+            val percent = (progress.fraction * 100).toInt().coerceIn(0, 100)
+            val text = "$verb: ${formatBytes(progress.bytesDone)} of ${formatBytes(progress.totalBytes)}"
+            update(text, percent)
+            sendBroadcast(Intent(ACTION_PROGRESS).setPackage(packageName).apply {
+                putExtra(EXTRA_PERCENT, percent)
+                putExtra(EXTRA_TEXT, text)
+            })
+        }
     }
 
-    private fun notification(text: String): Notification {
+    private fun update(text: String, percent: Int? = null) {
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(text, percent))
+    }
+
+    /** [percent] null shows an indeterminate bar, for example while waiting for a sender. */
+    private fun notification(text: String, percent: Int? = null): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
@@ -87,15 +136,18 @@ class TransferService : Service() {
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(getString(R.string.transfer_notification_title))
             .setContentText(text)
-            .setProgress(0, 0, true)
+            .setProgress(100, percent ?: 0, percent == null)
+            .setOnlyAlertOnce(true)
             .setOngoing(true)
+            .addAction(0, getString(R.string.transfer_cancel), cancelIntent(this))
             .build()
     }
 
-    private fun result(summary: ShareSummary?, file: File?, error: String?) {
+    private fun result(summary: ShareSummary?, file: File?, error: String?, cancelled: Boolean = false) {
         sendBroadcast(Intent(ACTION_RESULT).setPackage(packageName).apply {
             putExtra(EXTRA_FILE, file?.absolutePath)
             putExtra(EXTRA_ERROR, error)
+            putExtra(EXTRA_CANCELLED, cancelled)
             summary?.let {
                 putExtra(EXTRA_SHARE_ID, it.shareId)
                 putExtra(EXTRA_CHUNKS, it.chunkCount.toInt())
@@ -109,12 +161,19 @@ class TransferService : Service() {
     }
 
     override fun onDestroy() {
+        // A receive still blocked in the client stops at its next chunk.
+        watches.forEach { it.cancel() }
         scope.cancel()
         super.onDestroy()
     }
 
     companion object {
         const val ACTION_RESULT = "dev.sharely.android.TRANSFER_RESULT"
+        const val ACTION_PROGRESS = "dev.sharely.android.TRANSFER_PROGRESS"
+        private const val ACTION_CANCEL = "dev.sharely.android.TRANSFER_CANCEL"
+        const val EXTRA_PERCENT = "percent"
+        const val EXTRA_TEXT = "text"
+        const val EXTRA_CANCELLED = "cancelled"
         const val EXTRA_OPERATION = "operation"
         const val EXTRA_KNOWN_ONLY = "known_only"
         const val EXTRA_SHARE_ID = "share_id"
@@ -131,6 +190,18 @@ class TransferService : Service() {
 
         private const val CHANNEL_ID = "transfers"
         private const val NOTIFICATION_ID = 41
+
+        /** Cancel the running receives. Chunks already received are kept. */
+        fun cancel(context: Context) {
+            context.startService(Intent(context, TransferService::class.java).setAction(ACTION_CANCEL))
+        }
+
+        private fun cancelIntent(context: Context): PendingIntent = PendingIntent.getService(
+            context,
+            0,
+            Intent(context, TransferService::class.java).setAction(ACTION_CANCEL),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
 
         fun start(context: Context, operation: String, knownOnly: Boolean = true, shareId: ByteArray? = null) {
             val intent = Intent(context, TransferService::class.java)
