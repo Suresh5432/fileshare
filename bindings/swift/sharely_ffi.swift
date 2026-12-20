@@ -5328,6 +5328,21 @@ public struct ShareSummary: Equatable, Hashable {
      * The contact that device belongs to, if any.
      */
     public var peerContactName: String?
+    /**
+     * Where a received file was saved: under the sender's file name, made safe
+     * and not over an existing file, in the output directory. Empty for a send.
+     */
+    public var path: String
+    /**
+     * The sender's file name, which only the recipients can read; empty for a
+     * send, or if the sender gave none (the file is then `share-<id>`).
+     */
+    public var fileName: String
+    /**
+     * A MIME type guessed from the file name, for opening or saving the file;
+     * empty for a send.
+     */
+    public var mediaType: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -5342,12 +5357,27 @@ public struct ShareSummary: Equatable, Hashable {
          */peerDeviceId: Data, 
         /**
          * The contact that device belongs to, if any.
-         */peerContactName: String?) {
+         */peerContactName: String?, 
+        /**
+         * Where a received file was saved: under the sender's file name, made safe
+         * and not over an existing file, in the output directory. Empty for a send.
+         */path: String, 
+        /**
+         * The sender's file name, which only the recipients can read; empty for a
+         * send, or if the sender gave none (the file is then `share-<id>`).
+         */fileName: String, 
+        /**
+         * A MIME type guessed from the file name, for opening or saving the file;
+         * empty for a send.
+         */mediaType: String) {
         self.shareId = shareId
         self.chunkCount = chunkCount
         self.peerFingerprint = peerFingerprint
         self.peerDeviceId = peerDeviceId
         self.peerContactName = peerContactName
+        self.path = path
+        self.fileName = fileName
+        self.mediaType = mediaType
     }
 
     
@@ -5370,7 +5400,10 @@ public struct FfiConverterTypeShareSummary: FfiConverterRustBuffer {
                 chunkCount: FfiConverterUInt32.read(from: &buf), 
                 peerFingerprint: FfiConverterString.read(from: &buf), 
                 peerDeviceId: FfiConverterData.read(from: &buf), 
-                peerContactName: FfiConverterOptionString.read(from: &buf)
+                peerContactName: FfiConverterOptionString.read(from: &buf), 
+                path: FfiConverterString.read(from: &buf), 
+                fileName: FfiConverterString.read(from: &buf), 
+                mediaType: FfiConverterString.read(from: &buf)
         )
     }
 
@@ -5380,6 +5413,9 @@ public struct FfiConverterTypeShareSummary: FfiConverterRustBuffer {
         FfiConverterString.write(value.peerFingerprint, into: &buf)
         FfiConverterData.write(value.peerDeviceId, into: &buf)
         FfiConverterOptionString.write(value.peerContactName, into: &buf)
+        FfiConverterString.write(value.path, into: &buf)
+        FfiConverterString.write(value.fileName, into: &buf)
+        FfiConverterString.write(value.mediaType, into: &buf)
     }
 }
 

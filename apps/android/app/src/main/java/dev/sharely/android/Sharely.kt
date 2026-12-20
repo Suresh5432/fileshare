@@ -1,5 +1,6 @@
 package dev.sharely.android
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -8,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.provider.OpenableColumns
+import androidx.activity.result.contract.ActivityResultContract
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uniffi.sharely_ffi.SharelyClient
@@ -78,6 +80,21 @@ class Sharely private constructor(private val context: Context) {
                 instance ?: Sharely(context.applicationContext).also { instance = it }
             }
     }
+}
+
+/** A received file: where it is, and the type the sender's file name suggests. */
+data class ReceivedFile(val file: File, val mediaType: String)
+
+/** "Save as" offering the file's own name and type. */
+class SaveReceivedFile : ActivityResultContract<ReceivedFile, Uri?>() {
+    override fun createIntent(context: Context, input: ReceivedFile): Intent =
+        Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(input.mediaType.ifEmpty { "application/octet-stream" })
+            .putExtra(Intent.EXTRA_TITLE, input.file.name)
+
+    override fun parseResult(resultCode: Int, intent: Intent?): Uri? =
+        if (resultCode == Activity.RESULT_OK) intent?.data else null
 }
 
 /** Run a blocking client call off the main thread. */

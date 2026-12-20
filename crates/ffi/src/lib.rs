@@ -53,6 +53,15 @@ pub struct ShareSummary {
     pub peer_device_id: Vec<u8>,
     /// The contact that device belongs to, if any.
     pub peer_contact_name: Option<String>,
+    /// Where a received file was saved: under the sender's file name, made safe
+    /// and not over an existing file, in the output directory. Empty for a send.
+    pub path: String,
+    /// The sender's file name, which only the recipients can read; empty for a
+    /// send, or if the sender gave none (the file is then `share-<id>`).
+    pub file_name: String,
+    /// A MIME type guessed from the file name, for opening or saving the file;
+    /// empty for a send.
+    pub media_type: String,
 }
 
 #[derive(Debug, uniffi::Record)]
@@ -1252,7 +1261,12 @@ impl SharelyClient {
             peer_fingerprint: fingerprint(&public_keys(&peer).map_err(operation_error)?),
             peer_device_id: peer.device_id.to_vec(),
             peer_contact_name: contact.map(|contact| contact.name),
+            path: String::new(),
+            file_name: String::new(),
+            media_type: String::new(),
         };
+        let summary = with_received_file(summary, &output, received.manifest.as_ref())
+            .map_err(operation_error)?;
         self.remember(peer)?;
         Ok(summary)
     }
@@ -1422,6 +1436,9 @@ impl SharelyClient {
             peer_fingerprint: String::new(),
             peer_device_id: Vec::new(),
             peer_contact_name: None,
+            path: String::new(),
+            file_name: String::new(),
+            media_type: String::new(),
         })
     }
 
@@ -2159,7 +2176,7 @@ impl SharelyClient {
                 )),
                 other => other,
             })?;
-        let received = incoming.join(format!("share-{}", hex(&summary.share_id)));
+        let received = PathBuf::from(&summary.path);
         if hash_file(&received)?.0 != content_hash {
             let _ = std::fs::remove_file(&received);
             return Err(SharelyError::Operation(
@@ -2804,7 +2821,27 @@ fn summary(
         peer_contact_name: engine
             .contact_for_device(&peer.device_id)?
             .map(|contact| contact.name),
+        path: String::new(),
+        file_name: String::new(),
+        media_type: String::new(),
     })
+}
+
+/// Move a completed download to the sender's file name and say where it is.
+fn with_received_file(
+    mut summary: ShareSummary,
+    output: &Path,
+    manifest: Option<&proto::FileManifest>,
+) -> anyhow::Result<ShareSummary> {
+    let saved = sharely_core::place_received_file(output, manifest)?;
+    summary.path = saved.to_string_lossy().into_owned();
+    if let Some(manifest) = manifest {
+        summary.file_name = manifest.name.clone();
+        summary.media_type = manifest.media_type.clone();
+    } else {
+        summary.media_type = "application/octet-stream".into();
+    }
+    Ok(summary)
 }
 
 fn send_file(
@@ -2886,10 +2923,14 @@ async fn receive_share<C: transport::AsyncConnection>(
             trust,
         )
         .await?;
-    Ok((
+    // Complete: now it moves to the sender's file name.
+    let output = output_directory.join(received_file_name(&received.header.id));
+    let summary = with_received_file(
         summary(engine, &received.header, &received.sender)?,
-        received.sender,
-    ))
+        &output,
+        received.manifest.as_ref(),
+    )?;
+    Ok((summary, received.sender))
 }
 
 fn account_info(set: &crypto::chain::DeviceSet, me: &LocalDevice) -> AccountInfo {
@@ -3743,7 +3784,8 @@ mod tests {
         std::fs::create_dir_all(&directory).unwrap();
         let source = directory.join("source.bin");
         let output_directory = directory.join("received");
-        let output = output_directory.join(format!("share-{}", hex(&[11; 16])));
+        // Saved under the sender's file name once complete.
+        let output = output_directory.join("source.bin");
         let sender_database = directory.join("sender.sqlite");
         let receiver_database = directory.join("receiver.sqlite");
         let payload = b"android ffi transfer round trip";
@@ -3789,6 +3831,8 @@ mod tests {
         // Each side sees the other's fingerprint, which users compare on screen.
         assert_eq!(summary.peer_fingerprint, receiver_fingerprint);
         assert_eq!(received.peer_fingerprint, sender.device_info().fingerprint);
+        assert_eq!(received.path, received_path.to_string_lossy());
+        assert_eq!(received.file_name, "source.bin");
         assert_eq!(std::fs::read(received_path).unwrap(), payload);
         drop(sender);
         std::fs::remove_dir_all(directory).unwrap();
@@ -4175,7 +4219,7 @@ mod tests {
         let mut header = proto::ShareHeader {
             id: [9; 16],
             kind: proto::ShareKind::Clipboard,
-            manifest: String::new(),
+            manifest: Vec::new(),
             cipher: proto::CipherId::ChaCha20Poly1305,
             chunk_size: 1,
             chunk_count: 1,

@@ -144,7 +144,11 @@ fn a_file_reaches_an_offline_contact_through_the_mailbox() {
     std::fs::write(&source, &bytes).unwrap();
 
     let sent = alice
-        .send_to_contact_via_mailbox(source.to_string_lossy().into_owned(), 65_536, bob_contact)
+        .send_to_contact_via_mailbox(
+            source.to_string_lossy().into_owned(),
+            65_536,
+            bob_contact.clone(),
+        )
         .unwrap();
     assert_eq!(sent.chunk_count, 5);
     assert_eq!(sent.size_bytes, bytes.len() as u64 + 5 * 16);
@@ -167,11 +171,34 @@ fn a_file_reaches_an_offline_contact_through_the_mailbox() {
         .unwrap();
     assert_eq!(summary.peer_contact_name.as_deref(), Some("Alice"));
     assert_eq!(summary.peer_fingerprint, alice.device_info().fingerprint);
+    // It is saved under Alice's file name, with a type for opening it.
+    assert_eq!(summary.file_name, "report.pdf");
+    assert_eq!(summary.media_type, "application/pdf");
+    let saved = received_directory.join("report.pdf");
+    assert_eq!(summary.path, saved.to_string_lossy());
+    assert_eq!(std::fs::read(&saved).unwrap(), bytes);
     let hex: String = sent.share_id.iter().map(|b| format!("{b:02x}")).collect();
+    assert!(!received_directory.join(format!("share-{hex}")).exists());
+
+    // The same name again does not overwrite the first.
+    let again = alice
+        .send_to_contact_via_mailbox(
+            source.to_string_lossy().into_owned(),
+            65_536,
+            bob_contact.clone(),
+        )
+        .unwrap();
+    let second = bob
+        .receive_from_mailbox(
+            again.share_id,
+            received_directory.to_string_lossy().into_owned(),
+        )
+        .unwrap();
     assert_eq!(
-        std::fs::read(received_directory.join(format!("share-{hex}"))).unwrap(),
-        bytes
+        second.path,
+        received_directory.join("report (1).pdf").to_string_lossy()
     );
+    assert_eq!(std::fs::read(&saved).unwrap(), bytes);
 
     // The only recipient has it, so the server deleted it.
     assert!(bob.mailbox_inbox().unwrap().is_empty());
@@ -244,13 +271,12 @@ fn chunks_up_to_the_server_maximum_get_through() {
         .unwrap();
     assert_eq!(sent.chunk_count, 2);
     let output = directory.join("received");
-    bob.receive_from_mailbox(sent.share_id.clone(), output.to_string_lossy().into_owned())
+    let summary = bob
+        .receive_from_mailbox(sent.share_id.clone(), output.to_string_lossy().into_owned())
         .unwrap();
-    let hex: String = sent.share_id.iter().map(|b| format!("{b:02x}")).collect();
-    assert_eq!(
-        std::fs::read(output.join(format!("share-{hex}"))).unwrap(),
-        bytes
-    );
+    assert_eq!(summary.path, output.join("video.bin").to_string_lossy());
+    assert_eq!(summary.media_type, "application/octet-stream");
+    assert_eq!(std::fs::read(&summary.path).unwrap(), bytes);
     // 32 MiB of test files; do not leave them in the temp directory.
     let _ = std::fs::remove_dir_all(&directory);
 }
@@ -459,11 +485,12 @@ fn a_share_started_nearby_is_handed_to_the_mailbox_under_its_id() {
         )
         .unwrap();
     assert_eq!(summary.peer_contact_name.as_deref(), Some("Alice"));
-    let hex: String = share_id.iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(std::fs::read(&summary.path).unwrap(), bytes);
     assert_eq!(
-        std::fs::read(received_directory.join(format!("share-{hex}"))).unwrap(),
-        bytes
+        summary.path,
+        received_directory.join("holiday.mov").to_string_lossy()
     );
+    assert_eq!(summary.media_type, "video/quicktime");
 
     // A file that changed since its share was made is not handed over: the
     // receiver's chunks would be of the old content.
@@ -1430,16 +1457,13 @@ fn a_background_send_survives_a_restart_and_reaches_the_contact() {
     assert_eq!(inbox.len(), 1);
     assert_eq!(inbox[0].sender_name.as_deref(), Some("Alice"));
     let received = directory.join("bob");
-    bob.receive_from_mailbox(
-        sent.share_id.clone(),
-        received.to_string_lossy().into_owned(),
-    )
-    .unwrap();
-    let hex: String = sent.share_id.iter().map(|b| format!("{b:02x}")).collect();
-    assert_eq!(
-        std::fs::read(received.join(format!("share-{hex}"))).unwrap(),
-        bytes
-    );
+    let summary = bob
+        .receive_from_mailbox(
+            sent.share_id.clone(),
+            received.to_string_lossy().into_owned(),
+        )
+        .unwrap();
+    assert_eq!(std::fs::read(&summary.path).unwrap(), bytes);
 
     // A cancelled send is withdrawn from the server and its files deleted; its
     // queued uploads now fail.
@@ -1720,14 +1744,9 @@ fn a_file_crosses_the_internet_to_an_own_device_and_a_contact() {
     assert_eq!(sent.chunk_count, 5);
     assert_eq!(sent.peer_device_id, laptop.device_info().device_id);
     assert_eq!(received.peer_device_id, phone.device_info().device_id);
-    let saved = inbox.join(format!(
-        "share-{}",
-        received
-            .share_id
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect::<String>()
-    ));
+    // Saved under the sender's file name.
+    let saved = inbox.join(source.file_name().unwrap());
+    assert_eq!(received.path, saved.to_string_lossy());
     assert_eq!(std::fs::read(&saved).unwrap(), body);
     // The receiver withdrew its presence once done.
     assert_eq!(

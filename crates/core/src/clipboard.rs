@@ -101,7 +101,7 @@ impl ShareEngine {
         let mut header = ShareHeader {
             id,
             kind: ShareKind::Clipboard,
-            manifest: String::new(),
+            manifest: Vec::new(),
             cipher: CipherId::ChaCha20Poly1305,
             chunk_size: u32::try_from(payload.len())?,
             chunk_count: 1,

@@ -46,7 +46,7 @@ fun NearbyScreen(sharely: Sharely) {
     var picked by remember { mutableStateOf<Uri?>(null) }
     var peers by remember { mutableStateOf<List<PeerInfo>>(emptyList()) }
     var selectedPeer by remember { mutableStateOf<String?>(null) }
-    var received by remember { mutableStateOf<File?>(null) }
+    var received by remember { mutableStateOf<ReceivedFile?>(null) }
     var hasAccount by remember { mutableStateOf(false) }
     var contacts by remember { mutableStateOf<List<ContactInfo>>(emptyList()) }
     var target by remember { mutableStateOf<Target?>(null) }
@@ -72,8 +72,8 @@ fun NearbyScreen(sharely: Sharely) {
         picked = uri
         state.show(if (uri == null) "No file selected." else "Chosen: ${context.displayName(uri)}. Find a device to send it to.")
     }
-    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        val file = received ?: return@rememberLauncherForActivityResult
+    val saver = rememberLauncherForActivityResult(SaveReceivedFile()) { uri ->
+        val file = received?.file ?: return@rememberLauncherForActivityResult
         if (uri != null) {
             scope.perform(state, "Saving…") {
                 io { context.copyToUri(file, uri) }
@@ -192,12 +192,12 @@ fun NearbyScreen(sharely: Sharely) {
                         }
                     }
                 }
-                received = File(directory, "share-${summary.shareId.toHex()}")
+                received = ReceivedFile(File(summary.path), summary.mediaType)
                 outcome(summary, "Received", checked)
             }
         }
         received?.let {
-            WideButton("Save received file…", enabled = !state.busy) { saver.launch("sharely-file") }
+            WideButton("Save ${it.file.name}…", enabled = !state.busy) { saver.launch(it) }
         }
 
         unknownPeer?.let { peer ->

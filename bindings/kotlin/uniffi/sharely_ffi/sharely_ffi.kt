@@ -7216,6 +7216,24 @@ data class ShareSummary (
      * The contact that device belongs to, if any.
      */
     var `peerContactName`: kotlin.String?
+    , 
+    /**
+     * Where a received file was saved: under the sender's file name, made safe
+     * and not over an existing file, in the output directory. Empty for a send.
+     */
+    var `path`: kotlin.String
+    , 
+    /**
+     * The sender's file name, which only the recipients can read; empty for a
+     * send, or if the sender gave none (the file is then `share-<id>`).
+     */
+    var `fileName`: kotlin.String
+    , 
+    /**
+     * A MIME type guessed from the file name, for opening or saving the file;
+     * empty for a send.
+     */
+    var `mediaType`: kotlin.String
     
 ){
     
@@ -7237,6 +7255,9 @@ public object FfiConverterTypeShareSummary: FfiConverterRustBuffer<ShareSummary>
             FfiConverterString.read(buf),
             FfiConverterByteArray.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
         )
     }
 
@@ -7245,7 +7266,10 @@ public object FfiConverterTypeShareSummary: FfiConverterRustBuffer<ShareSummary>
             FfiConverterUInt.allocationSize(value.`chunkCount`) +
             FfiConverterString.allocationSize(value.`peerFingerprint`) +
             FfiConverterByteArray.allocationSize(value.`peerDeviceId`) +
-            FfiConverterOptionalString.allocationSize(value.`peerContactName`)
+            FfiConverterOptionalString.allocationSize(value.`peerContactName`) +
+            FfiConverterString.allocationSize(value.`path`) +
+            FfiConverterString.allocationSize(value.`fileName`) +
+            FfiConverterString.allocationSize(value.`mediaType`)
     )
 
     override fun write(value: ShareSummary, buf: ByteBuffer) {
@@ -7254,6 +7278,9 @@ public object FfiConverterTypeShareSummary: FfiConverterRustBuffer<ShareSummary>
             FfiConverterString.write(value.`peerFingerprint`, buf)
             FfiConverterByteArray.write(value.`peerDeviceId`, buf)
             FfiConverterOptionalString.write(value.`peerContactName`, buf)
+            FfiConverterString.write(value.`path`, buf)
+            FfiConverterString.write(value.`fileName`, buf)
+            FfiConverterString.write(value.`mediaType`, buf)
     }
 }
 
