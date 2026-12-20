@@ -2545,6 +2545,13 @@ impl sharely_core::remote::SyncServer for RemoteSync<'_> {
             .map(|_| ())
             .map_err(|error| anyhow::anyhow!(error.to_string()))
     }
+
+    fn is_refusal(&self, error: &anyhow::Error) -> bool {
+        error
+            .downcast_ref::<sharely_net::NetError>()
+            .and_then(sharely_net::NetError::status)
+            == Some(403)
+    }
 }
 
 impl SharelyClient {
