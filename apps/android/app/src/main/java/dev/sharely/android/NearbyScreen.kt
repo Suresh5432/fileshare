@@ -251,7 +251,7 @@ private fun TargetRow(label: String, selected: Boolean, onSelect: () -> Unit) {
     }
 }
 
-private fun <T> Context.withMulticastLock(block: () -> T): T {
+internal fun <T> Context.withMulticastLock(block: () -> T): T {
     val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
     val lock = wifi.createMulticastLock("sharely-discovery")
     lock.setReferenceCounted(false)
