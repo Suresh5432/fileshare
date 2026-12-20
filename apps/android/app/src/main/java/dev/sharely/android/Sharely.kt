@@ -121,7 +121,7 @@ fun Intent.toShareSummary(): uniffi.sharely_ffi.ShareSummary? {
         chunkCount = chunks.toUInt(),
         fileName = getStringExtra(TransferService.EXTRA_FILE_NAME).orEmpty(),
         peerFingerprint = getStringExtra(TransferService.EXTRA_FINGERPRINT).orEmpty(),
-        peerDeviceId = getByteArrayExtra(TransferService.EXTRA_DEVICE_ID).orEmpty(),
+        peerDeviceId = getByteArrayExtra(TransferService.EXTRA_DEVICE_ID) ?: ByteArray(0),
         peerContactName = getStringExtra(TransferService.EXTRA_CONTACT),
     )
 }
