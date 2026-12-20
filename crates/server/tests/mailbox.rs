@@ -488,3 +488,80 @@ async fn invalid_tokens_drop_registrations_and_retention_removes_expired_shares(
     .await;
     assert!(inbox.as_array().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn free_mailbox_limits_enforce_size_recipients_quota_and_expiry() {
+    let Some(pool) = pool().await else { return };
+    let app = router(AppState::new(pool.clone()));
+    let alice = DeviceKeys::generate();
+    let bob = DeviceKeys::generate();
+    new_account(&app, &alice).await;
+    new_account(&app, &bob).await;
+    let token = login(&app, &alice).await.1.unwrap();
+
+    let huge_header = sealed_header(&alice, &[&bob], 2_200_000);
+    let path = format!("/v1/mailbox/shares/{}", hex(&huge_header.id));
+    let (status, _) = call(
+        &app,
+        Method::PUT,
+        &path,
+        Some(&token),
+        Some(create_body(&huge_header, 2 * 1024 * 1024 * 1024 + 1)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "2 GB share cap");
+
+    let recipients: Vec<_> = (0..11).map(|_| DeviceKeys::generate()).collect();
+    let refs: Vec<_> = recipients.iter().collect();
+    let many_header = sealed_header(&alice, &refs, 1);
+    let path = format!("/v1/mailbox/shares/{}", hex(&many_header.id));
+    let (status, _) = call(
+        &app,
+        Method::PUT,
+        &path,
+        Some(&token),
+        Some(create_body(&many_header, u64::from(CHUNK + 16))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "10 recipient cap");
+
+    let first = sealed_header(&alice, &[&bob], 2_100_000);
+    let (status, body) = call(
+        &app,
+        Method::PUT,
+        &format!("/v1/mailbox/shares/{}", hex(&first.id)),
+        Some(&token),
+        Some(json!({
+            "header": hex(&proto::encode(&first).unwrap()),
+            "size_bytes": 2 * 1024 * 1024 * 1024u64,
+            "expires_days": 30
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "share fits size cap");
+    assert!(body["expires_at"].as_str().is_some());
+    let (status, _) = call(
+        &app,
+        Method::PUT,
+        &format!("/v1/mailbox/shares/{}", hex(&first.id)),
+        Some(&token),
+        Some(create_body(&first, 2 * 1024 * 1024 * 1024u64)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "duplicate share id");
+
+    let second = sealed_header(&alice, &[&bob], 1_200_000);
+    let (status, _) = call(
+        &app,
+        Method::PUT,
+        &format!("/v1/mailbox/shares/{}", hex(&second.id)),
+        Some(&token),
+        Some(json!({
+            "header": hex(&proto::encode(&second).unwrap()),
+            "size_bytes": 3 * 1024 * 1024 * 1024u64,
+            "expires_days": 30
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::PAYMENT_REQUIRED, "5 GB quota cap");
+}

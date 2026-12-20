@@ -1190,8 +1190,6 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      */
     func cancelBackgroundSend(shareId: Data) throws 
     
-    func checkoutUrl(accountId: String) throws  -> String
-    
     /**
      * Remove the account's clipboard item from the server, for example when the
      * user turns clipboard sync off.
@@ -1319,8 +1317,6 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * Mailbox shares waiting for this device.
      */
     func mailboxInbox() throws  -> [MailboxEntry]
-    
-    func manageUrl(accountId: String) throws  -> String
     
     func markSyncOpPosted(id: Int64) throws  -> Bool
     
@@ -1512,8 +1508,6 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * count Unicode scalar values.
      */
     func spliceNote(docId: Data, position: UInt64, delete: UInt64, insert: String) throws 
-    
-    func submitPurchase(accountId: String, provider: String, token: String) throws  -> EntitlementInfo
     
     /**
      * The `after` for `GET /v1/sync/changes`.
@@ -1729,16 +1723,6 @@ open func cancelBackgroundSend(shareId: Data)throws   {try rustCallWithError(Ffi
         FfiConverterData.lower(shareId),uniffiCallStatus
     )
 }
-}
-    
-open func checkoutUrl(accountId: String)throws  -> String  {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
-        uniffiCallStatus in
-    uniffi_sharely_ffi_fn_method_sharelyclient_checkout_url(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(accountId),uniffiCallStatus
-    )
-})
 }
     
     /**
@@ -2089,16 +2073,6 @@ open func mailboxInbox()throws  -> [MailboxEntry]  {
         uniffiCallStatus in
     uniffi_sharely_ffi_fn_method_sharelyclient_mailbox_inbox(
             self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-open func manageUrl(accountId: String)throws  -> String  {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
-        uniffiCallStatus in
-    uniffi_sharely_ffi_fn_method_sharelyclient_manage_url(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(accountId),uniffiCallStatus
     )
 })
 }
@@ -2603,18 +2577,6 @@ open func spliceNote(docId: Data, position: UInt64, delete: UInt64, insert: Stri
         FfiConverterString.lower(insert),uniffiCallStatus
     )
 }
-}
-    
-open func submitPurchase(accountId: String, provider: String, token: String)throws  -> EntitlementInfo  {
-    return try  FfiConverterTypeEntitlementInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
-        uniffiCallStatus in
-    uniffi_sharely_ffi_fn_method_sharelyclient_submit_purchase(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(accountId),
-        FfiConverterString.lower(provider),
-        FfiConverterString.lower(token),uniffiCallStatus
-    )
-})
 }
     
     /**
@@ -5446,9 +5408,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_cancel_background_send() != 15413) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sharely_ffi_checksum_method_sharelyclient_checkout_url() != 47637) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_clear_server_clipboard() != 11644) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5534,9 +5493,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_mailbox_inbox() != 35603) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_sharely_ffi_checksum_method_sharelyclient_manage_url() != 51543) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_mark_sync_op_posted() != 4557) {
@@ -5645,9 +5601,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_splice_note() != 391) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_sharely_ffi_checksum_method_sharelyclient_submit_purchase() != 262) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_sync_cursor() != 22478) {

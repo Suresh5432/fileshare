@@ -8,6 +8,20 @@ Play Store, the web, macOS and Windows. `LAUNCH_AUDIT.md` tracks external eviden
 engineering work. It was written from a read of the code and docs; builds and tests
 were not run as part of the audit.
 
+## First release scope
+
+The first release is free and has limited usage and connection allowances. Payments
+and paid plans are deferred. Define the allowances and enforce them on the server
+before launch; the client must display current usage and explain when a limit is
+reached. No purchase or checkout flow is required for the first release.
+
+Initial free-tier usage limits follow the free defaults in `docs/build-design.md`:
+2 GB per mailbox share, 5 GB mailbox quota, 7-day share expiry, 10 recipients per
+share, and 3 active share links with a 2 GB link size cap. Server-backed relay use is
+rate-limited. LAN transfers that do not use the server remain free and unlimited;
+they have no connection-count cap. If the product intends a cap on concurrent devices
+or server sessions, choose a numeric limit before release and enforce it server-side.
+
 ## Status by target
 
 | Target | What exists | State |
@@ -89,19 +103,36 @@ screen calls any of it.
 
 ### 1.4 Payments
 
-- [ ] Replace the client stubs in `crates/ffi/src/lib.rs`: `submit_purchase` grants the
-      paid plan locally, and `checkout_url` / `manage_url` return `checkout.example`.
+Deferred after the first release. Launch free with limited usage and connections;
+define and enforce those limits under section 1.5 before launch. Do not block the
+first release on billing providers or checkout. Payment groundwork can proceed in
+parallel, but paid plans stay unavailable in the launch app until provider verification
+and entitlement lifecycle handling are production-ready.
+
+- [x] Remove purchase, checkout and subscription-management methods from the FFI and
+      generated Kotlin and Swift bindings for the free release. Reintroduce purchase
+      submission only when it routes through authenticated server verification and
+      caches only server-issued entitlements.
+- [ ] Add configured, authenticated checkout and portal sessions with validated
+      account identity and redirect destinations before enabling paid plans.
 - [ ] Server-side Google Play purchase verification and Pub/Sub notification intake.
 - [ ] Server-side App Store verification (signed JWS notifications), if iOS/macOS ship
       through the App Store.
 - [ ] A real hosted-checkout provider for web and desktop.
-- [ ] Alternatively, launch free-only and defer this whole section.
+- [ ] Add idempotent subscription lifecycle processing for renewals, cancellations,
+      refunds and chargebacks, with reconciliation and provider evidence.
+- [ ] Add provider sandbox integration tests and document secret rotation and webhook
+      operations before enabling paid plans.
 
 ### 1.5 Server hardening
 
 - [ ] Move mailbox and link ciphertext from Postgres `BYTEA` to S3-compatible object
       storage.
 - [ ] Rate limiting and request-size limits on public endpoints.
+- [ ] Verify free-tier usage enforcement and quota accounting for mailbox shares,
+      expiry, recipients and active links against the documented limits above.
+- [ ] Define and enforce any intended concurrent-device or server-session cap; do not
+      present LAN peer transfers as connection-limited by the server.
 - [ ] Push delivery (FCM, APNs); notifications are only queued in `push_notifications`.
 - [ ] Account deletion endpoint and data-deletion flow (required by Google Play).
 - [ ] TLS termination, production secrets, and `SHARELY_PAYMENTS_SANDBOX` unset.
@@ -122,12 +153,10 @@ provider sandbox evidence and release-signing evidence.
 
 ### Project setup
 
-- [ ] `res/` directory: launcher icon, adaptive icon, app theme, strings.
-- [ ] Gradle wrapper (`gradlew`) checked in.
-- [ ] `bundleRelease` (AAB) in the signed-release workflow; it builds an APK only and
-      Play requires an AAB.
-- [ ] `armeabi-v7a` in `scripts/build-android-native.sh`, or a documented decision to
-      support 64-bit devices only.
+- [x] `res/` directory includes a basic launcher icon and adaptive launcher resources.
+- [x] Gradle wrapper (`gradlew`) is checked in.
+- [x] `bundleRelease` (AAB) in the signed-release workflow.
+- [x] `armeabi-v7a` native build support is enabled with `arm64-v8a` and `x86_64`.
 - [ ] Split `MainActivity.kt` into screens, view models and a repository layer.
 
 ### Features
@@ -144,7 +173,7 @@ provider sandbox evidence and release-signing evidence.
 - [ ] Screens for features already in the core: contacts, recipient groups, share
       links, clipboard sync, notes and folders, device list.
 - [ ] Runtime permissions as needed (notifications on API 33+, nearby devices).
-- [ ] Play Billing integration, unless launching free-only.
+- [ ] Show free-tier usage and connection limits and explain limit handling.
 - [ ] Crash reporting, with the choice disclosed in the privacy materials.
 
 ### Store submission
@@ -213,4 +242,5 @@ Both need an application built from scratch. Recommended: one shared desktop app
 2. Android: keystore, screens, background transfers, AAB; ship to a Play internal track.
 3. Deploy the server and the web download page.
 4. Shared desktop app for macOS and Windows.
-5. Payments, or launch free-only and add them later.
+5. Add payments after launch if needed; the first release is free with enforced
+   usage and connection limits.
