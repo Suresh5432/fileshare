@@ -4,6 +4,7 @@ use iroh::endpoint::{Builder, Connection as IrohConnectionInner, RecvStream};
 use iroh::{Endpoint, EndpointAddr, SecretKey, endpoint::presets};
 use proto::WireMessage;
 use std::net::SocketAddr;
+use std::time::Duration;
 
 const SHARELY_ALPN: &[u8] = b"sharely/1";
 const MAX_FRAME_SIZE: usize = 16 * 1024 * 1024;
@@ -43,6 +44,50 @@ impl IrohTransport {
 
     pub fn endpoint_id(&self) -> String {
         self.endpoint.id().to_string()
+    }
+
+    /// Wait until the endpoint has a home relay, at most `timeout`. Returns
+    /// whether it got one; an endpoint bound without relays never does.
+    pub async fn wait_online(&self, timeout: Duration) -> bool {
+        tokio::time::timeout(timeout, self.endpoint.online())
+            .await
+            .is_ok()
+    }
+
+    /// Where peers can reach this endpoint now: its home relay, if any, and its
+    /// direct addresses. Publish them (for example as presence) for
+    /// [`IrohTransport::connect_to`].
+    pub fn reachable_at(&self) -> (Option<String>, Vec<SocketAddr>) {
+        let addr = self.endpoint.addr();
+        (
+            addr.relay_urls().next().map(|url| url.to_string()),
+            addr.ip_addrs().copied().collect(),
+        )
+    }
+
+    /// Connect to the endpoint whose key is `peer_key`, through `relay_url` or
+    /// any of `direct` (hints, as [`IrohTransport::reachable_at`] gives them). The
+    /// connection is authenticated: it fails unless the peer holds that key.
+    pub async fn connect_to(
+        &self,
+        peer_key: &[u8; 32],
+        relay_url: Option<&str>,
+        direct: &[SocketAddr],
+    ) -> Result<IrohConnection> {
+        let id = iroh::PublicKey::from_bytes(peer_key).context("not an endpoint key")?;
+        let mut address = EndpointAddr::new(id);
+        if let Some(url) = relay_url {
+            address = address.with_relay_url(url.parse().context("not a relay URL")?);
+        }
+        for addr in direct {
+            address = address.with_ip_addr(*addr);
+        }
+        self.connect_addr(address).await
+    }
+
+    /// Close the endpoint, letting open connections finish their last frames.
+    pub async fn close(self) {
+        self.endpoint.close().await;
     }
 
     pub async fn accept(&self) -> Result<IrohConnection> {
@@ -90,6 +135,13 @@ impl IrohConnection {
     pub async fn receive(&mut self) -> Result<Option<WireMessage>> {
         let mut stream = self.connection.accept_uni().await?;
         read_message(&mut stream).await
+    }
+
+    /// Wait, at most `timeout`, for the peer to close the connection. The side
+    /// that sent the last message calls this before closing its endpoint, which
+    /// would otherwise drop that message before the peer has read it.
+    pub async fn wait_closed(&self, timeout: Duration) {
+        let _ = tokio::time::timeout(timeout, self.connection.closed()).await;
     }
 }
 
@@ -175,5 +227,47 @@ mod tests {
         connection.send(&second).await.unwrap();
 
         assert_eq!(receiving.await.unwrap(), (first, second));
+    }
+
+    #[tokio::test]
+    async fn a_peer_is_reached_by_its_key_and_published_addresses() {
+        let local = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0);
+        let receiver_secret = [4; 32];
+        let receiver = IrohTransport::bind_addr(&receiver_secret, local)
+            .await
+            .unwrap();
+        let sender = IrohTransport::bind_addr(&[5; 32], local).await.unwrap();
+        let (relay, direct) = receiver.reachable_at();
+        assert_eq!(relay, None, "bound without relays");
+        assert!(!direct.is_empty());
+        assert!(!receiver.wait_online(Duration::from_millis(50)).await);
+        let receiver_key = *SecretKey::from_bytes(&receiver_secret).public().as_bytes();
+
+        let accepting = tokio::spawn(async move {
+            let mut connection = receiver.accept().await.unwrap();
+            connection.receive().await.unwrap().unwrap()
+        });
+        let mut connection = sender
+            .connect_to(&receiver_key, None, &direct)
+            .await
+            .unwrap();
+        assert_eq!(connection.peer_signing_key(), Some(receiver_key));
+        let hello = WireMessage::Hello {
+            version: 1,
+            device_id: [6; 16],
+            capabilities: 0,
+        };
+        connection.send(&hello).await.unwrap();
+        assert_eq!(accepting.await.unwrap(), hello);
+
+        // The same addresses under another key do not connect.
+        let wrong = *SecretKey::from_bytes(&[7; 32]).public().as_bytes();
+        let attempt = tokio::time::timeout(
+            Duration::from_secs(2),
+            sender.connect_to(&wrong, None, &direct),
+        )
+        .await;
+        assert!(!matches!(attempt, Ok(Ok(_))));
+        sender.close().await;
     }
 }

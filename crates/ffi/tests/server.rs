@@ -1491,3 +1491,204 @@ fn presence_and_signals_reach_only_known_devices() {
             .is_err()
     );
 }
+
+/// Wait for a `sharely.receive` signal, then receive over the internet.
+fn receive_when_asked(
+    client: std::sync::Arc<SharelyClient>,
+    output: std::path::PathBuf,
+) -> std::thread::JoinHandle<Result<sharely_ffi::ShareSummary, sharely_ffi::SharelyError>> {
+    std::thread::spawn(move || {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        loop {
+            let asked = client
+                .receive_signals()
+                .unwrap()
+                .into_iter()
+                .any(|signal| signal.kind == sharely_ffi::RECEIVE_SIGNAL_KIND);
+            if asked {
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "no receive signal");
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        client.receive_file_over_internet(output.to_string_lossy().into_owned(), 30)
+    })
+}
+
+#[test]
+fn a_file_crosses_the_internet_to_an_own_device_and_a_contact() {
+    let Some((_runtime, url)) = start_server() else {
+        return;
+    };
+    let phone = registered("internet-phone", &url);
+    let laptop = SharelyClient::new(database("internet-laptop")).unwrap();
+    laptop.connect_server(url.clone()).unwrap();
+    pair(&phone, &laptop);
+    let bob = registered("internet-bob", &url);
+    let stranger = registered("internet-stranger", &url);
+    let bob_contact = add_as_contact(&phone, &bob, "Bob");
+    add_as_contact(&bob, &phone, "Alice");
+    // Loopback, no relays: the test needs no internet access.
+    let direct = sharely_ffi::InternetMode::Direct {
+        bind_address: "127.0.0.1:0".into(),
+    };
+    for client in [&phone, &laptop, &bob, &stranger] {
+        client.set_internet_mode(direct.clone()).unwrap();
+    }
+    assert!(
+        phone
+            .set_internet_mode(sharely_ffi::InternetMode::Direct {
+                bind_address: "nowhere".into()
+            })
+            .is_err()
+    );
+
+    let source = std::env::temp_dir().join(format!("sharely-internet-{}", std::process::id()));
+    let body: Vec<u8> = (0..300_000u32).map(|n| (n % 251) as u8).collect();
+    std::fs::write(&source, &body).unwrap();
+    let source_path = source.to_string_lossy().into_owned();
+
+    // To another device of the account.
+    let inbox = std::env::temp_dir().join(format!("sharely-internet-in-{}", std::process::id()));
+    let receiving = receive_when_asked(laptop.clone(), inbox.clone());
+    let sent = phone
+        .send_file_over_internet(
+            source_path.clone(),
+            64 * 1024,
+            laptop.device_info().device_id,
+            30,
+        )
+        .unwrap();
+    let received = receiving.join().unwrap().unwrap();
+    assert_eq!(sent.share_id, received.share_id);
+    assert_eq!(sent.chunk_count, 5);
+    assert_eq!(sent.peer_device_id, laptop.device_info().device_id);
+    assert_eq!(received.peer_device_id, phone.device_info().device_id);
+    let saved = inbox.join(format!(
+        "share-{}",
+        received
+            .share_id
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    ));
+    assert_eq!(std::fs::read(&saved).unwrap(), body);
+    // The receiver withdrew its presence once done.
+    assert_eq!(
+        phone
+            .device_presence(laptop.device_info().device_id)
+            .unwrap(),
+        None
+    );
+
+    // To a contact's device, which names the sender.
+    let bob_inbox =
+        std::env::temp_dir().join(format!("sharely-internet-bob-{}", std::process::id()));
+    let receiving = receive_when_asked(bob.clone(), bob_inbox.clone());
+    let sent = phone
+        .send_file_over_internet(
+            source_path.clone(),
+            64 * 1024,
+            bob.device_info().device_id,
+            30,
+        )
+        .unwrap();
+    let received = receiving.join().unwrap().unwrap();
+    assert_eq!(sent.share_id, received.share_id);
+    assert_eq!(sent.peer_contact_name.as_deref(), Some("Bob"));
+    assert_eq!(received.peer_contact_name.as_deref(), Some("Alice"));
+    assert!(!bob_contact.is_empty());
+
+    // Unknown devices are refused before anything is sent, and a sender gives up
+    // when the device never starts receiving.
+    let unknown = phone
+        .send_file_over_internet(
+            source_path.clone(),
+            64 * 1024,
+            stranger.device_info().device_id,
+            5,
+        )
+        .unwrap_err();
+    assert!(
+        unknown
+            .to_string()
+            .contains("not one of this account's devices")
+    );
+    assert!(
+        phone
+            .send_file_over_internet(
+                source_path.clone(),
+                64 * 1024,
+                phone.device_info().device_id,
+                5
+            )
+            .is_err()
+    );
+    assert!(
+        phone
+            .send_file_over_internet(
+                source_path.clone(),
+                64 * 1024,
+                laptop.device_info().device_id,
+                0
+            )
+            .is_err(),
+        "wait out of range"
+    );
+    let started = std::time::Instant::now();
+    assert!(
+        phone
+            .send_file_over_internet(
+                source_path.clone(),
+                64 * 1024,
+                laptop.device_info().device_id,
+                2
+            )
+            .is_err()
+    );
+    assert!(started.elapsed() < std::time::Duration::from_secs(10));
+    // The unanswered request is still queued for the laptop; drop it.
+    laptop.receive_signals().unwrap();
+
+    // A receiver that nobody calls gives up and withdraws its presence.
+    assert!(
+        laptop
+            .receive_file_over_internet(inbox.to_string_lossy().into_owned(), 1)
+            .is_err()
+    );
+    assert_eq!(
+        phone
+            .device_presence(laptop.device_info().device_id)
+            .unwrap(),
+        None
+    );
+    // The stranger, unknown to the phone, cannot get a share in: the phone's
+    // receiver accepts only its own devices and contacts.
+    let phone_inbox =
+        std::env::temp_dir().join(format!("sharely-internet-phone-{}", std::process::id()));
+    let phone_receiving = {
+        let phone = phone.clone();
+        let phone_inbox = phone_inbox.clone();
+        std::thread::spawn(move || {
+            phone.receive_file_over_internet(phone_inbox.to_string_lossy().into_owned(), 8)
+        })
+    };
+    add_as_contact(&stranger, &phone, "Alice");
+    let pushed = stranger.send_file_over_internet(
+        source_path.clone(),
+        64 * 1024,
+        phone.device_info().device_id,
+        8,
+    );
+    assert!(pushed.is_err());
+    let refused = phone_receiving.join().unwrap().unwrap_err();
+    assert!(
+        refused.to_string().contains("not trusted"),
+        "refused for the wrong reason: {refused}"
+    );
+
+    let _ = std::fs::remove_file(&source);
+    let _ = std::fs::remove_dir_all(&inbox);
+    let _ = std::fs::remove_dir_all(&bob_inbox);
+    let _ = std::fs::remove_dir_all(&phone_inbox);
+}

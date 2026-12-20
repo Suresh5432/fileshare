@@ -16,11 +16,12 @@ blake3 = { workspace = true }
 crypto = { path = "../crypto" }
 proto = { path = "../proto" }
 qrcode = { version = "0.15", default-features = false, features = ["std"] }
-sharely-core = { path = "../core" }
+sharely-core = { path = "../core", features = ["iroh-transport"] }
 sharely-net = { path = "../net" }
 thiserror = { workspace = true }
 uniffi = { workspace = true }
-transport = { path = "../transport" }
+transport = { path = "../transport", features = ["iroh-transport"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
 zeroize = { workspace = true }
 
 [dev-dependencies]

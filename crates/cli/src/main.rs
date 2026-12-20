@@ -1084,7 +1084,13 @@ async fn listen_iroh(
     let mut connection = transport.accept().await?;
     let received = engine
         .receive_file(&mut connection, &output, &me, &trust)
-        .await?;
+        .await;
+    // The receipt is this side's last message; let the sender read it and hang up
+    // before the endpoint is dropped.
+    connection
+        .wait_closed(std::time::Duration::from_secs(5))
+        .await;
+    let received = received?;
     print_peer("received from", &received.sender)?;
     save_first_use_peer(&engine, &trust, save_as.as_deref(), received.sender.clone())?;
     println!(

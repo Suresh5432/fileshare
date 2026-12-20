@@ -34,7 +34,7 @@ Keychain, LAN discovery on real Wi-Fi, and background behaviour.
 
 | Area | Done | Open |
 |---|---|---|
-| 1. Shared work | 28 | 18 |
+| 1. Shared work | 29 | 17 |
 | 2. Android | 8 | 19 |
 | 3. iOS (optional) | 0 | 9 |
 | 4. Web (option A / B) | 0 | 3 / 5 |
@@ -94,11 +94,17 @@ both apps and the CLI, and tested against the real server and PostgreSQL.
 
 ### 1.2 Internet transfers
 
-Today two devices on different networks can share only through the server mailbox.
-Direct transfers work on the same LAN only.
+Devices on different networks can transfer directly over Iroh, through n0's public
+relays when they cannot reach each other, or through the server mailbox when the
+other device is offline.
 
-- [ ] Wire the Iroh transport into the FFI; it is opt-in for the CLI only and the apps
-      use plain TCP.
+- [x] Iroh in the FFI: `send_file_over_internet` signals the device
+      (`sharely.receive`), waits for its presence and connects to the endpoint with
+      its key; `receive_file_over_internet` publishes this device's presence, accepts
+      one share from an own device or contact and withdraws it. Only the addressed
+      device is accepted at the far end. `set_internet_mode` picks n0's relays
+      (default) or direct connections only. The Android and iOS screens do not call
+      these yet.
 - [x] Bind the Iroh endpoint key to the Sharely device identity: the endpoint's key
       is the device's Ed25519 signing key (`DeviceKeys::transport_secret`), so its
       endpoint id is the signing public key, and a transfer refuses a peer whose
@@ -108,8 +114,8 @@ Direct transfers work on the same LAN only.
       `publish_presence`, `withdraw_presence`, `device_presence`, `send_signal` and
       `receive_signals`, for own devices and contacts only. Signals are signed by the
       sender's device key and dropped if unknown, stale (over 15 minutes) or
-      replayed; they are not encrypted. Nothing uses them yet: the Iroh wiring
-      below will carry its connection tickets in them.
+      replayed; they are not encrypted. Internet transfers use them to ask a device
+      to receive, and presence to find it.
 
 ### 1.3 Device keys and peer trust
 

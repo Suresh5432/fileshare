@@ -17,6 +17,9 @@ use zeroize::Zeroizing;
 
 uniffi::setup_scaffolding!();
 
+mod internet;
+pub use internet::{InternetMode, RECEIVE_SIGNAL_KIND};
+
 #[derive(Debug, Error, uniffi::Error)]
 pub enum SharelyError {
     #[error("{0}")]
@@ -449,6 +452,8 @@ pub struct SharelyClient {
     /// Signals accepted recently, by hash, with when they were sent, so a server
     /// replaying one inside the freshness window cannot deliver it twice.
     seen_signals: Mutex<HashMap<[u8; 32], u64>>,
+    /// Set by `set_internet_mode`.
+    internet_mode: Mutex<InternetMode>,
 }
 
 #[uniffi::export]
@@ -472,6 +477,7 @@ impl SharelyClient {
             server: Mutex::default(),
             uploader: Mutex::default(),
             seen_signals: Mutex::default(),
+            internet_mode: Mutex::new(InternetMode::Relayed),
         }))
     }
 
@@ -500,6 +506,7 @@ impl SharelyClient {
             server: Mutex::default(),
             uploader: Mutex::default(),
             seen_signals: Mutex::default(),
+            internet_mode: Mutex::new(InternetMode::Relayed),
         }))
     }
 
@@ -2846,12 +2853,34 @@ fn receive_file_from_server(
     trust: &TrustPolicy,
 ) -> anyhow::Result<(ShareSummary, proto::DeviceRecord)> {
     let connection = server.accept()?;
+    block_on(receive_share(
+        engine,
+        device,
+        output_directory,
+        &mut Blocking(connection),
+        trust,
+    ))
+}
+
+/// Receive one share from an accepted connection into `output_directory`.
+async fn receive_share<C: transport::AsyncConnection>(
+    engine: &ShareEngine,
+    device: &LocalDevice,
+    output_directory: PathBuf,
+    connection: &mut C,
+    trust: &TrustPolicy,
+) -> anyhow::Result<(ShareSummary, proto::DeviceRecord)> {
     std::fs::create_dir_all(&output_directory)?;
     // The file name is fixed before the offer arrives; the share id is not known
     // yet, so receive into a staging name and rename once the header is verified.
-    let staging = output_directory.join(format!(".incoming-{}", std::process::id()));
-    let received =
-        block_on(engine.receive_file(&mut Blocking(connection), &staging, device, trust));
+    let staging = output_directory.join(format!(
+        ".incoming-{}-{}",
+        std::process::id(),
+        hex(&crypto::random_key()[..8])
+    ));
+    let received = engine
+        .receive_file(connection, &staging, device, trust)
+        .await;
     let received = match received {
         Ok(received) => received,
         Err(error) => {
