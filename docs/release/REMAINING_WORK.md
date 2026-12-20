@@ -34,7 +34,7 @@ Keychain, LAN discovery on real Wi-Fi, and background behaviour.
 
 | Area | Done | Open |
 |---|---|---|
-| 1. Shared work | 21 | 25 |
+| 1. Shared work | 23 | 23 |
 | 2. Android | 8 | 19 |
 | 3. iOS (optional) | 0 | 9 |
 | 4. Web (option A / B) | 0 | 3 / 5 |
@@ -158,8 +158,10 @@ free-only removes this whole section from the critical path.
 - [ ] Account deletion from the web, which Google Play also requires for users who no
       longer have the app: a page at the published deletion URL that signs in with a
       device, or a support process that verifies the request.
-- [ ] Other devices of a deleted account only see sign-in failures; tell them the
-      account is gone and leave it locally.
+- [x] Other devices of a deleted account, and a device another one removed, leave
+      the account locally and say why: `account_status()` in the facade, shown in
+      the Android and iOS Account tabs. A removal counts only if another device
+      signed it, and a deletion only if the same server held the account before.
 - [ ] Move mailbox and link ciphertext from Postgres `BYTEA` to S3-compatible object
       storage.
 - [ ] Push delivery (FCM, APNs); notifications are only queued in

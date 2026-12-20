@@ -1156,6 +1156,16 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func acceptSyncOp(docId: Data, seq: UInt64, item: Data) throws  -> SyncOpResult
     
     /**
+     * Ask the server whether this device is still in its account, and leave the
+     * account locally if it was deleted or this device was removed. A removal
+     * counts only if another device of the account signed it, and a deletion only
+     * if this server held the account before: a server, or a wrong server URL,
+     * cannot make the device leave on its word alone. Call it when the app starts
+     * or comes to the front, and show a notice for `Deleted` and `Removed`.
+     */
+    func accountStatus() throws  -> AccountStatus
+    
+    /**
      * Add another person's account as a contact, from the account id their
      * Account screen shows. The server sends the account's device chain, which
      * must hash to that id, so it cannot hand over someone else's devices. Set
@@ -1325,6 +1335,12 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      */
     func discoverPeers(timeoutMs: UInt32) throws  -> [PeerInfo]
     
+    /**
+     * Stop reporting that this device left its last account, once the user has
+     * seen the notice.
+     */
+    func dismissAccountNotice() throws 
+    
     func documentLastSeq(docId: Data) throws  -> UInt64
     
     /**
@@ -1357,6 +1373,13 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * it so the user can compare.
      */
     func joinRequest(userId: Data) throws  -> String
+    
+    /**
+     * The last `account_status` without asking the server: `Deleted` or `Removed`
+     * after the device left its account, until `dismiss_account_notice` or until it
+     * creates or joins another account.
+     */
+    func leftAccountStatus() throws  -> AccountStatus
     
     /**
      * Chunk count and ciphertext size of a file for a share link.
@@ -1456,6 +1479,9 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * Fetch this account's device chain from the server and apply it, picking up
      * devices added or revoked elsewhere. The chain is verified and must extend
      * the one this device already holds.
+     *
+     * If the account was deleted, or another device removed this one, the device
+     * leaves the account and this fails; `account_status` then says which.
      */
     func refreshAccount() throws  -> AccountInfo
     
@@ -1758,6 +1784,23 @@ open func acceptSyncOp(docId: Data, seq: UInt64, item: Data)throws  -> SyncOpRes
         FfiConverterData.lower(docId),
         FfiConverterUInt64.lower(seq),
         FfiConverterData.lower(item),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Ask the server whether this device is still in its account, and leave the
+     * account locally if it was deleted or this device was removed. A removal
+     * counts only if another device of the account signed it, and a deletion only
+     * if this server held the account before: a server, or a wrong server URL,
+     * cannot make the device leave on its word alone. Call it when the app starts
+     * or comes to the front, and show a notice for `Deleted` and `Removed`.
+     */
+open func accountStatus()throws  -> AccountStatus  {
+    return try  FfiConverterTypeAccountStatus_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_account_status(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -2169,6 +2212,18 @@ open func discoverPeers(timeoutMs: UInt32)throws  -> [PeerInfo]  {
 })
 }
     
+    /**
+     * Stop reporting that this device left its last account, once the user has
+     * seen the notice.
+     */
+open func dismissAccountNotice()throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_dismiss_account_notice(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
 open func documentLastSeq(docId: Data)throws  -> UInt64  {
     return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
@@ -2255,6 +2310,20 @@ open func joinRequest(userId: Data)throws  -> String  {
     uniffi_sharely_ffi_fn_method_sharelyclient_join_request(
             self.uniffiCloneHandle(),
         FfiConverterData.lower(userId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The last `account_status` without asking the server: `Deleted` or `Removed`
+     * after the device left its account, until `dismiss_account_notice` or until it
+     * creates or joins another account.
+     */
+open func leftAccountStatus()throws  -> AccountStatus  {
+    return try  FfiConverterTypeAccountStatus_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_left_account_status(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -2529,6 +2598,9 @@ open func recipientStatuses(shareId: Data)throws  -> [RecipientStatusInfo]  {
      * Fetch this account's device chain from the server and apply it, picking up
      * devices added or revoked elsewhere. The chain is verified and must extend
      * the one this device already holds.
+     *
+     * If the account was deleted, or another device removed this one, the device
+     * leaves the account and this fails; `account_status` then says which.
      */
 open func refreshAccount()throws  -> AccountInfo  {
     return try  FfiConverterTypeAccountInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
@@ -5053,6 +5125,102 @@ public func FfiConverterTypeSyncOpUpload_lift(_ buf: RustBuffer) throws -> SyncO
 }
 
 
+/**
+ * Where this device stands with its account on the server.
+ */
+
+public enum AccountStatus: Equatable, Hashable {
+    
+    /**
+     * This device has no account and has not left one.
+     */
+    case noAccount
+    /**
+     * This device is an active device of its account.
+     */
+    case active
+    /**
+     * The account was deleted, from this device or another one; this device has
+     * left it. Contacts, shares and documents stay on the device.
+     */
+    case deleted
+    /**
+     * Another device of the account removed this one; it has left the account.
+     */
+    case removed
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AccountStatus: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccountStatus: FfiConverterRustBuffer {
+    typealias SwiftType = AccountStatus
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccountStatus {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .noAccount
+        
+        case 2: return .active
+        
+        case 3: return .deleted
+        
+        case 4: return .removed
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AccountStatus, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .noAccount:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .active:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .deleted:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .removed:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountStatus_lift(_ buf: RustBuffer) throws -> AccountStatus {
+    return try FfiConverterTypeAccountStatus.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAccountStatus_lower(_ value: AccountStatus) -> RustBuffer {
+    return FfiConverterTypeAccountStatus.lower(value)
+}
+
+
+
 
 public enum DocumentKind: Equatable, Hashable {
     
@@ -5947,6 +6115,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_accept_sync_op() != 53908) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_account_status() != 9383) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_add_account_contact() != 6687) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -6034,6 +6205,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_discover_peers() != 63950) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_dismiss_account_notice() != 53867) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_document_last_seq() != 11257) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -6053,6 +6227,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_join_request() != 55326) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_left_account_status() != 56974) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_link_layout() != 51402) {
@@ -6118,7 +6295,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_recipient_statuses() != 25702) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sharely_ffi_checksum_method_sharelyclient_refresh_account() != 18143) {
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_refresh_account() != 5035) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_refresh_contact() != 59251) {

@@ -2,7 +2,7 @@
 //!
 //! Set TEST_DATABASE_URL to run; without it the test prints a note and passes.
 
-use sharely_ffi::{SharelyClient, SharelyError};
+use sharely_ffi::{AccountStatus, SharelyClient, SharelyError};
 use sharely_server::{AppState, migrate, router};
 use sqlx::postgres::PgPoolOptions;
 
@@ -601,7 +601,17 @@ fn a_revoked_device_is_cut_off_and_sync_continues_without_it() {
     assert!(tablet.sign_in().is_err());
     assert!(tablet.sync_documents(0).is_err());
     assert!(tablet.receive_clipboard(0).is_err());
+    // Asking for its status finds the phone's signed revocation: the tablet
+    // leaves the account and says why until the user dismisses the notice.
+    assert_eq!(tablet.account_status().unwrap(), AccountStatus::Removed);
+    assert!(tablet.own_account().unwrap().is_none());
     assert!(tablet.refresh_account().is_err());
+    assert_eq!(
+        tablet.left_account_status().unwrap(),
+        AccountStatus::Removed
+    );
+    tablet.dismiss_account_notice().unwrap();
+    assert_eq!(tablet.account_status().unwrap(), AccountStatus::NoAccount);
     watch.sync_documents(0).unwrap();
     assert_eq!(watch.note_text(note.clone()).unwrap(), "secret plan");
 }
@@ -735,10 +745,30 @@ fn a_deleted_account_is_gone_from_the_server_and_this_device() {
     assert!(phone.own_account().unwrap().is_none());
     assert_eq!(phone.note_text(note.clone()).unwrap(), "mine");
     assert!(phone.delete_account().is_err());
-    // The other device is cut off: it can neither sign in nor refresh the chain.
+    // The device that deleted the account needs no notice.
+    assert_eq!(phone.account_status().unwrap(), AccountStatus::NoAccount);
+    // The other device is cut off: it cannot sign in. Asking for its status
+    // finds the account gone, so it leaves the account and keeps its note.
     assert!(laptop.sign_in().is_err());
+    assert_eq!(laptop.account_status().unwrap(), AccountStatus::Deleted);
+    assert!(laptop.own_account().unwrap().is_none());
+    assert_eq!(
+        laptop.left_account_status().unwrap(),
+        AccountStatus::Deleted
+    );
+    assert_eq!(laptop.note_text(note.clone()).unwrap(), "mine");
     assert!(laptop.refresh_account().is_err());
     assert!(laptop.sync_documents(0).is_err());
+    // An account this server never held is not taken for a deleted one: created
+    // while the server was out of reach, it stays and is uploaded later.
+    let offline = SharelyClient::new(database("delete-offline")).unwrap();
+    offline.connect_server("http://127.0.0.1:9".into()).unwrap();
+    assert!(offline.create_account().is_err());
+    offline.connect_server(url.clone()).unwrap();
+    assert!(offline.account_status().is_err());
+    assert!(offline.own_account().unwrap().is_some());
+    offline.create_account().unwrap();
+    assert_eq!(offline.account_status().unwrap(), AccountStatus::Active);
     // The account id is free on the server: joining it is refused.
     let tablet = SharelyClient::new(database("delete-tablet")).unwrap();
     tablet.connect_server(url).unwrap();
@@ -746,6 +776,7 @@ fn a_deleted_account_is_gone_from_the_server_and_this_device() {
     // The phone can start a new account, and its note goes with it.
     let fresh = phone.create_account().unwrap();
     assert_eq!(fresh.devices.len(), 1);
+    assert_eq!(phone.account_status().unwrap(), AccountStatus::Active);
     phone.sync_documents(0).unwrap();
     assert_eq!(phone.note_text(note).unwrap(), "mine");
 }
