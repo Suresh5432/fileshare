@@ -1156,6 +1156,16 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func acceptSyncOp(docId: Data, seq: UInt64, item: Data) throws  -> SyncOpResult
     
     /**
+     * Ask the server whether this device is still in its account, and leave the
+     * account locally if it was deleted or this device was removed. A removal
+     * counts only if another device of the account signed it, and a deletion only
+     * if this server held the account before: a server, or a wrong server URL,
+     * cannot make the device leave on its word alone. Call it when the app starts
+     * or comes to the front, and show a notice for `Deleted` and `Removed`.
+     */
+    func accountStatus() throws  -> AccountStatus
+    
+    /**
      * Add another person's account as a contact, from the account id their
      * Account screen shows. The server sends the account's device chain, which
      * must hash to that id, so it cannot hand over someone else's devices. Set
@@ -1321,11 +1331,24 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func deviceInfo()  -> DeviceInfo
     
     /**
+     * How to reach one of this account's devices or a contact's device, if it
+     * has published its presence. `None` if it has not, or it expired. Refuses
+     * devices this one does not know.
+     */
+    func devicePresence(deviceId: Data) throws  -> PresenceInfo?
+    
+    /**
      * Find receivers on the local network. Each search sends a fresh challenge;
      * receivers sign it, and those that are this account's devices or contacts'
      * devices come back named. Others show only their address.
      */
     func discoverPeers(timeoutMs: UInt32) throws  -> [PeerInfo]
+    
+    /**
+     * Stop reporting that this device left its last account, once the user has
+     * seen the notice.
+     */
+    func dismissAccountNotice() throws 
     
     func documentLastSeq(docId: Data) throws  -> UInt64
     
@@ -1365,6 +1388,13 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * How much the account keeps on the server for its folders, and its quota.
      */
     func keptStorage() throws  -> KeptStorage
+    
+    /**
+     * The last `account_status` without asking the server: `Deleted` or `Removed`
+     * after the device left its account, until `dismiss_account_notice` or until it
+     * creates or joins another account.
+     */
+    func leftAccountStatus() throws  -> AccountStatus
     
     /**
      * Chunk count and ciphertext size of a file for a share link.
@@ -1432,6 +1462,15 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func pruneKeptFiles(minAgeSeconds: UInt32) throws  -> UInt32
     
     /**
+     * Tell this account's devices and contacts how to reach this device directly
+     * for `ttl_seconds` (30 to 3600): a relay URL and up to 16 direct addresses.
+     * Publish again before it expires to stay reachable. The server and any
+     * signed-in device can read it, so it is only a hint: a connection must still
+     * prove this device's key.
+     */
+    func publishPresence(relayUrl: String?, endpoints: [String], ttlSeconds: UInt32) throws 
+    
+    /**
      * Add or replace files in a synced folder, as one edit.
      */
     func putFolderFiles(docId: Data, files: [FolderFile]) throws 
@@ -1465,6 +1504,15 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func receiveFromMailbox(shareId: Data, outputDirectory: String) throws  -> ShareSummary
     
     /**
+     * Fetch the signals waiting for this device, oldest first, and remove them
+     * from the server. Only signals signed by one of this account's devices or a
+     * contact's device, addressed to this device and at most 15 minutes old are
+     * returned; the rest are dropped. Call it again while it returns signals,
+     * since one call takes at most 100.
+     */
+    func receiveSignals() throws  -> [SignalInfo]
+    
+    /**
      * Delivery state of a sent share for each device it was sent to.
      */
     func recipientStatuses(shareId: Data) throws  -> [RecipientStatusInfo]
@@ -1473,6 +1521,9 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * Fetch this account's device chain from the server and apply it, picking up
      * devices added or revoked elsewhere. The chain is verified and must extend
      * the one this device already holds.
+     *
+     * If the account was deleted, or another device removed this one, the device
+     * leaves the account and this fails; `account_status` then says which.
      */
     func refreshAccount() throws  -> AccountInfo
     
@@ -1556,6 +1607,15 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * this account.
      */
     func sendFileToOwnDevice(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String) throws  -> ShareSummary
+    
+    /**
+     * Send a signal to one of this account's devices or a contact's device,
+     * through the server, for example to set up a direct connection. `kind` is 1
+     * to 64 characters of a-z, 0-9, '.', '-' and '_'; `body` is at most 16 KiB.
+     * It is signed by this device but not encrypted, so the server can read it.
+     * The recipient gets it from `receive_signals` within 15 minutes, or never.
+     */
+    func sendSignal(deviceId: Data, kind: String, body: Data) throws 
     
     /**
      * Like `send_to_contact_via_mailbox`, but the upload continues while the app
@@ -1664,6 +1724,12 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * devices; anything else is refused, so a wrong scan verifies nothing.
      */
     func verifyContactByQr(contactId: Data, code: String) throws  -> ContactInfo
+    
+    /**
+     * Stop advertising how to reach this device, for example when the app goes
+     * to the background.
+     */
+    func withdrawPresence() throws 
     
 }
 open class SharelyClient: SharelyClientProtocol, @unchecked Sendable {
@@ -1777,6 +1843,23 @@ open func acceptSyncOp(docId: Data, seq: UInt64, item: Data)throws  -> SyncOpRes
         FfiConverterData.lower(docId),
         FfiConverterUInt64.lower(seq),
         FfiConverterData.lower(item),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Ask the server whether this device is still in its account, and leave the
+     * account locally if it was deleted or this device was removed. A removal
+     * counts only if another device of the account signed it, and a deletion only
+     * if this server held the account before: a server, or a wrong server URL,
+     * cannot make the device leave on its word alone. Call it when the app starts
+     * or comes to the front, and show a notice for `Deleted` and `Removed`.
+     */
+open func accountStatus()throws  -> AccountStatus  {
+    return try  FfiConverterTypeAccountStatus_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_account_status(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -2176,6 +2259,21 @@ open func deviceInfo() -> DeviceInfo  {
 }
     
     /**
+     * How to reach one of this account's devices or a contact's device, if it
+     * has published its presence. `None` if it has not, or it expired. Refuses
+     * devices this one does not know.
+     */
+open func devicePresence(deviceId: Data)throws  -> PresenceInfo?  {
+    return try  FfiConverterOptionTypePresenceInfo.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_device_presence(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(deviceId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Find receivers on the local network. Each search sends a fresh challenge;
      * receivers sign it, and those that are this account's devices or contacts'
      * devices come back named. Others show only their address.
@@ -2188,6 +2286,18 @@ open func discoverPeers(timeoutMs: UInt32)throws  -> [PeerInfo]  {
         FfiConverterUInt32.lower(timeoutMs),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Stop reporting that this device left its last account, once the user has
+     * seen the notice.
+     */
+open func dismissAccountNotice()throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_dismiss_account_notice(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
 }
     
 open func documentLastSeq(docId: Data)throws  -> UInt64  {
@@ -2288,6 +2398,20 @@ open func keptStorage()throws  -> KeptStorage  {
     return try  FfiConverterTypeKeptStorage_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
     uniffi_sharely_ffi_fn_method_sharelyclient_kept_storage(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The last `account_status` without asking the server: `Deleted` or `Removed`
+     * after the device left its account, until `dismiss_account_notice` or until it
+     * creates or joins another account.
+     */
+open func leftAccountStatus()throws  -> AccountStatus  {
+    return try  FfiConverterTypeAccountStatus_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_left_account_status(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -2479,6 +2603,24 @@ open func pruneKeptFiles(minAgeSeconds: UInt32)throws  -> UInt32  {
 }
     
     /**
+     * Tell this account's devices and contacts how to reach this device directly
+     * for `ttl_seconds` (30 to 3600): a relay URL and up to 16 direct addresses.
+     * Publish again before it expires to stay reachable. The server and any
+     * signed-in device can read it, so it is only a hint: a connection must still
+     * prove this device's key.
+     */
+open func publishPresence(relayUrl: String?, endpoints: [String], ttlSeconds: UInt32)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_publish_presence(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(relayUrl),
+        FfiConverterSequenceString.lower(endpoints),
+        FfiConverterUInt32.lower(ttlSeconds),uniffiCallStatus
+    )
+}
+}
+    
+    /**
      * Add or replace files in a synced folder, as one edit.
      */
 open func putFolderFiles(docId: Data, files: [FolderFile])throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
@@ -2564,6 +2706,22 @@ open func receiveFromMailbox(shareId: Data, outputDirectory: String)throws  -> S
 }
     
     /**
+     * Fetch the signals waiting for this device, oldest first, and remove them
+     * from the server. Only signals signed by one of this account's devices or a
+     * contact's device, addressed to this device and at most 15 minutes old are
+     * returned; the rest are dropped. Call it again while it returns signals,
+     * since one call takes at most 100.
+     */
+open func receiveSignals()throws  -> [SignalInfo]  {
+    return try  FfiConverterSequenceTypeSignalInfo.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_receive_signals(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Delivery state of a sent share for each device it was sent to.
      */
 open func recipientStatuses(shareId: Data)throws  -> [RecipientStatusInfo]  {
@@ -2580,6 +2738,9 @@ open func recipientStatuses(shareId: Data)throws  -> [RecipientStatusInfo]  {
      * Fetch this account's device chain from the server and apply it, picking up
      * devices added or revoked elsewhere. The chain is verified and must extend
      * the one this device already holds.
+     *
+     * If the account was deleted, or another device removed this one, the device
+     * leaves the account and this fails; `account_status` then says which.
      */
 open func refreshAccount()throws  -> AccountInfo  {
     return try  FfiConverterTypeAccountInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
@@ -2807,6 +2968,24 @@ open func sendFileToOwnDevice(sourcePath: String, chunkSize: UInt32, shareId: Da
         FfiConverterString.lower(peerAddress),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Send a signal to one of this account's devices or a contact's device,
+     * through the server, for example to set up a direct connection. `kind` is 1
+     * to 64 characters of a-z, 0-9, '.', '-' and '_'; `body` is at most 16 KiB.
+     * It is signed by this device but not encrypted, so the server can read it.
+     * The recipient gets it from `receive_signals` within 15 minutes, or never.
+     */
+open func sendSignal(deviceId: Data, kind: String, body: Data)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_send_signal(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(deviceId),
+        FfiConverterString.lower(kind),
+        FfiConverterData.lower(body),uniffiCallStatus
+    )
+}
 }
     
     /**
@@ -3066,6 +3245,18 @@ open func verifyContactByQr(contactId: Data, code: String)throws  -> ContactInfo
         FfiConverterString.lower(code),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Stop advertising how to reach this device, for example when the app goes
+     * to the background.
+     */
+open func withdrawPresence()throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_withdraw_presence(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
 }
     
 
@@ -4648,6 +4839,67 @@ public func FfiConverterTypePeerInfo_lift(_ buf: RustBuffer) throws -> PeerInfo 
 
 
 /**
+ * How to reach a device, as it published it with `publish_presence`.
+ */
+public struct PresenceInfo: Equatable, Hashable {
+    public var deviceId: Data
+    public var relayUrl: String?
+    public var endpoints: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(deviceId: Data, relayUrl: String?, endpoints: [String]) {
+        self.deviceId = deviceId
+        self.relayUrl = relayUrl
+        self.endpoints = endpoints
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PresenceInfo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePresenceInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PresenceInfo {
+        return
+            try PresenceInfo(
+                deviceId: FfiConverterData.read(from: &buf), 
+                relayUrl: FfiConverterOptionString.read(from: &buf), 
+                endpoints: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PresenceInfo, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.deviceId, into: &buf)
+        FfiConverterOptionString.write(value.relayUrl, into: &buf)
+        FfiConverterSequenceString.write(value.endpoints, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePresenceInfo_lift(_ buf: RustBuffer) throws -> PresenceInfo {
+    return try FfiConverterTypePresenceInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePresenceInfo_lower(_ value: PresenceInfo) -> RustBuffer {
+    return FfiConverterTypePresenceInfo.lower(value)
+}
+
+
+/**
  * A QR code to draw: `size` by `size` modules, row by row, `true` for dark.
  * Leave a light margin of four modules around it.
  */
@@ -5049,6 +5301,91 @@ public func FfiConverterTypeShareSummary_lift(_ buf: RustBuffer) throws -> Share
 }
 
 
+/**
+ * A signal from one of this account's devices or a contact's device.
+ */
+public struct SignalInfo: Equatable, Hashable {
+    public var senderDeviceId: Data
+    public var senderName: String
+    /**
+     * The contact the sender belongs to; `None` for this account's own devices.
+     */
+    public var contactId: Data?
+    public var kind: String
+    public var body: Data
+    /**
+     * When the sender signed it, in Unix seconds.
+     */
+    public var sentAt: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(senderDeviceId: Data, senderName: String, 
+        /**
+         * The contact the sender belongs to; `None` for this account's own devices.
+         */contactId: Data?, kind: String, body: Data, 
+        /**
+         * When the sender signed it, in Unix seconds.
+         */sentAt: UInt64) {
+        self.senderDeviceId = senderDeviceId
+        self.senderName = senderName
+        self.contactId = contactId
+        self.kind = kind
+        self.body = body
+        self.sentAt = sentAt
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SignalInfo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSignalInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SignalInfo {
+        return
+            try SignalInfo(
+                senderDeviceId: FfiConverterData.read(from: &buf), 
+                senderName: FfiConverterString.read(from: &buf), 
+                contactId: FfiConverterOptionData.read(from: &buf), 
+                kind: FfiConverterString.read(from: &buf), 
+                body: FfiConverterData.read(from: &buf), 
+                sentAt: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SignalInfo, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.senderDeviceId, into: &buf)
+        FfiConverterString.write(value.senderName, into: &buf)
+        FfiConverterOptionData.write(value.contactId, into: &buf)
+        FfiConverterString.write(value.kind, into: &buf)
+        FfiConverterData.write(value.body, into: &buf)
+        FfiConverterUInt64.write(value.sentAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSignalInfo_lift(_ buf: RustBuffer) throws -> SignalInfo {
+    return try FfiConverterTypeSignalInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeSignalInfo_lower(_ value: SignalInfo) -> RustBuffer {
+    return FfiConverterTypeSignalInfo.lower(value)
+}
+
+
 public struct SkippedOp: Equatable, Hashable {
     public var docId: Data
     public var reason: String
@@ -5178,6 +5515,102 @@ public func FfiConverterTypeSyncOpUpload_lift(_ buf: RustBuffer) throws -> SyncO
 @Sendable public func FfiConverterTypeSyncOpUpload_lower(_ value: SyncOpUpload) -> RustBuffer {
     return FfiConverterTypeSyncOpUpload.lower(value)
 }
+
+
+/**
+ * Where this device stands with its account on the server.
+ */
+
+public enum AccountStatus: Equatable, Hashable {
+    
+    /**
+     * This device has no account and has not left one.
+     */
+    case noAccount
+    /**
+     * This device is an active device of its account.
+     */
+    case active
+    /**
+     * The account was deleted, from this device or another one; this device has
+     * left it. Contacts, shares and documents stay on the device.
+     */
+    case deleted
+    /**
+     * Another device of the account removed this one; it has left the account.
+     */
+    case removed
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AccountStatus: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccountStatus: FfiConverterRustBuffer {
+    typealias SwiftType = AccountStatus
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccountStatus {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .noAccount
+        
+        case 2: return .active
+        
+        case 3: return .deleted
+        
+        case 4: return .removed
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AccountStatus, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .noAccount:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .active:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .deleted:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .removed:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountStatus_lift(_ buf: RustBuffer) throws -> AccountStatus {
+    return try FfiConverterTypeAccountStatus.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAccountStatus_lower(_ value: AccountStatus) -> RustBuffer {
+    return FfiConverterTypeAccountStatus.lower(value)
+}
+
 
 
 
@@ -5607,6 +6040,30 @@ fileprivate struct FfiConverterOptionTypeEntitlementInfo: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypePresenceInfo: FfiConverterRustBuffer {
+    typealias SwiftType = PresenceInfo?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePresenceInfo.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePresenceInfo.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceBool: FfiConverterRustBuffer {
     typealias SwiftType = [Bool]
 
@@ -5982,6 +6439,31 @@ fileprivate struct FfiConverterSequenceTypeShareLinkInfo: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeSignalInfo: FfiConverterRustBuffer {
+    typealias SwiftType = [SignalInfo]
+
+    public static func write(_ value: [SignalInfo], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSignalInfo.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SignalInfo] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SignalInfo]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSignalInfo.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeSkippedOp: FfiConverterRustBuffer {
     typealias SwiftType = [SkippedOp]
 
@@ -6074,6 +6556,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_accept_sync_op() != 53908) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_account_status() != 9383) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_add_account_contact() != 6687) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -6158,7 +6643,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_device_info() != 63685) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_device_presence() != 7657) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_discover_peers() != 63950) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_dismiss_account_notice() != 53867) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_document_last_seq() != 11257) {
@@ -6183,6 +6674,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_kept_storage() != 2622) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_left_account_status() != 56974) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_link_layout() != 51402) {
@@ -6230,6 +6724,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_prune_kept_files() != 20380) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_publish_presence() != 12763) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_put_folder_files() != 24512) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -6248,10 +6745,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_from_mailbox() != 16575) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_signals() != 8122) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_recipient_statuses() != 25702) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sharely_ffi_checksum_method_sharelyclient_refresh_account() != 18143) {
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_refresh_account() != 5035) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_refresh_contact() != 59251) {
@@ -6297,6 +6797,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_own_device() != 45768) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_signal() != 42449) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_contact_in_background() != 5708) {
@@ -6351,6 +6854,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_verify_contact_by_qr() != 36752) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_withdraw_presence() != 63263) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_constructor_sharelyclient_new() != 43306) {

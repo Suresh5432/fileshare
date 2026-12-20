@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import uniffi.sharely_ffi.AccountDeviceInfo
 import uniffi.sharely_ffi.AccountInfo
+import uniffi.sharely_ffi.AccountStatus
 import uniffi.sharely_ffi.JoinRequestInfo
 
 @Composable
@@ -37,6 +38,13 @@ fun AccountScreen(sharely: Sharely) {
     var pending by remember { mutableStateOf<JoinRequestInfo?>(null) }
     var removing by remember { mutableStateOf<AccountDeviceInfo?>(null) }
     var deleting by remember { mutableStateOf(false) }
+    var left by remember { mutableStateOf(AccountStatus.NO_ACCOUNT) }
+
+    // After a refresh fails, the device may have left the account.
+    suspend fun reloadAccount() {
+        account = io { sharely.client.ownAccount() }
+        left = io { sharely.client.leftAccountStatus() }
+    }
 
     fun checkRequest(request: String) {
         scope.perform(state, "Reading the request…") {
@@ -66,6 +74,15 @@ fun AccountScreen(sharely: Sharely) {
                 account = own
             }
             .onFailure { state.show(it.userMessage(), error = true) }
+        runCatching { io { sharely.client.leftAccountStatus() } }.onSuccess { left = it }
+        // Ask the server whether this device is still in its account; offline or
+        // with no server set, keep what is known.
+        if (account != null) {
+            runCatching { io { sharely.client.accountStatus() } }
+                .onSuccess { status ->
+                    if (status == AccountStatus.DELETED || status == AccountStatus.REMOVED) reloadAccount()
+                }
+        }
     }
 
     ScreenColumn {
@@ -87,6 +104,26 @@ fun AccountScreen(sharely: Sharely) {
         Text("This device's fingerprint: $fingerprint", style = MaterialTheme.typography.bodySmall)
 
         val current = account
+        if (current == null && (left == AccountStatus.DELETED || left == AccountStatus.REMOVED)) {
+            InfoCard {
+                Text("This device left its account", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    if (left == AccountStatus.DELETED) {
+                        "The account was deleted, from this device or another one."
+                    } else {
+                        "Another device of the account removed this one."
+                    } + " Contacts, received files and documents stay on this device. " +
+                        "Create a new account or join one to send again."
+                )
+                TextButton(onClick = {
+                    scope.perform(state, "Dismissing…") {
+                        io { sharely.client.dismissAccountNotice() }
+                        left = AccountStatus.NO_ACCOUNT
+                        null
+                    }
+                }) { Text("Dismiss") }
+            }
+        }
         if (current == null) {
             SectionTitle("Start")
             Text("Create a new account with this device, or add this device to an account you already use.")
@@ -145,7 +182,11 @@ fun AccountScreen(sharely: Sharely) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(enabled = !state.busy, onClick = {
                     scope.perform(state, "Refreshing…") {
-                        account = io { sharely.client.refreshAccount() }
+                        try {
+                            account = io { sharely.client.refreshAccount() }
+                        } finally {
+                            reloadAccount()
+                        }
                         "Device list is up to date."
                     }
                 }) { Text("Refresh") }

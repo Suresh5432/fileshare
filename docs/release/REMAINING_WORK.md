@@ -99,10 +99,17 @@ Direct transfers work on the same LAN only.
 
 - [ ] Wire the Iroh transport into the FFI; it is opt-in for the CLI only and the apps
       use plain TCP.
-- [ ] Bind the Iroh endpoint key to the Sharely device identity.
+- [x] Bind the Iroh endpoint key to the Sharely device identity: the endpoint's key
+      is the device's Ed25519 signing key (`DeviceKeys::transport_secret`), so its
+      endpoint id is the signing public key, and a transfer refuses a peer whose
+      connection key is not the key of the device it identifies as.
 - [ ] Deploy and rate-limit a self-hosted relay; validate Iroh builds on all targets.
-- [ ] Presence and signaling from the clients (`/v1/presence`, `/v1/signals`); the
-      server endpoints exist, the clients have none.
+- [x] Presence and signaling from the clients (`/v1/presence`, `/v1/signals`):
+      `publish_presence`, `withdraw_presence`, `device_presence`, `send_signal` and
+      `receive_signals`, for own devices and contacts only. Signals are signed by the
+      sender's device key and dropped if unknown, stale (over 15 minutes) or
+      replayed; they are not encrypted. Nothing uses them yet: the Iroh wiring
+      below will carry its connection tickets in them.
 
 ### 1.3 Device keys and peer trust
 
@@ -158,8 +165,10 @@ free-only removes this whole section from the critical path.
 - [ ] Account deletion from the web, which Google Play also requires for users who no
       longer have the app: a page at the published deletion URL that signs in with a
       device, or a support process that verifies the request.
-- [ ] Other devices of a deleted account only see sign-in failures; tell them the
-      account is gone and leave it locally.
+- [x] Other devices of a deleted account, and a device another one removed, leave
+      the account locally and say why: `account_status()` in the facade, shown in
+      the Android and iOS Account tabs. A removal counts only if another device
+      signed it, and a deletion only if the same server held the account before.
 - [ ] Move mailbox and link ciphertext from Postgres `BYTEA` to S3-compatible object
       storage.
 - [ ] Push delivery (FCM, APNs); notifications are only queued in

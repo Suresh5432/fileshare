@@ -522,6 +522,31 @@ impl ServerClient {
         Ok(())
     }
 
+    // --- Presence and signals ----------------------------------------------------
+
+    /// `PUT /v1/presence/{device_id}`: tell other devices how to reach this one for
+    /// `ttl_seconds` (30 to 3600): a relay URL and up to 16 direct addresses.
+    pub fn put_presence(
+        &self,
+        keys: &DeviceKeys,
+        relay_url: Option<&str>,
+        endpoints: &[String],
+        ttl_seconds: u32,
+    ) -> Result<()> {
+        let path = format!("/v1/presence/{}", hex(&keys.public().device_id()));
+        let _: Value = self.authorized(
+            keys,
+            "PUT",
+            &path,
+            Some(json!({
+                "relay_url": relay_url,
+                "endpoints": endpoints,
+                "ttl_seconds": ttl_seconds,
+            })),
+        )?;
+        Ok(())
+    }
+
     /// `PUT /v1/files/{id}/chunks/{index}`: one ciphertext chunk.
     pub fn upload_kept_chunk(
         &self,
@@ -579,6 +604,24 @@ impl ServerClient {
         }
     }
 
+    /// `GET /v1/presence/{device_id}`: how to reach a device, if it has published
+    /// its presence and it has not expired.
+    pub fn get_presence(
+        &self,
+        keys: &DeviceKeys,
+        device_id: &DeviceId,
+    ) -> Result<Option<Presence>> {
+        let path = format!("/v1/presence/{}", hex(device_id));
+        match self.authorized::<PresenceBody>(keys, "GET", &path, None) {
+            Ok(body) => Ok(Some(Presence {
+                relay_url: body.relay_url,
+                endpoints: body.endpoints,
+            })),
+            Err(error) if error.status() == Some(404) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
     /// `GET /v1/files`: the account's kept files and its quota.
     pub fn list_kept_files(&self, keys: &DeviceKeys) -> Result<KeptFiles> {
         let body: KeptFilesBody = self.authorized(keys, "GET", "/v1/files", None)?;
@@ -600,6 +643,72 @@ impl ServerClient {
             used_bytes: body.used_bytes,
             quota_bytes: body.quota_bytes,
         })
+    }
+
+    /// `DELETE /v1/presence/{device_id}`: stop advertising this device.
+    pub fn delete_presence(&self, keys: &DeviceKeys) -> Result<()> {
+        let path = format!("/v1/presence/{}", hex(&keys.public().device_id()));
+        self.authorized_exchange(keys, "DELETE", &path, Body::None)
+            .map(|_| ())
+    }
+
+    /// `POST /v1/signals/{device_id}`: queue a signal for a device for up to a day.
+    /// `signed` is the signal encoded and signed by `sharely_core::signal`.
+    pub fn send_signal(
+        &self,
+        keys: &DeviceKeys,
+        recipient: &DeviceId,
+        kind: &str,
+        signed: &[u8],
+    ) -> Result<()> {
+        let path = format!("/v1/signals/{}", hex(recipient));
+        let _: Value = self.authorized(
+            keys,
+            "POST",
+            &path,
+            Some(json!({ "kind": kind, "payload": { "signed": hex(signed) } })),
+        )?;
+        Ok(())
+    }
+
+    /// `GET /v1/signals/{device_id}`: up to 100 signals queued for this device,
+    /// oldest first. A signal whose payload is not a signed signal has an empty
+    /// `signed`, which the caller drops.
+    pub fn list_signals(&self, keys: &DeviceKeys) -> Result<Vec<QueuedSignal>> {
+        let path = format!("/v1/signals/{}", hex(&keys.public().device_id()));
+        let records: Vec<SignalBody> = self.authorized(keys, "GET", &path, None)?;
+        records
+            .into_iter()
+            .map(|record| {
+                let sender = unhex_array(&record.sender_device_id)
+                    .ok_or_else(|| NetError::Protocol("malformed signal sender".into()))?;
+                let signed = record
+                    .payload
+                    .get("signed")
+                    .and_then(Value::as_str)
+                    .and_then(unhex)
+                    .unwrap_or_default();
+                Ok(QueuedSignal {
+                    signal_id: record.signal_id,
+                    sender,
+                    kind: record.kind,
+                    signed,
+                })
+            })
+            .collect()
+    }
+
+    /// `DELETE /v1/signals/{device_id}/{signal_id}`: remove a signal once handled.
+    /// A signal already removed is not an error.
+    pub fn acknowledge_signal(&self, keys: &DeviceKeys, signal_id: i64) -> Result<()> {
+        let path = format!(
+            "/v1/signals/{}/{signal_id}",
+            hex(&keys.public().device_id())
+        );
+        match self.authorized_exchange(keys, "DELETE", &path, Body::None) {
+            Err(error) if error.status() == Some(404) => Ok(()),
+            other => other.map(|_| ()),
+        }
     }
 
     // --- Mailbox (ADR 0010) ------------------------------------------------------
@@ -1071,6 +1180,39 @@ struct KeptFilesBody {
     files: Vec<KeptFileBody>,
     used_bytes: u64,
     quota_bytes: u64,
+}
+
+/// How to reach a device, as it published it. Hints only: a connection must still
+/// prove the device's key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Presence {
+    pub relay_url: Option<String>,
+    pub endpoints: Vec<String>,
+}
+
+/// A signal waiting on the server, before its signature is checked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QueuedSignal {
+    pub signal_id: i64,
+    /// The sender as the server reports it.
+    pub sender: DeviceId,
+    pub kind: String,
+    pub signed: Vec<u8>,
+}
+
+#[derive(Deserialize)]
+struct PresenceBody {
+    relay_url: Option<String>,
+    #[serde(default)]
+    endpoints: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct SignalBody {
+    signal_id: i64,
+    sender_device_id: String,
+    kind: String,
+    payload: Value,
 }
 
 #[derive(Debug, Clone)]

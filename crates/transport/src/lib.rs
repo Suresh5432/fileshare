@@ -23,6 +23,13 @@ pub trait Connection: Send {
 pub trait AsyncConnection: Send {
     async fn send(&mut self, message: &WireMessage) -> Result<()>;
     async fn receive(&mut self) -> Result<Option<WireMessage>>;
+
+    /// The Ed25519 key the transport proved the peer holds, if it authenticates
+    /// peers itself (Iroh does: its endpoint key is the device's signing key). A
+    /// transfer then refuses a peer that identifies as another device.
+    fn peer_signing_key(&self) -> Option<[u8; 32]> {
+        None
+    }
 }
 
 const NOISE_PATTERN: &str = "Noise_XX_25519_ChaChaPoly_BLAKE2s";

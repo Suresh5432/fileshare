@@ -65,6 +65,8 @@ pub enum SignContext {
     AccountDeletion,
     /// A receiver answering a nearby-discovery probe (`transport`).
     LanPresence,
+    /// A device-to-device signal relayed through the server's signal queue.
+    Signal,
 }
 
 impl SignContext {
@@ -78,6 +80,7 @@ impl SignContext {
             Self::Pairing => b"pairing",
             Self::AccountDeletion => b"account-deletion",
             Self::LanPresence => b"lan-presence",
+            Self::Signal => b"signal",
         }
     }
 }
@@ -159,6 +162,20 @@ impl DeviceKeys {
         seed[..32].copy_from_slice(&self.signing.to_bytes());
         seed[32..].copy_from_slice(&self.encryption_secret[..]);
         seed
+    }
+
+    /// The Ed25519 signing key's 32-byte secret, for the Iroh endpoint, so that the
+    /// endpoint's id is this device's signing public key and a QUIC connection
+    /// proves which device is on the other end. Never store or send it.
+    ///
+    /// Sharing the key is safe because the two protocols' signed messages cannot
+    /// be mistaken for each other: every Sharely signature covers
+    /// `SIGN_PREFIX || context || 0x00 || message`, while Iroh signs TLS 1.3
+    /// handshakes (which start with 64 spaces), 16- or 32-byte values derived from
+    /// relay challenges and TLS exporters, and pkarr records (which start with
+    /// `3:seq`).
+    pub fn transport_secret(&self) -> Zeroizing<[u8; 32]> {
+        Zeroizing::new(self.signing.to_bytes())
     }
 
     pub fn public(&self) -> DevicePublicKeys {

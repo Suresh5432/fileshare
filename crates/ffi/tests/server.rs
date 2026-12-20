@@ -2,7 +2,7 @@
 //!
 //! Set TEST_DATABASE_URL to run; without it the test prints a note and passes.
 
-use sharely_ffi::{SharelyClient, SharelyError};
+use sharely_ffi::{AccountStatus, SharelyClient, SharelyError};
 use sharely_server::{AppState, migrate, router};
 use sqlx::postgres::PgPoolOptions;
 
@@ -601,7 +601,17 @@ fn a_revoked_device_is_cut_off_and_sync_continues_without_it() {
     assert!(tablet.sign_in().is_err());
     assert!(tablet.sync_documents(0).is_err());
     assert!(tablet.receive_clipboard(0).is_err());
+    // Asking for its status finds the phone's signed revocation: the tablet
+    // leaves the account and says why until the user dismisses the notice.
+    assert_eq!(tablet.account_status().unwrap(), AccountStatus::Removed);
+    assert!(tablet.own_account().unwrap().is_none());
     assert!(tablet.refresh_account().is_err());
+    assert_eq!(
+        tablet.left_account_status().unwrap(),
+        AccountStatus::Removed
+    );
+    tablet.dismiss_account_notice().unwrap();
+    assert_eq!(tablet.account_status().unwrap(), AccountStatus::NoAccount);
     watch.sync_documents(0).unwrap();
     assert_eq!(watch.note_text(note.clone()).unwrap(), "secret plan");
 }
@@ -735,10 +745,30 @@ fn a_deleted_account_is_gone_from_the_server_and_this_device() {
     assert!(phone.own_account().unwrap().is_none());
     assert_eq!(phone.note_text(note.clone()).unwrap(), "mine");
     assert!(phone.delete_account().is_err());
-    // The other device is cut off: it can neither sign in nor refresh the chain.
+    // The device that deleted the account needs no notice.
+    assert_eq!(phone.account_status().unwrap(), AccountStatus::NoAccount);
+    // The other device is cut off: it cannot sign in. Asking for its status
+    // finds the account gone, so it leaves the account and keeps its note.
     assert!(laptop.sign_in().is_err());
+    assert_eq!(laptop.account_status().unwrap(), AccountStatus::Deleted);
+    assert!(laptop.own_account().unwrap().is_none());
+    assert_eq!(
+        laptop.left_account_status().unwrap(),
+        AccountStatus::Deleted
+    );
+    assert_eq!(laptop.note_text(note.clone()).unwrap(), "mine");
     assert!(laptop.refresh_account().is_err());
     assert!(laptop.sync_documents(0).is_err());
+    // An account this server never held is not taken for a deleted one: created
+    // while the server was out of reach, it stays and is uploaded later.
+    let offline = SharelyClient::new(database("delete-offline")).unwrap();
+    offline.connect_server("http://127.0.0.1:9".into()).unwrap();
+    assert!(offline.create_account().is_err());
+    offline.connect_server(url.clone()).unwrap();
+    assert!(offline.account_status().is_err());
+    assert!(offline.own_account().unwrap().is_some());
+    offline.create_account().unwrap();
+    assert_eq!(offline.account_status().unwrap(), AccountStatus::Active);
     // The account id is free on the server: joining it is refused.
     let tablet = SharelyClient::new(database("delete-tablet")).unwrap();
     tablet.connect_server(url).unwrap();
@@ -746,6 +776,7 @@ fn a_deleted_account_is_gone_from_the_server_and_this_device() {
     // The phone can start a new account, and its note goes with it.
     let fresh = phone.create_account().unwrap();
     assert_eq!(fresh.devices.len(), 1);
+    assert_eq!(phone.account_status().unwrap(), AccountStatus::Active);
     phone.sync_documents(0).unwrap();
     assert_eq!(phone.note_text(note).unwrap(), "mine");
 }
@@ -1367,4 +1398,96 @@ fn push_tokens_are_registered_replaced_and_dropped_with_the_device() {
     // Deleting the account drops the token too.
     phone.delete_account().unwrap();
     assert_eq!(pushed(&phone), None);
+}
+
+#[test]
+fn presence_and_signals_reach_only_known_devices() {
+    let Some((_runtime, url)) = start_server() else {
+        return;
+    };
+    let phone = registered("presence-phone", &url);
+    let laptop = SharelyClient::new(database("presence-laptop")).unwrap();
+    laptop.connect_server(url.clone()).unwrap();
+    pair(&phone, &laptop);
+    let bob = registered("presence-bob", &url);
+    let stranger = registered("presence-stranger", &url);
+    let phone_id = phone.device_info().device_id;
+    let laptop_id = laptop.device_info().device_id;
+    let bob_id = bob.device_info().device_id;
+    let bob_contact = add_as_contact(&phone, &bob, "Bob");
+    add_as_contact(&bob, &phone, "Alice");
+    // The stranger saves the phone, but the phone does not know the stranger.
+    add_as_contact(&stranger, &phone, "Alice");
+
+    // Presence: published, read by known devices only, then withdrawn.
+    assert!(
+        phone.publish_presence(None, vec![], 10).is_err(),
+        "too short"
+    );
+    assert!(
+        phone
+            .publish_presence(Some("ftp://relay".into()), vec![], 300)
+            .is_err()
+    );
+    assert_eq!(laptop.device_presence(phone_id.clone()).unwrap(), None);
+    phone
+        .publish_presence(
+            Some("https://relay.example".into()),
+            vec!["192.0.2.1:4433".into()],
+            300,
+        )
+        .unwrap();
+    let seen = laptop.device_presence(phone_id.clone()).unwrap().unwrap();
+    assert_eq!(seen.relay_url.as_deref(), Some("https://relay.example"));
+    assert_eq!(seen.endpoints, vec!["192.0.2.1:4433".to_string()]);
+    assert!(bob.device_presence(phone_id.clone()).unwrap().is_some());
+    assert!(
+        laptop
+            .device_presence(stranger.device_info().device_id)
+            .is_err(),
+        "unknown device"
+    );
+    phone.withdraw_presence().unwrap();
+    assert_eq!(laptop.device_presence(phone_id.clone()).unwrap(), None);
+
+    // Signals from an own device and a contact arrive once, with their sender.
+    assert!(phone.receive_signals().unwrap().is_empty());
+    laptop
+        .send_signal(
+            phone_id.clone(),
+            "iroh.ticket".into(),
+            b"from laptop".to_vec(),
+        )
+        .unwrap();
+    bob.send_signal(phone_id.clone(), "iroh.ticket".into(), b"from bob".to_vec())
+        .unwrap();
+    stranger
+        .send_signal(phone_id.clone(), "iroh.ticket".into(), b"spam".to_vec())
+        .unwrap();
+    let signals = phone.receive_signals().unwrap();
+    assert_eq!(signals.len(), 2, "the stranger's signal is dropped");
+    assert_eq!(signals[0].sender_device_id, laptop_id);
+    assert_eq!(signals[0].contact_id, None);
+    assert_eq!(signals[0].body, b"from laptop");
+    assert_eq!(signals[1].sender_device_id, bob_id);
+    assert_eq!(signals[1].contact_id, Some(bob_contact));
+    assert_eq!(signals[1].kind, "iroh.ticket");
+    assert!(phone.receive_signals().unwrap().is_empty());
+
+    // Sending is refused to unknown devices and with a bad kind or body.
+    assert!(
+        phone
+            .send_signal(stranger.device_info().device_id, "x".into(), vec![])
+            .is_err()
+    );
+    assert!(
+        phone
+            .send_signal(laptop_id.clone(), "Not OK".into(), vec![])
+            .is_err()
+    );
+    assert!(
+        phone
+            .send_signal(laptop_id, "big".into(), vec![0; 16 * 1024 + 1])
+            .is_err()
+    );
 }
