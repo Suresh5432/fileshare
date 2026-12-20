@@ -14,14 +14,24 @@ mod common;
 use common::*;
 
 const CHUNK: u32 = 1024;
+const BIG_CHUNK: u32 = 4 * 1024 * 1024;
 
 fn sealed_header(sender: &DeviceKeys, recipients: &[&DeviceKeys], chunks: u32) -> ShareHeader {
+    sealed_header_sized(sender, recipients, CHUNK, chunks)
+}
+
+fn sealed_header_sized(
+    sender: &DeviceKeys,
+    recipients: &[&DeviceKeys],
+    chunk_size: u32,
+    chunks: u32,
+) -> ShareHeader {
     let mut header = ShareHeader {
         id: crypto::random_key()[..16].try_into().unwrap(),
         kind: ShareKind::File,
         manifest: "holiday.jpg".into(),
         cipher: CipherId::ChaCha20Poly1305,
-        chunk_size: CHUNK,
+        chunk_size,
         chunk_count: chunks,
         sender: [0; 16],
         recipients: Vec::new(),
@@ -499,7 +509,8 @@ async fn free_mailbox_limits_enforce_size_recipients_quota_and_expiry() {
     new_account(&app, &bob).await;
     let token = login(&app, &alice).await.1.unwrap();
 
-    let huge_header = sealed_header(&alice, &[&bob], 2_200_000);
+    // 512 chunks of 4 MiB: 2 GiB of ciphertext, within the server's chunk-count cap.
+    let huge_header = sealed_header_sized(&alice, &[&bob], BIG_CHUNK, 512);
     let path = format!("/v1/mailbox/shares/{}", hex(&huge_header.id));
     let (status, _) = call(
         &app,
@@ -525,7 +536,7 @@ async fn free_mailbox_limits_enforce_size_recipients_quota_and_expiry() {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "10 recipient cap");
 
-    let first = sealed_header(&alice, &[&bob], 2_100_000);
+    let first = sealed_header_sized(&alice, &[&bob], BIG_CHUNK, 512);
     let (status, body) = call(
         &app,
         Method::PUT,
@@ -550,7 +561,8 @@ async fn free_mailbox_limits_enforce_size_recipients_quota_and_expiry() {
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "duplicate share id");
 
-    let second = sealed_header(&alice, &[&bob], 1_200_000);
+    // Two 2 GiB shares fill 4 GiB of the 5 GiB quota; a third would exceed it.
+    let second = sealed_header_sized(&alice, &[&bob], BIG_CHUNK, 512);
     let (status, _) = call(
         &app,
         Method::PUT,
@@ -558,10 +570,24 @@ async fn free_mailbox_limits_enforce_size_recipients_quota_and_expiry() {
         Some(&token),
         Some(json!({
             "header": hex(&proto::encode(&second).unwrap()),
-            "size_bytes": 3 * 1024 * 1024 * 1024u64,
+            "size_bytes": 2 * 1024 * 1024 * 1024u64,
             "expires_days": 30
         })),
     )
     .await;
-    assert_eq!(status, StatusCode::PAYMENT_REQUIRED, "5 GB quota cap");
+    assert_eq!(status, StatusCode::CREATED, "second 2 GiB share");
+    let third = sealed_header_sized(&alice, &[&bob], BIG_CHUNK, 512);
+    let (status, _) = call(
+        &app,
+        Method::PUT,
+        &format!("/v1/mailbox/shares/{}", hex(&third.id)),
+        Some(&token),
+        Some(json!({
+            "header": hex(&proto::encode(&third).unwrap()),
+            "size_bytes": 2 * 1024 * 1024 * 1024u64,
+            "expires_days": 30
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::PAYMENT_REQUIRED, "5 GiB quota cap");
 }
