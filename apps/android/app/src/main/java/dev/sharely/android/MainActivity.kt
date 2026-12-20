@@ -13,6 +13,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -31,6 +32,9 @@ class MainActivity : ComponentActivity() {
         selectedTab = 0
         showWelcome = !getSharedPreferences("sharely", MODE_PRIVATE).getBoolean("welcome_complete", false)
         setContent {
+            LaunchedEffect(sharely) {
+                runCatching { io { sharely.client.resumeBackgroundSends() } }
+            }
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     if (openError != null) {

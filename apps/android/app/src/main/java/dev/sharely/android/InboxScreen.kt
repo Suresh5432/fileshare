@@ -107,6 +107,24 @@ fun InboxScreen(sharely: Sharely) {
         }
     }
 
+    fun sendInBackground(label: String, upload: (String, String) -> uniffi.sharely_ffi.BackgroundSendInfo) {
+        val uri = picked ?: return
+        scope.perform(state, "Encrypting and queueing for $label…") {
+            val info = io {
+                val source = context.copyToCache(uri)
+                val staging = File(context.filesDir, "mailbox-staging")
+                try {
+                    check(staging.isDirectory || staging.mkdirs()) { "Could not create the upload staging folder." }
+                    upload(source.absolutePath, staging.absolutePath)
+                } finally {
+                    source.parentFile?.deleteRecursively()
+                }
+            }
+            picked = null
+            "Queued ${formatBytes(info.sizeBytes)} for $label (${info.recipientDevices} device(s)). Upload continues in the background."
+        }
+    }
+
     fun refresh() {
         scope.perform(state, "Checking the inbox…") {
             // Synced-folder files are fetched from the Folders tab.
@@ -131,13 +149,15 @@ fun InboxScreen(sharely: Sharely) {
         SectionTitle("Send")
         WideButton("Choose file", enabled = !state.busy) { picker.launch(arrayOf("*/*")) }
         WideButton("Send to my other devices", enabled = !state.busy && picked != null) {
-            send("your devices") { path -> sharely.client.sendToOwnDevicesViaMailbox(path, CHUNK_SIZE) }
+            sendInBackground("your devices") { path, staging ->
+                sharely.client.sendToOwnDevicesInBackground(path, CHUNK_SIZE, staging)
+            }
         }
         contacts.forEach { contact ->
             OutlinedButton(
                 onClick = {
-                    send(contact.name) { path ->
-                        sharely.client.sendToContactViaMailbox(path, CHUNK_SIZE, contact.contactId)
+                    sendInBackground(contact.name) { path, staging ->
+                        sharely.client.sendToContactInBackground(path, CHUNK_SIZE, contact.contactId, staging)
                     }
                 },
                 enabled = !state.busy && picked != null,
