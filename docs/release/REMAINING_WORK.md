@@ -101,8 +101,12 @@ Direct transfers work on the same LAN only.
       use plain TCP.
 - [ ] Bind the Iroh endpoint key to the Sharely device identity.
 - [ ] Deploy and rate-limit a self-hosted relay; validate Iroh builds on all targets.
-- [ ] Presence and signaling from the clients (`/v1/presence`, `/v1/signals`); the
-      server endpoints exist, the clients have none.
+- [x] Presence and signaling from the clients (`/v1/presence`, `/v1/signals`):
+      `publish_presence`, `withdraw_presence`, `device_presence`, `send_signal` and
+      `receive_signals`, for own devices and contacts only. Signals are signed by the
+      sender's device key and dropped if unknown, stale (over 15 minutes) or
+      replayed; they are not encrypted. Nothing uses them yet: the Iroh wiring
+      below will carry its connection tickets in them.
 
 ### 1.3 Device keys and peer trust
 
