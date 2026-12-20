@@ -463,10 +463,13 @@ mod tests {
     }
 
     fn side(name: &str) -> Side {
+        // Tests run in parallel and each makes an "alice" and a "bob": every side
+        // needs its own folder, or one test's cleanup deletes another's files.
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let directory = std::env::temp_dir().join(format!(
             "sharely-mailbox-{}-{}-{name}",
             std::process::id(),
-            crypto::random_key()[0]
+            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         ));
         let _ = std::fs::remove_dir_all(&directory);
         std::fs::create_dir_all(&directory).unwrap();
