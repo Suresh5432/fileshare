@@ -48,7 +48,7 @@ enforcement before release.
 | Area | Done | Open |
 |---|---|---|
 | 1. Shared work | 35 | 16 |
-| 2. Android | 15 | 15 |
+| 2. Android | 16 | 14 |
 | 3. iOS (optional) | 0 | 9 |
 | 4. Web (option A / B) | 0 | 3 / 5 |
 | 5. macOS and Windows | 1 | 14 |
@@ -275,7 +275,8 @@ the environment. Commit them to tick these off.
 
 - [ ] `res/` directory: app theme and strings. (The adaptive launcher icon is in;
       minSdk 26 needs no bitmap fallbacks.)
-- [ ] Gradle wrapper (`gradlew`) checked in.
+- [x] Gradle wrapper (`gradlew`) checked in: Gradle's own 8.9 wrapper, with the
+      distribution checksum pinned; CI builds through it.
 - [ ] `bundleRelease` (AAB) in the signed-release workflow; Play requires an AAB.
 - [ ] `armeabi-v7a` in the native build, or a documented decision to support 64-bit
       devices only.

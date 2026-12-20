@@ -33,10 +33,9 @@ jobs:
           SHARELY_UPLOAD_KEY_ALIAS: ${{ secrets.SHARELY_UPLOAD_KEY_ALIAS }}
           SHARELY_UPLOAD_STORE_PASSWORD: ${{ secrets.SHARELY_UPLOAD_STORE_PASSWORD }}
           SHARELY_UPLOAD_KEY_PASSWORD: ${{ secrets.SHARELY_UPLOAD_KEY_PASSWORD }}
+      # Uses the checked-in wrapper and checks its jar against Gradle's checksums.
       - uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: "8.9"
-      - run: gradle assembleRelease
+      - run: ./gradlew assembleRelease
         working-directory: apps/android
         env:
           SHARELY_UPLOAD_KEYSTORE: ${{ runner.temp }}/sharely-upload.jks

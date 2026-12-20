@@ -93,7 +93,7 @@ rustup target add aarch64-linux-android x86_64-linux-android
 cargo install cargo-ndk
 scripts/build-android-native.sh
 cd apps/android
-gradle assembleDebug
+./gradlew assembleDebug
 ```
 
 See `docs/android-transfers.md` for the transfer flow and current security limitations.
