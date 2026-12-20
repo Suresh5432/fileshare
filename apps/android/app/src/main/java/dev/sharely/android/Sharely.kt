@@ -12,6 +12,7 @@ import android.os.Build
 import android.provider.Settings
 import android.provider.OpenableColumns
 import androidx.activity.result.contract.ActivityResultContract
+import android.webkit.MimeTypeMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uniffi.sharely_ffi.SharelyClient
