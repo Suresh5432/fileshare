@@ -8,6 +8,7 @@ use axum::{
     routing::{delete, get, post, put},
 };
 pub mod accounts;
+pub mod blobs;
 pub mod clipboard;
 pub mod documents;
 pub mod files;
@@ -103,6 +104,8 @@ pub struct AppState {
     documents: Arc<tokio::sync::Notify>,
     /// Per-client request limits; off unless set.
     rate_limiter: Option<ratelimit::RateLimiter>,
+    /// Where chunk ciphertext is kept.
+    blobs: blobs::BlobStore,
 }
 
 impl AppState {
@@ -116,7 +119,14 @@ impl AppState {
             clipboard: Arc::new(tokio::sync::Notify::new()),
             documents: Arc::new(tokio::sync::Notify::new()),
             rate_limiter: None,
+            blobs: blobs::BlobStore::postgres(),
         }
+    }
+
+    /// Keep chunk ciphertext in this store (Postgres by default).
+    pub fn with_blob_store(mut self, blobs: blobs::BlobStore) -> Self {
+        self.blobs = blobs;
+        self
     }
 
     /// Limit requests per client address. Serve the router with

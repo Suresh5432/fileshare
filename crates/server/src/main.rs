@@ -1,6 +1,8 @@
 use anyhow::{Context, Result, bail};
 use sharely_server::{
-    AppState, mailbox, migrate,
+    AppState,
+    blobs::{self, BlobStore},
+    mailbox, migrate,
     payments::PaymentConfig,
     push::{HttpPushSender, PushConfig},
     ratelimit::RateLimits,
@@ -49,6 +51,30 @@ async fn main() -> Result<()> {
         .await
         .context("connect to PostgreSQL")?;
     migrate(&pool).await.context("run database migrations")?;
+
+    let blob_store = BlobStore::from_env().context("object storage configuration")?;
+    if blob_store.uses_object_storage() {
+        tracing::info!("chunk ciphertext is kept in object storage");
+    } else {
+        tracing::info!(
+            "chunk ciphertext is kept in PostgreSQL; set SHARELY_S3_BUCKET to use object storage"
+        );
+    }
+    let deletion_pool = pool.clone();
+    let deletion_store = blob_store.clone();
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(30));
+        loop {
+            interval.tick().await;
+            match blobs::run_blob_deletions(&deletion_pool, &deletion_store, 500).await {
+                Ok(report) if report != Default::default() => {
+                    tracing::info!(?report, "chunk object deletion pass")
+                }
+                Ok(_) => {}
+                Err(error) => tracing::warn!(%error, "chunk object deletion failed"),
+            }
+        }
+    });
 
     let retention_pool = pool.clone();
     tokio::spawn(async move {
@@ -106,6 +132,7 @@ async fn main() -> Result<()> {
         );
     }
     let mut state = AppState::new(pool)
+        .with_blob_store(blob_store)
         .with_payments(payments)
         .with_url_key(mailbox::url_key_from_env());
     match RateLimits::from_env() {

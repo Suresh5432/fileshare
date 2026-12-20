@@ -57,7 +57,7 @@ impl PushSender for Recorder {
 #[tokio::test]
 async fn a_share_travels_from_sender_to_recipient_and_is_then_deleted() {
     let Some(pool) = pool().await else { return };
-    let app = router(AppState::new(pool.clone()));
+    let app = router(AppState::new(pool.clone()).with_blob_store(common::blob_store()));
     let alice = DeviceKeys::generate();
     let bob = DeviceKeys::generate();
     let carol = DeviceKeys::generate();
@@ -413,7 +413,7 @@ async fn a_share_travels_from_sender_to_recipient_and_is_then_deleted() {
 #[tokio::test]
 async fn invalid_tokens_drop_registrations_and_retention_removes_expired_shares() {
     let Some(pool) = pool().await else { return };
-    let app = router(AppState::new(pool.clone()));
+    let app = router(AppState::new(pool.clone()).with_blob_store(common::blob_store()));
     let alice = DeviceKeys::generate();
     let bob = DeviceKeys::generate();
     new_account(&app, &alice).await;

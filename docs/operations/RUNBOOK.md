@@ -25,6 +25,7 @@
 | `SHARELY_RATE_LIMITS` | `off` turns off per-client rate limits; `shared` keeps them in Postgres so every instance on one database enforces one limit (set it whenever more than one instance runs). They are on by default, per process: sign-in and account creation allow a burst of 20 then one request every 2 s; other routes 600 then 50 a second. Refused requests get `429` with `Retry-After`. In shared mode an instance takes 30 general tokens at a time, so each instance may admit up to 30 requests beyond the limit per client; sign-in is exact. If the database is slow (over 250 ms) or unreachable, instances limit per process for 5 s and log `shared rate limits unavailable`. |
 | `SHARELY_FCM_SERVICE_ACCOUNT_FILE` | Path to a Google service-account JSON key with the Firebase Cloud Messaging API enabled. Turns on push delivery to Android. |
 | `SHARELY_APNS_KEY_FILE` | Path to the APNs token-signing key (`.p8`). Turns on push delivery to iOS and macOS, with `SHARELY_APNS_KEY_ID`, `SHARELY_APNS_TEAM_ID` and `SHARELY_APNS_TOPIC` (the app's bundle id). `SHARELY_APNS_SANDBOX=1` targets development builds. |
+| `SHARELY_S3_BUCKET` | Keep chunk ciphertext (mailbox, links, kept files) in this S3-compatible bucket instead of Postgres, with `SHARELY_S3_ENDPOINT` (for example `https://s3.eu-central-1.amazonaws.com`), `SHARELY_S3_REGION` (default `us-east-1`), `SHARELY_S3_ACCESS_KEY_ID` and `SHARELY_S3_SECRET_ACCESS_KEY`. `SHARELY_S3_VIRTUAL_HOSTED=1` addresses the bucket as `bucket.host`. The key needs only `GetObject`, `PutObject` and `DeleteObject` on the bucket. Chunks already in Postgres stay readable there; once any chunk is in the bucket, keep the bucket configured or those chunks return `503`. |
 | `SHARELY_TRUST_PROXY` | `1` takes the client address from the last `X-Forwarded-For` entry. Set it only when the server is reachable through your proxy alone, or clients can choose their own address. Without it every client behind the proxy shares one limit. |
 
 ## Deployment
@@ -100,7 +101,13 @@ start, and devices find new items by polling.
 - mailbox ciphertext is deleted when the last recipient reports the download, when
   the owner deletes the share, or by the five-minute retention job once the share
   expires (ADR 0010);
-- verify billing provider events are retained for replay.
+- verify billing provider events are retained for replay;
+- with object storage, back up the bucket alongside Postgres (bucket versioning or
+  replication) and restore both to the same point: a chunk row whose object is
+  missing answers `503`, and an object without a row is never served. Objects are
+  deleted 30 seconds or more after their row, through the `blob_deletions` queue
+  (`chunk object deletion pass` in the logs); keys that keep failing stay queued
+  with `last_error` and back off to hourly retries.
 
 ## Incident response
 
