@@ -703,6 +703,39 @@ impl SharelyClient {
         self.mark_registered(&server)
     }
 
+    /// Register this device's push token so the server can wake it when a mailbox
+    /// share, clipboard item or note change is waiting. `platform` is "apns" (iOS
+    /// and macOS) or "fcm" (Android). Pushes carry no content: the app fetches
+    /// what is waiting with its own sign-in. Call it at every launch and whenever
+    /// the platform hands out a new token; it replaces any earlier one.
+    pub fn register_push_token(&self, platform: String, token: String) -> Result<(), SharelyError> {
+        if !matches!(platform.as_str(), "apns" | "fcm") {
+            return Err(SharelyError::Operation(
+                "push platform must be \"apns\" or \"fcm\"".into(),
+            ));
+        }
+        if token.is_empty() || token.len() > MAX_PUSH_TOKEN_BYTES {
+            return Err(SharelyError::Operation(format!(
+                "push token must be 1 to {MAX_PUSH_TOKEN_BYTES} bytes"
+            )));
+        }
+        let server = self.server()?;
+        self.own_user_id()?;
+        server
+            .register_push(&self.device.keys, &platform, &token)
+            .map_err(network_error)
+    }
+
+    /// Stop push wake-ups for this device, for example when the user turns
+    /// notifications off. Removing a device or deleting the account does this too.
+    pub fn unregister_push_token(&self) -> Result<(), SharelyError> {
+        let server = self.server()?;
+        self.own_user_id()?;
+        server
+            .unregister_push(&self.device.keys)
+            .map_err(network_error)
+    }
+
     /// Fetch the account's plan and limits from the server and cache them. Read
     /// the cached copy offline with `get_entitlement` and the hex user id.
     pub fn fetch_entitlement(&self) -> Result<EntitlementInfo, SharelyError> {
@@ -2991,6 +3024,9 @@ fn network_error(error: sharely_net::NetError) -> SharelyError {
 fn operation_error(error: impl std::fmt::Display) -> SharelyError {
     SharelyError::Operation(error.to_string())
 }
+
+/// The longest push token the server stores.
+const MAX_PUSH_TOKEN_BYTES: usize = 4096;
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
