@@ -34,7 +34,7 @@ Keychain, LAN discovery on real Wi-Fi, and background behaviour.
 
 | Area | Done | Open |
 |---|---|---|
-| 1. Shared work | 20 | 25 |
+| 1. Shared work | 22 | 24 |
 | 2. Android | 8 | 19 |
 | 3. iOS (optional) | 0 | 9 |
 | 4. Web (option A / B) | 0 | 3 / 5 |
@@ -99,7 +99,10 @@ Direct transfers work on the same LAN only.
 
 - [ ] Wire the Iroh transport into the FFI; it is opt-in for the CLI only and the apps
       use plain TCP.
-- [ ] Bind the Iroh endpoint key to the Sharely device identity.
+- [x] Bind the Iroh endpoint key to the Sharely device identity: the endpoint's key
+      is the device's Ed25519 signing key (`DeviceKeys::transport_secret`), so its
+      endpoint id is the signing public key, and a transfer refuses a peer whose
+      connection key is not the key of the device it identifies as.
 - [ ] Deploy and rate-limit a self-hosted relay; validate Iroh builds on all targets.
 - [ ] Presence and signaling from the clients (`/v1/presence`, `/v1/signals`); the
       server endpoints exist, the clients have none.
