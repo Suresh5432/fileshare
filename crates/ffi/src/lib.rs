@@ -90,6 +90,20 @@ pub struct ClipboardClip {
     pub seq: u64,
 }
 
+/// Where this device stands with its account on the server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum AccountStatus {
+    /// This device has no account and has not left one.
+    NoAccount,
+    /// This device is an active device of its account.
+    Active,
+    /// The account was deleted, from this device or another one; this device has
+    /// left it. Contacts, shares and documents stay on the device.
+    Deleted,
+    /// Another device of the account removed this one; it has left the account.
+    Removed,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum DocumentKind {
     Note,
@@ -480,7 +494,7 @@ impl SharelyClient {
             }
         };
         match server.create_account(&chain) {
-            Ok(_) => {}
+            Ok(_) => self.mark_registered(&server)?,
             // Registered by an earlier attempt, or since extended by another device.
             Err(error) if error.status() == Some(409) => return self.refresh_account(),
             Err(error) => return Err(network_error(error)),
@@ -492,15 +506,76 @@ impl SharelyClient {
     /// Fetch this account's device chain from the server and apply it, picking up
     /// devices added or revoked elsewhere. The chain is verified and must extend
     /// the one this device already holds.
+    ///
+    /// If the account was deleted, or another device removed this one, the device
+    /// leaves the account and this fails; `account_status` then says which.
     pub fn refresh_account(&self) -> Result<AccountInfo, SharelyError> {
-        let server = self.server()?;
-        let user_id = self.own_user_id()?;
-        let (chain, _) = server.fetch_chain(&user_id).map_err(network_error)?;
+        match self.sync_own_account()? {
+            AccountStatus::Active => self
+                .own_account()?
+                .ok_or_else(|| SharelyError::Operation("account was not saved".into())),
+            AccountStatus::Deleted => Err(SharelyError::Operation(
+                "This account was deleted, so this device has left it.".into(),
+            )),
+            AccountStatus::Removed => Err(SharelyError::Operation(
+                "Another device removed this one from the account, so it has left it.".into(),
+            )),
+            AccountStatus::NoAccount => Err(SharelyError::Operation(
+                "this device has no account; call create_account".into(),
+            )),
+        }
+    }
+
+    /// Ask the server whether this device is still in its account, and leave the
+    /// account locally if it was deleted or this device was removed. A removal
+    /// counts only if another device of the account signed it, and a deletion only
+    /// if this server held the account before: a server, or a wrong server URL,
+    /// cannot make the device leave on its word alone. Call it when the app starts
+    /// or comes to the front, and show a notice for `Deleted` and `Removed`.
+    pub fn account_status(&self) -> Result<AccountStatus, SharelyError> {
+        let has_account = self
+            .engine
+            .lock()
+            .map_err(operation_error)?
+            .own_devices()
+            .map_err(operation_error)?
+            .is_some();
+        if has_account {
+            self.sync_own_account()
+        } else {
+            self.left_account_status()
+        }
+    }
+
+    /// The last `account_status` without asking the server: `Deleted` or `Removed`
+    /// after the device left its account, until `dismiss_account_notice` or until it
+    /// creates or joins another account.
+    pub fn left_account_status(&self) -> Result<AccountStatus, SharelyError> {
         let engine = self.engine.lock().map_err(operation_error)?;
-        let set = engine
-            .set_own_chain(&self.device.keys, &chain)
-            .map_err(operation_error)?;
-        Ok(account_info(&set, &self.device))
+        if engine.own_devices().map_err(operation_error)?.is_some() {
+            return Ok(AccountStatus::Active);
+        }
+        Ok(
+            match engine
+                .left_own_account()
+                .map_err(operation_error)?
+                .as_deref()
+            {
+                Some(LEFT_DELETED) => AccountStatus::Deleted,
+                Some(LEFT_REMOVED) => AccountStatus::Removed,
+                _ => AccountStatus::NoAccount,
+            },
+        )
+    }
+
+    /// Stop reporting that this device left its last account, once the user has
+    /// seen the notice.
+    pub fn dismiss_account_notice(&self) -> Result<(), SharelyError> {
+        self.engine
+            .lock()
+            .map_err(operation_error)?
+            .dismiss_left_own_account()
+            .map_err(operation_error)
     }
 
     /// Step 1 of adding this device to an existing account: a request to carry to
@@ -613,6 +688,9 @@ impl SharelyClient {
         let set = engine
             .set_own_chain(&self.device.keys, &chain)
             .map_err(operation_error)?;
+        engine
+            .mark_own_account_registered(server.base_url())
+            .map_err(operation_error)?;
         Ok(account_info(&set, &self.device))
     }
 
@@ -620,9 +698,9 @@ impl SharelyClient {
     /// key. Other server methods do this on their own; call it to check that the
     /// server knows this device.
     pub fn sign_in(&self) -> Result<(), SharelyError> {
-        self.server()?
-            .sign_in(&self.device.keys)
-            .map_err(network_error)
+        let server = self.server()?;
+        server.sign_in(&self.device.keys).map_err(network_error)?;
+        self.mark_registered(&server)
     }
 
     /// Fetch the account's plan and limits from the server and cache them. Read
@@ -2569,6 +2647,56 @@ impl SharelyClient {
             .ok_or_else(|| SharelyError::Operation("no server set; call connect_server".into()))
     }
 
+    /// Fetch the own account's chain and apply it, or leave the account if the
+    /// server shows it was deleted or this device was removed.
+    fn sync_own_account(&self) -> Result<AccountStatus, SharelyError> {
+        let server = self.server()?;
+        let user_id = self.own_user_id()?;
+        let fetched = server.fetch_chain(&user_id);
+        let engine = self.engine.lock().map_err(operation_error)?;
+        let chain = match fetched {
+            Ok((chain, _)) => chain,
+            Err(error)
+                if error.status() == Some(404)
+                    && engine
+                        .own_account_registered(server.base_url())
+                        .map_err(operation_error)? =>
+            {
+                engine
+                    .leave_own_account(LEFT_DELETED)
+                    .map_err(operation_error)?;
+                server.sign_out();
+                return Ok(AccountStatus::Deleted);
+            }
+            Err(error) => return Err(network_error(error)),
+        };
+        if engine
+            .removed_from_own_account(&self.device.keys, &chain)
+            .map_err(operation_error)?
+        {
+            engine
+                .leave_own_account(LEFT_REMOVED)
+                .map_err(operation_error)?;
+            server.sign_out();
+            return Ok(AccountStatus::Removed);
+        }
+        engine
+            .set_own_chain(&self.device.keys, &chain)
+            .map_err(operation_error)?;
+        engine
+            .mark_own_account_registered(server.base_url())
+            .map_err(operation_error)?;
+        Ok(AccountStatus::Active)
+    }
+
+    fn mark_registered(&self, server: &sharely_net::ServerClient) -> Result<(), SharelyError> {
+        self.engine
+            .lock()
+            .map_err(operation_error)?
+            .mark_own_account_registered(server.base_url())
+            .map_err(operation_error)
+    }
+
     fn own_user_id(&self) -> Result<[u8; 32], SharelyError> {
         let engine = self.engine.lock().map_err(operation_error)?;
         engine
@@ -2843,6 +2971,9 @@ fn engine_error(error: anyhow::Error) -> SharelyError {
         _ => SharelyError::Operation(format!("{error:#}")),
     }
 }
+
+const LEFT_DELETED: &str = "deleted";
+const LEFT_REMOVED: &str = "removed";
 
 fn unix_now() -> u64 {
     std::time::SystemTime::now()

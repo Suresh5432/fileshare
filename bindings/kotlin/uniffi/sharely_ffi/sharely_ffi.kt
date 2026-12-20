@@ -795,6 +795,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_accept_sync_op(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_account_status(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_add_account_contact(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_add_contact(
@@ -851,6 +853,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_discover_peers(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_dismiss_account_notice(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_document_last_seq(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_entitlement(
@@ -864,6 +868,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_join_account(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_join_request(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_left_account_status(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_link_layout(
     ): Int
@@ -1028,6 +1034,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_accept_sync_op(`ptr`: Long,`docId`: RustBuffer.ByValue,`seq`: Long,`item`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_account_status(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_add_account_contact(`ptr`: Long,`name`: RustBuffer.ByValue,`userId`: RustBuffer.ByValue,`verified`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_add_contact(`ptr`: Long,`name`: RustBuffer.ByValue,`publicKey`: RustBuffer.ByValue,`verified`: Byte,uniffi_out_err: Pointer, 
@@ -1084,6 +1092,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_discover_peers(`ptr`: Long,`timeoutMs`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_dismiss_account_notice(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_document_last_seq(`ptr`: Long,`docId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_fetch_entitlement(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -1097,6 +1107,8 @@ internal object UniffiLib {
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_join_account(`ptr`: Long,`userId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_join_request(`ptr`: Long,`userId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_left_account_status(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_link_layout(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1343,6 +1355,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_accept_sync_op() and 0xFFFF) != 53908) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_account_status() and 0xFFFF) != 9383) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_add_account_contact() and 0xFFFF) != 6687) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1427,6 +1442,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_discover_peers() and 0xFFFF) != 63950) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_dismiss_account_notice() and 0xFFFF) != 53867) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_document_last_seq() and 0xFFFF) != 11257) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1446,6 +1464,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_join_request() and 0xFFFF) != 55326) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_left_account_status() and 0xFFFF) != 56974) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_link_layout() and 0xFFFF) != 51402) {
@@ -1511,7 +1532,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_recipient_statuses() and 0xFFFF) != 25702) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_refresh_account() and 0xFFFF) != 18143) {
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_refresh_account() and 0xFFFF) != 5035) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_refresh_contact() and 0xFFFF) != 59251) {
@@ -2836,6 +2857,16 @@ public interface SharelyClientInterface {
     fun `acceptSyncOp`(`docId`: kotlin.ByteArray, `seq`: kotlin.ULong, `item`: kotlin.ByteArray): SyncOpResult
     
     /**
+     * Ask the server whether this device is still in its account, and leave the
+     * account locally if it was deleted or this device was removed. A removal
+     * counts only if another device of the account signed it, and a deletion only
+     * if this server held the account before: a server, or a wrong server URL,
+     * cannot make the device leave on its word alone. Call it when the app starts
+     * or comes to the front, and show a notice for `Deleted` and `Removed`.
+     */
+    fun `accountStatus`(): AccountStatus
+    
+    /**
      * Add another person's account as a contact, from the account id their
      * Account screen shows. The server sends the account's device chain, which
      * must hash to that id, so it cannot hand over someone else's devices. Set
@@ -2993,6 +3024,12 @@ public interface SharelyClientInterface {
      */
     fun `discoverPeers`(`timeoutMs`: kotlin.UInt): List<PeerInfo>
     
+    /**
+     * Stop reporting that this device left its last account, once the user has
+     * seen the notice.
+     */
+    fun `dismissAccountNotice`()
+    
     fun `documentLastSeq`(`docId`: kotlin.ByteArray): kotlin.ULong
     
     /**
@@ -3025,6 +3062,13 @@ public interface SharelyClientInterface {
      * it so the user can compare.
      */
     fun `joinRequest`(`userId`: kotlin.ByteArray): kotlin.String
+    
+    /**
+     * The last `account_status` without asking the server: `Deleted` or `Removed`
+     * after the device left its account, until `dismiss_account_notice` or until it
+     * creates or joins another account.
+     */
+    fun `leftAccountStatus`(): AccountStatus
     
     /**
      * Chunk count and ciphertext size of a file for a share link.
@@ -3124,6 +3168,9 @@ public interface SharelyClientInterface {
      * Fetch this account's device chain from the server and apply it, picking up
      * devices added or revoked elsewhere. The chain is verified and must extend
      * the one this device already holds.
+     *
+     * If the account was deleted, or another device removed this one, the device
+     * leaves the account and this fails; `account_status` then says which.
      */
     fun `refreshAccount`(): AccountInfo
     
@@ -3457,6 +3504,28 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         FfiConverterByteArray.lower(`docId`),
         FfiConverterULong.lower(`seq`),
         FfiConverterByteArray.lower(`item`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Ask the server whether this device is still in its account, and leave the
+     * account locally if it was deleted or this device was removed. A removal
+     * counts only if another device of the account signed it, and a deletion only
+     * if this server held the account before: a server, or a wrong server URL,
+     * cannot make the device leave on its word alone. Call it when the app starts
+     * or comes to the front, and show a notice for `Deleted` and `Removed`.
+     */
+    @Throws(SharelyException::class)override fun `accountStatus`(): AccountStatus {
+            return FfiConverterTypeAccountStatus.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_account_status(
+        it,
+        _status)
 }
     }
     )
@@ -3989,6 +4058,23 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     
 
     
+    /**
+     * Stop reporting that this device left its last account, once the user has
+     * seen the notice.
+     */
+    @Throws(SharelyException::class)override fun `dismissAccountNotice`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_dismiss_account_notice(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
     @Throws(SharelyException::class)override fun `documentLastSeq`(`docId`: kotlin.ByteArray): kotlin.ULong {
             return FfiConverterULong.lift(
     callWithHandle {
@@ -4107,6 +4193,25 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         it,
         
         FfiConverterByteArray.lower(`userId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The last `account_status` without asking the server: `Deleted` or `Removed`
+     * after the device left its account, until `dismiss_account_notice` or until it
+     * creates or joins another account.
+     */
+    @Throws(SharelyException::class)override fun `leftAccountStatus`(): AccountStatus {
+            return FfiConverterTypeAccountStatus.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_left_account_status(
+        it,
+        _status)
 }
     }
     )
@@ -4489,6 +4594,9 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
      * Fetch this account's device chain from the server and apply it, picking up
      * devices added or revoked elsewhere. The chain is verified and must extend
      * the one this device already holds.
+     *
+     * If the account was deleted, or another device removed this one, the device
+     * leaves the account and this fails; `account_status` then says which.
      */
     @Throws(SharelyException::class)override fun `refreshAccount`(): AccountInfo {
             return FfiConverterTypeAccountInfo.lift(
@@ -6631,6 +6739,58 @@ public object FfiConverterTypeSyncOpUpload: FfiConverterRustBuffer<SyncOpUpload>
             FfiConverterOptionalULong.write(value.`snapshotThrough`, buf)
     }
 }
+
+
+
+/**
+ * Where this device stands with its account on the server.
+ */
+
+enum class AccountStatus {
+    
+    /**
+     * This device has no account and has not left one.
+     */
+    NO_ACCOUNT,
+    /**
+     * This device is an active device of its account.
+     */
+    ACTIVE,
+    /**
+     * The account was deleted, from this device or another one; this device has
+     * left it. Contacts, shares and documents stay on the device.
+     */
+    DELETED,
+    /**
+     * Another device of the account removed this one; it has left the account.
+     */
+    REMOVED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAccountStatus: FfiConverterRustBuffer<AccountStatus> {
+    override fun read(buf: ByteBuffer) = try {
+        AccountStatus.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: AccountStatus) = 4UL
+
+    override fun write(value: AccountStatus, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
 
 
 
