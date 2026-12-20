@@ -88,7 +88,7 @@ class MainActivity : ComponentActivity() {
                             4 -> ClipboardScreen(sharely)
                             5 -> NotesScreen(sharely)
                             6 -> FoldersScreen(sharely)
-                            7 -> HistoryScreen()
+                            7 -> HistoryScreen(sharely)
                             8 -> SettingsScreen(sharely)
                             else -> AccountScreen(sharely)
                         }

@@ -1752,6 +1752,22 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func withdrawPresence() throws 
     
     /**
+     * Forget every transfer; files are untouched.
+     */
+    func clearTransferHistory() throws 
+    
+    /**
+     * Forget one transfer; the file itself is untouched.
+     */
+    func deleteTransfer(id: Int64) throws  -> Bool
+    
+    /**
+     * This device's transfers, newest first, at most `limit`. The history keeps
+     * the last 500.
+     */
+    func transferHistory(limit: UInt32) throws  -> [TransferRecord]
+    
+    /**
      * Wait up to `timeout_seconds` (1 to 600) for one share over the internet
      * from another device of this account or a contact's device, and save it in
      * `output_directory`. Call it when `receive_signals` returns a signal of kind
@@ -3293,6 +3309,44 @@ open func withdrawPresence()throws   {try rustCallWithError(FfiConverterTypeShar
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Forget every transfer; files are untouched.
+     */
+open func clearTransferHistory()throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_clear_transfer_history(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Forget one transfer; the file itself is untouched.
+     */
+open func deleteTransfer(id: Int64)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_delete_transfer(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(id),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * This device's transfers, newest first, at most `limit`. The history keeps
+     * the last 500.
+     */
+open func transferHistory(limit: UInt32)throws  -> [TransferRecord]  {
+    return try  FfiConverterSequenceTypeTransferRecord.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_transfer_history(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(limit),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -5663,6 +5717,130 @@ public func FfiConverterTypeSyncOpUpload_lift(_ buf: RustBuffer) throws -> SyncO
 }
 
 
+public struct TransferRecord: Equatable, Hashable {
+    public var id: Int64
+    public var direction: TransferDirection
+    public var route: TransferRoute
+    /**
+     * Empty if a receive failed before the file's name was known.
+     */
+    public var fileName: String
+    public var sizeBytes: UInt64
+    /**
+     * The contact, group or device on the other end, when known.
+     */
+    public var peerName: String?
+    public var peerDeviceId: Data
+    public var shareId: Data
+    /**
+     * Where a received file was saved. It may since have been moved or deleted.
+     */
+    public var path: String?
+    public var succeeded: Bool
+    /**
+     * Why it failed.
+     */
+    public var error: String?
+    /**
+     * When it finished, in Unix seconds.
+     */
+    public var atUnix: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: Int64, direction: TransferDirection, route: TransferRoute, 
+        /**
+         * Empty if a receive failed before the file's name was known.
+         */fileName: String, sizeBytes: UInt64, 
+        /**
+         * The contact, group or device on the other end, when known.
+         */peerName: String?, peerDeviceId: Data, shareId: Data, 
+        /**
+         * Where a received file was saved. It may since have been moved or deleted.
+         */path: String?, succeeded: Bool, 
+        /**
+         * Why it failed.
+         */error: String?, 
+        /**
+         * When it finished, in Unix seconds.
+         */atUnix: Int64) {
+        self.id = id
+        self.direction = direction
+        self.route = route
+        self.fileName = fileName
+        self.sizeBytes = sizeBytes
+        self.peerName = peerName
+        self.peerDeviceId = peerDeviceId
+        self.shareId = shareId
+        self.path = path
+        self.succeeded = succeeded
+        self.error = error
+        self.atUnix = atUnix
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension TransferRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTransferRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TransferRecord {
+        return
+            try TransferRecord(
+                id: FfiConverterInt64.read(from: &buf), 
+                direction: FfiConverterTypeTransferDirection.read(from: &buf), 
+                route: FfiConverterTypeTransferRoute.read(from: &buf), 
+                fileName: FfiConverterString.read(from: &buf), 
+                sizeBytes: FfiConverterUInt64.read(from: &buf), 
+                peerName: FfiConverterOptionString.read(from: &buf), 
+                peerDeviceId: FfiConverterData.read(from: &buf), 
+                shareId: FfiConverterData.read(from: &buf), 
+                path: FfiConverterOptionString.read(from: &buf), 
+                succeeded: FfiConverterBool.read(from: &buf), 
+                error: FfiConverterOptionString.read(from: &buf), 
+                atUnix: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TransferRecord, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.id, into: &buf)
+        FfiConverterTypeTransferDirection.write(value.direction, into: &buf)
+        FfiConverterTypeTransferRoute.write(value.route, into: &buf)
+        FfiConverterString.write(value.fileName, into: &buf)
+        FfiConverterUInt64.write(value.sizeBytes, into: &buf)
+        FfiConverterOptionString.write(value.peerName, into: &buf)
+        FfiConverterData.write(value.peerDeviceId, into: &buf)
+        FfiConverterData.write(value.shareId, into: &buf)
+        FfiConverterOptionString.write(value.path, into: &buf)
+        FfiConverterBool.write(value.succeeded, into: &buf)
+        FfiConverterOptionString.write(value.error, into: &buf)
+        FfiConverterInt64.write(value.atUnix, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTransferRecord_lift(_ buf: RustBuffer) throws -> TransferRecord {
+    return try FfiConverterTypeTransferRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeTransferRecord_lower(_ value: TransferRecord) -> RustBuffer {
+    return FfiConverterTypeTransferRecord.lower(value)
+}
+
+
 public struct UsageInfo: Equatable, Hashable {
     public var planId: String
     /**
@@ -6333,6 +6511,164 @@ public func FfiConverterTypeSyncOpResult_lift(_ buf: RustBuffer) throws -> SyncO
 }
 
 
+
+
+public enum TransferDirection: Equatable, Hashable {
+    
+    case sent
+    case received
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension TransferDirection: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTransferDirection: FfiConverterRustBuffer {
+    typealias SwiftType = TransferDirection
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TransferDirection {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .sent
+        
+        case 2: return .received
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: TransferDirection, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .sent:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .received:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTransferDirection_lift(_ buf: RustBuffer) throws -> TransferDirection {
+    return try FfiConverterTypeTransferDirection.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeTransferDirection_lower(_ value: TransferDirection) -> RustBuffer {
+    return FfiConverterTypeTransferDirection.lower(value)
+}
+
+
+
+
+public enum TransferRoute: Equatable, Hashable {
+    
+    /**
+     * Directly over the local network.
+     */
+    case nearby
+    /**
+     * Directly over the internet.
+     */
+    case internet
+    /**
+     * Through the server mailbox.
+     */
+    case mailbox
+    /**
+     * A share link.
+     */
+    case link
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension TransferRoute: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTransferRoute: FfiConverterRustBuffer {
+    typealias SwiftType = TransferRoute
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TransferRoute {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .nearby
+        
+        case 2: return .internet
+        
+        case 3: return .mailbox
+        
+        case 4: return .link
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: TransferRoute, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .nearby:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .internet:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .mailbox:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .link:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTransferRoute_lift(_ buf: RustBuffer) throws -> TransferRoute {
+    return try FfiConverterTypeTransferRoute.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeTransferRoute_lower(_ value: TransferRoute) -> RustBuffer {
+    return FfiConverterTypeTransferRoute.lower(value)
+}
+
+
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
@@ -6978,6 +7314,31 @@ fileprivate struct FfiConverterSequenceTypeSyncOpUpload: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeTransferRecord: FfiConverterRustBuffer {
+    typealias SwiftType = [TransferRecord]
+
+    public static func write(_ value: [TransferRecord], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeTransferRecord.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [TransferRecord] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [TransferRecord]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeTransferRecord.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeUsageLine: FfiConverterRustBuffer {
     typealias SwiftType = [UsageLine]
 
@@ -7340,6 +7701,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_withdraw_presence() != 63263) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_clear_transfer_history() != 41528) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_delete_transfer() != 11781) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_transfer_history() != 62671) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_over_internet() != 50819) {
