@@ -911,6 +911,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_refresh_contact(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_register_push_token(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_remove_contact(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_remove_folder_files(
@@ -966,6 +968,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_sync_cursor(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_sync_documents(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_unregister_push_token(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_verify_contact(
     ): Int
@@ -1144,6 +1148,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_refresh_contact(`ptr`: Long,`contactId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_register_push_token(`ptr`: Long,`platform`: RustBuffer.ByValue,`token`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_remove_contact(`ptr`: Long,`contactId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_remove_folder_files(`ptr`: Long,`docId`: RustBuffer.ByValue,`paths`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1200,6 +1206,8 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_sync_documents(`ptr`: Long,`waitSeconds`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_unregister_push_token(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_verify_contact(`ptr`: Long,`contactId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_verify_contact_by_qr(`ptr`: Long,`contactId`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1517,6 +1525,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_refresh_contact() and 0xFFFF) != 59251) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_register_push_token() and 0xFFFF) != 34985) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_remove_contact() and 0xFFFF) != 38847) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1599,6 +1610,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_sync_documents() and 0xFFFF) != 44444) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_unregister_push_token() and 0xFFFF) != 9644) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_verify_contact() and 0xFFFF) != 53965) {
@@ -3133,6 +3147,15 @@ public interface SharelyClientInterface {
      */
     fun `refreshContact`(`contactId`: kotlin.ByteArray): ContactInfo
     
+    /**
+     * Register this device's push token so the server can wake it when a mailbox
+     * share, clipboard item or note change is waiting. `platform` is "apns" (iOS
+     * and macOS) or "fcm" (Android). Pushes carry no content: the app fetches
+     * what is waiting with its own sign-in. Call it at every launch and whenever
+     * the platform hands out a new token; it replaces any earlier one.
+     */
+    fun `registerPushToken`(`platform`: kotlin.String, `token`: kotlin.String)
+    
     fun `removeContact`(`contactId`: kotlin.ByteArray): kotlin.Boolean
     
     /**
@@ -3286,6 +3309,12 @@ public interface SharelyClientInterface {
      * document is open.
      */
     fun `syncDocuments`(`waitSeconds`: kotlin.ULong): DocumentSyncReport
+    
+    /**
+     * Stop push wake-ups for this device, for example when the user turns
+     * notifications off. Removing a device or deleting the account does this too.
+     */
+    fun `unregisterPushToken`()
     
     /**
      * Record that the user compared this contact's fingerprint on both screens.
@@ -4523,6 +4552,28 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     
 
     
+    /**
+     * Register this device's push token so the server can wake it when a mailbox
+     * share, clipboard item or note change is waiting. `platform` is "apns" (iOS
+     * and macOS) or "fcm" (Android). Pushes carry no content: the app fetches
+     * what is waiting with its own sign-in. Call it at every launch and whenever
+     * the platform hands out a new token; it replaces any earlier one.
+     */
+    @Throws(SharelyException::class)override fun `registerPushToken`(`platform`: kotlin.String, `token`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_register_push_token(
+        it,
+        
+        FfiConverterString.lower(`platform`),
+        FfiConverterString.lower(`token`),_status)
+}
+    }
+    
+    
+
+    
     @Throws(SharelyException::class)override fun `removeContact`(`contactId`: kotlin.ByteArray): kotlin.Boolean {
             return FfiConverterBoolean.lift(
     callWithHandle {
@@ -5064,6 +5115,23 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     }
     )
     }
+    
+
+    
+    /**
+     * Stop push wake-ups for this device, for example when the user turns
+     * notifications off. Removing a device or deleting the account does this too.
+     */
+    @Throws(SharelyException::class)override fun `unregisterPushToken`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_unregister_push_token(
+        it,
+        _status)
+}
+    }
+    
     
 
     

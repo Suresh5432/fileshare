@@ -1147,3 +1147,97 @@ fn a_background_send_survives_a_restart_and_reaches_the_contact() {
     );
     assert!(bob.mailbox_inbox().unwrap().is_empty());
 }
+
+/// The push registration the server holds for a device, as `(platform, token)`.
+fn push_registration(
+    runtime: &tokio::runtime::Runtime,
+    device_id: &[u8],
+) -> Option<(String, String)> {
+    let database_url = std::env::var("TEST_DATABASE_URL").unwrap();
+    runtime.block_on(async {
+        let pool = PgPoolOptions::new()
+            .max_connections(1)
+            .connect(&database_url)
+            .await
+            .unwrap();
+        sqlx::query_as::<_, (String, String)>(
+            "SELECT platform, token FROM push_registrations WHERE device_id = $1",
+        )
+        .bind(device_id)
+        .fetch_optional(&pool)
+        .await
+        .unwrap()
+    })
+}
+
+#[test]
+fn push_tokens_are_registered_replaced_and_dropped_with_the_device() {
+    let Some((runtime, url)) = start_server() else {
+        return;
+    };
+    let pushed =
+        |client: &SharelyClient| push_registration(&runtime, &client.device_info().device_id);
+
+    // A server and an account are needed first.
+    let loose = SharelyClient::new(database("push-loose")).unwrap();
+    assert!(loose.register_push_token("fcm".into(), "t".into()).is_err());
+    loose.connect_server(url.clone()).unwrap();
+    assert!(loose.register_push_token("fcm".into(), "t".into()).is_err());
+
+    let phone = registered("push-phone", &url);
+    // Bad values are refused before anything is sent.
+    for (platform, token) in [
+        ("gcm", "token".to_string()),
+        ("fcm", String::new()),
+        ("apns", "x".repeat(4097)),
+    ] {
+        assert!(matches!(
+            phone.register_push_token(platform.into(), token),
+            Err(SharelyError::Operation(_))
+        ));
+    }
+    assert_eq!(pushed(&phone), None);
+
+    // Registering again replaces the token, as after the platform rotated it.
+    phone
+        .register_push_token("fcm".into(), "first-token".into())
+        .unwrap();
+    phone
+        .register_push_token("fcm".into(), "rotated-token".into())
+        .unwrap();
+    assert_eq!(pushed(&phone), Some(("fcm".into(), "rotated-token".into())));
+
+    // Unregistering stops wake-ups, and doing it twice is harmless.
+    phone.unregister_push_token().unwrap();
+    phone.unregister_push_token().unwrap();
+    assert_eq!(pushed(&phone), None);
+
+    // A removed device's token is dropped; the others keep theirs.
+    let tablet = SharelyClient::new(database("push-tablet")).unwrap();
+    tablet.connect_server(url.clone()).unwrap();
+    pair(&phone, &tablet);
+    phone
+        .register_push_token("fcm".into(), "phone-token".into())
+        .unwrap();
+    tablet
+        .register_push_token("apns".into(), "tablet-token".into())
+        .unwrap();
+    assert_eq!(
+        pushed(&tablet),
+        Some(("apns".into(), "tablet-token".into()))
+    );
+    phone.revoke_device(tablet.device_info().device_id).unwrap();
+    assert_eq!(pushed(&tablet), None);
+    assert!(
+        tablet
+            .register_push_token("apns".into(), "again".into())
+            .is_err(),
+        "a removed device cannot register again"
+    );
+    assert_eq!(pushed(&tablet), None);
+    assert_eq!(pushed(&phone), Some(("fcm".into(), "phone-token".into())));
+
+    // Deleting the account drops the token too.
+    phone.delete_account().unwrap();
+    assert_eq!(pushed(&phone), None);
+}

@@ -481,6 +481,26 @@ impl ServerClient {
         Ok(())
     }
 
+    // --- Push ---------------------------------------------------------------------
+
+    /// `PUT /v1/push/registration`: this device's push token, replacing any earlier
+    /// one. `platform` is "apns" or "fcm". Pushes carry no content, only a wake-up.
+    pub fn register_push(&self, keys: &DeviceKeys, platform: &str, token: &str) -> Result<()> {
+        let _: Value = self.authorized(
+            keys,
+            "PUT",
+            "/v1/push/registration",
+            Some(json!({ "platform": platform, "token": token })),
+        )?;
+        Ok(())
+    }
+
+    /// `DELETE /v1/push/registration`: stop waking this device.
+    pub fn unregister_push(&self, keys: &DeviceKeys) -> Result<()> {
+        self.authorized_exchange(keys, "DELETE", "/v1/push/registration", Body::None)
+            .map(|_| ())
+    }
+
     // --- Mailbox (ADR 0010) ------------------------------------------------------
 
     /// `PUT /v1/mailbox/shares/{id}` with a header sealed to its recipients and

@@ -195,6 +195,13 @@ async fn store_chain(
             .execute(&mut **transaction)
             .await
             .map_err(database_error)?;
+        // A removed device (say, a lost phone) gets no more wake-ups, and its
+        // token is not kept.
+        sqlx::query("DELETE FROM push_registrations WHERE device_id = $1")
+            .bind(device_id.as_slice())
+            .execute(&mut **transaction)
+            .await
+            .map_err(database_error)?;
     }
     Ok(())
 }
