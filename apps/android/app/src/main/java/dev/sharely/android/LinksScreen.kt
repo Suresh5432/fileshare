@@ -12,6 +12,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -89,7 +90,7 @@ fun LinksScreen(sharely: Sharely) {
                 modifier = Modifier.weight(1f),
             )
         }
-        WideButton("Create link", enabled = !state.busy && picked != null) {
+        WideButton("Create link", enabled = !state.busy && picked != null, state = state) {
             val uri = picked ?: return@WideButton
             scope.perform(state, "Encrypting and uploading…") {
                 val link = io {
@@ -128,13 +129,17 @@ fun LinksScreen(sharely: Sharely) {
         WideButton("Refresh", enabled = !state.busy) { refresh() }
         if (links.isEmpty()) Text("No live links.", style = MaterialTheme.typography.bodySmall)
         links.forEach { link ->
-            InfoCard {
-                Text(formatBytes(link.sizeBytes), style = MaterialTheme.typography.titleSmall)
-                Text(
-                    "Downloads: ${link.downloadCount}/${link.maxDownloads?.toString() ?: "unlimited"} · until ${link.expiresAt.take(10)}",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                TextButton(enabled = !state.busy, onClick = { deleting = link }) { Text("Delete") }
+            key(link.linkId.toHex()) {
+                SwipeToDelete(enabled = !state.busy, onDelete = { deleting = link }) {
+                    InfoCard {
+                        Text(formatBytes(link.sizeBytes), style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Downloads: ${link.downloadCount}/${link.maxDownloads?.toString() ?: "unlimited"} · until ${link.expiresAt.take(10)}",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        TextButton(enabled = !state.busy, onClick = { deleting = link }) { Text("Delete") }
+                    }
+                }
             }
         }
 
@@ -145,7 +150,7 @@ fun LinksScreen(sharely: Sharely) {
             label = { Text("Sharely link") },
             modifier = Modifier.fillMaxWidth(),
         )
-        WideButton("Download", enabled = !state.busy && openUrl.isNotBlank()) {
+        WideButton("Download", enabled = !state.busy && openUrl.isNotBlank(), state = state) {
             scope.perform(state, "Downloading and decrypting…") {
                 val link = io {
                     sharely.client.openShareLink(openUrl.trim(), File(context.cacheDir, "opened").absolutePath)

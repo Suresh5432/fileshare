@@ -45,6 +45,9 @@ pub enum SharelyError {
 pub struct ShareSummary {
     pub share_id: Vec<u8>,
     pub chunk_count: u32,
+    /// Sender-provided file name from the signed share header. Callers must
+    /// sanitize it before using it as a local path.
+    pub file_name: String,
     /// Fingerprint of the device on the other end, for the user to compare with
     /// what that device shows. Empty when no transfer took place.
     pub peer_fingerprint: String,
@@ -1258,6 +1261,7 @@ impl SharelyClient {
         let summary = ShareSummary {
             share_id: share_id.to_vec(),
             chunk_count: received.header.chunk_count,
+            file_name: received.header.manifest.clone(),
             peer_fingerprint: fingerprint(&public_keys(&peer).map_err(operation_error)?),
             peer_device_id: peer.device_id.to_vec(),
             peer_contact_name: contact.map(|contact| contact.name),
@@ -1433,6 +1437,7 @@ impl SharelyClient {
         Ok(ShareSummary {
             share_id: prepared.header.id.to_vec(),
             chunk_count: prepared.header.chunk_count,
+            file_name: prepared.header.manifest.clone(),
             peer_fingerprint: String::new(),
             peer_device_id: Vec::new(),
             peer_contact_name: None,
@@ -2816,6 +2821,7 @@ fn summary(
     Ok(ShareSummary {
         share_id: header.id.to_vec(),
         chunk_count: header.chunk_count,
+        file_name: header.manifest.clone(),
         peer_fingerprint: fingerprint(&public_keys(peer)?),
         peer_device_id: peer.device_id.to_vec(),
         peer_contact_name: engine

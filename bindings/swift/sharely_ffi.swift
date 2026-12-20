@@ -5315,6 +5315,11 @@ public struct ShareSummary: Equatable, Hashable {
     public var shareId: Data
     public var chunkCount: UInt32
     /**
+     * Sender-provided file name from the signed share header. Callers must
+     * sanitize it before using it as a local path.
+     */
+    public var fileName: String
+    /**
      * Fingerprint of the device on the other end, for the user to compare with
      * what that device shows. Empty when no transfer took place.
      */
@@ -5348,6 +5353,10 @@ public struct ShareSummary: Equatable, Hashable {
     // declare one manually.
     public init(shareId: Data, chunkCount: UInt32, 
         /**
+         * Sender-provided file name from the signed share header. Callers must
+         * sanitize it before using it as a local path.
+         */fileName: String, 
+        /**
          * Fingerprint of the device on the other end, for the user to compare with
          * what that device shows. Empty when no transfer took place.
          */peerFingerprint: String, 
@@ -5372,6 +5381,7 @@ public struct ShareSummary: Equatable, Hashable {
          */mediaType: String) {
         self.shareId = shareId
         self.chunkCount = chunkCount
+        self.fileName = fileName
         self.peerFingerprint = peerFingerprint
         self.peerDeviceId = peerDeviceId
         self.peerContactName = peerContactName
@@ -5398,6 +5408,7 @@ public struct FfiConverterTypeShareSummary: FfiConverterRustBuffer {
             try ShareSummary(
                 shareId: FfiConverterData.read(from: &buf), 
                 chunkCount: FfiConverterUInt32.read(from: &buf), 
+                fileName: FfiConverterString.read(from: &buf), 
                 peerFingerprint: FfiConverterString.read(from: &buf), 
                 peerDeviceId: FfiConverterData.read(from: &buf), 
                 peerContactName: FfiConverterOptionString.read(from: &buf), 
@@ -5410,6 +5421,7 @@ public struct FfiConverterTypeShareSummary: FfiConverterRustBuffer {
     public static func write(_ value: ShareSummary, into buf: inout [UInt8]) {
         FfiConverterData.write(value.shareId, into: &buf)
         FfiConverterUInt32.write(value.chunkCount, into: &buf)
+        FfiConverterString.write(value.fileName, into: &buf)
         FfiConverterString.write(value.peerFingerprint, into: &buf)
         FfiConverterData.write(value.peerDeviceId, into: &buf)
         FfiConverterOptionString.write(value.peerContactName, into: &buf)

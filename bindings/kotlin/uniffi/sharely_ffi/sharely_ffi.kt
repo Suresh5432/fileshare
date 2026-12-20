@@ -7201,6 +7201,12 @@ data class ShareSummary (
     var `chunkCount`: kotlin.UInt
     , 
     /**
+     * Sender-provided file name from the signed share header. Callers must
+     * sanitize it before using it as a local path.
+     */
+    var `fileName`: kotlin.String
+    , 
+    /**
      * Fingerprint of the device on the other end, for the user to compare with
      * what that device shows. Empty when no transfer took place.
      */
@@ -7253,6 +7259,7 @@ public object FfiConverterTypeShareSummary: FfiConverterRustBuffer<ShareSummary>
             FfiConverterByteArray.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
             FfiConverterByteArray.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterString.read(buf),
@@ -7264,6 +7271,7 @@ public object FfiConverterTypeShareSummary: FfiConverterRustBuffer<ShareSummary>
     override fun allocationSize(value: ShareSummary) = (
             FfiConverterByteArray.allocationSize(value.`shareId`) +
             FfiConverterUInt.allocationSize(value.`chunkCount`) +
+            FfiConverterString.allocationSize(value.`fileName`) +
             FfiConverterString.allocationSize(value.`peerFingerprint`) +
             FfiConverterByteArray.allocationSize(value.`peerDeviceId`) +
             FfiConverterOptionalString.allocationSize(value.`peerContactName`) +
@@ -7275,6 +7283,7 @@ public object FfiConverterTypeShareSummary: FfiConverterRustBuffer<ShareSummary>
     override fun write(value: ShareSummary, buf: ByteBuffer) {
             FfiConverterByteArray.write(value.`shareId`, buf)
             FfiConverterUInt.write(value.`chunkCount`, buf)
+            FfiConverterString.write(value.`fileName`, buf)
             FfiConverterString.write(value.`peerFingerprint`, buf)
             FfiConverterByteArray.write(value.`peerDeviceId`, buf)
             FfiConverterOptionalString.write(value.`peerContactName`, buf)

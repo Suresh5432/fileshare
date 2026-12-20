@@ -132,10 +132,16 @@ final class ActionState: ObservableObject {
     @Published var busy = false
     @Published var message: String?
     @Published var isError = false
+    /// The message is the result of a finished action, not a hint.
+    @Published var isSuccess = false
+    /// Counts outcomes, so the same message twice still replays its mark.
+    @Published var outcome = 0
 
-    func show(_ text: String?, error: Bool = false) {
+    func show(_ text: String?, error: Bool = false, success: Bool = false) {
         message = text
         isError = error
+        isSuccess = success && text != nil
+        if error || isSuccess { outcome += 1 }
     }
 
     /// Run `body` unless already busy. Its result, if any, becomes the status line;
@@ -146,7 +152,7 @@ final class ActionState: ObservableObject {
         show(working)
         Task {
             do {
-                show(try await body())
+                show(try await body(), success: true)
             } catch {
                 show(describe(error), error: true)
             }
@@ -161,9 +167,99 @@ struct StatusLine: View {
     var body: some View {
         if state.busy { ProgressView() }
         if let message = state.message {
-            Text(message)
-                .font(.footnote)
-                .foregroundStyle(state.isError ? Color.red : Color.secondary)
+            HStack(spacing: 8) {
+                if !state.busy && (state.isSuccess || state.isError) {
+                    OutcomeMark(isError: state.isError).id(state.outcome)
+                }
+                Text(message)
+                    .font(.footnote)
+                    .foregroundStyle(state.isError ? Color.red : Color.secondary)
+            }
+        }
+    }
+}
+
+/// Colour only for the answer. Done: the circle closes and the tick draws itself.
+/// Failed: a red "!" stands up.
+struct OutcomeMark: View {
+    let isError: Bool
+    @State private var ring: CGFloat = 0
+    @State private var tick: CGFloat = 0
+    @State private var stand = false
+
+    var body: some View {
+        ZStack {
+            if isError {
+                Image(systemName: "exclamationmark.circle.fill")
+                    .resizable()
+                    .foregroundStyle(Color.red)
+                    .scaleEffect(stand ? 1 : 0.4, anchor: .bottom)
+                    .rotationEffect(.degrees(stand ? 0 : -25), anchor: .bottom)
+                    .opacity(stand ? 1 : 0)
+            } else {
+                Circle()
+                    .trim(from: 0, to: ring)
+                    .stroke(Color.green, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                CheckmarkShape()
+                    .trim(from: 0, to: tick)
+                    .stroke(Color.green, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+            }
+        }
+        .frame(width: 18, height: 18)
+        .accessibilityHidden(true)
+        .onAppear {
+            if isError {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.55)) { stand = true }
+            } else {
+                withAnimation(.easeOut(duration: 0.35)) { ring = 1 }
+                withAnimation(.easeOut(duration: 0.3).delay(0.3)) { tick = 1 }
+            }
+        }
+    }
+}
+
+struct CheckmarkShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.width * 0.28, y: rect.height * 0.52))
+        path.addLine(to: CGPoint(x: rect.width * 0.44, y: rect.height * 0.68))
+        path.addLine(to: CGPoint(x: rect.width * 0.74, y: rect.height * 0.36))
+        return path
+    }
+}
+
+/// A button whose label turns into a spinner while the work it started runs.
+struct ActionButton: View {
+    let title: String
+    @ObservedObject var state: ActionState
+    let action: () -> Void
+    @State private var started = false
+
+    init(_ title: String, state: ActionState, action: @escaping () -> Void) {
+        self.title = title
+        _state = ObservedObject(wrappedValue: state)
+        self.action = action
+    }
+
+    private var working: Bool { started && state.busy }
+
+    var body: some View {
+        Button {
+            action()
+            // Only a tap that started the screen's work turns into progress.
+            started = state.busy
+        } label: {
+            HStack(spacing: 10) {
+                if working {
+                    ProgressView().transition(.scale.combined(with: .opacity))
+                }
+                Text(title).opacity(working ? 0.6 : 1)
+            }
+            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: working)
+        }
+        .onChange(of: state.busy) { busy in
+            if !busy { started = false }
         }
     }
 }
