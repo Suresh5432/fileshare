@@ -1731,6 +1731,28 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      */
     func withdrawPresence() throws 
     
+    /**
+     * Wait up to `timeout_seconds` (1 to 600) for one share over the internet
+     * from another device of this account or a contact's device, and save it in
+     * `output_directory`. Call it when `receive_signals` returns a signal of kind
+     * `sharely.receive`. This device's presence is published while it waits and
+     * withdrawn afterwards.
+     */
+    func receiveFileOverInternet(outputDirectory: String, timeoutSeconds: UInt32) throws  -> ShareSummary
+    
+    /**
+     * Send a file over the internet to another device of this account or a
+     * contact's device. Signals it to receive, waits up to `timeout_seconds`
+     * (1 to 600) for it to publish its presence, then connects. Only that device
+     * is accepted at the other end.
+     */
+    func sendFileOverInternet(sourcePath: String, chunkSize: UInt32, deviceId: Data, timeoutSeconds: UInt32) throws  -> ShareSummary
+    
+    /**
+     * Choose how internet transfers connect. `Relayed` until set.
+     */
+    func setInternetMode(mode: InternetMode) throws 
+    
 }
 open class SharelyClient: SharelyClientProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
@@ -3255,6 +3277,55 @@ open func withdrawPresence()throws   {try rustCallWithError(FfiConverterTypeShar
         uniffiCallStatus in
     uniffi_sharely_ffi_fn_method_sharelyclient_withdraw_presence(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Wait up to `timeout_seconds` (1 to 600) for one share over the internet
+     * from another device of this account or a contact's device, and save it in
+     * `output_directory`. Call it when `receive_signals` returns a signal of kind
+     * `sharely.receive`. This device's presence is published while it waits and
+     * withdrawn afterwards.
+     */
+open func receiveFileOverInternet(outputDirectory: String, timeoutSeconds: UInt32)throws  -> ShareSummary  {
+    return try  FfiConverterTypeShareSummary_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_receive_file_over_internet(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(outputDirectory),
+        FfiConverterUInt32.lower(timeoutSeconds),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Send a file over the internet to another device of this account or a
+     * contact's device. Signals it to receive, waits up to `timeout_seconds`
+     * (1 to 600) for it to publish its presence, then connects. Only that device
+     * is accepted at the other end.
+     */
+open func sendFileOverInternet(sourcePath: String, chunkSize: UInt32, deviceId: Data, timeoutSeconds: UInt32)throws  -> ShareSummary  {
+    return try  FfiConverterTypeShareSummary_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_send_file_over_internet(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sourcePath),
+        FfiConverterUInt32.lower(chunkSize),
+        FfiConverterData.lower(deviceId),
+        FfiConverterUInt32.lower(timeoutSeconds),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Choose how internet transfers connect. `Relayed` until set.
+     */
+open func setInternetMode(mode: InternetMode)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_set_internet_mode(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeInternetMode_lower(mode),uniffiCallStatus
     )
 }
 }
@@ -5689,6 +5760,87 @@ public func FfiConverterTypeDocumentKind_lift(_ buf: RustBuffer) throws -> Docum
 
 
 
+/**
+ * How this device's Iroh endpoint reaches the internet.
+ */
+
+public enum InternetMode: Equatable, Hashable {
+    
+    /**
+     * n0's public relays and address discovery: works across networks and
+     * through most NATs. The relays see that two endpoints talk, not what.
+     */
+    case relayed
+    /**
+     * Direct connections only, from this local address (for example
+     * `0.0.0.0:0`); no relay or discovery service is contacted. Works when the
+     * devices can reach each other's addresses, as in tests or one network.
+     */
+    case direct(bindAddress: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension InternetMode: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeInternetMode: FfiConverterRustBuffer {
+    typealias SwiftType = InternetMode
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> InternetMode {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .relayed
+        
+        case 2: return .direct(bindAddress: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: InternetMode, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .relayed:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .direct(bindAddress):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(bindAddress, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInternetMode_lift(_ buf: RustBuffer) throws -> InternetMode {
+    return try FfiConverterTypeInternetMode.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeInternetMode_lower(_ value: InternetMode) -> RustBuffer {
+    return FfiConverterTypeInternetMode.lower(value)
+}
+
+
+
 public 
 enum SharelyError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
@@ -6857,6 +7009,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_withdraw_presence() != 63263) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_over_internet() != 50819) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_over_internet() != 8361) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_set_internet_mode() != 25630) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_constructor_sharelyclient_new() != 43306) {
