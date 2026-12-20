@@ -33,6 +33,8 @@ final class Sharely: @unchecked Sendable {
             if let url = UserDefaults.standard.string(forKey: Sharely.serverKey) {
                 try? client.connectServer(serverUrl: url)
             }
+            // Mailbox sends upload through a background URLSession.
+            try? client.setBackgroundUploader(uploader: BackgroundUploads.shared)
             self.client = client
             openError = nil
         } catch {
@@ -50,6 +52,13 @@ final class Sharely: @unchecked Sendable {
         let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
         try await call { try $0.connectServer(serverUrl: trimmed) }
         UserDefaults.standard.set(trimmed, forKey: Sharely.serverKey)
+    }
+
+    /// Call the client on this thread, for callers already off the main thread
+    /// that must finish before they return, such as a background-session report.
+    func callNow<T>(_ work: (SharelyClient) throws -> T) throws -> T {
+        guard let client else { throw AppError(openError ?? "Sharely could not open its database.") }
+        return try work(client)
     }
 
     func call<T>(_ work: @escaping (SharelyClient) throws -> T) async throws -> T {
