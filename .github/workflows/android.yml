@@ -22,6 +22,7 @@ jobs:
           targets: armv7-linux-androideabi,aarch64-linux-android,x86_64-linux-android
       - run: cargo install cargo-ndk --locked
       - run: scripts/build-android-native.sh
+      # Uses the checked-in wrapper and checks its jar against Gradle's checksums.
       - uses: gradle/actions/setup-gradle@v6
       - run: ./gradlew assembleDebug
         working-directory: apps/android
