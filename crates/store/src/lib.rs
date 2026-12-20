@@ -126,10 +126,39 @@ impl Store {
                  revoked INTEGER NOT NULL DEFAULT 0,
                  PRIMARY KEY (contact_id, device_id),
                  FOREIGN KEY (contact_id) REFERENCES contacts(contact_id) ON DELETE CASCADE
+             );
+             CREATE TABLE IF NOT EXISTS recipient_group_contacts (
+                 group_id BLOB NOT NULL,
+                 contact_id BLOB NOT NULL,
+                 position INTEGER NOT NULL,
+                 PRIMARY KEY (group_id, contact_id),
+                 FOREIGN KEY (group_id) REFERENCES recipient_groups(group_id) ON DELETE CASCADE,
+                 FOREIGN KEY (contact_id) REFERENCES contacts(contact_id) ON DELETE CASCADE
              );",
         )?;
         migrate(&connection)?;
-        Ok(Self { connection })
+        let store = Self { connection };
+        store.fold_group_devices_into_contacts()?;
+        Ok(store)
+    }
+
+    /// Groups made before they could hold contacts list device ids. A device that
+    /// belongs to a contact becomes that contact as a member, so the group follows
+    /// the devices the contact has now. Devices of no contact (this account's own)
+    /// stay listed by id. Runs at open and when a contact is saved.
+    fn fold_group_devices_into_contacts(&self) -> Result<()> {
+        let transaction = self.connection.unchecked_transaction()?;
+        transaction.execute_batch(
+            "INSERT OR IGNORE INTO recipient_group_contacts (group_id, contact_id, position)
+             SELECT g.group_id, d.contact_id, MIN(g.position)
+             FROM recipient_group_devices g
+             JOIN contact_devices d ON d.device_id = g.device_id
+             GROUP BY g.group_id, d.contact_id;
+             DELETE FROM recipient_group_devices
+             WHERE device_id IN (SELECT device_id FROM contact_devices);",
+        )?;
+        transaction.commit()?;
+        Ok(())
     }
 
     pub fn save_share(
@@ -240,6 +269,19 @@ impl Store {
                 params!(group.id.as_slice(), device_id.as_slice(), position as i64),
             )?;
         }
+        transaction.execute(
+            "DELETE FROM recipient_group_contacts WHERE group_id=?1",
+            params!(group.id.as_slice()),
+        )?;
+        for (position, contact_id) in group.contact_ids.iter().enumerate() {
+            transaction
+                .execute(
+                    "INSERT INTO recipient_group_contacts (group_id, contact_id, position)
+                     VALUES (?1, ?2, ?3)",
+                    params!(group.id.as_slice(), contact_id.as_slice(), position as i64),
+                )
+                .context("a group member must be a saved contact")?;
+        }
         transaction.commit()?;
         Ok(())
     }
@@ -270,9 +312,22 @@ impl Store {
                 Ok(device_id)
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
+        let mut statement = self.connection.prepare(
+            "SELECT contact_id FROM recipient_group_contacts
+             WHERE group_id=?1 ORDER BY position",
+        )?;
+        let contact_ids = statement
+            .query_map(params!(group_id.as_slice()), |row| row.get::<_, Vec<u8>>(0))?
+            .map(|bytes| {
+                bytes?
+                    .try_into()
+                    .map_err(|_| anyhow::anyhow!("stored contact id has the wrong length"))
+            })
+            .collect::<Result<Vec<_>>>()?;
         Ok(Some(RecipientGroup {
             id: *group_id,
             name,
+            contact_ids,
             device_ids,
         }))
     }
@@ -744,7 +799,7 @@ impl Store {
                 .context("a device can belong to only one contact")?;
         }
         transaction.commit()?;
-        Ok(())
+        self.fold_group_devices_into_contacts()
     }
 
     pub fn load_contact(&self, contact_id: &ContactId) -> Result<Option<Contact>> {
@@ -1231,6 +1286,7 @@ mod tests {
         let group = RecipientGroup {
             id: [7u8; 16],
             name: "Family".into(),
+            contact_ids: vec![],
             device_ids: vec![[1u8; 16], [2u8; 16]],
         };
 
@@ -1389,6 +1445,69 @@ mod tests {
             encryption_public: [byte; 32],
             name: name.into(),
         }
+    }
+
+    #[test]
+    fn groups_of_devices_become_groups_of_their_contacts() {
+        let (store, path) = temp_store("group-fold");
+        // A group saved before groups held contacts: two devices of one person and
+        // one of this account's own devices.
+        let old = RecipientGroup {
+            id: [5; 16],
+            name: "Family".into(),
+            contact_ids: vec![],
+            device_ids: vec![[1; 16], [2; 16], [8; 16]],
+        };
+        store.save_recipient_group(&old).unwrap();
+        // Contacts must exist to be members.
+        assert!(
+            store
+                .save_recipient_group(&RecipientGroup {
+                    id: [6; 16],
+                    name: "Nobody".into(),
+                    contact_ids: vec![[3; 16]],
+                    device_ids: vec![],
+                })
+                .is_err()
+        );
+        let asha = Contact {
+            id: [1; 16],
+            name: "Asha".into(),
+            user_id: Some([9; 32]),
+            verification: Verification::Qr,
+            added_at: 100,
+            devices: vec![
+                ContactDevice {
+                    record: record(1, "phone"),
+                    revoked: false,
+                },
+                ContactDevice {
+                    record: record(2, "laptop"),
+                    revoked: false,
+                },
+            ],
+        };
+        store.save_contact(&asha).unwrap();
+        let folded = RecipientGroup {
+            id: [5; 16],
+            name: "Family".into(),
+            contact_ids: vec![[1; 16]],
+            device_ids: vec![[8; 16]],
+        };
+        assert_eq!(
+            store.load_recipient_group(&[5; 16]).unwrap(),
+            Some(folded.clone())
+        );
+        drop(store);
+
+        // Kept across reopening, and removing the contact removes the member.
+        let store = Store::open(&path).unwrap();
+        assert_eq!(store.load_recipient_group(&[5; 16]).unwrap(), Some(folded));
+        assert!(store.delete_contact(&[1; 16]).unwrap());
+        let left = store.load_recipient_group(&[5; 16]).unwrap().unwrap();
+        assert!(left.contact_ids.is_empty());
+        assert_eq!(left.device_ids, vec![[8; 16]]);
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]

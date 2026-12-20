@@ -701,8 +701,15 @@ fn an_account_contact_and_a_group_reach_every_device() {
         .unwrap();
     assert_eq!(refreshed.devices.len(), 3);
 
-    // Removing Carol leaves her out of the group's next share.
+    // The group follows Alice's devices: it reaches the tablet with no change to
+    // the group. Removing Carol leaves her out of its next share.
     assert!(bob.remove_contact(carol_contact).unwrap());
+    let listed = bob.list_recipient_groups().unwrap();
+    assert_eq!(
+        listed[0].contact_ids,
+        vec![alice_contact.contact_id.clone()]
+    );
+    assert_eq!(listed[0].device_ids.len(), 3);
     let again = bob
         .send_to_group_via_mailbox(
             source.to_string_lossy().into_owned(),
@@ -710,7 +717,11 @@ fn an_account_contact_and_a_group_reach_every_device() {
             group.group_id,
         )
         .unwrap();
-    assert_eq!(again.recipient_devices, 2);
+    assert_eq!(again.recipient_devices, 3);
+    let inbox = alice_tablet.mailbox_inbox().unwrap();
+    assert_eq!(inbox.len(), 1);
+    assert_eq!(inbox[0].share_id, again.share_id);
+    assert!(carol.mailbox_inbox().unwrap().is_empty());
 }
 
 #[test]

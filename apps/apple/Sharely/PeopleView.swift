@@ -125,7 +125,7 @@ struct PeopleView: View {
             } header: {
                 Text("Groups")
             } footer: {
-                Text("A group holds the devices its contacts have now. Make it again after a contact adds a device.")
+                Text("A group sends to every device of its contacts, including devices they add later.")
             }
 
             Section { StatusLine(state: state) }

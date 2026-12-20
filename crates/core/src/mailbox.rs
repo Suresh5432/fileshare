@@ -368,9 +368,11 @@ impl ShareEngine {
             .collect())
     }
 
-    /// The keys to seal a share to for a recipient group: every device in it that
-    /// this one still trusts (see `known_device`), except itself. Devices revoked
-    /// or removed as contacts since the group was made are left out.
+    /// The keys to seal a share to for a recipient group: the current devices of
+    /// each contact in it (so devices a contact added since are included, and
+    /// revoked ones left out), and each other device in it that this one still
+    /// trusts (see `known_device`), except itself. Contacts removed since the group
+    /// was made are no longer in it.
     pub fn group_recipients(
         &self,
         group_id: &proto::GroupId,
@@ -380,17 +382,40 @@ impl ShareEngine {
             .store
             .load_recipient_group(group_id)?
             .context("no such group")?;
-        let my_id = me.keys.public().device_id();
-        let mut keys = Vec::new();
-        for device_id in group.device_ids.iter().filter(|id| **id != my_id) {
-            if let Some(record) = self.known_device(device_id)? {
-                keys.push(envelope::public_keys(&record)?);
-            }
-        }
+        let keys = self.group_devices(&group, &me.keys.public().device_id())?;
         ensure!(
             !keys.is_empty(),
             "none of this group's devices can receive shares any more"
         );
+        Ok(keys)
+    }
+
+    /// The devices a group reaches now, except `except`, without duplicates.
+    pub fn group_devices(
+        &self,
+        group: &proto::RecipientGroup,
+        except: &DeviceId,
+    ) -> Result<Vec<DevicePublicKeys>> {
+        let mut keys: Vec<DevicePublicKeys> = Vec::new();
+        let mut add = |device: DevicePublicKeys| {
+            let device_id = device.device_id();
+            if device_id != *except && !keys.iter().any(|key| key.device_id() == device_id) {
+                keys.push(device);
+            }
+        };
+        for contact_id in &group.contact_ids {
+            let Ok(contact) = self.contact(contact_id) else {
+                continue;
+            };
+            for device in contact.devices.iter().filter(|device| !device.revoked) {
+                add(envelope::public_keys(&device.record)?);
+            }
+        }
+        for device_id in &group.device_ids {
+            if let Some(record) = self.known_device(device_id)? {
+                add(envelope::public_keys(&record)?);
+            }
+        }
         Ok(keys)
     }
 }
@@ -489,20 +514,33 @@ mod tests {
     }
 
     #[test]
-    fn a_group_seals_to_its_known_devices_only() {
+    fn a_group_seals_to_its_contacts_current_devices() {
         let alice = side("alice");
         let bob = side("bob");
         let carol = side("carol");
         befriend(&alice, &bob);
         befriend(&alice, &carol);
         let stranger = side("stranger");
+        // A stranger's device, or this one without an account, is nobody's.
+        for nobody in [
+            stranger.device.record().device_id,
+            alice.device.record().device_id,
+        ] {
+            assert!(
+                alice
+                    .engine
+                    .create_recipient_group("team", &[bob.device.record().device_id, nobody])
+                    .is_err()
+            );
+        }
         let ids = [
             bob.device.record().device_id,
             carol.device.record().device_id,
-            stranger.device.record().device_id,
-            alice.device.record().device_id,
         ];
         let group = alice.engine.create_recipient_group("team", &ids).unwrap();
+        // The devices' contacts are the members, not the devices.
+        assert_eq!(group.contact_ids.len(), 2);
+        assert!(group.device_ids.is_empty());
         let ids_of = |keys: Vec<DevicePublicKeys>| {
             let mut ids: Vec<_> = keys.iter().map(DevicePublicKeys::device_id).collect();
             ids.sort();
