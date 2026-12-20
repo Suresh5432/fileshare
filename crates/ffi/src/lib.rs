@@ -18,6 +18,9 @@ use zeroize::Zeroizing;
 
 uniffi::setup_scaffolding!();
 
+mod internet;
+pub use internet::{InternetMode, RECEIVE_SIGNAL_KIND};
+
 #[derive(Debug, Error, uniffi::Error)]
 pub enum SharelyError {
     #[error("{0}")]
@@ -450,6 +453,8 @@ pub struct SharelyClient {
     /// Signals accepted recently, by hash, with when they were sent, so a server
     /// replaying one inside the freshness window cannot deliver it twice.
     seen_signals: Mutex<HashMap<[u8; 32], u64>>,
+    /// Set by `set_internet_mode`.
+    internet_mode: Mutex<InternetMode>,
 }
 
 #[uniffi::export]
@@ -473,6 +478,7 @@ impl SharelyClient {
             server: Mutex::default(),
             uploader: Mutex::default(),
             seen_signals: Mutex::default(),
+            internet_mode: Mutex::new(InternetMode::Relayed),
         }))
     }
 
@@ -501,6 +507,7 @@ impl SharelyClient {
             server: Mutex::default(),
             uploader: Mutex::default(),
             seen_signals: Mutex::default(),
+            internet_mode: Mutex::new(InternetMode::Relayed),
         }))
     }
 
@@ -2896,16 +2903,35 @@ fn receive_file_from_server(
     trust: &TrustPolicy,
 ) -> anyhow::Result<(ShareSummary, proto::DeviceRecord)> {
     let connection = server.accept()?;
+    block_on(receive_share(
+        engine,
+        device,
+        output_directory,
+        &mut Blocking(connection),
+        trust,
+    ))
+}
+
+/// Receive one share from an accepted connection into `output_directory`.
+async fn receive_share<C: transport::AsyncConnection>(
+    engine: &ShareEngine,
+    device: &LocalDevice,
+    output_directory: PathBuf,
+    connection: &mut C,
+    trust: &TrustPolicy,
+) -> anyhow::Result<(ShareSummary, proto::DeviceRecord)> {
     std::fs::create_dir_all(&output_directory)?;
     // The share's own file name, the one `receive_from_mailbox` uses too. A
     // transfer cut short leaves its chunks there for the next attempt, over any
-    // route, to keep.
-    let received = block_on(engine.receive_file_as(
-        &mut Blocking(connection),
-        |header| Ok(output_directory.join(received_file_name(&header.id))),
-        device,
-        trust,
-    ))?;
+    // route (LAN, internet or mailbox), to keep.
+    let received = engine
+        .receive_file_as(
+            connection,
+            |header| Ok(output_directory.join(received_file_name(&header.id))),
+            device,
+            trust,
+        )
+        .await?;
     Ok((
         summary(engine, &received.header, &received.sender)?,
         received.sender,

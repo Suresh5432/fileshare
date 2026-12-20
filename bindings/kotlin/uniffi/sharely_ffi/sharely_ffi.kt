@@ -999,6 +999,12 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_withdraw_presence(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_over_internet(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_over_internet(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_set_internet_mode(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_constructor_sharelyclient_new(
     ): Int
     external fun uniffi_sharely_ffi_checksum_constructor_sharelyclient_with_keystore(
@@ -1259,6 +1265,12 @@ internal object UniffiLib {
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_verify_contact_by_qr(`ptr`: Long,`contactId`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_withdraw_presence(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_receive_file_over_internet(`ptr`: Long,`outputDirectory`: RustBuffer.ByValue,`timeoutSeconds`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_file_over_internet(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`deviceId`: RustBuffer.ByValue,`timeoutSeconds`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_set_internet_mode(`ptr`: Long,`mode`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sharely_ffi_fn_func_qr_code(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1703,6 +1715,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_withdraw_presence() and 0xFFFF) != 63263) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_over_internet() and 0xFFFF) != 50819) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_over_internet() and 0xFFFF) != 8361) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_set_internet_mode() and 0xFFFF) != 25630) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_constructor_sharelyclient_new() and 0xFFFF) != 43306) {
@@ -3518,6 +3539,28 @@ public interface SharelyClientInterface {
      * to the background.
      */
     fun `withdrawPresence`()
+    
+    /**
+     * Wait up to `timeout_seconds` (1 to 600) for one share over the internet
+     * from another device of this account or a contact's device, and save it in
+     * `output_directory`. Call it when `receive_signals` returns a signal of kind
+     * `sharely.receive`. This device's presence is published while it waits and
+     * withdrawn afterwards.
+     */
+    fun `receiveFileOverInternet`(`outputDirectory`: kotlin.String, `timeoutSeconds`: kotlin.UInt): ShareSummary
+    
+    /**
+     * Send a file over the internet to another device of this account or a
+     * contact's device. Signals it to receive, waits up to `timeout_seconds`
+     * (1 to 600) for it to publish its presence, then connects. Only that device
+     * is accepted at the other end.
+     */
+    fun `sendFileOverInternet`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `deviceId`: kotlin.ByteArray, `timeoutSeconds`: kotlin.UInt): ShareSummary
+    
+    /**
+     * Choose how internet transfers connect. `Relayed` until set.
+     */
+    fun `setInternetMode`(`mode`: InternetMode)
     
     companion object
 }
@@ -5625,6 +5668,70 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     
 
     
+    /**
+     * Wait up to `timeout_seconds` (1 to 600) for one share over the internet
+     * from another device of this account or a contact's device, and save it in
+     * `output_directory`. Call it when `receive_signals` returns a signal of kind
+     * `sharely.receive`. This device's presence is published while it waits and
+     * withdrawn afterwards.
+     */
+    @Throws(SharelyException::class)override fun `receiveFileOverInternet`(`outputDirectory`: kotlin.String, `timeoutSeconds`: kotlin.UInt): ShareSummary {
+            return FfiConverterTypeShareSummary.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_receive_file_over_internet(
+        it,
+        
+        FfiConverterString.lower(`outputDirectory`),
+        FfiConverterUInt.lower(`timeoutSeconds`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Send a file over the internet to another device of this account or a
+     * contact's device. Signals it to receive, waits up to `timeout_seconds`
+     * (1 to 600) for it to publish its presence, then connects. Only that device
+     * is accepted at the other end.
+     */
+    @Throws(SharelyException::class)override fun `sendFileOverInternet`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `deviceId`: kotlin.ByteArray, `timeoutSeconds`: kotlin.UInt): ShareSummary {
+            return FfiConverterTypeShareSummary.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_send_file_over_internet(
+        it,
+        
+        FfiConverterString.lower(`sourcePath`),
+        FfiConverterUInt.lower(`chunkSize`),
+        FfiConverterByteArray.lower(`deviceId`),
+        FfiConverterUInt.lower(`timeoutSeconds`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Choose how internet transfers connect. `Relayed` until set.
+     */
+    @Throws(SharelyException::class)override fun `setInternetMode`(`mode`: InternetMode)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_set_internet_mode(
+        it,
+        
+        FfiConverterTypeInternetMode.lower(`mode`),_status)
+}
+    }
+    
+    
+
+    
 
     
 
@@ -7417,6 +7524,91 @@ public object FfiConverterTypeDocumentKind: FfiConverterRustBuffer<DocumentKind>
 
     override fun write(value: DocumentKind, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * How this device's Iroh endpoint reaches the internet.
+ */
+sealed class InternetMode {
+    
+    /**
+     * n0's public relays and address discovery: works across networks and
+     * through most NATs. The relays see that two endpoints talk, not what.
+     */
+    object Relayed : InternetMode()
+    
+    
+    /**
+     * Direct connections only, from this local address (for example
+     * `0.0.0.0:0`); no relay or discovery service is contacted. Works when the
+     * devices can reach each other's addresses, as in tests or one network.
+     */
+    data class Direct(
+        val `bindAddress`: kotlin.String) : InternetMode()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInternetMode : FfiConverterRustBuffer<InternetMode>{
+    override fun read(buf: ByteBuffer): InternetMode {
+        return when(buf.getInt()) {
+            1 -> InternetMode.Relayed
+            2 -> InternetMode.Direct(
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: InternetMode): ULong = when(value) {
+        is InternetMode.Relayed -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is InternetMode.Direct -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`bindAddress`)
+            )
+        }
+    }
+
+    override fun write(value: InternetMode, buf: ByteBuffer) {
+        when(value) {
+            is InternetMode.Relayed -> {
+                buf.putInt(1)
+                Unit
+            }
+            is InternetMode.Direct -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`bindAddress`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 }
 

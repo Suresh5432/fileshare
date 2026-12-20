@@ -2,7 +2,7 @@ use anyhow::{Context, Result, bail};
 use sharely_server::{
     AppState,
     blobs::{self, BlobStore},
-    mailbox, migrate,
+    deletion, mailbox, migrate,
     payments::PaymentConfig,
     push::{HttpPushSender, PushConfig},
     ratelimit::RateLimits,
@@ -43,6 +43,10 @@ async fn main() -> Result<()> {
         )
         .init();
 
+    let arguments: Vec<String> = env::args().skip(1).collect();
+    if !arguments.is_empty() {
+        return admin(&arguments).await;
+    }
     let config = Config::from_env()?;
     let pool = PgPoolOptions::new()
         .max_connections(10)
@@ -164,4 +168,71 @@ async fn main() -> Result<()> {
     )
     .await
     .context("serve HTTP requests")
+}
+
+const ADMIN_USAGE: &str = "\
+usage: sharely-server                        run the server
+       sharely-server deletion-requests      list open account deletion requests
+       sharely-server delete-account <user_id> <reference>
+                                             delete a verified request's account
+       sharely-server close-deletion-request <reference> <outcome...>
+                                             close a request without deleting
+DATABASE_URL must be set for the commands.";
+
+/// Operator commands for account deletion requests from the web
+/// (`docs/operations/RUNBOOK.md`).
+async fn admin(arguments: &[String]) -> Result<()> {
+    let command = arguments[0].as_str();
+    if matches!(command, "-h" | "--help" | "help") {
+        println!("{ADMIN_USAGE}");
+        return Ok(());
+    }
+    let database_url = env::var("DATABASE_URL").context("DATABASE_URL must be configured")?;
+    let pool = PgPoolOptions::new()
+        .max_connections(2)
+        .acquire_timeout(Duration::from_secs(5))
+        .connect(&database_url)
+        .await
+        .context("connect to PostgreSQL")?;
+    migrate(&pool).await.context("run database migrations")?;
+    match (command, &arguments[1..]) {
+        ("deletion-requests", []) => {
+            let open = deletion::open_requests(&pool).await?;
+            if open.is_empty() {
+                println!("no open requests");
+            }
+            for request in open {
+                println!(
+                    "{}  received {} UTC  contact {}\n  account: {}\n  details: {}",
+                    request.reference,
+                    request.received,
+                    request.contact,
+                    request.account_hint.as_deref().unwrap_or("-"),
+                    request
+                        .details
+                        .as_deref()
+                        .unwrap_or("-")
+                        .replace('\n', "\n           "),
+                );
+            }
+        }
+        ("delete-account", [user_id, reference]) => {
+            match deletion::delete_for_request(&pool, user_id, reference).await? {
+                deletion::Deleted::Account => {
+                    println!("deleted account {user_id}; {reference} closed")
+                }
+                deletion::Deleted::NoAccount => {
+                    println!("no account {user_id}; {reference} closed")
+                }
+            }
+        }
+        ("close-deletion-request", [reference, outcome @ ..]) if !outcome.is_empty() => {
+            if !deletion::close_request(&pool, reference, &outcome.join(" ")).await? {
+                bail!("no open request {reference}");
+            }
+            println!("{reference} closed");
+        }
+        _ => bail!("{ADMIN_USAGE}"),
+    }
+    Ok(())
 }

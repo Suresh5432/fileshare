@@ -921,9 +921,10 @@ mod tests {
         assert_eq!(lan(&alice, &bob, &source, &prepared, None), (true, 7));
         assert_eq!(std::fs::read(&output).unwrap(), bytes);
         // Asking the mailbox afterwards fetches nothing.
-        assert_eq!(
-            download(&bob, &server, &output, usize::MAX).unwrap(),
-            vec![]
+        assert!(
+            download(&bob, &server, &output, usize::MAX)
+                .unwrap()
+                .is_empty()
         );
     }
 

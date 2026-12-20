@@ -34,7 +34,7 @@ Keychain, LAN discovery on real Wi-Fi, and background behaviour.
 
 | Area | Done | Open |
 |---|---|---|
-| 1. Shared work | 30 | 16 |
+| 1. Shared work | 32 | 14 |
 | 2. Android | 8 | 19 |
 | 3. iOS (optional) | 0 | 9 |
 | 4. Web (option A / B) | 0 | 3 / 5 |
@@ -100,11 +100,17 @@ both apps and the CLI, and tested against the real server and PostgreSQL.
 
 ### 1.2 Internet transfers
 
-Today two devices on different networks can share only through the server mailbox.
-Direct transfers work on the same LAN only.
+Devices on different networks can transfer directly over Iroh, through n0's public
+relays when they cannot reach each other, or through the server mailbox when the
+other device is offline.
 
-- [ ] Wire the Iroh transport into the FFI; it is opt-in for the CLI only and the apps
-      use plain TCP.
+- [x] Iroh in the FFI: `send_file_over_internet` signals the device
+      (`sharely.receive`), waits for its presence and connects to the endpoint with
+      its key; `receive_file_over_internet` publishes this device's presence, accepts
+      one share from an own device or contact and withdraws it. Only the addressed
+      device is accepted at the far end. `set_internet_mode` picks n0's relays
+      (default) or direct connections only. The Android and iOS screens do not call
+      these yet.
 - [x] Bind the Iroh endpoint key to the Sharely device identity: the endpoint's key
       is the device's Ed25519 signing key (`DeviceKeys::transport_secret`), so its
       endpoint id is the signing public key, and a transfer refuses a peer whose
@@ -114,8 +120,8 @@ Direct transfers work on the same LAN only.
       `publish_presence`, `withdraw_presence`, `device_presence`, `send_signal` and
       `receive_signals`, for own devices and contacts only. Signals are signed by the
       sender's device key and dropped if unknown, stale (over 15 minutes) or
-      replayed; they are not encrypted. Nothing uses them yet: the Iroh wiring
-      below will carry its connection tickets in them.
+      replayed; they are not encrypted. Internet transfers use them to ask a device
+      to receive, and presence to find it.
 
 ### 1.3 Device keys and peer trust
 
@@ -168,9 +174,11 @@ free-only removes this whole section from the critical path.
 - [x] Account deletion: `POST /v1/accounts/{user_id}/delete`, confirmed by the
       device's signature over a fresh challenge, removes everything the server holds
       for the account. "Delete account" is in the Android and iOS Account tabs.
-- [ ] Account deletion from the web, which Google Play also requires for users who no
-      longer have the app: a page at the published deletion URL that signs in with a
-      device, or a support process that verifies the request.
+- [x] Account deletion from the web, which Google Play also requires for users who no
+      longer have the app: `/account/delete` explains deletion in the app and takes a
+      request (contact address and account details) that support verifies and carries
+      out with `sharely-server delete-account` (runbook "Account deletion requests").
+      Closed requests are deleted after 30 days.
 - [x] Other devices of a deleted account, and a device another one removed, leave
       the account locally and say why: `account_status()` in the facade, shown in
       the Android and iOS Account tabs. A removal counts only if another device
@@ -205,7 +213,8 @@ free-only removes this whole section from the critical path.
 - [ ] Deployed server, managed Postgres and object storage.
 - [ ] Backups, monitoring and alerts wired to `docs/operations/`; publish the backup
       retention period, since backups keep deleted accounts until they expire.
-- [ ] Published privacy-policy, support and account-deletion URLs.
+- [ ] Published privacy-policy, support and account-deletion URLs (the deletion page is
+      served at `https://<server>/account/delete`).
 
 ### 1.7 External gates
 
