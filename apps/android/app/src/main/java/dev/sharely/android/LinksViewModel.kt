@@ -45,7 +45,7 @@ class LinksRepository(context: Context, private val sharely: Sharely) {
                 maxDownloads,
                 File(appContext.cacheDir, "link-work").absolutePath,
             )
-            link.url to sharely.client.listShareLinks()
+            checkNotNull(link.url) to sharely.client.listShareLinks()
         } finally {
             source.parentFile?.deleteRecursively()
         }
