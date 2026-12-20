@@ -35,8 +35,10 @@ falling back to a debug key.
 Before release:
 
 1. build `assembleRelease`;
-2. inspect the APK with `apksigner verify --verbose`;
-3. list the certificate with `apksigner verify --print-certs`;
-4. verify package name and version code;
-5. verify release artifacts are reproducible from the recorded commit;
-6. upload a closed-track build and test upgrades.
+2. build `bundleRelease` for Play Store upload;
+3. set `SHARELY_ANDROID_VERSION_CODE` and `SHARELY_ANDROID_VERSION_NAME` for the release candidate;
+4. inspect the APK with `apksigner verify --verbose`;
+5. list the certificate with `apksigner verify --print-certs`;
+6. verify package name and version code;
+7. verify release artifacts are reproducible from the recorded commit;
+8. upload the AAB to a closed/internal track and test upgrades.

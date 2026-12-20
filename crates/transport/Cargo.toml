@@ -8,12 +8,7 @@ iroh-transport = ["dep:iroh"]
 
 [dependencies]
 anyhow = { workspace = true }
-iroh = {
-    version = "1.7",
-    default-features = false,
-    features = ["tls-ring"],
-    optional = true,
-}
+iroh = { version = "1.7", default-features = false, features = ["tls-ring"], optional = true }
 proto = { path = "../proto" }
 snow = "0.10"
 

@@ -8,6 +8,7 @@ fi
 
 cargo ndk \
     -t arm64-v8a \
+    -t armeabi-v7a \
     -t x86_64 \
     --platform 26 \
     -o apps/android/app/src/main/jniLibs \

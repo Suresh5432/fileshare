@@ -19,11 +19,11 @@ jobs:
       - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android,x86_64-linux-android
+          targets: armv7-linux-androideabi,aarch64-linux-android,x86_64-linux-android
       - run: cargo install cargo-ndk --locked
       - run: scripts/build-android-native.sh
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "8.9"
-      - run: gradle assembleDebug
+      - run: ./gradlew assembleDebug
         working-directory: apps/android

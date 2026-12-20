@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "web-link-static",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-I", "/tmp/claude-1000/s/526687282923/scratchpad/serve_link.py", "/home/suresh/MountBlueProjects/fileshare/apps/web-link/dist", "8765"],
+      "port": 8765
+    }
+  ]
+}
