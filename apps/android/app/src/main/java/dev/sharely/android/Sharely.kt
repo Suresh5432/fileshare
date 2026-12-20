@@ -1,9 +1,11 @@
 package dev.sharely.android
 
 import android.content.ClipData
+import android.content.BroadcastReceiver
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -92,6 +94,26 @@ fun Throwable.userMessage(): String = when (this) {
 }
 
 fun ByteArray.toHex(): String = joinToString("") { byte -> "%02x".format(byte) }
+
+@Suppress("DEPRECATION")
+fun Context.registerTransferReceiver(receiver: BroadcastReceiver) {
+    val filter = IntentFilter(TransferService.ACTION_RESULT)
+    if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+    else registerReceiver(receiver, filter)
+}
+
+fun Intent.toShareSummary(): uniffi.sharely_ffi.ShareSummary? {
+    val shareId = getByteArrayExtra(TransferService.EXTRA_SHARE_ID) ?: return null
+    val chunks = getIntExtra(TransferService.EXTRA_CHUNKS, -1)
+    if (chunks < 0) return null
+    return uniffi.sharely_ffi.ShareSummary(
+        shareId = shareId,
+        chunkCount = chunks.toUInt(),
+        peerFingerprint = getStringExtra(TransferService.EXTRA_FINGERPRINT).orEmpty(),
+        peerDeviceId = getByteArrayExtra(TransferService.EXTRA_DEVICE_ID) ?: ByteArray(0),
+        peerContactName = getStringExtra(TransferService.EXTRA_CONTACT),
+    )
+}
 
 fun String.hexToBytes(): ByteArray? {
     val text = trim().lowercase()

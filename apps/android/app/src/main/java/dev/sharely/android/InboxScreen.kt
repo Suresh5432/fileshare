@@ -1,6 +1,9 @@
 package dev.sharely.android
 
 import android.net.Uri
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
@@ -8,6 +11,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +37,27 @@ fun InboxScreen(sharely: Sharely) {
     var groups by remember { mutableStateOf<List<RecipientGroupInfo>>(emptyList()) }
     var inbox by remember { mutableStateOf<List<MailboxEntry>>(emptyList()) }
     var received by remember { mutableStateOf<File?>(null) }
+    DisposableEffect(Unit) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action != TransferService.ACTION_RESULT) return
+                state.busy = false
+                val error = intent.getStringExtra(TransferService.EXTRA_ERROR)
+                if (error != null) {
+                    state.show(error, error = true)
+                    return
+                }
+                intent.getStringExtra(TransferService.EXTRA_FILE)?.let { received = File(it) }
+                val id = intent.getByteArrayExtra(TransferService.EXTRA_SHARE_ID)
+                if (id != null) {
+                    inbox = inbox.filterNot { it.shareId.contentEquals(id) }
+                    state.show("Received. Save it somewhere to open it.")
+                }
+            }
+        }
+        context.registerTransferReceiver(receiver)
+        onDispose { context.unregisterReceiver(receiver) }
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         picked = uri
         if (uri != null) state.show("Chosen: ${context.displayName(uri)}")
@@ -125,16 +150,9 @@ fun InboxScreen(sharely: Sharely) {
                     Text("Add the sender as a contact before you can receive this.", style = MaterialTheme.typography.bodySmall)
                 }
                 TextButton(enabled = !state.busy && entry.senderName != null, onClick = {
-                    scope.perform(state, "Downloading and decrypting…") {
-                        val directory = File(context.filesDir, "received")
-                        val summary = io {
-                            check(directory.isDirectory || directory.mkdirs()) { "Could not create the received-files folder." }
-                            sharely.client.receiveFromMailbox(entry.shareId, directory.absolutePath)
-                        }
-                        received = File(directory, "share-${summary.shareId.toHex()}")
-                        inbox = inbox.filterNot { it.shareId.contentEquals(entry.shareId) }
-                        "Received. Save it somewhere to open it."
-                    }
+                    state.busy = true
+                    state.show("Downloading and decrypting…")
+                    TransferService.start(context, TransferService.OP_MAILBOX, shareId = entry.shareId)
                 }) { Text("Receive") }
             }
         }
