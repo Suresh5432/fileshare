@@ -999,6 +999,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_set_internet_mode(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_usage(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_constructor_sharelyclient_new(
     ): Int
     external fun uniffi_sharely_ffi_checksum_constructor_sharelyclient_with_keystore(
@@ -1260,6 +1262,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_set_internet_mode(`ptr`: Long,`mode`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_fetch_usage(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_func_qr_code(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_sharely_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
@@ -1705,6 +1709,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_set_internet_mode() and 0xFFFF) != 25630) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_usage() and 0xFFFF) != 8519) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_constructor_sharelyclient_new() and 0xFFFF) != 43306) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1992,6 +1999,29 @@ public object FfiConverterLong: FfiConverter<Long, Long> {
 
     override fun write(value: Long, buf: ByteBuffer) {
         buf.putLong(value)
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterDouble: FfiConverter<Double, Double> {
+    override fun lift(value: Double): Double {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Double {
+        return buf.getDouble()
+    }
+
+    override fun lower(value: Double): Double {
+        return value
+    }
+
+    override fun allocationSize(value: Double) = 8UL
+
+    override fun write(value: Double, buf: ByteBuffer) {
+        buf.putDouble(value)
     }
 }
 
@@ -3534,6 +3564,12 @@ public interface SharelyClientInterface {
      * Choose how internet transfers connect. `Relayed` until set.
      */
     fun `setInternetMode`(`mode`: InternetMode)
+    
+    /**
+     * What this account uses of its plan's server allowances. LAN and internet
+     * transfers between devices are not counted and have no limit.
+     */
+    fun `fetchUsage`(): UsageInfo
     
     companion object
 }
@@ -5658,6 +5694,24 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     
 
     
+    /**
+     * What this account uses of its plan's server allowances. LAN and internet
+     * transfers between devices are not counted and have no limit.
+     */
+    @Throws(SharelyException::class)override fun `fetchUsage`(): UsageInfo {
+            return FfiConverterTypeUsageInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_fetch_usage(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
 
     
 
@@ -7367,6 +7421,184 @@ public object FfiConverterTypeSyncOpUpload: FfiConverterRustBuffer<SyncOpUpload>
 
 
 
+data class UsageInfo (
+    var `planId`: kotlin.String
+    , 
+    /**
+     * Mailbox shares not yet downloaded by everyone or expired.
+     */
+    var `mailboxUsedBytes`: kotlin.ULong
+    , 
+    var `mailboxQuotaBytes`: kotlin.ULong
+    , 
+    var `mailboxShares`: kotlin.ULong
+    , 
+    var `mailboxShareBytes`: kotlin.ULong
+    , 
+    var `recipientsPerShare`: kotlin.UInt
+    , 
+    var `shareExpiryDays`: kotlin.UInt
+    , 
+    var `activeShareLinks`: kotlin.ULong
+    , 
+    /**
+     * `None` means unlimited.
+     */
+    var `activeShareLinksLimit`: kotlin.UInt?
+    , 
+    var `linkShareBytes`: kotlin.ULong
+    , 
+    var `keptFilesUsedBytes`: kotlin.ULong
+    , 
+    var `keptFilesQuotaBytes`: kotlin.ULong
+    , 
+    /**
+     * One line per allowance, in the order to show them.
+     */
+    var `lines`: List<UsageLine>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeUsageInfo: FfiConverterRustBuffer<UsageInfo> {
+    override fun read(buf: ByteBuffer): UsageInfo {
+        return UsageInfo(
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterSequenceTypeUsageLine.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: UsageInfo) = (
+            FfiConverterString.allocationSize(value.`planId`) +
+            FfiConverterULong.allocationSize(value.`mailboxUsedBytes`) +
+            FfiConverterULong.allocationSize(value.`mailboxQuotaBytes`) +
+            FfiConverterULong.allocationSize(value.`mailboxShares`) +
+            FfiConverterULong.allocationSize(value.`mailboxShareBytes`) +
+            FfiConverterUInt.allocationSize(value.`recipientsPerShare`) +
+            FfiConverterUInt.allocationSize(value.`shareExpiryDays`) +
+            FfiConverterULong.allocationSize(value.`activeShareLinks`) +
+            FfiConverterOptionalUInt.allocationSize(value.`activeShareLinksLimit`) +
+            FfiConverterULong.allocationSize(value.`linkShareBytes`) +
+            FfiConverterULong.allocationSize(value.`keptFilesUsedBytes`) +
+            FfiConverterULong.allocationSize(value.`keptFilesQuotaBytes`) +
+            FfiConverterSequenceTypeUsageLine.allocationSize(value.`lines`)
+    )
+
+    override fun write(value: UsageInfo, buf: ByteBuffer) {
+            FfiConverterString.write(value.`planId`, buf)
+            FfiConverterULong.write(value.`mailboxUsedBytes`, buf)
+            FfiConverterULong.write(value.`mailboxQuotaBytes`, buf)
+            FfiConverterULong.write(value.`mailboxShares`, buf)
+            FfiConverterULong.write(value.`mailboxShareBytes`, buf)
+            FfiConverterUInt.write(value.`recipientsPerShare`, buf)
+            FfiConverterUInt.write(value.`shareExpiryDays`, buf)
+            FfiConverterULong.write(value.`activeShareLinks`, buf)
+            FfiConverterOptionalUInt.write(value.`activeShareLinksLimit`, buf)
+            FfiConverterULong.write(value.`linkShareBytes`, buf)
+            FfiConverterULong.write(value.`keptFilesUsedBytes`, buf)
+            FfiConverterULong.write(value.`keptFilesQuotaBytes`, buf)
+            FfiConverterSequenceTypeUsageLine.write(value.`lines`, buf)
+    }
+}
+
+
+
+data class UsageLine (
+    /**
+     * "Mailbox", "Share links" or "Synced folders".
+     */
+    var `title`: kotlin.String
+    , 
+    /**
+     * For example "1.2 GB of 5 GB used".
+     */
+    var `detail`: kotlin.String
+    , 
+    /**
+     * The plan's rules for this allowance, for example "Shares expire after 7 days".
+     */
+    var `rules`: kotlin.String
+    , 
+    /**
+     * What is used, from 0.0 to 1.0, for a progress bar.
+     */
+    var `fraction`: kotlin.Double
+    , 
+    /**
+     * Nothing more fits: show it as a warning, with `explanation`.
+     */
+    var `limitReached`: kotlin.Boolean
+    , 
+    /**
+     * Why it is full and what frees it; empty while there is room.
+     */
+    var `explanation`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeUsageLine: FfiConverterRustBuffer<UsageLine> {
+    override fun read(buf: ByteBuffer): UsageLine {
+        return UsageLine(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: UsageLine) = (
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`detail`) +
+            FfiConverterString.allocationSize(value.`rules`) +
+            FfiConverterDouble.allocationSize(value.`fraction`) +
+            FfiConverterBoolean.allocationSize(value.`limitReached`) +
+            FfiConverterString.allocationSize(value.`explanation`)
+    )
+
+    override fun write(value: UsageLine, buf: ByteBuffer) {
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`detail`, buf)
+            FfiConverterString.write(value.`rules`, buf)
+            FfiConverterDouble.write(value.`fraction`, buf)
+            FfiConverterBoolean.write(value.`limitReached`, buf)
+            FfiConverterString.write(value.`explanation`, buf)
+    }
+}
+
+
+
 /**
  * Where this device stands with its account on the server.
  */
@@ -7577,6 +7809,19 @@ sealed class SharelyException: kotlin.Exception() {
             get() = "v1=${ v1 }"
     }
     
+    /**
+     * The plan's server allowance does not fit this request (mailbox space, share
+     * size, recipients, share links). The message says why and what frees room;
+     * `fetch_usage` shows how much is used.
+     */
+    class LimitReached(
+        
+        val v1: kotlin.String
+        ) : SharelyException() {
+        override val message
+            get() = "v1=${ v1 }"
+    }
+    
 
     
 
@@ -7605,6 +7850,9 @@ public object FfiConverterTypeSharelyError : FfiConverterRustBuffer<SharelyExcep
             3 -> SharelyException.Network(
                 FfiConverterString.read(buf),
                 )
+            4 -> SharelyException.LimitReached(
+                FfiConverterString.read(buf),
+                )
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
         }
     }
@@ -7626,6 +7874,11 @@ public object FfiConverterTypeSharelyError : FfiConverterRustBuffer<SharelyExcep
                 4UL
                 + FfiConverterString.allocationSize(value.v1)
             )
+            is SharelyException.LimitReached -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.v1)
+            )
         }
     }
 
@@ -7643,6 +7896,11 @@ public object FfiConverterTypeSharelyError : FfiConverterRustBuffer<SharelyExcep
             }
             is SharelyException.Network -> {
                 buf.putInt(3)
+                FfiConverterString.write(value.v1, buf)
+                Unit
+            }
+            is SharelyException.LimitReached -> {
+                buf.putInt(4)
                 FfiConverterString.write(value.v1, buf)
                 Unit
             }
@@ -8497,6 +8755,34 @@ public object FfiConverterSequenceTypeSyncOpUpload: FfiConverterRustBuffer<List<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeSyncOpUpload.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeUsageLine: FfiConverterRustBuffer<List<UsageLine>> {
+    override fun read(buf: ByteBuffer): List<UsageLine> {
+        val len = buf.getInt()
+        return List<UsageLine>(len) {
+            FfiConverterTypeUsageLine.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<UsageLine>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeUsageLine.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<UsageLine>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeUsageLine.write(it, buf)
         }
     }
 }

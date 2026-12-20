@@ -18,6 +18,7 @@ pub mod mailbox;
 pub mod payments;
 pub mod push;
 pub mod ratelimit;
+pub mod usage;
 pub mod workers;
 
 use accounts::AuthDevice;
@@ -192,6 +193,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/v1/auth/challenge", post(accounts::create_challenge))
         .route("/v1/auth/token", post(accounts::issue_token))
+        .route("/v1/usage", get(usage::usage))
         .route("/billing/plans", get(list_plans))
         .route("/billing/entitlement", get(get_entitlement))
         .route("/billing/purchases", post(submit_purchase))
