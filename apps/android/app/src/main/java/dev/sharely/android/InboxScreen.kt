@@ -66,7 +66,7 @@ fun InboxScreen(sharely: Sharely) {
         picked = uri
         if (uri != null) state.show("Chosen: ${context.displayName(uri)}")
     }
-    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(mimeTypeForFileName(received?.name))) { uri ->
         val file = received ?: return@rememberLauncherForActivityResult
         if (uri != null) {
             scope.perform(state, "Saving…") {

@@ -84,7 +84,7 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
             state.show("Shared from another app: ${context.displayName(incomingFile)}. Find a nearby device to send it.")
         }
     }
-    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(mimeTypeForFileName(received?.name))) { uri ->
         val file = received ?: return@rememberLauncherForActivityResult
         if (uri != null) {
             scope.perform(state, "Saving…") {

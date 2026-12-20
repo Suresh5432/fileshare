@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uniffi.sharely_ffi.SharelyClient
@@ -122,6 +123,12 @@ fun receivedFileName(name: String, shareId: ByteArray): String {
         .replace(Regex("[/\\\\:*?\"<>|\\p{Cntrl}]"), "_")
         .trim().trimStart('.')
     return leaf.ifEmpty { "share-${shareId.toHex()}" }
+}
+
+fun mimeTypeForFileName(name: String?): String {
+    val extension = name?.substringAfterLast('.', "")?.lowercase().orEmpty()
+    return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+        ?: "application/octet-stream"
 }
 
 fun String.hexToBytes(): ByteArray? {
