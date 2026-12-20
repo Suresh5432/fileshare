@@ -1255,6 +1255,12 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      */
     func createAccount() throws  -> AccountInfo
     
+    /**
+     * Make a group of saved contacts. A send to it reaches the devices each
+     * contact has at the time.
+     */
+    func createContactGroup(name: String, contactIds: [Data]) throws  -> RecipientGroupInfo
+    
     func createFileShare(sourcePath: String, chunkSize: UInt32, shareId: Data) throws  -> ShareSummary
     
     /**
@@ -1267,6 +1273,12 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      */
     func createNote(title: String) throws  -> Data
     
+    /**
+     * Make a group from devices. Each device of a saved contact makes that contact
+     * a member, so the group follows the devices the contact adds or removes
+     * later; this account's own devices are kept by id. Every device must be a
+     * contact's or this account's.
+     */
     func createRecipientGroup(name: String, deviceIds: [Data]) throws  -> RecipientGroupInfo
     
     /**
@@ -1980,6 +1992,21 @@ open func createAccount()throws  -> AccountInfo  {
 })
 }
     
+    /**
+     * Make a group of saved contacts. A send to it reaches the devices each
+     * contact has at the time.
+     */
+open func createContactGroup(name: String, contactIds: [Data])throws  -> RecipientGroupInfo  {
+    return try  FfiConverterTypeRecipientGroupInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_create_contact_group(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(name),
+        FfiConverterSequenceData.lower(contactIds),uniffiCallStatus
+    )
+})
+}
+    
 open func createFileShare(sourcePath: String, chunkSize: UInt32, shareId: Data)throws  -> ShareSummary  {
     return try  FfiConverterTypeShareSummary_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
@@ -2018,6 +2045,12 @@ open func createNote(title: String)throws  -> Data  {
 })
 }
     
+    /**
+     * Make a group from devices. Each device of a saved contact makes that contact
+     * a member, so the group follows the devices the contact adds or removes
+     * later; this account's own devices are kept by id. Every device must be a
+     * contact's or this account's.
+     */
 open func createRecipientGroup(name: String, deviceIds: [Data])throws  -> RecipientGroupInfo  {
     return try  FfiConverterTypeRecipientGroupInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
@@ -4548,13 +4581,29 @@ public func FfiConverterTypeQrCode_lift(_ buf: RustBuffer) throws -> QrCode {
 public struct RecipientGroupInfo: Equatable, Hashable {
     public var groupId: Data
     public var name: String
+    /**
+     * Contacts in the group. A send reaches the devices each has at the time.
+     */
+    public var contactIds: [Data]
+    /**
+     * The devices a send to the group reaches now: its contacts' current devices
+     * and its other trusted devices, not this one.
+     */
     public var deviceIds: [Data]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(groupId: Data, name: String, deviceIds: [Data]) {
+    public init(groupId: Data, name: String, 
+        /**
+         * Contacts in the group. A send reaches the devices each has at the time.
+         */contactIds: [Data], 
+        /**
+         * The devices a send to the group reaches now: its contacts' current devices
+         * and its other trusted devices, not this one.
+         */deviceIds: [Data]) {
         self.groupId = groupId
         self.name = name
+        self.contactIds = contactIds
         self.deviceIds = deviceIds
     }
 
@@ -4576,6 +4625,7 @@ public struct FfiConverterTypeRecipientGroupInfo: FfiConverterRustBuffer {
             try RecipientGroupInfo(
                 groupId: FfiConverterData.read(from: &buf), 
                 name: FfiConverterString.read(from: &buf), 
+                contactIds: FfiConverterSequenceData.read(from: &buf), 
                 deviceIds: FfiConverterSequenceData.read(from: &buf)
         )
     }
@@ -4583,6 +4633,7 @@ public struct FfiConverterTypeRecipientGroupInfo: FfiConverterRustBuffer {
     public static func write(_ value: RecipientGroupInfo, into buf: inout [UInt8]) {
         FfiConverterData.write(value.groupId, into: &buf)
         FfiConverterString.write(value.name, into: &buf)
+        FfiConverterSequenceData.write(value.contactIds, into: &buf)
         FfiConverterSequenceData.write(value.deviceIds, into: &buf)
     }
 }
@@ -5944,6 +5995,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_create_account() != 7357) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_create_contact_group() != 1570) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_create_file_share() != 5277) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5953,7 +6007,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_create_note() != 14010) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sharely_ffi_checksum_method_sharelyclient_create_recipient_group() != 11997) {
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_create_recipient_group() != 35460) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_create_share_link() != 19686) {

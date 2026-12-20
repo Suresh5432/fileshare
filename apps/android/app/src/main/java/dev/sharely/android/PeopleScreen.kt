@@ -237,7 +237,7 @@ fun PeopleScreen(sharely: Sharely) {
                 }
             }
             Text(
-                "A group holds the devices its contacts have now. Make it again after a contact adds a device.",
+                "A group sends to every device of its contacts, including devices they add later.",
                 style = MaterialTheme.typography.bodySmall,
             )
         }
