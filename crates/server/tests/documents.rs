@@ -212,7 +212,6 @@ async fn three_devices_converge_through_the_server() {
             phone.engine.sync_cursor().unwrap(),
         );
         tokio::spawn(async move {
-            let started = Instant::now();
             let (_, changes) = call(
                 &app,
                 Method::GET,
@@ -221,7 +220,7 @@ async fn three_devices_converge_through_the_server() {
                 None,
             )
             .await;
-            (changes, started.elapsed())
+            (changes, Instant::now())
         })
     };
     tokio::time::sleep(Duration::from_millis(200)).await;
@@ -257,10 +256,18 @@ async fn three_devices_converge_through_the_server() {
             doc.put_file("2026/trip/notes.txt", &entry)
         })
         .unwrap();
+    // Timed from the push, not from the edits above, which are slow in a debug
+    // build on a busy CI machine. Well under the 10 s wait, so a server that only
+    // answers when the wait runs out still fails.
+    let pushed = Instant::now();
     push(&app, &laptop).await;
-    let (changes, elapsed) = waiting.await.unwrap();
+    let (changes, woke) = waiting.await.unwrap();
     assert!(!changes["docs"].as_array().unwrap().is_empty());
-    assert!(elapsed < Duration::from_secs(2), "took {elapsed:?}");
+    let after_push = woke.saturating_duration_since(pushed);
+    assert!(
+        after_push < Duration::from_secs(5),
+        "woke {after_push:?} after the push"
+    );
     push(&app, &tablet).await;
     push(&app, &phone).await;
     for device in devices {
