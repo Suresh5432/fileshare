@@ -56,6 +56,14 @@ pub fn device_fingerprint(device: &DeviceRecord) -> String {
     })
 }
 
+const ACCOUNT_REGISTERED: &str = "account.registered";
+const ACCOUNT_LEFT: &str = "account.left";
+
+fn registration(user_id: &[u8], server_url: &str) -> String {
+    let user: String = user_id.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!("{user} {server_url}")
+}
+
 impl ShareEngine {
     /// Extend this account's chain with the device in a join request. Returns the
     /// new chain without saving it: upload it to the server, then pass it to
@@ -187,6 +195,71 @@ impl ShareEngine {
         Ok(set)
     }
 
+    /// Whether `chain`, fetched from the server, shows that this device was removed
+    /// from its account: it must validly extend the cached chain (so only another
+    /// device of the account can have signed the removal, not the server) and leave
+    /// this device out. False if this device has no account or is still in it.
+    pub fn removed_from_own_account(&self, me: &DeviceKeys, chain: &[ChainEntry]) -> Result<bool> {
+        let Some(user_id) = self
+            .store
+            .load_identity()?
+            .and_then(|identity| identity.user_id)
+        else {
+            return Ok(false);
+        };
+        let cached = self.store.load_device_chain(&user_id)?;
+        let set = verify_extension(&cached, chain)
+            .map_err(|error| anyhow::anyhow!("chain does not extend the known chain: {error}"))?;
+        ensure!(set.user_id == user_id, "chain belongs to another account");
+        Ok(!set.is_active(&me.public().device_id()))
+    }
+
+    /// Record that `server_url` holds this device's account (it registered,
+    /// joined or fetched it there), so a later "account not found" from that
+    /// server means the account was deleted, not that it was never uploaded or
+    /// that the app now points at another server.
+    pub fn mark_own_account_registered(&self, server_url: &str) -> Result<()> {
+        if let Some(set) = self.own_devices()? {
+            self.store
+                .set_setting(ACCOUNT_REGISTERED, &registration(&set.user_id, server_url))?;
+        }
+        Ok(())
+    }
+
+    /// Whether `server_url` is known to have held this device's current account.
+    pub fn own_account_registered(&self, server_url: &str) -> Result<bool> {
+        let Some(set) = self.own_devices()? else {
+            return Ok(false);
+        };
+        Ok(self.store.setting(ACCOUNT_REGISTERED)?.as_deref()
+            == Some(registration(&set.user_id, server_url).as_str()))
+    }
+
+    /// Leave the account locally because the server says this device is no longer
+    /// in it: `reason` is "deleted" or "removed", kept for `left_own_account`.
+    /// Contacts, shares and documents stay on this device.
+    pub fn leave_own_account(&self, reason: &str) -> Result<()> {
+        self.forget_own_account()?;
+        self.store.set_setting(ACCOUNT_LEFT, reason)
+    }
+
+    /// Why this device left its last account ("deleted" or "removed"), while it
+    /// has no account. `None` once it has one again, or if it never left one.
+    pub fn left_own_account(&self) -> Result<Option<String>> {
+        if self.own_devices()?.is_some() {
+            return Ok(None);
+        }
+        Ok(self
+            .store
+            .setting(ACCOUNT_LEFT)?
+            .filter(|reason| !reason.is_empty()))
+    }
+
+    /// Stop reporting why this device left its last account.
+    pub fn dismiss_left_own_account(&self) -> Result<()> {
+        self.store.set_setting(ACCOUNT_LEFT, "")
+    }
+
     /// Leave the account locally once the server has deleted it. Contacts, shares
     /// and documents stay on this device.
     pub fn forget_own_account(&self) -> Result<()> {
@@ -229,5 +302,123 @@ impl ShareEngine {
         }
         let set = verify_chain(&chain).map_err(|error| anyhow::anyhow!("stored chain: {error}"))?;
         Ok(Some(set))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crypto::chain::{append, device_record, genesis, possession_proof};
+    use zeroize::Zeroizing;
+
+    struct Device {
+        engine: ShareEngine,
+        keys: DeviceKeys,
+        dir: std::path::PathBuf,
+    }
+
+    impl Drop for Device {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    fn device(name: &str) -> Device {
+        let dir =
+            std::env::temp_dir().join(format!("sharely-account-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let engine = ShareEngine::open(dir.join("db.sqlite")).unwrap();
+        let keys = engine
+            .load_or_create_identity(
+                name,
+                |seed| Ok(seed.to_vec()),
+                |sealed| Ok(Zeroizing::new(sealed.to_vec())),
+            )
+            .unwrap()
+            .keys;
+        Device { engine, keys, dir }
+    }
+
+    #[test]
+    fn a_device_leaves_only_on_a_signed_removal_or_a_known_server() {
+        let phone = device("leave-phone");
+        let tablet = device("leave-tablet");
+        let mut chain = vec![genesis(&phone.keys, "phone", 1).unwrap()];
+        let user_id = verify_chain(&chain).unwrap().user_id;
+        let record = device_record(&tablet.keys, "tablet");
+        let possession = possession_proof(&tablet.keys, &user_id, &record).unwrap();
+        let op = ChainOp::Add {
+            device: record,
+            possession,
+        };
+        chain.push(append(&chain, &phone.keys, op, 2).unwrap());
+        tablet.engine.set_own_chain(&tablet.keys, &chain).unwrap();
+
+        // Registration is tied to one server: another URL proves nothing.
+        assert!(
+            !tablet
+                .engine
+                .own_account_registered("https://a.test")
+                .unwrap()
+        );
+        tablet
+            .engine
+            .mark_own_account_registered("https://a.test")
+            .unwrap();
+        assert!(
+            tablet
+                .engine
+                .own_account_registered("https://a.test")
+                .unwrap()
+        );
+        assert!(
+            !tablet
+                .engine
+                .own_account_registered("https://b.test")
+                .unwrap()
+        );
+
+        // The current chain still lists the tablet.
+        assert!(
+            !tablet
+                .engine
+                .removed_from_own_account(&tablet.keys, &chain)
+                .unwrap()
+        );
+        // A chain that drops the tablet without a signed revocation is refused.
+        assert!(
+            tablet
+                .engine
+                .removed_from_own_account(&tablet.keys, &chain[..1])
+                .is_err()
+        );
+        // A revocation signed by the phone counts.
+        let mut revoked = chain.clone();
+        let op = ChainOp::Revoke {
+            device_id: tablet.keys.public().device_id(),
+        };
+        revoked.push(append(&revoked, &phone.keys, op, 3).unwrap());
+        assert!(
+            tablet
+                .engine
+                .removed_from_own_account(&tablet.keys, &revoked)
+                .unwrap()
+        );
+
+        tablet.engine.leave_own_account("removed").unwrap();
+        assert!(tablet.engine.own_devices().unwrap().is_none());
+        assert_eq!(
+            tablet.engine.left_own_account().unwrap().as_deref(),
+            Some("removed")
+        );
+        assert!(
+            !tablet
+                .engine
+                .own_account_registered("https://a.test")
+                .unwrap()
+        );
+        tablet.engine.dismiss_left_own_account().unwrap();
+        assert_eq!(tablet.engine.left_own_account().unwrap(), None);
     }
 }

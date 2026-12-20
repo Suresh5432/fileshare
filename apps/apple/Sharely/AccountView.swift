@@ -14,6 +14,7 @@ struct AccountView: View {
     @State private var pending: JoinRequestInfo?
     @State private var removing: AccountDeviceInfo?
     @State private var deleting = false
+    @State private var left: AccountStatus = .noAccount
     @State private var scanningAccountId = false
     @State private var scanningRequest = false
 
@@ -37,6 +38,22 @@ struct AccountView: View {
             if let account {
                 accountSections(account)
             } else {
+                if left == .deleted || left == .removed {
+                    Section("This device left its account") {
+                        Text((left == .deleted
+                            ? "The account was deleted, from this device or another one."
+                            : "Another device of the account removed this one.")
+                            + " Contacts, received files and documents stay on this device. Create a new account or join one to send again.")
+                        Button("Dismiss") {
+                            state.perform("Dismissing…") {
+                                try await sharely.call { try $0.dismissAccountNotice() }
+                                left = .noAccount
+                                return nil
+                            }
+                        }
+                        .disabled(state.busy)
+                    }
+                }
                 startSections
             }
 
@@ -47,8 +64,16 @@ struct AccountView: View {
                 let (device, own) = try await sharely.call { ($0.deviceInfo().fingerprint, try $0.ownAccount()) }
                 fingerprint = device
                 account = own
+                left = try await sharely.call { try $0.leftAccountStatus() }
             } catch {
                 state.show(describe(error), error: true)
+            }
+            // Ask the server whether this device is still in its account; offline or
+            // with no server set, keep what is known.
+            if account != nil,
+               let status = try? await sharely.call({ try $0.accountStatus() }),
+               status == .deleted || status == .removed {
+                await reloadAccount()
             }
         }
         .qrScanner(isPresented: $scanningAccountId) { scanned in
@@ -91,6 +116,14 @@ struct AccountView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This removes the account and all its devices, shares, links, clipboard, synced documents and plan from the server. It cannot be undone, and your other devices will be signed out. A subscription bought in the App Store must be cancelled there.")
+        }
+    }
+
+    /// After a refresh fails, the device may have left the account.
+    private func reloadAccount() async {
+        if let loaded = try? await sharely.call({ (try $0.ownAccount(), try $0.leftAccountStatus()) }) {
+            account = loaded.0
+            left = loaded.1
         }
     }
 
@@ -159,7 +192,12 @@ struct AccountView: View {
             Button("Copy account ID") { UIPasteboard.general.string = account.userId.hex }
             Button("Refresh devices") {
                 state.perform("Refreshing…") {
-                    self.account = try await sharely.call { try $0.refreshAccount() }
+                    do {
+                        self.account = try await sharely.call { try $0.refreshAccount() }
+                    } catch {
+                        await reloadAccount()
+                        throw error
+                    }
                     return "Device list is up to date."
                 }
             }
