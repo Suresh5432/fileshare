@@ -1393,7 +1393,7 @@ mod tests {
         let header = ShareHeader {
             id: [4u8; 16],
             kind: proto::ShareKind::File,
-            manifest: String::new(),
+            manifest: Vec::new(),
             cipher: proto::CipherId::ChaCha20Poly1305,
             chunk_size: 1024,
             chunk_count: 3,

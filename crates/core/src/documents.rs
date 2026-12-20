@@ -302,7 +302,7 @@ impl ShareEngine {
         let mut header = ShareHeader {
             id,
             kind: ShareKind::SyncOp { doc: *doc_id },
-            manifest: String::new(),
+            manifest: Vec::new(),
             cipher: CipherId::ChaCha20Poly1305,
             chunk_size: u32::try_from(changes.len())?,
             chunk_count: 1,

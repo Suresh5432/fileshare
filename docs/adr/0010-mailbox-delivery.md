@@ -66,8 +66,20 @@ challenges, tokens and old push rows.
 - Chunk upload routes accept bodies up to `MAX_CHUNK_BYTES`; axum's 2 MB default
   had refused any chunk larger than that.
 
-## Known gap
+## File names (formerly a known gap)
 
-The signed header includes the file name (`manifest`) in clear, so the server learns
-the names of mailbox files. Fixing it means sealing the manifest to the recipients,
-which changes the share header and is a protocol change for crypto review.
+The signed header used to carry the file name (`manifest`) in clear, so the server
+learned the names of mailbox files. The manifest is now sealed to the recipients
+(`crypto::manifest`): a `FileManifest` (name and a MIME type guessed from it) is
+encrypted with ChaCha20-Poly1305 under `blake3::derive_key("Sharely 2026-12 share
+manifest v1", content_key)`, a key used for nothing else and once per share, so the
+nonce is fixed; the share id is the associated data, and a version byte leads. Only
+devices the content key is wrapped to can read it, and the header signature still
+covers it. Receivers write every route's chunks to `share-<id>` as before, so a
+transfer can still finish on another route, and once complete move the file to the
+sender's name, made safe and never over an existing file (`place_received_file`).
+A manifest that does not open leaves the file as `share-<id>`.
+
+This changes the share header (`manifest` is now bytes) and needs crypto review
+before release: the derivation context, the fixed nonce under a per-share key, and
+what a sender can do with a hostile name (handled by `link::safe_file_name`).

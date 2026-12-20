@@ -141,7 +141,10 @@ pub struct RecipientKey {
 pub struct ShareHeader {
     pub id: ShareId,
     pub kind: ShareKind,
-    pub manifest: String,
+    /// A `FileManifest` sealed to the recipients with `crypto::manifest`, so only
+    /// they can read the file's name and type; empty for shares that are not
+    /// files (clipboard items, documents).
+    pub manifest: Vec<u8>,
     pub cipher: CipherId,
     pub chunk_size: u32,
     pub chunk_count: u32,
@@ -151,6 +154,16 @@ pub struct ShareHeader {
     pub created_at: u64,
     pub expires_at: u64,
     pub signature: Vec<u8>,
+}
+
+/// What a file share's recipients learn about the file, sealed in the header.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileManifest {
+    /// The sender's file name, without any directory. Receivers make it safe
+    /// before using it.
+    pub name: String,
+    /// A MIME type guessed from the name, such as `image/jpeg`; a hint only.
+    pub media_type: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
