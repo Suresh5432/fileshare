@@ -22,7 +22,7 @@ struct LinksView: View {
                 if let picked { Text(picked.lastPathComponent).font(.footnote) }
                 TextField("Days to keep (plan maximum)", text: $expiresDays).keyboardType(.numberPad)
                 TextField("Max downloads (unlimited)", text: $maxDownloads).keyboardType(.numberPad)
-                Button("Create link") { create() }.disabled(state.busy || picked == nil)
+                ActionButton("Create link", state: state) { create() }.disabled(state.busy || picked == nil)
                 if let created {
                     Text("Share this link now: it cannot be shown again.").bold()
                     Text(created).font(.caption.monospaced()).textSelection(.enabled)
@@ -45,6 +45,13 @@ struct LinksView: View {
                         Spacer()
                         Button("Delete", role: .destructive) { deleting = link }.disabled(state.busy)
                     }
+                    // Swipe left to delete; the list closes the gap when it goes.
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        Button(role: .destructive) { deleting = link } label: {
+                            Label("Delete", systemImage: "trash")
+                        }
+                        .disabled(state.busy)
+                    }
                 }
             }
             Section("Open a link") {
@@ -52,7 +59,7 @@ struct LinksView: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .keyboardType(.URL)
-                Button("Download") { open() }.disabled(state.busy || openUrl.isEmpty)
+                ActionButton("Download", state: state) { open() }.disabled(state.busy || openUrl.isEmpty)
                 if let opened {
                     ShareLink(item: opened) { Label("Save or share \(opened.lastPathComponent)", systemImage: "square.and.arrow.up") }
                 }
@@ -72,7 +79,9 @@ struct LinksView: View {
                 guard let link = deleting else { return }
                 state.perform("Deleting…") {
                     try await sharely.call { try $0.deleteShareLink(linkId: link.linkId) }
-                    links.removeAll { $0.linkId == link.linkId }
+                    withAnimation(.easeInOut(duration: 0.3)) {
+                        links.removeAll { $0.linkId == link.linkId }
+                    }
                     return "Link deleted."
                 }
             }

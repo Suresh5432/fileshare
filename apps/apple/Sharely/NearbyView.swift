@@ -48,7 +48,7 @@ struct NearbyView: View {
                     Button(selectedPeer == peer.address ? "Selected: \(title)" : title) { select(peer) }
                         .disabled(state.busy)
                 }
-                Button("Send") { send() }.disabled(state.busy || picked == nil || selectedPeer == nil)
+                ActionButton("Send", state: state) { send() }.disabled(state.busy || picked == nil || selectedPeer == nil)
             }
             Section("Receive") {
                 Toggle("Only from my devices and contacts", isOn: $knownOnly)

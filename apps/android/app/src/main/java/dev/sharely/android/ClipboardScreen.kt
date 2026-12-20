@@ -82,7 +82,7 @@ fun ClipboardScreen(sharely: Sharely) {
             "Items are end-to-end encrypted, go only to your own devices and are deleted from the server after 10 minutes.",
             style = MaterialTheme.typography.bodySmall,
         )
-        WideButton("Send what I copied", enabled = enabled == true && !state.busy) {
+        WideButton("Send what I copied", enabled = enabled == true && !state.busy, state = state) {
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             val text = clipboard.primaryClip
                 ?.takeIf { it.itemCount > 0 }
