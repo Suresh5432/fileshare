@@ -90,6 +90,27 @@ pub struct ClipboardClip {
     pub seq: u64,
 }
 
+/// How to reach a device, as it published it with `publish_presence`.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PresenceInfo {
+    pub device_id: Vec<u8>,
+    pub relay_url: Option<String>,
+    pub endpoints: Vec<String>,
+}
+
+/// A signal from one of this account's devices or a contact's device.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SignalInfo {
+    pub sender_device_id: Vec<u8>,
+    pub sender_name: String,
+    /// The contact the sender belongs to; `None` for this account's own devices.
+    pub contact_id: Option<Vec<u8>>,
+    pub kind: String,
+    pub body: Vec<u8>,
+    /// When the sender signed it, in Unix seconds.
+    pub sent_at: u64,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum DocumentKind {
     Note,
@@ -395,6 +416,9 @@ pub struct SharelyClient {
     server: Mutex<Option<Arc<sharely_net::ServerClient>>>,
     /// Set by `set_background_uploader`.
     uploader: Mutex<Option<Arc<dyn BackgroundUploader>>>,
+    /// Signals accepted recently, by hash, with when they were sent, so a server
+    /// replaying one inside the freshness window cannot deliver it twice.
+    seen_signals: Mutex<HashMap<[u8; 32], u64>>,
 }
 
 #[uniffi::export]
@@ -417,6 +441,7 @@ impl SharelyClient {
             recent_peers: Mutex::default(),
             server: Mutex::default(),
             uploader: Mutex::default(),
+            seen_signals: Mutex::default(),
         }))
     }
 
@@ -444,6 +469,7 @@ impl SharelyClient {
             recent_peers: Mutex::default(),
             server: Mutex::default(),
             uploader: Mutex::default(),
+            seen_signals: Mutex::default(),
         }))
     }
 
@@ -656,6 +682,160 @@ impl SharelyClient {
         server
             .unregister_push(&self.device.keys)
             .map_err(network_error)
+    }
+
+    /// Tell this account's devices and contacts how to reach this device directly
+    /// for `ttl_seconds` (30 to 3600): a relay URL and up to 16 direct addresses.
+    /// Publish again before it expires to stay reachable. The server and any
+    /// signed-in device can read it, so it is only a hint: a connection must still
+    /// prove this device's key.
+    pub fn publish_presence(
+        &self,
+        relay_url: Option<String>,
+        endpoints: Vec<String>,
+        ttl_seconds: u32,
+    ) -> Result<(), SharelyError> {
+        if !(MIN_PRESENCE_TTL_SECS..=MAX_PRESENCE_TTL_SECS).contains(&ttl_seconds) {
+            return Err(SharelyError::Operation(format!(
+                "presence lasts {MIN_PRESENCE_TTL_SECS} to {MAX_PRESENCE_TTL_SECS} seconds"
+            )));
+        }
+        if let Some(url) = &relay_url
+            && !(url.starts_with("https://") || url.starts_with("http://"))
+        {
+            return Err(SharelyError::Operation(
+                "relay URL must start with https:// or http://".into(),
+            ));
+        }
+        if endpoints.len() > MAX_PRESENCE_ENDPOINTS {
+            return Err(SharelyError::Operation(format!(
+                "at most {MAX_PRESENCE_ENDPOINTS} endpoints"
+            )));
+        }
+        let server = self.server()?;
+        self.own_user_id()?;
+        server
+            .put_presence(
+                &self.device.keys,
+                relay_url.as_deref(),
+                &endpoints,
+                ttl_seconds,
+            )
+            .map_err(network_error)
+    }
+
+    /// Stop advertising how to reach this device, for example when the app goes
+    /// to the background.
+    pub fn withdraw_presence(&self) -> Result<(), SharelyError> {
+        let server = self.server()?;
+        self.own_user_id()?;
+        server
+            .delete_presence(&self.device.keys)
+            .map_err(network_error)
+    }
+
+    /// How to reach one of this account's devices or a contact's device, if it
+    /// has published its presence. `None` if it has not, or it expired. Refuses
+    /// devices this one does not know.
+    pub fn device_presence(
+        &self,
+        device_id: Vec<u8>,
+    ) -> Result<Option<PresenceInfo>, SharelyError> {
+        let device_id = device_id_arg(device_id)?;
+        let server = self.server()?;
+        self.known_signal_peer(&device_id)?;
+        let presence = server
+            .get_presence(&self.device.keys, &device_id)
+            .map_err(network_error)?;
+        Ok(presence.map(|presence| PresenceInfo {
+            device_id: device_id.to_vec(),
+            relay_url: presence.relay_url,
+            endpoints: presence.endpoints,
+        }))
+    }
+
+    /// Send a signal to one of this account's devices or a contact's device,
+    /// through the server, for example to set up a direct connection. `kind` is 1
+    /// to 64 characters of a-z, 0-9, '.', '-' and '_'; `body` is at most 16 KiB.
+    /// It is signed by this device but not encrypted, so the server can read it.
+    /// The recipient gets it from `receive_signals` within 15 minutes, or never.
+    pub fn send_signal(
+        &self,
+        device_id: Vec<u8>,
+        kind: String,
+        body: Vec<u8>,
+    ) -> Result<(), SharelyError> {
+        let device_id = device_id_arg(device_id)?;
+        let server = self.server()?;
+        self.known_signal_peer(&device_id)?;
+        let signed = sharely_core::signal::sign_signal(
+            &self.device.keys,
+            &device_id,
+            &kind,
+            &body,
+            unix_now(),
+        )
+        .map_err(operation_error)?;
+        server
+            .send_signal(&self.device.keys, &device_id, &kind, &signed)
+            .map_err(network_error)
+    }
+
+    /// Fetch the signals waiting for this device, oldest first, and remove them
+    /// from the server. Only signals signed by one of this account's devices or a
+    /// contact's device, addressed to this device and at most 15 minutes old are
+    /// returned; the rest are dropped. Call it again while it returns signals,
+    /// since one call takes at most 100.
+    pub fn receive_signals(&self) -> Result<Vec<SignalInfo>, SharelyError> {
+        let server = self.server()?;
+        self.own_user_id()?;
+        let queued = server
+            .list_signals(&self.device.keys)
+            .map_err(network_error)?;
+        let now = unix_now();
+        let mut received = Vec::new();
+        for signal in queued {
+            let opened = {
+                let engine = self.engine.lock().map_err(operation_error)?;
+                engine
+                    .open_signal(
+                        &self.device.keys,
+                        &signal.sender,
+                        &signal.kind,
+                        &signal.signed,
+                        now,
+                    )
+                    .ok()
+                    .map(|(record, opened)| {
+                        let contact_id = engine
+                            .contact_for_device(&record.device_id)
+                            .ok()
+                            .flatten()
+                            .map(|contact| contact.id.to_vec());
+                        (record, opened, contact_id)
+                    })
+            };
+            // Removed before it is returned; if removing fails, the call fails and
+            // the signal is offered again next time instead of being lost.
+            server
+                .acknowledge_signal(&self.device.keys, signal.signal_id)
+                .map_err(network_error)?;
+            let Some((record, opened, contact_id)) = opened else {
+                continue;
+            };
+            if !self.first_sighting(&signal.signed, opened.sent_at, now)? {
+                continue;
+            }
+            received.push(SignalInfo {
+                sender_device_id: record.device_id.to_vec(),
+                sender_name: record.name,
+                contact_id,
+                kind: opened.kind,
+                body: opened.body,
+                sent_at: opened.sent_at,
+            });
+        }
+        Ok(received)
     }
 
     /// Fetch the account's plan and limits from the server and cache them. Read
@@ -2602,6 +2782,31 @@ impl SharelyClient {
             .ok_or_else(|| SharelyError::Operation("no server set; call connect_server".into()))
     }
 
+    /// Refuse a presence lookup or signal for a device this one does not trust.
+    fn known_signal_peer(&self, device_id: &[u8; 16]) -> Result<(), SharelyError> {
+        self.own_user_id()?;
+        self.engine
+            .lock()
+            .map_err(operation_error)?
+            .known_device(device_id)
+            .map_err(operation_error)?
+            .map(|_| ())
+            .ok_or_else(|| {
+                SharelyError::Operation(
+                    "not one of this account's devices or a contact's device".into(),
+                )
+            })
+    }
+
+    /// Record an accepted signal; false if it was already accepted.
+    fn first_sighting(&self, signed: &[u8], sent_at: u64, now: u64) -> Result<bool, SharelyError> {
+        let mut seen = self.seen_signals.lock().map_err(operation_error)?;
+        seen.retain(|_, at| *at + sharely_core::signal::MAX_SIGNAL_AGE_SECS >= now);
+        Ok(seen
+            .insert(*blake3::hash(signed).as_bytes(), sent_at)
+            .is_none())
+    }
+
     fn own_user_id(&self) -> Result<[u8; 32], SharelyError> {
         let engine = self.engine.lock().map_err(operation_error)?;
         engine
@@ -2896,6 +3101,15 @@ fn operation_error(error: impl std::fmt::Display) -> SharelyError {
 
 /// The longest push token the server stores.
 const MAX_PUSH_TOKEN_BYTES: usize = 4096;
+const MIN_PRESENCE_TTL_SECS: u32 = 30;
+const MAX_PRESENCE_TTL_SECS: u32 = 3600;
+const MAX_PRESENCE_ENDPOINTS: usize = 16;
+
+fn device_id_arg(device_id: Vec<u8>) -> Result<[u8; 16], SharelyError> {
+    device_id
+        .try_into()
+        .map_err(|_| SharelyError::Operation("device id must be exactly 16 bytes".into()))
+}
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()

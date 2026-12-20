@@ -1241,3 +1241,95 @@ fn push_tokens_are_registered_replaced_and_dropped_with_the_device() {
     phone.delete_account().unwrap();
     assert_eq!(pushed(&phone), None);
 }
+
+#[test]
+fn presence_and_signals_reach_only_known_devices() {
+    let Some((_runtime, url)) = start_server() else {
+        return;
+    };
+    let phone = registered("presence-phone", &url);
+    let laptop = SharelyClient::new(database("presence-laptop")).unwrap();
+    laptop.connect_server(url.clone()).unwrap();
+    pair(&phone, &laptop);
+    let bob = registered("presence-bob", &url);
+    let stranger = registered("presence-stranger", &url);
+    let phone_id = phone.device_info().device_id;
+    let laptop_id = laptop.device_info().device_id;
+    let bob_id = bob.device_info().device_id;
+    let bob_contact = add_as_contact(&phone, &bob, "Bob");
+    add_as_contact(&bob, &phone, "Alice");
+    // The stranger saves the phone, but the phone does not know the stranger.
+    add_as_contact(&stranger, &phone, "Alice");
+
+    // Presence: published, read by known devices only, then withdrawn.
+    assert!(
+        phone.publish_presence(None, vec![], 10).is_err(),
+        "too short"
+    );
+    assert!(
+        phone
+            .publish_presence(Some("ftp://relay".into()), vec![], 300)
+            .is_err()
+    );
+    assert_eq!(laptop.device_presence(phone_id.clone()).unwrap(), None);
+    phone
+        .publish_presence(
+            Some("https://relay.example".into()),
+            vec!["192.0.2.1:4433".into()],
+            300,
+        )
+        .unwrap();
+    let seen = laptop.device_presence(phone_id.clone()).unwrap().unwrap();
+    assert_eq!(seen.relay_url.as_deref(), Some("https://relay.example"));
+    assert_eq!(seen.endpoints, vec!["192.0.2.1:4433".to_string()]);
+    assert!(bob.device_presence(phone_id.clone()).unwrap().is_some());
+    assert!(
+        laptop
+            .device_presence(stranger.device_info().device_id)
+            .is_err(),
+        "unknown device"
+    );
+    phone.withdraw_presence().unwrap();
+    assert_eq!(laptop.device_presence(phone_id.clone()).unwrap(), None);
+
+    // Signals from an own device and a contact arrive once, with their sender.
+    assert!(phone.receive_signals().unwrap().is_empty());
+    laptop
+        .send_signal(
+            phone_id.clone(),
+            "iroh.ticket".into(),
+            b"from laptop".to_vec(),
+        )
+        .unwrap();
+    bob.send_signal(phone_id.clone(), "iroh.ticket".into(), b"from bob".to_vec())
+        .unwrap();
+    stranger
+        .send_signal(phone_id.clone(), "iroh.ticket".into(), b"spam".to_vec())
+        .unwrap();
+    let signals = phone.receive_signals().unwrap();
+    assert_eq!(signals.len(), 2, "the stranger's signal is dropped");
+    assert_eq!(signals[0].sender_device_id, laptop_id);
+    assert_eq!(signals[0].contact_id, None);
+    assert_eq!(signals[0].body, b"from laptop");
+    assert_eq!(signals[1].sender_device_id, bob_id);
+    assert_eq!(signals[1].contact_id, Some(bob_contact));
+    assert_eq!(signals[1].kind, "iroh.ticket");
+    assert!(phone.receive_signals().unwrap().is_empty());
+
+    // Sending is refused to unknown devices and with a bad kind or body.
+    assert!(
+        phone
+            .send_signal(stranger.device_info().device_id, "x".into(), vec![])
+            .is_err()
+    );
+    assert!(
+        phone
+            .send_signal(laptop_id.clone(), "Not OK".into(), vec![])
+            .is_err()
+    );
+    assert!(
+        phone
+            .send_signal(laptop_id, "big".into(), vec![0; 16 * 1024 + 1])
+            .is_err()
+    );
+}

@@ -849,6 +849,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_device_info(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_device_presence(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_discover_peers(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_document_last_seq(
@@ -893,6 +895,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_prepare_link(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_publish_presence(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_put_folder_files(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_receive_clipboard(
@@ -904,6 +908,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_from_known_devices(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_receive_from_mailbox(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_receive_signals(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_recipient_statuses(
     ): Int
@@ -938,6 +944,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_contact(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_own_device(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_signal(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_contact_in_background(
     ): Int
@@ -974,6 +982,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_verify_contact(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_verify_contact_by_qr(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_withdraw_presence(
     ): Int
     external fun uniffi_sharely_ffi_checksum_constructor_sharelyclient_new(
     ): Int
@@ -1086,6 +1096,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_device_info(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_device_presence(`ptr`: Long,`deviceId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_discover_peers(`ptr`: Long,`timeoutMs`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_document_last_seq(`ptr`: Long,`docId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1130,6 +1142,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_prepare_link(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`linkId`: RustBuffer.ByValue,`outputDirectory`: RustBuffer.ByValue,`baseUrl`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_publish_presence(`ptr`: Long,`relayUrl`: RustBuffer.ByValue,`endpoints`: RustBuffer.ByValue,`ttlSeconds`: Int,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_put_folder_files(`ptr`: Long,`docId`: RustBuffer.ByValue,`files`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_receive_clipboard(`ptr`: Long,`waitSeconds`: Long,uniffi_out_err: Pointer, 
@@ -1141,6 +1155,8 @@ internal object UniffiLib {
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_receive_file_from_known_devices(`ptr`: Long,`outputDirectory`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_receive_from_mailbox(`ptr`: Long,`shareId`: RustBuffer.ByValue,`outputDirectory`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_receive_signals(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_recipient_statuses(`ptr`: Long,`shareId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1176,6 +1192,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_file_to_own_device(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`shareId`: RustBuffer.ByValue,`peerAddress`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_signal(`ptr`: Long,`deviceId`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_to_contact_in_background(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`contactId`: RustBuffer.ByValue,`stagingDirectory`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_to_contact_via_mailbox(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`contactId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1212,6 +1230,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_verify_contact_by_qr(`ptr`: Long,`contactId`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_withdraw_presence(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sharely_ffi_fn_func_qr_code(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_sharely_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
@@ -1432,6 +1452,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_device_info() and 0xFFFF) != 63685) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_device_presence() and 0xFFFF) != 7657) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_discover_peers() and 0xFFFF) != 63950) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1498,6 +1521,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_prepare_link() and 0xFFFF) != 49942) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_publish_presence() and 0xFFFF) != 12763) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_put_folder_files() and 0xFFFF) != 24512) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1514,6 +1540,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_receive_from_mailbox() and 0xFFFF) != 16575) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_receive_signals() and 0xFFFF) != 8122) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_recipient_statuses() and 0xFFFF) != 25702) {
@@ -1565,6 +1594,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_own_device() and 0xFFFF) != 45768) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_signal() and 0xFFFF) != 42449) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_contact_in_background() and 0xFFFF) != 5708) {
@@ -1619,6 +1651,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_verify_contact_by_qr() and 0xFFFF) != 36752) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_withdraw_presence() and 0xFFFF) != 63263) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_constructor_sharelyclient_new() and 0xFFFF) != 43306) {
@@ -3001,6 +3036,13 @@ public interface SharelyClientInterface {
     fun `deviceInfo`(): DeviceInfo
     
     /**
+     * How to reach one of this account's devices or a contact's device, if it
+     * has published its presence. `None` if it has not, or it expired. Refuses
+     * devices this one does not know.
+     */
+    fun `devicePresence`(`deviceId`: kotlin.ByteArray): PresenceInfo?
+    
+    /**
      * Find receivers on the local network. Each search sends a fresh challenge;
      * receivers sign it, and those that are this account's devices or contacts'
      * devices come back named. Others show only their address.
@@ -3097,6 +3139,15 @@ public interface SharelyClientInterface {
     fun `prepareLink`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `linkId`: kotlin.ByteArray, `outputDirectory`: kotlin.String, `baseUrl`: kotlin.String): LinkPackage
     
     /**
+     * Tell this account's devices and contacts how to reach this device directly
+     * for `ttl_seconds` (30 to 3600): a relay URL and up to 16 direct addresses.
+     * Publish again before it expires to stay reachable. The server and any
+     * signed-in device can read it, so it is only a hint: a connection must still
+     * prove this device's key.
+     */
+    fun `publishPresence`(`relayUrl`: kotlin.String?, `endpoints`: List<kotlin.String>, `ttlSeconds`: kotlin.UInt)
+    
+    /**
      * Add or replace files in a synced folder, as one edit.
      */
     fun `putFolderFiles`(`docId`: kotlin.ByteArray, `files`: List<FolderFile>)
@@ -3128,6 +3179,15 @@ public interface SharelyClientInterface {
      * fetches only the chunks still missing.
      */
     fun `receiveFromMailbox`(`shareId`: kotlin.ByteArray, `outputDirectory`: kotlin.String): ShareSummary
+    
+    /**
+     * Fetch the signals waiting for this device, oldest first, and remove them
+     * from the server. Only signals signed by one of this account's devices or a
+     * contact's device, addressed to this device and at most 15 minutes old are
+     * returned; the rest are dropped. Call it again while it returns signals,
+     * since one call takes at most 100.
+     */
+    fun `receiveSignals`(): List<SignalInfo>
     
     /**
      * Delivery state of a sent share for each device it was sent to.
@@ -3219,6 +3279,15 @@ public interface SharelyClientInterface {
      * this account.
      */
     fun `sendFileToOwnDevice`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray, `peerAddress`: kotlin.String): ShareSummary
+    
+    /**
+     * Send a signal to one of this account's devices or a contact's device,
+     * through the server, for example to set up a direct connection. `kind` is 1
+     * to 64 characters of a-z, 0-9, '.', '-' and '_'; `body` is at most 16 KiB.
+     * It is signed by this device but not encrypted, so the server can read it.
+     * The recipient gets it from `receive_signals` within 15 minutes, or never.
+     */
+    fun `sendSignal`(`deviceId`: kotlin.ByteArray, `kind`: kotlin.String, `body`: kotlin.ByteArray)
     
     /**
      * Like `send_to_contact_via_mailbox`, but the upload continues while the app
@@ -3327,6 +3396,12 @@ public interface SharelyClientInterface {
      * devices; anything else is refused, so a wrong scan verifies nothing.
      */
     fun `verifyContactByQr`(`contactId`: kotlin.ByteArray, `code`: kotlin.String): ContactInfo
+    
+    /**
+     * Stop advertising how to reach this device, for example when the app goes
+     * to the background.
+     */
+    fun `withdrawPresence`()
     
     companion object
 }
@@ -3999,6 +4074,26 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
 
     
     /**
+     * How to reach one of this account's devices or a contact's device, if it
+     * has published its presence. `None` if it has not, or it expired. Refuses
+     * devices this one does not know.
+     */
+    @Throws(SharelyException::class)override fun `devicePresence`(`deviceId`: kotlin.ByteArray): PresenceInfo? {
+            return FfiConverterOptionalTypePresenceInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_device_presence(
+        it,
+        
+        FfiConverterByteArray.lower(`deviceId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Find receivers on the local network. Each search sends a fresh challenge;
      * receivers sign it, and those that are this account's devices or contacts'
      * devices come back named. Others show only their address.
@@ -4382,6 +4477,29 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
 
     
     /**
+     * Tell this account's devices and contacts how to reach this device directly
+     * for `ttl_seconds` (30 to 3600): a relay URL and up to 16 direct addresses.
+     * Publish again before it expires to stay reachable. The server and any
+     * signed-in device can read it, so it is only a hint: a connection must still
+     * prove this device's key.
+     */
+    @Throws(SharelyException::class)override fun `publishPresence`(`relayUrl`: kotlin.String?, `endpoints`: List<kotlin.String>, `ttlSeconds`: kotlin.UInt)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_publish_presence(
+        it,
+        
+        FfiConverterOptionalString.lower(`relayUrl`),
+        FfiConverterSequenceString.lower(`endpoints`),
+        FfiConverterUInt.lower(`ttlSeconds`),_status)
+}
+    }
+    
+    
+
+    
+    /**
      * Add or replace files in a synced folder, as one edit.
      */
     @Throws(SharelyException::class)override fun `putFolderFiles`(`docId`: kotlin.ByteArray, `files`: List<FolderFile>)
@@ -4489,6 +4607,27 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         
         FfiConverterByteArray.lower(`shareId`),
         FfiConverterString.lower(`outputDirectory`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Fetch the signals waiting for this device, oldest first, and remove them
+     * from the server. Only signals signed by one of this account's devices or a
+     * contact's device, addressed to this device and at most 15 minutes old are
+     * returned; the rest are dropped. Call it again while it returns signals,
+     * since one call takes at most 100.
+     */
+    @Throws(SharelyException::class)override fun `receiveSignals`(): List<SignalInfo> {
+            return FfiConverterSequenceTypeSignalInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_receive_signals(
+        it,
+        _status)
 }
     }
     )
@@ -4822,6 +4961,29 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     }
     )
     }
+    
+
+    
+    /**
+     * Send a signal to one of this account's devices or a contact's device,
+     * through the server, for example to set up a direct connection. `kind` is 1
+     * to 64 characters of a-z, 0-9, '.', '-' and '_'; `body` is at most 16 KiB.
+     * It is signed by this device but not encrypted, so the server can read it.
+     * The recipient gets it from `receive_signals` within 15 minutes, or never.
+     */
+    @Throws(SharelyException::class)override fun `sendSignal`(`deviceId`: kotlin.ByteArray, `kind`: kotlin.String, `body`: kotlin.ByteArray)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_send_signal(
+        it,
+        
+        FfiConverterByteArray.lower(`deviceId`),
+        FfiConverterString.lower(`kind`),
+        FfiConverterByteArray.lower(`body`),_status)
+}
+    }
+    
     
 
     
@@ -5171,6 +5333,23 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     }
     )
     }
+    
+
+    
+    /**
+     * Stop advertising how to reach this device, for example when the app goes
+     * to the background.
+     */
+    @Throws(SharelyException::class)override fun `withdrawPresence`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_withdraw_presence(
+        it,
+        _status)
+}
+    }
+    
     
 
     
@@ -6320,6 +6499,52 @@ public object FfiConverterTypePeerInfo: FfiConverterRustBuffer<PeerInfo> {
 
 
 /**
+ * How to reach a device, as it published it with `publish_presence`.
+ */
+data class PresenceInfo (
+    var `deviceId`: kotlin.ByteArray
+    , 
+    var `relayUrl`: kotlin.String?
+    , 
+    var `endpoints`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePresenceInfo: FfiConverterRustBuffer<PresenceInfo> {
+    override fun read(buf: ByteBuffer): PresenceInfo {
+        return PresenceInfo(
+            FfiConverterByteArray.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PresenceInfo) = (
+            FfiConverterByteArray.allocationSize(value.`deviceId`) +
+            FfiConverterOptionalString.allocationSize(value.`relayUrl`) +
+            FfiConverterSequenceString.allocationSize(value.`endpoints`)
+    )
+
+    override fun write(value: PresenceInfo, buf: ByteBuffer) {
+            FfiConverterByteArray.write(value.`deviceId`, buf)
+            FfiConverterOptionalString.write(value.`relayUrl`, buf)
+            FfiConverterSequenceString.write(value.`endpoints`, buf)
+    }
+}
+
+
+
+/**
  * A QR code to draw: `size` by `size` modules, row by row, `true` for dark.
  * Leave a light margin of four modules around it.
  */
@@ -6602,6 +6827,73 @@ public object FfiConverterTypeShareSummary: FfiConverterRustBuffer<ShareSummary>
             FfiConverterString.write(value.`peerFingerprint`, buf)
             FfiConverterByteArray.write(value.`peerDeviceId`, buf)
             FfiConverterOptionalString.write(value.`peerContactName`, buf)
+    }
+}
+
+
+
+/**
+ * A signal from one of this account's devices or a contact's device.
+ */
+data class SignalInfo (
+    var `senderDeviceId`: kotlin.ByteArray
+    , 
+    var `senderName`: kotlin.String
+    , 
+    /**
+     * The contact the sender belongs to; `None` for this account's own devices.
+     */
+    var `contactId`: kotlin.ByteArray?
+    , 
+    var `kind`: kotlin.String
+    , 
+    var `body`: kotlin.ByteArray
+    , 
+    /**
+     * When the sender signed it, in Unix seconds.
+     */
+    var `sentAt`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSignalInfo: FfiConverterRustBuffer<SignalInfo> {
+    override fun read(buf: ByteBuffer): SignalInfo {
+        return SignalInfo(
+            FfiConverterByteArray.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalByteArray.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SignalInfo) = (
+            FfiConverterByteArray.allocationSize(value.`senderDeviceId`) +
+            FfiConverterString.allocationSize(value.`senderName`) +
+            FfiConverterOptionalByteArray.allocationSize(value.`contactId`) +
+            FfiConverterString.allocationSize(value.`kind`) +
+            FfiConverterByteArray.allocationSize(value.`body`) +
+            FfiConverterULong.allocationSize(value.`sentAt`)
+    )
+
+    override fun write(value: SignalInfo, buf: ByteBuffer) {
+            FfiConverterByteArray.write(value.`senderDeviceId`, buf)
+            FfiConverterString.write(value.`senderName`, buf)
+            FfiConverterOptionalByteArray.write(value.`contactId`, buf)
+            FfiConverterString.write(value.`kind`, buf)
+            FfiConverterByteArray.write(value.`body`, buf)
+            FfiConverterULong.write(value.`sentAt`, buf)
     }
 }
 
@@ -7169,6 +7461,38 @@ public object FfiConverterOptionalTypeEntitlementInfo: FfiConverterRustBuffer<En
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypePresenceInfo: FfiConverterRustBuffer<PresenceInfo?> {
+    override fun read(buf: ByteBuffer): PresenceInfo? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypePresenceInfo.read(buf)
+    }
+
+    override fun allocationSize(value: PresenceInfo?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypePresenceInfo.allocationSize(value)
+        }
+    }
+
+    override fun write(value: PresenceInfo?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypePresenceInfo.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceBoolean: FfiConverterRustBuffer<List<kotlin.Boolean>> {
     override fun read(buf: ByteBuffer): List<kotlin.Boolean> {
         val len = buf.getInt()
@@ -7579,6 +7903,34 @@ public object FfiConverterSequenceTypeShareLinkInfo: FfiConverterRustBuffer<List
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeShareLinkInfo.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeSignalInfo: FfiConverterRustBuffer<List<SignalInfo>> {
+    override fun read(buf: ByteBuffer): List<SignalInfo> {
+        val len = buf.getInt()
+        return List<SignalInfo>(len) {
+            FfiConverterTypeSignalInfo.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SignalInfo>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSignalInfo.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SignalInfo>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSignalInfo.write(it, buf)
         }
     }
 }

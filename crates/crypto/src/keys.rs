@@ -65,6 +65,8 @@ pub enum SignContext {
     AccountDeletion,
     /// A receiver answering a nearby-discovery probe (`transport`).
     LanPresence,
+    /// A device-to-device signal relayed through the server's signal queue.
+    Signal,
 }
 
 impl SignContext {
@@ -78,6 +80,7 @@ impl SignContext {
             Self::Pairing => b"pairing",
             Self::AccountDeletion => b"account-deletion",
             Self::LanPresence => b"lan-presence",
+            Self::Signal => b"signal",
         }
     }
 }
