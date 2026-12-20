@@ -34,7 +34,7 @@ Keychain, LAN discovery on real Wi-Fi, and background behaviour.
 
 | Area | Done | Open |
 |---|---|---|
-| 1. Shared work | 23 | 23 |
+| 1. Shared work | 24 | 22 |
 | 2. Android | 8 | 19 |
 | 3. iOS (optional) | 0 | 9 |
 | 4. Web (option A / B) | 0 | 3 / 5 |
