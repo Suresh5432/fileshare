@@ -55,6 +55,33 @@ impl ShareEngine {
         me: &LocalDevice,
         recipients: &[DevicePublicKeys],
         create: impl FnOnce(&ShareHeader, u64) -> Result<()>,
+        upload: impl FnMut(u32, &[u8]) -> Result<()>,
+        complete: impl FnOnce() -> Result<()>,
+    ) -> Result<MailboxShare> {
+        ensure!(
+            chunk_size > 0 && chunk_size <= MAX_CHUNK_SIZE,
+            "chunk size must be between 1 byte and 16 MiB"
+        );
+        ensure!(
+            !recipients.is_empty(),
+            "a share needs at least one recipient"
+        );
+        let prepared = self.create_file_header(source, chunk_size, share_id, me)?;
+        self.send_prepared_via_mailbox(source, &prepared, me, recipients, create, upload, complete)
+    }
+
+    /// Upload a share this device already prepared, keeping its id and content
+    /// key, for example one a LAN transfer did not finish. A recipient that holds
+    /// some chunks from the other route fetches only the rest
+    /// (`receive_via_mailbox`). See `existing_file_share`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn send_prepared_via_mailbox(
+        &self,
+        source: &Path,
+        prepared: &crate::PreparedShare,
+        me: &LocalDevice,
+        recipients: &[DevicePublicKeys],
+        create: impl FnOnce(&ShareHeader, u64) -> Result<()>,
         mut upload: impl FnMut(u32, &[u8]) -> Result<()>,
         complete: impl FnOnce() -> Result<()>,
     ) -> Result<MailboxShare> {
@@ -64,8 +91,7 @@ impl ShareEngine {
         );
         let share = self.encrypt_for_mailbox(
             source,
-            chunk_size,
-            share_id,
+            prepared,
             me,
             recipients,
             create,
@@ -92,6 +118,10 @@ impl ShareEngine {
         stage_root: &Path,
     ) -> Result<BackgroundSend> {
         ensure!(
+            chunk_size > 0 && chunk_size <= MAX_CHUNK_SIZE,
+            "chunk size must be between 1 byte and 16 MiB"
+        );
+        ensure!(
             !recipients.is_empty(),
             "a share needs at least one recipient"
         );
@@ -108,18 +138,22 @@ impl ShareEngine {
             .to_str()
             .context("the staging folder path is not valid UTF-8")?
             .to_owned();
-        let staged = self.encrypt_for_mailbox(
-            source,
-            chunk_size,
-            share_id,
-            me,
-            recipients,
-            |_, _| Ok(()),
-            |index, ciphertext| {
-                let path = background_chunk_path(&stage_text, index);
-                std::fs::write(&path, ciphertext).with_context(|| format!("stage chunk {index}"))
-            },
-        );
+        let staged = self
+            .create_file_header(source, chunk_size, share_id, me)
+            .and_then(|prepared| {
+                self.encrypt_for_mailbox(
+                    source,
+                    &prepared,
+                    me,
+                    recipients,
+                    |_, _| Ok(()),
+                    |index, ciphertext| {
+                        let path = background_chunk_path(&stage_text, index);
+                        std::fs::write(&path, ciphertext)
+                            .with_context(|| format!("stage chunk {index}"))
+                    },
+                )
+            });
         let share = match staged.and_then(|share| {
             self.store.save_background_send(
                 &share.header,
@@ -201,22 +235,20 @@ impl ShareEngine {
 
     /// Seal the header to `recipients`, call `before` with it and the total
     /// ciphertext size, then encrypt each chunk and pass it to `each` in order.
-    #[allow(clippy::too_many_arguments)]
     fn encrypt_for_mailbox(
         &self,
         source: &Path,
-        chunk_size: u32,
-        share_id: ShareId,
+        prepared: &crate::PreparedShare,
         me: &LocalDevice,
         recipients: &[DevicePublicKeys],
         before: impl FnOnce(&ShareHeader, u64) -> Result<()>,
         mut each: impl FnMut(u32, &[u8]) -> Result<()>,
     ) -> Result<MailboxShare> {
+        let chunk_size = prepared.header.chunk_size;
         ensure!(
             chunk_size > 0 && chunk_size <= MAX_CHUNK_SIZE,
             "chunk size must be between 1 byte and 16 MiB"
         );
-        let prepared = self.create_file_header(source, chunk_size, share_id, me)?;
         ensure!(
             prepared.header.chunk_count <= MAX_CHUNKS,
             "file has too many chunks"
@@ -249,8 +281,9 @@ impl ShareEngine {
 
     /// Download a mailbox share to `output`. `fetch` returns chunk `index`'s
     /// ciphertext. The share must come from a device this one knows; see
-    /// `known_device`. Resumes from the chunks already written if the share was
-    /// started before and `output` is still there.
+    /// `known_device`. Fetches only the chunks not already held in `output`,
+    /// whether they came from an earlier mailbox download or a LAN or internet
+    /// transfer of the same share (`begin_receive`).
     pub fn receive_via_mailbox(
         &self,
         header: &ShareHeader,
@@ -272,24 +305,12 @@ impl ShareEngine {
             "share is from a device that is neither one of this account's nor a contact's",
         )?;
         let key = envelope::open_header(header, &me.keys, &envelope::public_keys(&sender)?)?;
-        let my_wrapped_key = envelope::wrapped_key_for(header, &me.keys.public().device_id())?;
-
-        // Chunks recorded as held are only usable if the file they went into is.
-        let resuming = output.is_file();
-        if !resuming {
-            self.store.reset_bitmap(&header.id)?;
-        }
-        self.store.save_share(
-            header,
-            "received",
-            my_wrapped_key,
-            output.to_string_lossy().as_ref(),
-        )?;
-        let bitmap = self.resume_bitmap_for(&header.id, header.chunk_count)?;
+        // Chunks already held from this share, over the mailbox or another route.
+        let (bitmap, resuming) = self.begin_receive(header, &key, me, output)?;
         let mut file = OpenOptions::new()
             .write(true)
             .create(true)
-            .truncate(header.chunk_count == 0)
+            .truncate(!resuming)
             .open(output)?;
         for (start, end) in bitmap.missing_ranges(header.chunk_count) {
             for index in start..end {
@@ -705,5 +726,260 @@ mod tests {
             |index| Ok(server.borrow().1[&index].clone()),
         );
         assert!(altered.is_err());
+    }
+
+    // One share over two routes: the receiver keeps what it has from either.
+
+    use crate::{PreparedShare, TrustPolicy, received_file_name};
+    use proto::WireMessage;
+    use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+
+    /// One end of an in-memory connection. The sending end counts the chunks it
+    /// sends and can drop the link after `cut_after` of them.
+    struct Pipe {
+        tx: Option<UnboundedSender<WireMessage>>,
+        rx: UnboundedReceiver<WireMessage>,
+        chunks: usize,
+        cut_after: Option<usize>,
+    }
+
+    impl transport::AsyncConnection for Pipe {
+        async fn send(&mut self, message: &WireMessage) -> Result<()> {
+            if matches!(message, WireMessage::ChunkData { .. }) {
+                if self.cut_after == Some(self.chunks) {
+                    self.tx = None;
+                    anyhow::bail!("link lost");
+                }
+                self.chunks += 1;
+            }
+            let tx = self.tx.as_ref().context("link lost")?;
+            tx.send(message.clone())
+                .map_err(|_| anyhow::anyhow!("link lost"))
+        }
+
+        async fn receive(&mut self) -> Result<Option<WireMessage>> {
+            Ok(self.rx.recv().await)
+        }
+    }
+
+    fn pipes(cut_after: Option<usize>) -> (Pipe, Pipe) {
+        let (a_tx, a_rx) = unbounded_channel();
+        let (b_tx, b_rx) = unbounded_channel();
+        let sender = Pipe {
+            tx: Some(a_tx),
+            rx: b_rx,
+            chunks: 0,
+            cut_after,
+        };
+        let receiver = Pipe {
+            tx: Some(b_tx),
+            rx: a_rx,
+            chunks: 0,
+            cut_after: None,
+        };
+        (sender, receiver)
+    }
+
+    /// A LAN transfer of `prepared` from `from` to `to`, into `to`'s folder under
+    /// the share's file name. Returns whether it completed and the chunks sent.
+    fn lan(
+        from: &Side,
+        to: &Side,
+        source: &Path,
+        prepared: &PreparedShare,
+        cut_after: Option<usize>,
+    ) -> (bool, usize) {
+        let (mut sending, mut receiving) = pipes(cut_after);
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let folder = to.directory.clone();
+        let sender_trust = TrustPolicy::Known(vec![to.device.keys.public()]);
+        let receiver_trust = TrustPolicy::Known(vec![from.device.keys.public()]);
+        let (sent, received) = runtime.block_on(async {
+            let send = async {
+                let result = from
+                    .engine
+                    .send_file(&mut sending, source, prepared, &from.device, &sender_trust)
+                    .await;
+                // Hang up, as a dropped connection would.
+                sending.tx = None;
+                result
+            };
+            let receive = to.engine.receive_file_as(
+                &mut receiving,
+                |header| Ok(folder.join(received_file_name(&header.id))),
+                &to.device,
+                &receiver_trust,
+            );
+            tokio::join!(send, receive)
+        });
+        assert_eq!(sent.is_ok(), received.is_ok(), "{sent:?} / {received:?}");
+        (received.is_ok(), sending.chunks)
+    }
+
+    fn upload(from: &Side, to: &Side, source: &Path, prepared: &PreparedShare) -> Server {
+        let server: Server = RefCell::default();
+        let recipients = vec![crate::envelope::public_keys(&to.device.record()).unwrap()];
+        from.engine
+            .send_prepared_via_mailbox(
+                source,
+                prepared,
+                &from.device,
+                &recipients,
+                |header, size| {
+                    server.borrow_mut().0 = Some((header.clone(), size));
+                    Ok(())
+                },
+                |index, ciphertext| {
+                    server.borrow_mut().1.insert(index, ciphertext.to_vec());
+                    Ok(())
+                },
+                || {
+                    server.borrow_mut().2 = true;
+                    Ok(())
+                },
+            )
+            .unwrap();
+        server
+    }
+
+    fn download(to: &Side, server: &Server, output: &Path, fail_after: usize) -> Result<Vec<u32>> {
+        let header = server.borrow().0.clone().unwrap().0;
+        let mut asked = Vec::new();
+        to.engine
+            .receive_via_mailbox(&header, output, &to.device, |index| {
+                anyhow::ensure!(asked.len() < fail_after, "connection lost");
+                asked.push(index);
+                Ok(server.borrow().1[&index].clone())
+            })
+            .map(|_| asked)
+    }
+
+    fn content(seed: u32) -> Vec<u8> {
+        (0..10_000u32).map(|i| ((i + seed) % 251) as u8).collect()
+    }
+
+    #[test]
+    fn a_lan_transfer_cut_short_finishes_from_the_mailbox() {
+        let alice = side("alice");
+        let bob = side("bob");
+        befriend(&alice, &bob);
+        let source = alice.directory.join("photo.jpg");
+        let bytes = content(0);
+        std::fs::write(&source, &bytes).unwrap();
+        let id = [21; 16];
+        let prepared = alice
+            .engine
+            .file_share(&source, 1024, id, &alice.device)
+            .unwrap();
+
+        // The phone leaves the network after four of ten chunks.
+        assert_eq!(lan(&alice, &bob, &source, &prepared, Some(4)), (false, 4));
+        let output = bob.directory.join(received_file_name(&id));
+        assert!(output.is_file());
+
+        // The sender puts the same share in the mailbox. The receiver fetches
+        // only the six chunks the LAN did not bring.
+        let again = alice
+            .engine
+            .file_share(&source, 1024, id, &alice.device)
+            .unwrap();
+        assert_eq!(again.key.as_slice(), prepared.key.as_slice(), "same share");
+        assert_eq!(again.header, prepared.header);
+        let server = upload(&alice, &bob, &source, &again);
+        let asked = download(&bob, &server, &output, usize::MAX).unwrap();
+        assert_eq!(asked, (4..10).collect::<Vec<_>>());
+        assert_eq!(std::fs::read(&output).unwrap(), bytes);
+    }
+
+    #[test]
+    fn a_mailbox_download_cut_short_finishes_over_the_lan() {
+        let alice = side("alice");
+        let bob = side("bob");
+        befriend(&alice, &bob);
+        let source = alice.directory.join("video.mp4");
+        let bytes = content(7);
+        std::fs::write(&source, &bytes).unwrap();
+        let id = [22; 16];
+        let prepared = alice
+            .engine
+            .file_share(&source, 1024, id, &alice.device)
+            .unwrap();
+        let server = upload(&alice, &bob, &source, &prepared);
+        let output = bob.directory.join(received_file_name(&id));
+
+        // Three chunks arrive from the mailbox, then the download fails.
+        assert!(download(&bob, &server, &output, 3).is_err());
+
+        // Later the two devices meet on the LAN: only seven chunks cross it.
+        let prepared = alice
+            .engine
+            .existing_file_share(&id, &source, &alice.device)
+            .unwrap()
+            .expect("the share is kept for the next route");
+        assert_eq!(lan(&alice, &bob, &source, &prepared, None), (true, 7));
+        assert_eq!(std::fs::read(&output).unwrap(), bytes);
+        // Asking the mailbox afterwards fetches nothing.
+        assert_eq!(
+            download(&bob, &server, &output, usize::MAX).unwrap(),
+            vec![]
+        );
+    }
+
+    #[test]
+    fn held_chunks_are_dropped_when_the_content_or_the_file_changes() {
+        let alice = side("alice");
+        let bob = side("bob");
+        befriend(&alice, &bob);
+        let source = alice.directory.join("notes.txt");
+        std::fs::write(&source, content(1)).unwrap();
+
+        // A changed file is a new share content under a new key, so the four
+        // chunks of the old content are not reused.
+        let id = [23; 16];
+        let first = alice
+            .engine
+            .file_share(&source, 1024, id, &alice.device)
+            .unwrap();
+        assert_eq!(lan(&alice, &bob, &source, &first, Some(4)), (false, 4));
+        let changed = content(2);
+        std::fs::write(&source, &changed).unwrap();
+        assert!(
+            alice
+                .engine
+                .existing_file_share(&id, &source, &alice.device)
+                .unwrap()
+                .is_none()
+        );
+        let second = alice
+            .engine
+            .file_share(&source, 1024, id, &alice.device)
+            .unwrap();
+        assert_ne!(second.key.as_slice(), first.key.as_slice());
+        assert_eq!(lan(&alice, &bob, &source, &second, None), (true, 10));
+        let output = bob.directory.join(received_file_name(&id));
+        assert_eq!(std::fs::read(&output).unwrap(), changed);
+
+        // Chunks whose file was deleted are fetched again; before, a LAN retry
+        // skipped them and left a hole.
+        let id = [24; 16];
+        let share = alice
+            .engine
+            .file_share(&source, 1024, id, &alice.device)
+            .unwrap();
+        assert_eq!(lan(&alice, &bob, &source, &share, Some(5)), (false, 5));
+        let output = bob.directory.join(received_file_name(&id));
+        std::fs::remove_file(&output).unwrap();
+        assert_eq!(lan(&alice, &bob, &source, &share, None), (true, 10));
+        assert_eq!(std::fs::read(&output).unwrap(), changed);
+
+        // Another chunk size is another share layout.
+        let other = alice
+            .engine
+            .file_share(&source, 2048, id, &alice.device)
+            .unwrap();
+        assert_ne!(other.key.as_slice(), share.key.as_slice());
+        assert_eq!(other.header.chunk_count, 5);
     }
 }

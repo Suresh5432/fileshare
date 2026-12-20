@@ -400,6 +400,80 @@ fn a_share_link_opens_once_for_anyone_with_it() {
 }
 
 /// `joiner` asks to join `approver`'s account and is approved.
+#[test]
+fn a_share_started_nearby_is_handed_to_the_mailbox_under_its_id() {
+    let Some((_runtime, url)) = start_server() else {
+        return;
+    };
+    let alice = registered("alice-handover", &url);
+    let bob = registered("bob-handover", &url);
+    add_as_contact(&alice, &bob, "Bob");
+    add_as_contact(&bob, &alice, "Alice");
+    let bob_device = bob.device_info().device_id;
+
+    let directory =
+        std::env::temp_dir().join(format!("sharely-ffi-handover-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).unwrap();
+    let source = directory.join("holiday.mov");
+    let file = source.to_string_lossy().into_owned();
+    let bytes: Vec<u8> = (0..300_000u32).map(|i| (i * 13 % 256) as u8).collect();
+    std::fs::write(&source, &bytes).unwrap();
+
+    // The share a LAN send would use (send_file_to_contact with this id).
+    let share_id = vec![0x5a; 16];
+    let prepared = alice
+        .create_file_share(file.clone(), 65_536, share_id.clone())
+        .unwrap();
+    assert_eq!(prepared.chunk_count, 5);
+
+    let refused = |share_id: Vec<u8>, device_id: Vec<u8>| {
+        alice
+            .send_share_via_mailbox(share_id, file.clone(), device_id)
+            .unwrap_err()
+            .to_string()
+    };
+    assert!(refused(vec![1; 16], bob_device.clone()).contains("no share with that id"));
+    assert!(refused(share_id.clone(), alice.device_info().device_id).contains("itself"));
+    assert!(refused(share_id.clone(), vec![7; 16]).contains("neither"));
+
+    // Handed to the mailbox, it keeps its id, so Bob's download into the folder
+    // he was receiving into keeps whatever the LAN already brought.
+    let sent = alice
+        .send_share_via_mailbox(share_id.clone(), file.clone(), bob_device)
+        .unwrap();
+    assert_eq!(sent.share_id, share_id);
+    assert_eq!(sent.chunk_count, 5);
+    assert_eq!(sent.recipient_devices, 1);
+    let inbox = bob.mailbox_inbox().unwrap();
+    assert_eq!(inbox.len(), 1);
+    assert_eq!(inbox[0].share_id, share_id);
+    let received_directory = directory.join("bob");
+    let summary = bob
+        .receive_from_mailbox(
+            share_id.clone(),
+            received_directory.to_string_lossy().into_owned(),
+        )
+        .unwrap();
+    assert_eq!(summary.peer_contact_name.as_deref(), Some("Alice"));
+    let hex: String = share_id.iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(
+        std::fs::read(received_directory.join(format!("share-{hex}"))).unwrap(),
+        bytes
+    );
+
+    // A file that changed since its share was made is not handed over: the
+    // receiver's chunks would be of the old content.
+    let other = vec![0x5b; 16];
+    alice
+        .create_file_share(file.clone(), 65_536, other.clone())
+        .unwrap();
+    std::fs::write(&source, b"edited").unwrap();
+    assert!(refused(other, bob.device_info().device_id).contains("changed"));
+    drop((alice, bob));
+    let _ = std::fs::remove_dir_all(directory);
+}
+
 fn pair(approver: &SharelyClient, joiner: &SharelyClient) {
     let user_id = approver.own_account().unwrap().unwrap().user_id;
     let request = joiner.join_request(user_id.clone()).unwrap();
