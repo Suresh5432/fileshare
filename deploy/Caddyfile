@@ -1,0 +1,21 @@
+# TLS in front of the Sharely server (docs/operations/RUNBOOK.md, "Production
+# configuration").
+#
+# Caddy gets and renews the certificate for SHARELY_DOMAIN (Let's Encrypt, or its
+# own local CA for "localhost"), redirects HTTP to HTTPS, and passes requests to
+# the server with the client's address as the only X-Forwarded-For entry, which
+# the server's rate limits use (SHARELY_TRUST_PROXY=1).
+
+{
+	# Port 80 serves the HTTPS redirect and ACME challenges; change it only for
+	# local tests.
+	http_port {$SHARELY_HTTP_PORT:80}
+}
+
+{$SHARELY_DOMAIN} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	reverse_proxy {$SHARELY_UPSTREAM:server:8080}
+}

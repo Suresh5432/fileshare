@@ -17,9 +17,11 @@
 
 | Variable | Purpose |
 |---|---|
+| `SHARELY_ENV` | `production` refuses to start without a valid `SHARELY_URL_SIGNING_KEY` and `SHARELY_METRICS_TOKEN`, or with `SHARELY_PAYMENTS_SANDBOX=1` or `SHARELY_RATE_LIMITS=off`, and warns without `SHARELY_TRUST_PROXY=1`. Unset or `development` only warns. A malformed signing key or metrics token stops the server in any environment. |
 | `DATABASE_URL` | PostgreSQL connection |
 | `LISTEN_ADDR` | Bind address, default `127.0.0.1:8080` |
 | `SHARELY_URL_SIGNING_KEY` | 64 hex characters. Signs mailbox chunk URLs; every instance behind one address must share it. Without it each process picks a random key and URLs stop working on restart. |
+| `SHARELY_METRICS_TOKEN` | At least 32 characters. `/metrics` then requires `Authorization: Bearer <token>`; without it `/metrics` is public. |
 | `SHARELY_CHECKOUT_WEBHOOK_SECRET` | At least 32 bytes. Without it checkout webhooks are refused. |
 | `SHARELY_PAYMENTS_SANDBOX` | `1` accepts unverified purchases and store webhooks. Development only. |
 | `SHARELY_RATE_LIMITS` | `off` turns off per-client rate limits; `shared` keeps them in Postgres so every instance on one database enforces one limit (set it whenever more than one instance runs). They are on by default, per process: sign-in and account creation allow a burst of 20 then one request every 2 s; other routes 600 then 50 a second. Refused requests get `429` with `Retry-After`. In shared mode an instance takes 30 general tokens at a time, so each instance may admit up to 30 requests beyond the limit per client; sign-in is exact. If the database is slow (over 250 ms) or unreachable, instances limit per process for 5 s and log `shared rate limits unavailable`. |
@@ -27,6 +29,33 @@
 | `SHARELY_APNS_KEY_FILE` | Path to the APNs token-signing key (`.p8`). Turns on push delivery to iOS and macOS, with `SHARELY_APNS_KEY_ID`, `SHARELY_APNS_TEAM_ID` and `SHARELY_APNS_TOPIC` (the app's bundle id). `SHARELY_APNS_SANDBOX=1` targets development builds. |
 | `SHARELY_S3_BUCKET` | Keep chunk ciphertext (mailbox, links, kept files) in this S3-compatible bucket instead of Postgres, with `SHARELY_S3_ENDPOINT` (for example `https://s3.eu-central-1.amazonaws.com`), `SHARELY_S3_REGION` (default `us-east-1`), `SHARELY_S3_ACCESS_KEY_ID` and `SHARELY_S3_SECRET_ACCESS_KEY`. `SHARELY_S3_VIRTUAL_HOSTED=1` addresses the bucket as `bucket.host`. The key needs only `GetObject`, `PutObject` and `DeleteObject` on the bucket. Chunks already in Postgres stay readable there; once any chunk is in the bucket, keep the bucket configured or those chunks return `503`. |
 | `SHARELY_TRUST_PROXY` | `1` takes the client address from the last `X-Forwarded-For` entry. Set it only when the server is reachable through your proxy alone, or clients can choose their own address. Without it every client behind the proxy shares one limit. |
+
+## Production configuration
+
+`deploy/` runs the server behind Caddy, which terminates TLS:
+
+```sh
+cp deploy/production.env.example deploy/production.env   # git ignores it
+scripts/generate-production-secrets.sh                    # paste into production.env
+docker compose --env-file deploy/production.env -f deploy/compose.production.yml up -d --build
+```
+
+- Caddy obtains and renews the certificate for `SHARELY_DOMAIN` (DNS must point at
+  the host, ports 80 and 443 open), redirects HTTP to HTTPS, sends
+  `Strict-Transport-Security`, and sets `X-Forwarded-For` to the client's address
+  alone. Its `caddy-data` volume holds the certificates; keep it.
+- Only Caddy publishes ports, so the server is reachable through it alone; the
+  compose file sets `SHARELY_TRUST_PROXY=1` and `SHARELY_ENV=production`.
+- PostgreSQL and object storage are managed services; use `sslmode=require` in
+  `DATABASE_URL`.
+- Keep `SHARELY_URL_SIGNING_KEY` for the life of the deployment and share it between
+  instances. Rotating it only breaks chunk URLs already handed out, which expire
+  within 15 minutes; the metrics token and checkout secret can rotate freely.
+- Prometheus scrapes `/metrics` with `Authorization: Bearer $SHARELY_METRICS_TOKEN`.
+
+Another TLS proxy or load balancer works the same way if it replaces
+`X-Forwarded-For` rather than appending a client-supplied one, and the server is not
+reachable around it.
 
 ## Deployment
 
@@ -42,10 +71,12 @@
 Run the read-only production smoke test after deployment:
 
 ```sh
-scripts/check-production-smoke.sh https://sharely.example
+SHARELY_METRICS_TOKEN=... scripts/check-production-smoke.sh https://sharely.example
 ```
 
-The smoke test requires `/healthz`, `/readyz` and `/metrics` to be reachable.
+The smoke test requires `/healthz`, `/readyz` and `/metrics` (with the token, and
+`401` without it). For an `https` URL it also requires HSTS and an HTTP-to-HTTPS
+redirect.
 
 ## Database migrations
 
