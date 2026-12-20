@@ -1057,7 +1057,7 @@ async fn send_iroh(
     let engine = ShareEngine::open(&database)?;
     let me = identity(&engine)?;
     let prepared = engine.create_file_header(&file, chunk_size, share_id_for(&file), &me)?;
-    let transport = transport::IrohTransport::bind().await?;
+    let transport = transport::IrohTransport::bind(&me.keys.transport_secret()).await?;
     let mut connection = transport.connect(&peer).await?;
     let receiver = engine
         .send_file(&mut connection, &file, &prepared, &me, &trust)
@@ -1078,7 +1078,7 @@ async fn listen_iroh(
 ) -> Result<()> {
     let engine = ShareEngine::open(&database)?;
     let me = identity(&engine)?;
-    let transport = transport::IrohTransport::bind().await?;
+    let transport = transport::IrohTransport::bind(&me.keys.transport_secret()).await?;
     println!("endpoint_id={}", transport.endpoint_id());
     println!("fingerprint={}", me.fingerprint());
     let mut connection = transport.accept().await?;

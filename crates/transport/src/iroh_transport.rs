@@ -1,7 +1,7 @@
 use crate::AsyncConnection;
 use anyhow::{Context, Result, bail};
 use iroh::endpoint::{Builder, Connection as IrohConnectionInner, RecvStream};
-use iroh::{Endpoint, EndpointAddr, endpoint::presets};
+use iroh::{Endpoint, EndpointAddr, SecretKey, endpoint::presets};
 use proto::WireMessage;
 use std::net::SocketAddr;
 
@@ -13,16 +13,22 @@ pub struct IrohTransport {
 }
 
 impl IrohTransport {
-    pub async fn bind() -> Result<Self> {
+    /// Bind an endpoint with n0's relays and discovery. `secret` is the device's
+    /// `DeviceKeys::transport_secret`, so the endpoint id is the device's signing
+    /// public key.
+    pub async fn bind(secret: &[u8; 32]) -> Result<Self> {
         let endpoint = Endpoint::builder(presets::N0)
+            .secret_key(SecretKey::from_bytes(secret))
             .alpns(vec![SHARELY_ALPN.to_vec()])
             .bind()
             .await?;
         Ok(Self { endpoint })
     }
 
-    pub async fn bind_addr(address: SocketAddr) -> Result<Self> {
+    /// Bind an endpoint on one local address, with no relay or discovery.
+    pub async fn bind_addr(secret: &[u8; 32], address: SocketAddr) -> Result<Self> {
         let endpoint = Builder::empty()
+            .secret_key(SecretKey::from_bytes(secret))
             .bind_addr(address)?
             .crypto_provider(iroh::tls::default_provider())
             .alpns(vec![SHARELY_ALPN.to_vec()])
@@ -95,6 +101,10 @@ impl AsyncConnection for IrohConnection {
     async fn receive(&mut self) -> Result<Option<WireMessage>> {
         IrohConnection::receive(self).await
     }
+
+    fn peer_signing_key(&self) -> Option<[u8; 32]> {
+        Some(*self.connection.remote_id().as_bytes())
+    }
 }
 
 async fn read_message(stream: &mut RecvStream) -> Result<Option<WireMessage>> {
@@ -130,13 +140,18 @@ mod tests {
 
     #[tokio::test]
     async fn iroh_transport_round_trips_wire_message_over_loopback() {
-        let receiver =
-            IrohTransport::bind_addr(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0))
-                .await
-                .unwrap();
-        let sender = IrohTransport::bind_addr(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0))
-            .await
-            .unwrap();
+        let receiver = IrohTransport::bind_addr(
+            &[1; 32],
+            SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0),
+        )
+        .await
+        .unwrap();
+        let sender = IrohTransport::bind_addr(
+            &[2; 32],
+            SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0),
+        )
+        .await
+        .unwrap();
         let receiver_addr = receiver.endpoint_addr();
         let receiving = tokio::spawn(async move {
             let mut connection = receiver.accept().await.unwrap();

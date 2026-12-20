@@ -354,6 +354,7 @@ impl ShareEngine {
             message => anyhow::bail!("expected Identify, received {message:?}"),
         };
         let peer = envelope::public_keys(&peer_record)?;
+        check_transport_identity(connection, &peer_record)?;
         trust.check(&peer)?;
 
         // From here on the attempt is recorded against this recipient.
@@ -532,6 +533,7 @@ impl ShareEngine {
             message => anyhow::bail!("expected Identify, received {message:?}"),
         };
         let sender = envelope::public_keys(&sender_record)?;
+        check_transport_identity(connection, &sender_record)?;
         trust.check(&sender)?;
         connection
             .send(&WireMessage::Identify {
@@ -742,6 +744,22 @@ impl<C: transport::Connection> AsyncConnection for Blocking<C> {
 /// Drive a future to completion on the current thread. Only for futures that never
 /// wait on another task, such as the engine over a `Blocking` connection; anything
 /// that needs a reactor (Iroh) must run on tokio instead.
+/// Refuse a peer whose transport-proven key is not the signing key of the device
+/// it identified as. Transports that do not authenticate peers (TCP) skip this;
+/// there the transfer's own signatures and key wrapping protect the share.
+fn check_transport_identity<C: AsyncConnection>(
+    connection: &C,
+    device: &DeviceRecord,
+) -> Result<()> {
+    if let Some(key) = connection.peer_signing_key() {
+        anyhow::ensure!(
+            key == device.signing_public,
+            "the peer's connection key is not the key of the device it claims to be"
+        );
+    }
+    Ok(())
+}
+
 pub fn block_on<F: std::future::Future>(future: F) -> F::Output {
     let mut future = std::pin::pin!(future);
     let mut context = std::task::Context::from_waker(std::task::Waker::noop());
@@ -790,10 +808,21 @@ mod iroh_transfer_tests {
         let prepared = sender_engine.create_file_header(&source, 1024, id, &sender_device)?;
         let header = prepared.header.clone();
 
-        let receiver =
-            IrohTransport::bind_addr(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0)).await?;
-        let sender =
-            IrohTransport::bind_addr(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0)).await?;
+        let receiver = IrohTransport::bind_addr(
+            &receiver_device.keys.transport_secret(),
+            SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0),
+        )
+        .await?;
+        let sender = IrohTransport::bind_addr(
+            &sender_device.keys.transport_secret(),
+            SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0),
+        )
+        .await?;
+        // The endpoint id is the device's signing key.
+        assert_eq!(
+            receiver.endpoint_addr().id.as_bytes(),
+            &receiver_device.keys.public().signing
+        );
         let receiver_addr = receiver.endpoint_addr();
         let (release_sender, release_receiver) = tokio::sync::oneshot::channel();
 
@@ -843,6 +872,65 @@ mod iroh_transfer_tests {
         assert_eq!(header.chunk_count, 8);
         std::fs::remove_file(source)?;
         std::fs::remove_file(output)?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn an_endpoint_with_another_key_cannot_pose_as_a_known_device() -> Result<()> {
+        let source = temp_path("impostor-source");
+        std::fs::write(&source, b"secret")?;
+        let sender_engine = ShareEngine::open(":memory:")?;
+        let receiver_engine = ShareEngine::open(":memory:")?;
+        let impostor_engine = ShareEngine::open(":memory:")?;
+        let sender_device = test_device(&sender_engine, "sender")?;
+        let receiver_device = test_device(&receiver_engine, "receiver")?;
+        let impostor_device = test_device(&impostor_engine, "impostor")?;
+        let prepared = sender_engine.create_file_header(&source, 1024, [7; 16], &sender_device)?;
+
+        // The impostor's endpoint has its own key but identifies as the receiver.
+        let impostor = IrohTransport::bind_addr(
+            &impostor_device.keys.transport_secret(),
+            SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0),
+        )
+        .await?;
+        let sender = IrohTransport::bind_addr(
+            &sender_device.keys.transport_secret(),
+            SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0),
+        )
+        .await?;
+        let impostor_addr = impostor.endpoint_addr();
+        let pose = async {
+            let mut connection = impostor.accept().await?;
+            let _ = connection.receive().await?;
+            connection
+                .send(&WireMessage::Identify {
+                    device: receiver_device.record(),
+                })
+                .await?;
+            // Returned so it stays open until the sender has given up.
+            Ok::<_, anyhow::Error>(connection)
+        };
+        let send = async {
+            let mut connection = sender.connect_addr(impostor_addr).await?;
+            sender_engine
+                .send_file(
+                    &mut connection,
+                    &source,
+                    &prepared,
+                    &sender_device,
+                    &TrustPolicy::Known(vec![receiver_device.keys.public()]),
+                )
+                .await
+        };
+        let (sent, posed) = tokio::join!(
+            tokio::time::timeout(std::time::Duration::from_secs(10), send),
+            pose
+        );
+        let sent = sent?;
+        let _open = posed?;
+        let error = sent.expect_err("the impostor must be refused");
+        assert!(format!("{error:#}").contains("connection key"), "{error:#}");
+        std::fs::remove_file(source)?;
         Ok(())
     }
 }
