@@ -1,17 +1,16 @@
 # Remaining build work
 
-Updated: 2026-12-19
+Updated: 2026-12-20
 
 This document lists what still has to be built before Sharely can be released on the
 Play Store, the web, macOS and Windows, with the iOS app as an optional extra target.
 `LAUNCH_AUDIT.md` tracks external evidence (review sign-off, device records,
 signing); this document tracks missing product and engineering work.
 
-It describes `master` after these merges:
-
-- #18: folders, QR pairing and contacts, nearby trust and discovery labels;
-- #19: rate limits and account deletion;
-- #20: platform keystore.
+It describes `master` up to #58 (payments are #57, the genuine Gradle wrapper #58).
+Two pull requests are open and not counted here: #59 (receive progress and Cancel on
+both apps) and #60 (background mailbox uploads on iOS, which closes the open item in
+1.1).
 
 Every item marked done is covered by tests in the Rust workspace and builds in CI
 (Linux, macOS, Windows, the Android debug build and the iOS simulator build).
@@ -49,10 +48,34 @@ enforcement before release.
 | Area | Done | Open |
 |---|---|---|
 | 1. Shared work | 42 | 10 |
-| 2. Android | 15 | 15 |
+| 2. Android | 24 | 5 |
 | 3. iOS (optional) | 1 | 8 |
 | 4. Web (option A / B) | 0 | 3 / 5 |
 | 5. macOS and Windows | 1 | 14 |
+
+### Left for the first release
+
+The first release is Android, free, with the web download page (option A). That
+leaves 16 open items: the open ones in sections 1, 2 and 4 option A, without the two
+in section 1 that are only about iOS (the background uploader, done in #60, and the
+"start over" screen). iOS, the full web app and the desktop apps come later.
+
+- Code:
+  - a concurrent-device or server-session cap, if one is wanted (1.5; needs a number
+    first);
+  - crash reporting (section 2);
+  - the download page: hosting behind the server, error, expired-link and mobile
+    layouts, and browser testing (section 4, option A).
+- Needs accounts, hosting or hardware:
+  - domain, deployed server with managed Postgres and object storage, backups and
+    monitoring, and the published privacy, support and account-deletion pages (1.6);
+  - the apps run on physical phones, and the device matrix (1.7, section 2);
+  - Play Console account and signing, the store forms, and the internal, closed and
+    production tracks (section 2).
+- Can wait until after a free launch:
+  - the payment provider sandbox runs (1.4), since paid plans stay off;
+  - the self-hosted relay (1.2); internet transfers use n0's relays until then, and
+    the app screens do not offer them yet.
 
 ## 1. Shared work (blocks every target)
 
@@ -440,20 +463,25 @@ Both need an application built from scratch. Recommended: one shared desktop app
 
 ## 6. Suggested order
 
-1. Merge #18, #19 and #20, and commit the Android project setup from the main
-   checkout.
-2. Run both apps on physical phones and fix what turns up (section 1.7).
-3. Android background work: the foreground transfer service, resumable uploads, push
-   registration and delivery (FCM), and the share-sheet target.
-4. Decide free-only or paid. Deploy the server with object storage, publish the
-   privacy, support and account-deletion pages, and host the web download page.
-5. Play Store: Data Safety, listing, internal track, then closed testing and
-   production.
-6. The shared desktop app for macOS and Windows.
-7. Internet transfers (Iroh and the relay), so devices on different networks can share
-   directly.
-8. Payments, if not launching free-only: configure the providers and run their
-   sandboxes (1.4); then iOS and the full web app if wanted.
+1. Merge #59 and #60.
+2. Run the Android app on physical phones and fix what turns up (section 1.7).
+   Nothing has run on a real device yet, so this is the largest unknown.
+3. Get a domain and deploy the server with managed Postgres and object storage; set
+   up backups and monitoring; publish the privacy, support and account-deletion pages;
+   host the web download page (1.6, section 4 option A).
+4. Decide whether to cap concurrent devices or sessions (1.5), and add crash
+   reporting.
+5. Finish the download page: error, expired-link and mobile layouts, and browser
+   testing.
+6. Play Store: Console account and signing, Data Safety and the listing, the internal
+   track, then closed testing and production.
+7. After launch, as wanted:
+   - FCM wake-ups in the Android app, so sync does not wait for the 15-minute poll;
+   - internet transfers in the app screens, and a self-hosted relay (1.2);
+   - payments: configure the providers and run their sandboxes (1.4);
+   - iOS (section 3);
+   - the shared desktop app for macOS and Windows (section 5);
+   - the full web app (section 4 option B).
 
 ## Needs you, not code
 
