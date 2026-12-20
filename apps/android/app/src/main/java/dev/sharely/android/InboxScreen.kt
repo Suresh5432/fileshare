@@ -1,11 +1,15 @@
 package dev.sharely.android
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -69,6 +73,21 @@ fun InboxScreen(sharely: Sharely) {
                 io { context.copyToUri(file, uri) }
                 "Saved."
             }
+        }
+    }
+    var pendingShareId by remember { mutableStateOf<ByteArray?>(null) }
+    fun startMailboxReceive(shareId: ByteArray) {
+        pendingShareId = null
+        state.busy = true
+        state.show("Downloading and decrypting…")
+        TransferService.start(context, TransferService.OP_MAILBOX, shareId = shareId)
+    }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val shareId = pendingShareId ?: return@rememberLauncherForActivityResult
+        if (granted) startMailboxReceive(shareId)
+        else {
+            pendingShareId = null
+            state.show("Allow notifications so Sharely can show transfer progress while receiving.", error = true)
         }
     }
 
@@ -150,9 +169,12 @@ fun InboxScreen(sharely: Sharely) {
                     Text("Add the sender as a contact before you can receive this.", style = MaterialTheme.typography.bodySmall)
                 }
                 TextButton(enabled = !state.busy && entry.senderName != null, onClick = {
-                    state.busy = true
-                    state.show("Downloading and decrypting…")
-                    TransferService.start(context, TransferService.OP_MAILBOX, shareId = entry.shareId)
+                    if (Build.VERSION.SDK_INT >= 33 &&
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        pendingShareId = entry.shareId
+                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else startMailboxReceive(entry.shareId)
                 }) { Text("Receive") }
             }
         }
