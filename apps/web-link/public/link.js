@@ -2,6 +2,13 @@ import * as linkCore from "./sharely-link-core.js";
 
 const $ = (id, doc = document) => doc.getElementById(id);
 
+export class DownloadInterruptedError extends Error {
+  constructor() {
+    super("The download was interrupted. Try again.");
+    this.name = "DownloadInterruptedError";
+  }
+}
+
 async function openSink(name, doc = document, win = globalThis.window) {
   // Stream straight to disk where the browser allows it; otherwise collect in a Blob.
   if (typeof win?.showSaveFilePicker === "function") {
@@ -100,7 +107,7 @@ export async function initLinkPage({ doc = document, win = globalThis.window, fe
           const chunk = await fetcher(`/v1/public/links/${link.linkId}/chunks/${index}`, {
             cache: "no-store",
           });
-          if (!chunk.ok) throw new Error("The download was interrupted. Try again.");
+          if (!chunk.ok) throw new DownloadInterruptedError();
           return new Uint8Array(await chunk.arrayBuffer());
         },
         write: async (bytes) => (await target()).write(bytes),
@@ -117,7 +124,7 @@ export async function initLinkPage({ doc = document, win = globalThis.window, fe
       if (error?.name === "AbortError") {
         $id("status").textContent = "";
       } else {
-        show(error?.message === "The download was interrupted. Try again."
+        show(error instanceof DownloadInterruptedError
           ? error.message
           : error instanceof core.LinkError ? error.message : "The download failed. Try again.");
       }

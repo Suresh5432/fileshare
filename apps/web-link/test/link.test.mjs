@@ -86,7 +86,7 @@ test("link parsing rejects broken links and cleans file names", () => {
 });
 
 // A small browser-like DOM fixture exercises the actual page initializer and its UI.
-const { initLinkPage } = await import("../public/link.js");
+const { DownloadInterruptedError, initLinkPage } = await import("../public/link.js");
 class Element {
   constructor() {
     this.textContent = "";
@@ -151,7 +151,9 @@ test("malformed links show the error UI", async () => {
   assert.equal(card.classList.contains("is-error"), true);
 });
 
-test("interrupted download shows a retryable error state", async () => {
+test("interrupted download uses a typed error and shows a retryable error state", async () => {
+  assert.equal(new DownloadInterruptedError() instanceof Error, true);
+  assert.equal(new DownloadInterruptedError().name, "DownloadInterruptedError");
   const { doc, elements, card } = browserFixture();
   await initLinkPage({ doc, core: fakeCore, loc: { pathname: "/l/id", hash: "#key" },
     fetcher: async (path) => {
