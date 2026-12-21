@@ -51,7 +51,7 @@ class CrashReportRepository(private val context: Context) {
 
     private fun pending(): List<File> =
         directory.listFiles { file -> file.name.startsWith("crash-") && file.name.endsWith(".json") }
-            ?.sortedBy(File::name)
+            ?.sortedBy { it.name }
             ?: emptyList()
 
     @Suppress("DEPRECATION")
