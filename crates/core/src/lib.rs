@@ -20,7 +20,7 @@ pub mod account;
 pub mod clipboard;
 pub mod contacts;
 pub mod documents;
-pub mod envelope;
+pub use envelope;
 pub mod link;
 pub mod mailbox;
 pub mod remote;

@@ -10,3 +10,5 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 crypto = { path = "../crypto" }
+envelope = { path = "../envelope" }
+proto = { path = "../proto" }

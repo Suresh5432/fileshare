@@ -10,6 +10,7 @@ iroh-transport = ["transport/iroh-transport"]
 anyhow = { workspace = true }
 blake3 = { workspace = true }
 crypto = { path = "../crypto" }
+envelope = { path = "../envelope" }
 proto = { path = "../proto" }
 store = { path = "../store" }
 sync = { path = "../sync" }
