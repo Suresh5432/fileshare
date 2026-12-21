@@ -67,18 +67,23 @@ export function formatBytes(bytes) {
   return unit === 0 ? `${value} bytes` : `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`;
 }
 
-/// Instantiate the module. Its only imports are wasm-bindgen hooks the exported
-/// functions never call; they are stubbed to throw if that ever changes.
+/// Instantiate the module. Its imports are wasm-bindgen hooks: the one for
+/// `crypto.getRandomValues`, which HPKE key wrapping needs, is provided; any
+/// other is stubbed to throw if it is ever called.
 export async function loadCrypto(source) {
   const module = source instanceof WebAssembly.Module ? source : await WebAssembly.compile(source);
+  const state = {};
   const imports = {};
   for (const { module: from, name } of WebAssembly.Module.imports(module)) {
-    (imports[from] ??= {})[name] = () => {
-      throw new Error(`unexpected WebAssembly import ${from}.${name}`);
-    };
+    imports[from] ??= {};
+    imports[from][name] = name.startsWith("__wbg_getRandomValues")
+      ? (ptr, len) => crypto.getRandomValues(new Uint8Array(state.instance.exports.memory.buffer, ptr, len))
+      : () => {
+          throw new Error(`unexpected WebAssembly import ${from}.${name}`);
+        };
   }
-  const instance = await WebAssembly.instantiate(module, imports);
-  return new ChunkCipher(instance.exports);
+  state.instance = await WebAssembly.instantiate(module, imports);
+  return new ChunkCipher(state.instance.exports);
 }
 
 export class ChunkCipher {

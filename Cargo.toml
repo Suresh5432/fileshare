@@ -2,6 +2,7 @@
 members = [
     "crates/proto",
     "crates/crypto",
+    "crates/envelope",
     "crates/store",
     "crates/transport",
     "crates/core",

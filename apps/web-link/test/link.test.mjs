@@ -74,6 +74,62 @@ test("encrypt and decrypt agree for both ciphers", () => {
   }
 });
 
+test("share headers seal to recipient devices and open only for them", () => {
+  const w = crypto.w;
+  const put = (bytes) => {
+    const ptr = w.alloc(bytes.length);
+    new Uint8Array(w.memory.buffer, ptr, bytes.length).set(bytes);
+    return [ptr, bytes.length];
+  };
+  const take = (len) => new Uint8Array(w.memory.buffer, w.output_ptr(), len).slice();
+  const call = (fn, ...buffers) => {
+    const kept = buffers.map((b) => (b instanceof Uint8Array ? put(b) : b));
+    try {
+      const result = fn(...kept.flat());
+      return result < 0 ? result : take(result);
+    } finally {
+      for (const [ptr, len] of kept.filter((b) => Array.isArray(b))) w.dealloc(ptr, len);
+    }
+  };
+  const seed = (fill) => Uint8Array.from({ length: 64 }, (_, i) => (i * 7 + fill) & 0xff);
+  const senderSeed = seed(1), receiverSeed = seed(2), strangerSeed = seed(3);
+  const senderKeys = call(w.device_public_keys, senderSeed);
+  const receiverKeys = call(w.device_public_keys, receiverSeed);
+  assert.equal(senderKeys.length, 64);
+
+  const contentKey = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
+  const shareId = new Uint8Array(16).fill(4);
+  const header = call(
+    w.seal_header,
+    senderSeed,
+    shareId,
+    new TextEncoder().encode("report.pdf"),
+    1,
+    1024,
+    1,
+    100,
+    200,
+    contentKey,
+    receiverKeys,
+  );
+  assert.ok(header.length > 0, `seal failed with ${header}`);
+
+  const open = (openedSeed) => call(
+    w.open_header,
+    header,
+    openedSeed,
+    senderKeys.subarray(0, 32),
+    senderKeys.subarray(32),
+  );
+  assert.deepEqual(open(receiverSeed), contentKey);
+  assert.equal(open(strangerSeed), ERR_AUTH);
+  assert.equal(open(senderSeed), ERR_AUTH, "the sender is not a recipient");
+
+  const fingerprint = call(w.fingerprint, senderKeys.subarray(0, 32), senderKeys.subarray(32));
+  assert.match(new TextDecoder().decode(fingerprint), /^([0-9a-f]{4}-){4}[0-9a-f]{4}$/);
+  assert.equal(call(w.open_header, header.subarray(0, 5), receiverSeed, senderKeys.subarray(0, 32), senderKeys.subarray(32)), -4);
+});
+
 test("link parsing rejects broken links and cleans file names", () => {
   assert.throws(() => parseLink("/x/" + "a".repeat(32), "#k=AAAA"), LinkError);
   assert.throws(() => parseLink("/l/" + "a".repeat(32), ""), /missing its key/);

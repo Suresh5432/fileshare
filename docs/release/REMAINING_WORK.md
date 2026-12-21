@@ -60,8 +60,8 @@ leaves 13 open items: the open ones in sections 1 (7), 2 (4) and 4 option A (2).
 the full web app and the desktop apps come later. Almost none of the 13 is code.
 
 - Code:
-  - the download page tried in Firefox and Safari, and the Chromium browser tests
-    added to CI (section 4, option A).
+  - the download page tried in Safari (section 4, option A); Chromium browser tests
+    now run in CI, and the dashboard layout was checked in Firefox.
 - Needs accounts, hosting or hardware:
   - domain, deployed server with managed Postgres and object storage, backups and
     monitoring, and the published privacy, support and account-deletion pages (1.6);
@@ -431,9 +431,11 @@ Decide the scope first.
       serves the page (`/l/<link_id>`, `/l/assets/`); this waits for the deployment
       in 1.6.
 - [ ] Browser testing on Chrome, Firefox and Safari, including large files where
-      `showSaveFilePicker` is missing. Only Chromium has been tried
-      (`apps/web-link/test/browser.test.mjs`, at a phone and a desktop size), and CI
-      does not run that test yet.
+      `showSaveFilePicker` is missing. Chromium runs the browser test in CI
+      (`apps/web-link/test/browser.test.mjs`, at a phone and a desktop size), and
+      the dashboard layout was checked once in Firefox too. Safari has not been
+      tried, and the Firefox save path (no `showSaveFilePicker`) still needs a real
+      link.
 - [x] Error, expired-link and mobile layouts: an invalid link, a link that expired,
       was removed or used up, and an interrupted download each have their own state,
       and the page adapts below 480 px (`apps/web-link/test/link.test.mjs`).
@@ -444,8 +446,9 @@ Browsers cannot do UDP discovery or raw TCP, so a web app works through the serv
 mailbox and links only.
 
 - [ ] Compile the client core (keys, envelopes, account chain) to WebAssembly; device
-      key generation, device-id derivation and auth challenge signing are exported,
-      but envelopes and account-chain operations are not.
+      key generation, device-id derivation, auth challenge signing, device public
+      keys, fingerprints and envelope sealing/opening are exported, but account-chain
+      operations are not.
 - [x] Key storage in the browser (IndexedDB with non-extractable wrapping keys).
 - [ ] Sign-in, device pairing, upload, inbox, link management and plan screens.
       Sign-in, link upload/list/revocation, inbox listing and usage display are built;

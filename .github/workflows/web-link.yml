@@ -17,3 +17,4 @@ jobs:
           node-version: 22
       - run: scripts/build-web-link.sh
       - run: node --test apps/web-link/test/link.test.mjs
+      - run: node --test apps/web-link/test/browser.test.mjs

@@ -1270,6 +1270,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "envelope"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "blake3",
+ "crypto",
+ "proto",
+ "zeroize",
+]
+
+[[package]]
 name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4015,6 +4026,7 @@ dependencies = [
  "anyhow",
  "blake3",
  "crypto",
+ "envelope",
  "proto",
  "store",
  "sync",
@@ -4050,6 +4062,8 @@ name = "sharely-link-wasm"
 version = "0.1.0"
 dependencies = [
  "crypto",
+ "envelope",
+ "proto",
 ]
 
 [[package]]

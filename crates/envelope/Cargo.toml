@@ -1,0 +1,13 @@
+[package]
+name = "envelope"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Share envelopes: who may read a share and who sent it"
+
+[dependencies]
+anyhow = { workspace = true }
+blake3 = { workspace = true }
+crypto = { path = "../crypto" }
+proto = { path = "../proto" }
+zeroize = { workspace = true }

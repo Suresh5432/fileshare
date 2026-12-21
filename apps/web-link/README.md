@@ -7,8 +7,9 @@ The page at `/l/<link_id>` downloads and decrypts a share link in the browser.
   after `#`, so the server stores only ciphertext and sizes, never the key or the
   file name.
 - **Same cryptography as the apps.** `crates/link-wasm` exports `crates/crypto`'s
-  chunk functions as plain WebAssembly functions (ADR 0006), loaded with
-  `WebAssembly.instantiate`; no generated glue or JavaScript dependencies.
+  chunk functions and `crates/envelope`'s header sealing as plain WebAssembly
+  functions (ADR 0006), loaded with `WebAssembly.instantiate`; no generated glue or
+  JavaScript dependencies.
 - **Hardened page.** Served with a strict Content-Security-Policy (`'self'` only,
   no inline script), `no-referrer`, and `no-store`.
 
