@@ -30,6 +30,10 @@ pub extern "C" fn generate_seed() -> i32 {
 }
 
 /// Return the 16-byte device id for a 64-byte seed.
+///
+/// # Safety
+/// Every pointer argument must be valid for reads of the length passed with it
+/// for the duration of the call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn device_id(seed_ptr: *const u8, seed_len: usize) -> i32 {
     let seed = unsafe { take(seed_ptr, seed_len) };
@@ -41,6 +45,10 @@ pub unsafe extern "C" fn device_id(seed_ptr: *const u8, seed_len: usize) -> i32 
 }
 
 /// Sign the server auth challenge (nonce and device id are hex decoded by JS).
+///
+/// # Safety
+/// Every pointer argument must be valid for reads of the length passed with it
+/// for the duration of the call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sign_auth(
     seed_ptr: *const u8,
