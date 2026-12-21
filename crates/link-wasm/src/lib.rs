@@ -10,6 +10,7 @@
 //! calling convention is new.
 
 use std::cell::RefCell;
+use crypto::keys::{DeviceKeys, SignContext, auth_message};
 
 thread_local! {
     static OUTPUT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
@@ -19,6 +20,32 @@ thread_local! {
 pub const ERR_ARGUMENT: i32 = -1;
 pub const ERR_CIPHER: i32 = -2;
 pub const ERR_AUTH: i32 = -3;
+
+/// Generate a browser device seed. Caller must protect it at rest.
+#[unsafe(no_mangle)]
+pub extern "C" fn generate_seed() -> i32 {
+    let keys = DeviceKeys::generate();
+    set_output(keys.to_seed().to_vec());
+    64
+}
+
+/// Return the 16-byte device id for a 64-byte seed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn device_id(seed_ptr: *const u8, seed_len: usize) -> i32 {
+    let seed = unsafe { take(seed_ptr, seed_len) };
+    let Ok(keys) = DeviceKeys::from_seed(seed) else { return ERR_ARGUMENT; };
+    set_output(keys.public().device_id().to_vec());
+    16
+}
+
+/// Sign the server auth challenge (nonce and device id are hex decoded by JS).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sign_auth(seed_ptr: *const u8, seed_len: usize, nonce_ptr: *const u8, nonce_len: usize, device_ptr: *const u8, device_len: usize) -> i32 {
+    let (seed, nonce, device) = unsafe { (take(seed_ptr, seed_len), take(nonce_ptr, nonce_len), take(device_ptr, device_len)) };
+    let (Ok(keys), Ok(nonce), Ok(device)) = (DeviceKeys::from_seed(seed), <[u8;32]>::try_from(nonce), <[u8;16]>::try_from(device)) else { return ERR_ARGUMENT; };
+    set_output(keys.sign(SignContext::AuthChallenge, &auth_message(&nonce, &device)).to_vec());
+    64
+}
 
 fn set_output(bytes: Vec<u8>) {
     OUTPUT.with(|output| {

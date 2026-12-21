@@ -4,28 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <title>Sharely · Shared file</title>
+  <title>Sharely · Web</title>
   <link rel="stylesheet" href="/l/assets/link.css">
   <script type="module" src="/l/assets/link.js"></script>
+  <script type="module" src="/l/assets/app.js"></script>
 </head>
 <body>
-  <main class="card" aria-live="polite">
-    <p class="brand">Sharely</p>
-    <div id="state-icon" class="state-icon" aria-hidden="true">↗</div>
-    <h1 id="name">Shared file</h1>
-    <p id="meta" class="meta">Checking the link…</p>
-
-    <button id="download" type="button" hidden>Download</button>
-
-    <div id="progress" class="progress" hidden>
-      <div id="bar" class="bar"></div>
-    </div>
-    <p id="status" class="status"></p>
-
-    <p id="note" class="note">
-      The file is decrypted here in your browser. The key is in the part of the link
-      after <code>#</code>, which your browser never sends to the server.
-    </p>
+  <main class="card" id="app">
+    <p class="brand">Sharely</p><h1>Web account</h1>
+    <p class="meta">Sign in with a device seed or create a new browser device.</p>
+    <label>Server URL<input id="server" value="" placeholder="https://sharely.example"></label>
+    <label>Device seed (hex, 128 characters)<input id="seed" autocomplete="off" spellcheck="false"></label>
+    <button id="create" type="button">Create browser device</button><button id="signin" type="button">Sign in</button>
+    <p id="status" class="status" role="status"></p>
+    <section id="dashboard" hidden><h2>Account</h2><p id="account"></p><h2>Usage</h2><pre id="usage"></pre><h2>Inbox</h2><ul id="inbox"></ul><h2>Share links</h2><input id="file" type="file"><button id="upload" type="button">Create encrypted link</button><ul id="links"></ul></section>
   </main>
   <noscript><p class="status">This page needs JavaScript to decrypt the file.</p></noscript>
 </body>

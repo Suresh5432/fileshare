@@ -430,10 +430,13 @@ Decide the scope first.
 Browsers cannot do UDP discovery or raw TCP, so a web app works through the server
 mailbox and links only.
 
-- [ ] Compile the client core (keys, envelopes, account chain) to WebAssembly; only
-      chunk verification and decryption are exported today.
-- [ ] Key storage in the browser (IndexedDB with non-extractable wrapping keys).
+- [ ] Compile the client core (keys, envelopes, account chain) to WebAssembly; device
+      key generation, device-id derivation and auth challenge signing are exported,
+      but envelopes and account-chain operations are not.
+- [x] Key storage in the browser (IndexedDB with non-extractable wrapping keys).
 - [ ] Sign-in, device pairing, upload, inbox, link management and plan screens.
+      Sign-in, link upload/list/revocation, inbox listing and usage display are built;
+      device pairing and mailbox transfer are not.
 - [ ] Hosted checkout for payments.
 - [ ] Static hosting, CSP and CORS configuration on the server.
 
