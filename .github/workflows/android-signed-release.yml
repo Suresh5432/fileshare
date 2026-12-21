@@ -2,6 +2,15 @@ name: android-signed-release
 
 on:
   workflow_dispatch:
+    inputs:
+      version_code:
+        description: Positive integer not used by any earlier release
+        required: true
+        type: string
+      version_name:
+        description: Version name shown to users (defaults to 0.1.0)
+        required: false
+        type: string
 
 jobs:
   signed-release:
@@ -37,6 +46,8 @@ jobs:
       - run: ./gradlew bundleRelease assembleRelease
         working-directory: apps/android
         env:
+          SHARELY_ANDROID_VERSION_CODE: ${{ inputs.version_code }}
+          SHARELY_ANDROID_VERSION_NAME: ${{ inputs.version_name }}
           SHARELY_UPLOAD_KEYSTORE: ${{ runner.temp }}/sharely-upload.jks
           SHARELY_UPLOAD_KEY_ALIAS: ${{ secrets.SHARELY_UPLOAD_KEY_ALIAS }}
           SHARELY_UPLOAD_STORE_PASSWORD: ${{ secrets.SHARELY_UPLOAD_STORE_PASSWORD }}
