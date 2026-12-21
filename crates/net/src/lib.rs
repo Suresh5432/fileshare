@@ -25,6 +25,8 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_URLS_PER_REQUEST: usize = 1024;
 /// Large enough for the biggest mailbox chunk the server accepts (16 MiB).
 const MAX_RESPONSE_BYTES: u64 = 17 * 1024 * 1024;
+/// The server's cap on an opt-in crash report, including JSON overhead.
+pub const MAX_CRASH_REPORT_BYTES: usize = 16 * 1024;
 
 #[derive(Debug, Error)]
 pub enum NetError {
@@ -514,6 +516,23 @@ impl ServerClient {
     pub fn unregister_push(&self, keys: &DeviceKeys) -> Result<()> {
         self.authorized_exchange(keys, "DELETE", "/v1/push/registration", Body::None)
             .map(|_| ())
+    }
+
+    /// `POST /v1/crash-reports`: an opt-in report about an uncaught exception.
+    /// The caller decides whether to report; this only sends what the server
+    /// accepts, as the signed-in device, and never keeps a copy.
+    pub fn submit_crash_report(
+        &self,
+        keys: &DeviceKeys,
+        app: &str,
+        version: &str,
+        message: &str,
+        stack: &str,
+        occurred_at: i64,
+    ) -> Result<()> {
+        let body = crash_report_body(app, version, message, stack, occurred_at)?;
+        let _: Value = self.authorized(keys, "POST", "/v1/crash-reports", Some(body))?;
+        Ok(())
     }
 
     // --- Kept files ----------------------------------------------------------------
@@ -1478,6 +1497,42 @@ fn sequence(body: &[u8]) -> Result<u64> {
     u64::try_from(posted.seq).map_err(|_| NetError::Protocol("negative sequence".into()))
 }
 
+fn crash_report_body(
+    app: &str,
+    version: &str,
+    message: &str,
+    stack: &str,
+    occurred_at: i64,
+) -> Result<Value> {
+    let valid = |text: &str, max: usize| {
+        !text.trim().is_empty()
+            && text.chars().count() <= max
+            && !text.chars().any(|character| character == '\0')
+    };
+    if !valid(app, 128)
+        || !valid(version, 64)
+        || !valid(message, 4096)
+        || !valid(stack, 8192)
+        || occurred_at < 0
+    {
+        return Err(NetError::Protocol(
+            "crash report is empty or invalid".into(),
+        ));
+    }
+    let body = json!({
+        "app": app.trim(),
+        "version": version.trim(),
+        "message": message.trim(),
+        "stack": stack.trim(),
+        "occurred_at": occurred_at,
+    });
+    if serde_json::to_vec(&body).is_ok_and(|bytes| bytes.len() <= MAX_CRASH_REPORT_BYTES) {
+        Ok(body)
+    } else {
+        Err(NetError::Protocol("crash report is too large".into()))
+    }
+}
+
 fn chain_body(chain: &[ChainEntry]) -> Result<Value> {
     let entries = chain
         .iter()
@@ -1533,6 +1588,17 @@ mod tests {
         ] {
             assert!(normalize_base_url(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn crash_report_bodies_are_bounded_and_non_empty() {
+        let body = crash_report_body("android", "0.1.0", "java.lang.Error", "at Main", 42).unwrap();
+        assert_eq!(body["app"], "android");
+        assert_eq!(body["occurred_at"], 42);
+        assert!(crash_report_body("android", "0.1.0", " ", "at Main", 42).is_err());
+        assert!(crash_report_body("android", "0.1.0", "error", "", 42).is_err());
+        assert!(crash_report_body("android", "0.1.0", "error", "at Main", -1).is_err());
+        assert!(crash_report_body("android", "0.1.0", "error", &"x".repeat(20_000), 42).is_err());
     }
 
     #[test]

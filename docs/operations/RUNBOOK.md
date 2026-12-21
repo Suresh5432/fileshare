@@ -7,6 +7,7 @@
 - Billing: `/billing/*`; provider webhooks at `/webhooks/stripe`, `/webhooks/play`,
   `/webhooks/storekit` (see Payments below)
 - Accounts and login: `/v1/accounts/*`, `/v1/auth/*`
+- Crash reports: `POST /v1/crash-reports` (device bearer token required)
 - Mailbox: `/v1/mailbox/*` (signed chunk URLs under `/v1/mailbox/blobs/*` need no token)
 - Push registration: `/v1/push/registration`
 - Presence/signaling: `/v1/presence/*`, `/v1/signals/*`
@@ -59,6 +60,28 @@ docker compose --env-file deploy/production.env -f deploy/compose.production.yml
 Another TLS proxy or load balancer works the same way if it replaces
 `X-Forwarded-For` rather than appending a client-supplied one, and the server is not
 reachable around it.
+
+## Crash reports
+
+Android crash reporting is opt-in and off by default in Settings. With the switch
+on, a crash leaves a bounded pending report in app-private storage, which is sent
+on a later launch only when the device still has the switch on, an account and a
+server. `POST /v1/crash-reports` requires the device's bearer token, accepts at
+most 16 KiB of JSON with `app`, `version`, `message`, `stack` and `occurred_at`
+(RFC3339 or Unix seconds), and refuses empty or oversized text. Reports are stored
+in `crash_reports` with the account and device IDs and a server `received_at`;
+report contents are never logged.
+
+The retention worker deletes reports 30 days after receipt (not after the
+client-supplied time) and logs the count in `retention cleanup completed` as
+`crash_reports`. Account deletion cascades to this table from `accounts` and
+`devices`, so reports go with the account. For support, query by account without
+printing report text:
+
+```sql
+SELECT id, encode(user_id, 'hex'), received_at, occurred_at
+FROM crash_reports WHERE user_id = decode($1, 'hex') ORDER BY received_at DESC;
+```
 
 ## Payments
 

@@ -1,16 +1,14 @@
 # Remaining build work
 
-Updated: 2026-12-20
+Updated: 2026-12-21
 
 This document lists what still has to be built before Sharely can be released on the
 Play Store, the web, macOS and Windows, with the iOS app as an optional extra target.
 `LAUNCH_AUDIT.md` tracks external evidence (review sign-off, device records,
 signing); this document tracks missing product and engineering work.
 
-It describes `master` up to #58 (payments are #57, the genuine Gradle wrapper #58).
-Two pull requests are open and not counted here: #59 (receive progress and Cancel on
-both apps) and #60 (background mailbox uploads on iOS, which closes the open item in
-1.1).
+It describes `master` up to #67 (device and session caps, opt-in crash reporting on
+Android, and the iOS "start over" screen). No pull request is open.
 
 Every item marked done is covered by tests in the Rust workspace and builds in CI
 (Linux, macOS, Windows, the Android debug build and the iOS simulator build).
@@ -29,43 +27,41 @@ Initial free-tier usage limits follow `docs/build-design.md`: 2 GB per mailbox s
 5 GB mailbox quota, 7-day share expiry, 10 recipients per share, and 3 active share
 links with a 2 GB link size cap. Server-backed relay use is rate-limited. LAN transfers
 that do not use the server remain free and unlimited and have no connection-count cap.
-Any cap on concurrent devices or server sessions needs a numeric limit and server-side
-enforcement before release.
+An account on the free plan can have 5 active devices, each with 5 live server
+sessions; the server enforces both (section 1.5).
 
 ## Status by target
 
 | Target | What exists | State |
 |---|---|---|
-| Android (Play Store) | Compose app with tabs for Nearby, Inbox, People, Links, Clipboard, Notes, Folders, History, Settings and Account; keys sealed by Android Keystore | Feature-complete prototype; background clipboard sync, store packaging and device testing remain open |
-| iOS (optional) | SwiftUI app with the same tabs; keys sealed by the Keychain | Same as Android; no App Store work started |
-| Web | Share-link download page at `/l/<link_id>` (`apps/web-link`) | Download only; no web app |
+| Android (Play Store) | Compose app with tabs for Nearby, Inbox, People, Links, Clipboard, Notes, Folders, History, Settings and Account; keys sealed by Android Keystore | Feature-complete prototype; store submission and device testing remain open |
+| iOS (optional) | SwiftUI app with the same tabs; keys sealed by the Keychain | Behind Android: no settings, onboarding, share extension, background receives or crash reporting; no App Store work started |
+| Web | Share-link download page at `/l/<link_id>` and a first account dashboard at `/l/dashboard` (`apps/web-link`) | Download page built, tested in Chromium only; the dashboard signs in, lists the inbox and manages links, without pairing or mailbox transfer |
 | macOS | Nothing; `apps/apple/Sharely.xcodeproj` targets iPhone only | Not started |
 | Windows | `apps/windows/README.md`; the Rust workspace, including `sharely-ffi`, builds and tests on Windows in CI | Not started |
-| Server | Accounts, sign-in, mailbox, links, clipboard, document sync, billing, rate limits, account deletion | Not deployed; object storage and push delivery need provider credentials |
+| Server | Accounts, sign-in, mailbox, links, clipboard, document sync, billing, rate limits, device and session caps, crash reports, account deletion | Not deployed; object storage and push delivery need provider credentials |
 
 ## Where things stand
 
 | Area | Done | Open |
 |---|---|---|
-| 1. Shared work | 43 | 9 |
-| 2. Android | 25 | 5 |
-| 3. iOS (optional) | 1 | 8 |
-| 4. Web (option A / B) | 0 | 3 / 5 |
+| 1. Shared work | 45 | 7 |
+| 2. Android | 26 | 4 |
+| 3. iOS (optional) | 2 | 7 |
+| 4. Web (option A / B) | 1 / 1 | 2 / 4 |
 | 5. macOS and Windows | 1 | 14 |
+
+In total 76 items are done and 38 are open.
 
 ### Left for the first release
 
 The first release is Android, free, with the web download page (option A). That
-leaves 16 open items: the open ones in sections 1, 2 and 4 option A, without the two
-in section 1 that are only about iOS (the background uploader, done in #60, and the
-"start over" screen). iOS, the full web app and the desktop apps come later.
+leaves 13 open items: the open ones in sections 1 (7), 2 (4) and 4 option A (2). iOS,
+the full web app and the desktop apps come later. Almost none of the 13 is code.
 
 - Code:
-  - a concurrent-device or server-session cap, if one is wanted (1.5; needs a number
-    first);
-  - crash reporting (section 2);
-  - the download page: hosting behind the server, error, expired-link and mobile
-    layouts, and browser testing (section 4, option A).
+  - the download page tried in Firefox and Safari, and the Chromium browser tests
+    added to CI (section 4, option A).
 - Needs accounts, hosting or hardware:
   - domain, deployed server with managed Postgres and object storage, backups and
     monitoring, and the published privacy, support and account-deletion pages (1.6);
@@ -181,8 +177,9 @@ other device is offline.
       transfers stay as an explicit, warned choice.
 - [x] Nearby discovery names own devices and contacts by a signed answer to a fresh
       challenge; strangers see only an address.
-- [ ] iOS has no "start over" screen when the Keychain key is gone; every action
-      reports the error instead (Android has one).
+- [x] iOS "start over" screen when the Keychain key cannot be unlocked
+      (`StartupProblemView`): it explains the problem and can erase this device's
+      data and start as a new device, as Android does. Not yet run on a device.
 - [x] Recipient groups hold contacts: a send reaches each contact's current devices,
       including ones added later, and removing a contact removes it from its groups.
       Groups made earlier are converted when the database opens
@@ -237,8 +234,13 @@ Built and tested against mocked provider APIs; off until configured (`RUNBOOK.md
       shows, instead of a copy of its limits in the code. Uploads can't exceed the
       size a share declared. A link whose downloads are used up still counts until
       it is deleted or expires.
-- [ ] Define and enforce any intended concurrent-device or server-session cap; LAN
-      peer transfers are not connection-limited by the server.
+- [x] Caps on active devices and live server sessions, set per plan
+      (`account_limits`, migration 0017): free has 5 devices and 5 sessions per
+      device, paid 20 and 10. The server refuses a device added beyond the cap, a
+      revoked device frees its slot, and a new sign-in drops that device's oldest
+      sessions (`crates/server/tests/account_limits.rs`). An operator can change a
+      plan's caps in the table. LAN peer transfers are not connection-limited by the
+      server.
 
 - [x] Rate limiting per client address (strict for sign-in and account creation),
       with `429` and `Retry-After`; see `SHARELY_RATE_LIMITS` and
@@ -381,7 +383,12 @@ release version values still need to be chosen.
       lists mailbox space, active links and synced-folder storage against the plan
       (`fetch_usage`, `GET /v1/usage`); refusals a plan limit causes come back as
       `LimitReached` with what frees room. Not yet built or tried on a device.
-- [ ] Crash reporting, with the choice disclosed in the privacy materials.
+- [x] Crash reporting, off by default, with a switch in Settings. A crash is kept
+      on the device (exception type and code frames only) and sent on a later launch
+      to Sharely's own server (`POST /v1/crash-reports`, `submit_crash_report`), never
+      to a third party. The server deletes reports after 30 days. Disclosed in
+      `PRIVACY_DISCLOSURES.md` and `STORE_LISTING.md`. Not yet tried on a device; iOS
+      has no crash reporting.
 
 ### Store submission
 
@@ -400,10 +407,10 @@ The SwiftUI app mirrors the Android tabs and builds for the simulator in CI.
       open. (Mailbox sends to your devices and contacts upload in the background,
       through a background `URLSession`; group sends do not yet.)
 - [ ] Share extension, so other apps can send to Sharely.
-- [ ] Retry, settings and onboarding. (Original file names, transfer history, and
-      receive progress with Cancel are done, as on Android.)
+- [ ] Retry, settings, onboarding and crash reporting. (Original file names,
+      transfer history, and receive progress with Cancel are done, as on Android.)
 - [ ] APNs push for background clipboard, notes and folder sync.
-- [ ] The "start over" screen (section 1.3).
+- [x] The "start over" screen (section 1.3).
 - [x] StoreKit purchases (Account → Plan), sent to the server for verification;
       transactions arriving later are delivered from app start. Not yet run on a
       device or against the sandbox.
@@ -420,10 +427,16 @@ Decide the scope first.
 
 ### Option A: download page only
 
-- [ ] Host `apps/web-link/dist` behind the production server.
+- [ ] Host `apps/web-link/dist` behind the production server. The server already
+      serves the page (`/l/<link_id>`, `/l/assets/`); this waits for the deployment
+      in 1.6.
 - [ ] Browser testing on Chrome, Firefox and Safari, including large files where
-      `showSaveFilePicker` is missing.
-- [ ] Error, expired-link and mobile layouts.
+      `showSaveFilePicker` is missing. Only Chromium has been tried
+      (`apps/web-link/test/browser.test.mjs`, at a phone and a desktop size), and CI
+      does not run that test yet.
+- [x] Error, expired-link and mobile layouts: an invalid link, a link that expired,
+      was removed or used up, and an interrupted download each have their own state,
+      and the page adapts below 480 px (`apps/web-link/test/link.test.mjs`).
 
 ### Option B: full web app
 
@@ -473,19 +486,15 @@ Both need an application built from scratch. Recommended: one shared desktop app
 
 ## 6. Suggested order
 
-1. Merge #59 and #60.
-2. Run the Android app on physical phones and fix what turns up (section 1.7).
+1. Run the Android app on physical phones and fix what turns up (section 1.7).
    Nothing has run on a real device yet, so this is the largest unknown.
-3. Get a domain and deploy the server with managed Postgres and object storage; set
+2. Get a domain and deploy the server with managed Postgres and object storage; set
    up backups and monitoring; publish the privacy, support and account-deletion pages;
    host the web download page (1.6, section 4 option A).
-4. Decide whether to cap concurrent devices or sessions (1.5), and add crash
-   reporting.
-5. Finish the download page: error, expired-link and mobile layouts, and browser
-   testing.
-6. Play Store: Console account and signing, Data Safety and the listing, the internal
+3. Try the download page in Firefox and Safari, and run the browser tests in CI.
+4. Play Store: Console account and signing, Data Safety and the listing, the internal
    track, then closed testing and production.
-7. After launch, as wanted:
+5. After launch, as wanted:
    - FCM wake-ups in the Android app, so sync does not wait for the 15-minute poll;
    - internet transfers in the app screens, and a self-hosted relay (1.2);
    - payments: configure the providers and run their sandboxes (1.4);

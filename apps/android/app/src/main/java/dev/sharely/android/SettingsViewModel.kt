@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 data class SettingsUiState(
     val knownDevicesOnly: Boolean,
     val backgroundDocumentSync: Boolean,
+    val crashReportingEnabled: Boolean,
     val serverUrl: String?,
 )
 
@@ -20,6 +21,7 @@ class SettingsRepository(context: Context, private val sharely: Sharely) {
     fun load(): SettingsUiState = SettingsUiState(
         knownDevicesOnly = sharely.receiveKnownDevicesOnly,
         backgroundDocumentSync = sharely.backgroundDocumentSyncEnabled,
+        crashReportingEnabled = sharely.crashReportingEnabled,
         serverUrl = sharely.serverUrl,
     )
 
@@ -30,6 +32,10 @@ class SettingsRepository(context: Context, private val sharely: Sharely) {
     fun setBackgroundDocumentSync(enabled: Boolean) {
         sharely.backgroundDocumentSyncEnabled = enabled
         if (enabled) DocumentSyncWorker.enable(appContext) else DocumentSyncWorker.disable(appContext)
+    }
+
+    fun setCrashReporting(enabled: Boolean) {
+        sharely.crashReportingEnabled = enabled
     }
 }
 
@@ -45,6 +51,11 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
     fun setBackgroundDocumentSync(enabled: Boolean) {
         repository.setBackgroundDocumentSync(enabled)
         state = state.copy(backgroundDocumentSync = enabled)
+    }
+
+    fun setCrashReporting(enabled: Boolean) {
+        repository.setCrashReporting(enabled)
+        state = state.copy(crashReportingEnabled = enabled)
     }
 
     companion object {

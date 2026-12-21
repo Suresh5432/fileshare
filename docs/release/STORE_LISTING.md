@@ -49,6 +49,16 @@ must permit UDP discovery and direct TCP connections.
 - export-compliance answer;
 - data safety answers.
 
+## Data safety and crash reporting
+
+In the Play Data Safety form, list app crash reports as optional, collected only
+after the user enables Settings → Crash reporting. The data is the exception type,
+code stack frames, app version, crash time, and the account and device IDs; it goes
+only to Sharely's own server, is retained for 30 days from receipt, and is deleted
+with the account. No third-party crash-reporting SDK is included, and reports never
+contain file contents, encryption keys, message text, contacts or chunks. Show the
+same explanation in the Settings switch so the choice is disclosed in the app.
+
 ## Content and permissions
 
 Explain these permissions in the listing and questionnaire:

@@ -41,6 +41,45 @@ pub(crate) fn storage_error(failure: anyhow::Error) -> (StatusCode, Json<ApiErro
     error(StatusCode::SERVICE_UNAVAILABLE, "storage unavailable")
 }
 
+#[derive(Debug, Clone, Copy)]
+struct AccountLimits {
+    max_active_devices: usize,
+    max_sessions_per_device: usize,
+}
+
+/// The caps of the account's current plan, falling back to the free plan row.
+async fn account_limits(pool: &PgPool, user_id: &str) -> ApiResult<AccountLimits> {
+    let row: Option<(i32, i32)> = sqlx::query_as(
+        r#"SELECT COALESCE(
+                  (SELECT l.max_active_devices
+                   FROM billing_entitlements e
+                   JOIN billing_plans p ON p.id = e.plan_id AND p.active = TRUE
+                   JOIN account_limits l ON l.plan_id = p.id
+                   WHERE e.user_id = $1
+                     AND (e.valid_until IS NULL OR e.valid_until > now())),
+                  (SELECT max_active_devices FROM account_limits WHERE plan_id = 'free')),
+               COALESCE(
+                  (SELECT l.max_sessions_per_device
+                   FROM billing_entitlements e
+                   JOIN billing_plans p ON p.id = e.plan_id AND p.active = TRUE
+                   JOIN account_limits l ON l.plan_id = p.id
+                   WHERE e.user_id = $1
+                     AND (e.valid_until IS NULL OR e.valid_until > now())),
+                  (SELECT max_sessions_per_device FROM account_limits WHERE plan_id = 'free'))"#,
+    )
+    .bind(user_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(database_error)?;
+    let (devices, sessions) =
+        row.ok_or_else(|| error(StatusCode::SERVICE_UNAVAILABLE, "database unavailable"))?;
+    let invalid = || error(StatusCode::INTERNAL_SERVER_ERROR, "invalid plan limits");
+    Ok(AccountLimits {
+        max_active_devices: usize::try_from(devices).map_err(|_| invalid())?,
+        max_sessions_per_device: usize::try_from(sessions).map_err(|_| invalid())?,
+    })
+}
+
 pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
@@ -218,6 +257,13 @@ pub async fn create_account(
 ) -> ApiResult<(StatusCode, Json<AccountRecord>)> {
     let chain = decode_chain(&body)?;
     let set = verify_chain(&chain).map_err(|_| error(StatusCode::BAD_REQUEST, "invalid chain"))?;
+    let limits = account_limits(&state.pool, &hex(&set.user_id)).await?;
+    if set.active.len() > limits.max_active_devices {
+        return Err(error(
+            StatusCode::PAYMENT_REQUIRED,
+            "device limit reached for this plan",
+        ));
+    }
     let mut transaction = state.pool.begin().await.map_err(database_error)?;
     let inserted = sqlx::query("INSERT INTO accounts (user_id) VALUES ($1) ON CONFLICT DO NOTHING")
         .bind(set.user_id.as_slice())
@@ -277,6 +323,7 @@ pub async fn update_chain(
     let user_id: [u8; 32] =
         unhex_array(&user_id).ok_or_else(|| error(StatusCode::BAD_REQUEST, "invalid user id"))?;
     let chain = decode_chain(&body)?;
+    let limits = account_limits(&state.pool, &hex(&user_id)).await?;
     let mut transaction = state.pool.begin().await.map_err(database_error)?;
     // Serialize concurrent updates to one account.
     let exists = sqlx::query("SELECT 1 FROM accounts WHERE user_id = $1 FOR UPDATE")
@@ -294,6 +341,12 @@ pub async fn update_chain(
             "chain does not extend the stored chain",
         )
     })?;
+    if set.active.len() > limits.max_active_devices {
+        return Err(error(
+            StatusCode::PAYMENT_REQUIRED,
+            "device limit reached for this plan",
+        ));
+    }
     for device_id in set.active.keys() {
         let owner = sqlx::query("SELECT user_id FROM devices WHERE device_id = $1")
             .bind(device_id.as_slice())
@@ -414,12 +467,32 @@ pub async fn issue_token(
         &signature,
     )
     .map_err(|_| unauthorized())?;
+    let user_id = hex(&device.get::<Vec<u8>, _>("user_id"));
+    let limits = account_limits(&state.pool, &user_id).await?;
 
     let token = crypto::random_key();
     sqlx::query("DELETE FROM auth_tokens WHERE expires_at <= now()")
         .execute(&state.pool)
         .await
         .map_err(database_error)?;
+    // Prune before inserting so the new token always survives, even when the
+    // existing tokens have the same expiry.
+    sqlx::query(
+        r#"DELETE FROM auth_tokens
+           WHERE device_id = $1
+             AND expires_at > now()
+             AND token_hash IN (
+                 SELECT token_hash FROM auth_tokens
+                 WHERE device_id = $1 AND expires_at > now()
+                 ORDER BY expires_at DESC, token_hash DESC
+                 OFFSET $2
+             )"#,
+    )
+    .bind(device_id.as_slice())
+    .bind(i64::try_from(limits.max_sessions_per_device.saturating_sub(1)).unwrap_or(i64::MAX))
+    .execute(&state.pool)
+    .await
+    .map_err(database_error)?;
     sqlx::query(
         r#"INSERT INTO auth_tokens (token_hash, device_id, expires_at)
            VALUES ($1, $2, now() + make_interval(secs => $3))"#,
@@ -433,7 +506,7 @@ pub async fn issue_token(
     Ok(Json(TokenRecord {
         token: hex(&token),
         expires_in: TOKEN_LIFETIME_SECONDS,
-        user_id: hex(&device.get::<Vec<u8>, _>("user_id")),
+        user_id,
     }))
 }
 

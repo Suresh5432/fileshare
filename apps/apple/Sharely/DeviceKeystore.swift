@@ -54,6 +54,15 @@ final class DeviceKeystore: KeyStore, @unchecked Sendable {
         return key
     }
 
+    static func forget() {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrSynchronizable as String: false,
+        ]
+        SecItemDelete(query as CFDictionary)
+    }
+
     private static func query(_ extra: [String: Any]) -> [String: Any] {
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,

@@ -19,7 +19,7 @@ final class Sharely: @unchecked Sendable {
     static let shared = Sharely()
 
     private let client: SharelyClient?
-    private let openError: String?
+    let openError: String?
 
     private init() {
         do {
@@ -52,6 +52,27 @@ final class Sharely: @unchecked Sendable {
         let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
         try await call { try $0.connectServer(serverUrl: trimmed) }
         UserDefaults.standard.set(trimmed, forKey: Sharely.serverKey)
+    }
+
+    /// Erase this device's Sharely data and keys so the app starts as a new device.
+    /// Only for when the keys cannot be unlocked: nothing here can be recovered.
+    static func eraseThisDevice() {
+        let fileManager = FileManager.default
+        let support = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        let caches = fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first
+        let temp = fileManager.temporaryDirectory
+        for base in [support, caches, temp].compactMap({ $0 }) {
+            if let items = try? fileManager.contentsOfDirectory(at: base, includingPropertiesForKeys: nil) {
+                for item in items {
+                    try? fileManager.removeItem(at: item)
+                }
+            }
+        }
+        DeviceKeystore.forget()
+        if let bundleId = Bundle.main.bundleIdentifier {
+            UserDefaults.standard.removePersistentDomain(forName: bundleId)
+        }
+        UserDefaults.standard.synchronize()
     }
 
     /// Call the client on this thread, for callers already off the main thread
