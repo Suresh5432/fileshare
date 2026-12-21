@@ -10,6 +10,7 @@ use axum::{
 pub mod accounts;
 pub mod blobs;
 pub mod clipboard;
+pub mod crash_reports;
 pub mod deletion;
 pub mod documents;
 pub mod files;
@@ -203,6 +204,10 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/v1/auth/challenge", post(accounts::create_challenge))
         .route("/v1/auth/token", post(accounts::issue_token))
+        .route(
+            "/v1/crash-reports",
+            post(crash_reports::submit).layer(crash_reports::body_limit()),
+        )
         .route("/v1/usage", get(usage::usage))
         .route("/billing/plans", get(list_plans))
         .route("/billing/entitlement", get(payments::routes::entitlement))

@@ -34,6 +34,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val currentHandler = Thread.getDefaultUncaughtExceptionHandler()
+        if (currentHandler !is CrashHandler) {
+            Thread.setDefaultUncaughtExceptionHandler(CrashHandler(applicationContext, currentHandler))
+        }
         val sharely = Sharely.get(this)
         if (sharely.backgroundDocumentSyncEnabled) DocumentSyncWorker.enable(this)
         val openError = sharely.openError
@@ -43,6 +47,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             LaunchedEffect(sharely) {
                 runCatching { io { sharely.client.resumeBackgroundSends() } }
+                runCatching { io { sharely.flushCrashReports() } }
             }
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {

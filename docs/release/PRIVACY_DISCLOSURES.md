@@ -31,14 +31,32 @@ account's devices and people it shared its key or account ID with) can tell who 
 is; for everyone else the answer names no device. Server endpoints receive
 presence, signaling, mailbox metadata and ciphertext according to the selected route.
 
+## Crash reporting (optional)
+
+Crash reporting is off by default on Android. The switch in Settings must be turned
+on before anything is stored or sent. When the app crashes with the switch on, it
+writes a bounded report to app-private storage: the exception class name and code
+stack frames only, the app version, and when the crash happened. These pending
+reports stay on the device. On a later launch, Sharely sends them only if crash
+reporting is still on and the device has both an account and a server configured;
+otherwise they stay pending.
+
+Reports go to Sharely's own server at `POST /v1/crash-reports`, authenticated by the
+device's bearer token, never to a third-party crash service. The server associates
+each report with the account and device IDs and the time it was received, keeps it
+for 30 days from receipt, and then deletes it. Deleting the account deletes its
+reports as well. Report contents are never written to server logs. Sharely never
+includes file contents, encryption keys, message text, contacts, chunks or other
+user files in a crash report.
+
 ## Account deletion
 
 Any active device of an account can delete it from the Account tab. The device signs a
 one-time challenge, and the server then deletes, at once and for good: the device chain
 and devices, sign-in tokens, mailbox shares and share links the account sent, its copies
 of shares sent to it (and shares sent to it alone), clipboard items, synced documents,
-push registrations and queued notifications, presence and signals, and plan and
-subscription records. Database backups keep deleted rows until they expire, so publish
+push registrations and queued notifications, presence and signals, crash reports,
+and plan and subscription records. Database backups keep deleted rows until they expire, so publish
 the backup retention period. Contacts, received files and local copies of documents stay
 on the user's devices until the app is removed. A subscription bought through Google Play
 or the App Store must be cancelled in that store.
@@ -74,7 +92,10 @@ The release owner must confirm and publish:
 - data deletion or export options;
 - data retention and expiration;
 - third-party SDK and provider names;
-- analytics and crash-reporting status.
+- analytics and crash-reporting status. Crash reporting is optional and off by
+  default: with opt-in it sends the exception type, code frames, app version, crash
+  time and account/device IDs to Sharely's server, retained 30 days, with no
+  third-party crash SDK.
 
 ## Security-sensitive limitations
 

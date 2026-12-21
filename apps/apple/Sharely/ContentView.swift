@@ -2,16 +2,23 @@ import SwiftUI
 
 struct ContentView: View {
     var body: some View {
-        TabView {
-            tab(NearbyView(), "Nearby", "wifi")
-            tab(InboxView(), "Inbox", "tray")
-            tab(PeopleView(), "People", "person.2")
-            tab(LinksView(), "Links", "link")
-            tab(ClipboardView(), "Clipboard", "doc.on.clipboard")
-            tab(NotesView(), "Notes", "note.text")
-            tab(FoldersView(), "Folders", "folder")
-            tab(HistoryView(), "History", "clock.arrow.circlepath")
-            tab(AccountView(), "Account", "person.crop.circle")
+        if let message = Sharely.shared.openError {
+            NavigationStack {
+                StartupProblemView(message: message)
+                    .navigationTitle("Startup problem")
+            }
+        } else {
+            TabView {
+                tab(NearbyView(), "Nearby", "wifi")
+                tab(InboxView(), "Inbox", "tray")
+                tab(PeopleView(), "People", "person.2")
+                tab(LinksView(), "Links", "link")
+                tab(ClipboardView(), "Clipboard", "doc.on.clipboard")
+                tab(NotesView(), "Notes", "note.text")
+                tab(FoldersView(), "Folders", "folder")
+                tab(HistoryView(), "History", "clock.arrow.circlepath")
+                tab(AccountView(), "Account", "person.crop.circle")
+            }
         }
     }
 

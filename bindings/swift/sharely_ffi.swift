@@ -1741,6 +1741,15 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func spliceNote(docId: Data, position: UInt64, delete: UInt64, insert: String) throws 
     
     /**
+     * Send one opt-in crash report to this account's server. The app must only
+     * call this when the user enabled crash reporting. `message` is the exception
+     * type and `stack` its frames: never pass file contents, keys, chat messages,
+     * contacts or chunks. Reports without an account or server are refused, and
+     * the server keeps them for 30 days.
+     */
+    func submitCrashReport(app: String, version: String, message: String, stack: String, occurredAt: UInt64) throws 
+    
+    /**
      * Hand a completed store purchase to the server and cache the plan it
      * grants. `provider` is `play`, with the purchase token, or `storekit`,
      * with the transaction's `jwsRepresentation`. The server checks the
@@ -3305,6 +3314,26 @@ open func spliceNote(docId: Data, position: UInt64, delete: UInt64, insert: Stri
         FfiConverterUInt64.lower(position),
         FfiConverterUInt64.lower(delete),
         FfiConverterString.lower(insert),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Send one opt-in crash report to this account's server. The app must only
+     * call this when the user enabled crash reporting. `message` is the exception
+     * type and `stack` its frames: never pass file contents, keys, chat messages,
+     * contacts or chunks. Reports without an account or server are refused, and
+     * the server keeps them for 30 days.
+     */
+open func submitCrashReport(app: String, version: String, message: String, stack: String, occurredAt: UInt64)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_submit_crash_report(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(app),
+        FfiConverterString.lower(version),
+        FfiConverterString.lower(message),
+        FfiConverterString.lower(stack),
+        FfiConverterUInt64.lower(occurredAt),uniffiCallStatus
     )
 }
 }
@@ -8430,6 +8459,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_splice_note() != 391) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_submit_crash_report() != 37885) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_submit_purchase() != 46702) {

@@ -900,6 +900,36 @@ impl SharelyClient {
             .map_err(network_error)
     }
 
+    /// Send one opt-in crash report to this account's server. The app must only
+    /// call this when the user enabled crash reporting. `message` is the exception
+    /// type and `stack` its frames: never pass file contents, keys, chat messages,
+    /// contacts or chunks. Reports without an account or server are refused, and
+    /// the server keeps them for 30 days.
+    pub fn submit_crash_report(
+        &self,
+        app: String,
+        version: String,
+        message: String,
+        stack: String,
+        occurred_at: u64,
+    ) -> Result<(), SharelyError> {
+        let server = self.server()?;
+        self.own_user_id()?;
+        let occurred_at = i64::try_from(occurred_at).map_err(|_| {
+            SharelyError::Operation("crash report time is too far in the future".into())
+        })?;
+        server
+            .submit_crash_report(
+                &self.device.keys,
+                &app,
+                &version,
+                &message,
+                &stack,
+                occurred_at,
+            )
+            .map_err(network_error)
+    }
+
     /// Tell this account's devices and contacts how to reach this device directly
     /// for `ttl_seconds` (30 to 3600): a relay URL and up to 16 direct addresses.
     /// Publish again before it expires to stay reachable. The server and any

@@ -68,6 +68,19 @@ class Sharely private constructor(private val context: Context) {
         get() = preferences.getBoolean("background_document_sync", false)
         set(value) = preferences.edit().putBoolean("background_document_sync", value).apply()
 
+    /** Off until the user opts in from Settings; reports are sent on a later launch. */
+    var crashReportingEnabled: Boolean
+        get() = preferences.getBoolean("crash_reporting_enabled", false)
+        set(value) = preferences.edit().putBoolean("crash_reporting_enabled", value).apply()
+
+    /** Send pending reports only with the user's opt-in, an account and a server. */
+    fun flushCrashReports() {
+        if (!crashReportingEnabled || serverUrl == null) return
+        val client = opened.getOrNull() ?: return
+        if (client.ownAccount() == null) return
+        CrashReportRepository(context).submitPending(client)
+    }
+
     fun directorySyncTree(docId: ByteArray): Uri? =
         preferences.getString("directory_sync_${docId.toHex()}", null)?.let(Uri::parse)
 

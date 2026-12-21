@@ -85,6 +85,22 @@ fun SettingsScreen(sharely: Sharely) {
                 style = MaterialTheme.typography.bodySmall,
             )
         }
+        InfoCard {
+            Text("Crash reporting", style = MaterialTheme.typography.titleSmall)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(checked = state.crashReportingEnabled, onCheckedChange = settingsViewModel::setCrashReporting)
+                Text("  Send crash reports to Sharely")
+            }
+            Text(
+                "Off by default. If you turn it on, a crash stores the exception type and code frames " +
+                    "on this device until the next launch. Sharely then sends them, with the app version, " +
+                    "when the crash occurred and your account and device IDs, to Sharely's own server " +
+                    "when you have an account and a server configured. No third-party crash service is used. " +
+                    "Sharely keeps reports for 30 days and deletes them with your account. " +
+                    "File contents, keys, message text, contacts and chunks are never included.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
         Text("Sharely keeps received files private until you save a copy.")
     }
 }

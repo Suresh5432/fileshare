@@ -1007,6 +1007,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_splice_note(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_submit_crash_report(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_submit_purchase(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_sync_cursor(
@@ -1290,6 +1292,8 @@ internal object UniffiLib {
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_sign_in(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_splice_note(`ptr`: Long,`docId`: RustBuffer.ByValue,`position`: Long,`delete`: Long,`insert`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_submit_crash_report(`ptr`: Long,`app`: RustBuffer.ByValue,`version`: RustBuffer.ByValue,`message`: RustBuffer.ByValue,`stack`: RustBuffer.ByValue,`occurredAt`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_submit_purchase(`ptr`: Long,`provider`: RustBuffer.ByValue,`token`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1759,6 +1763,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_splice_note() and 0xFFFF) != 391) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_submit_crash_report() and 0xFFFF) != 37885) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_submit_purchase() and 0xFFFF) != 46702) {
@@ -3634,6 +3641,15 @@ public interface SharelyClientInterface {
      * count Unicode scalar values.
      */
     fun `spliceNote`(`docId`: kotlin.ByteArray, `position`: kotlin.ULong, `delete`: kotlin.ULong, `insert`: kotlin.String)
+    
+    /**
+     * Send one opt-in crash report to this account's server. The app must only
+     * call this when the user enabled crash reporting. `message` is the exception
+     * type and `stack` its frames: never pass file contents, keys, chat messages,
+     * contacts or chunks. Reports without an account or server are refused, and
+     * the server keeps them for 30 days.
+     */
+    fun `submitCrashReport`(`app`: kotlin.String, `version`: kotlin.String, `message`: kotlin.String, `stack`: kotlin.String, `occurredAt`: kotlin.ULong)
     
     /**
      * Hand a completed store purchase to the server and cache the plan it
@@ -5721,6 +5737,31 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         FfiConverterULong.lower(`position`),
         FfiConverterULong.lower(`delete`),
         FfiConverterString.lower(`insert`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Send one opt-in crash report to this account's server. The app must only
+     * call this when the user enabled crash reporting. `message` is the exception
+     * type and `stack` its frames: never pass file contents, keys, chat messages,
+     * contacts or chunks. Reports without an account or server are refused, and
+     * the server keeps them for 30 days.
+     */
+    @Throws(SharelyException::class)override fun `submitCrashReport`(`app`: kotlin.String, `version`: kotlin.String, `message`: kotlin.String, `stack`: kotlin.String, `occurredAt`: kotlin.ULong)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_submit_crash_report(
+        it,
+        
+        FfiConverterString.lower(`app`),
+        FfiConverterString.lower(`version`),
+        FfiConverterString.lower(`message`),
+        FfiConverterString.lower(`stack`),
+        FfiConverterULong.lower(`occurredAt`),_status)
 }
     }
     

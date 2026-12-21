@@ -849,6 +849,11 @@ void uniffi_sharely_ffi_fn_method_sharelyclient_sign_in(uint64_t ptr, RustCallSt
 void uniffi_sharely_ffi_fn_method_sharelyclient_splice_note(uint64_t ptr, RustBuffer doc_id, uint64_t position, uint64_t delete, RustBuffer insert, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SUBMIT_CRASH_REPORT
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SUBMIT_CRASH_REPORT
+void uniffi_sharely_ffi_fn_method_sharelyclient_submit_crash_report(uint64_t ptr, RustBuffer app, RustBuffer version, RustBuffer message, RustBuffer stack, uint64_t occurred_at, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SUBMIT_PURCHASE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SUBMIT_PURCHASE
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_submit_purchase(uint64_t ptr, RustBuffer provider, RustBuffer token, RustCallStatus *_Nonnull out_status
@@ -1832,6 +1837,12 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_sign_in(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SPLICE_NOTE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SPLICE_NOTE
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_splice_note(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SUBMIT_CRASH_REPORT
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SUBMIT_CRASH_REPORT
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_submit_crash_report(void
     
 );
 #endif

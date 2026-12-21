@@ -17,6 +17,7 @@ pub struct RetentionReport {
     pub auth_challenges: u64,
     pub auth_tokens: u64,
     pub push_notifications: u64,
+    pub crash_reports: u64,
     pub rate_limit_buckets: u64,
     pub deletion_requests: u64,
 }
@@ -42,6 +43,11 @@ pub async fn run_retention(pool: &PgPool) -> Result<RetentionReport, sqlx::Error
              WHERE (delivered_at IS NOT NULL OR abandoned_at IS NOT NULL
                     OR created_at < now() - interval '7 days')
                AND created_at < now() - interval '1 day'")
+        .await?,
+        // Crash reports are kept for 30 days from receipt, not from the
+        // client-supplied occurrence time.
+        crash_reports: run("DELETE FROM crash_reports
+             WHERE received_at < now() - interval '30 days'")
         .await?,
         // A bucket past its arrival time is full again; its row holds nothing.
         rate_limit_buckets: run("DELETE FROM rate_limit_buckets
