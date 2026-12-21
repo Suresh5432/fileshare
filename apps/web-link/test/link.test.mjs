@@ -84,3 +84,84 @@ test("link parsing rejects broken links and cleans file names", () => {
   const noName = parseLink("/l/" + "a".repeat(32), "#k=" + "A".repeat(43));
   assert.equal(noName.name, "shared-file");
 });
+
+// A small browser-like DOM fixture exercises the actual page initializer and its UI.
+const { initLinkPage } = await import("../public/link.js");
+class Element {
+  constructor() {
+    this.textContent = "";
+    this.hidden = false;
+    this.disabled = false;
+    this.style = {};
+    this.classes = new Set();
+    this.listeners = {};
+    this.classList = {
+      add: (value) => this.classes.add(value),
+      remove: (value) => this.classes.delete(value),
+      contains: (value) => this.classes.has(value),
+    };
+  }
+  addEventListener(name, callback) { this.listeners[name] = callback; }
+}
+function browserFixture() {
+  const elements = new Map(["state-icon", "name", "meta", "download", "progress", "bar", "status", "note"]
+    .map((id) => [id, new Element()]));
+  const card = new Element();
+  return {
+    doc: { title: "", getElementById: (id) => elements.get(id), querySelector: () => card },
+    elements,
+    card,
+  };
+}
+const fakeCore = {
+  LinkError,
+  parseLink(path, hash) {
+    if (!hash) throw new LinkError("This link is missing its key.");
+    return { linkId: "a".repeat(32), name: "report.pdf" };
+  },
+  formatBytes: () => "12 bytes",
+  loadCrypto: async () => ({}),
+  async decryptLink({ fetchChunk }) {
+    try {
+      await fetchChunk(0);
+    } catch (error) {
+      throw error instanceof LinkError ? error : new LinkError("The download was interrupted. Try again.");
+    }
+  },
+};
+
+test("expired or removed links show unavailable UI and hide download guidance", async () => {
+  const { doc, elements, card } = browserFixture();
+  await initLinkPage({ doc, core: fakeCore, loc: { pathname: "/l/id", hash: "#key" },
+    fetcher: async () => ({ ok: false }) });
+  assert.equal(elements.get("name").textContent, "Link unavailable");
+  assert.equal(elements.get("download").hidden, true);
+  assert.equal(elements.get("note").hidden, true);
+  assert.match(elements.get("status").textContent, /expired/);
+  assert.equal(elements.get("state-icon").textContent, "!");
+  assert.equal(card.classList.contains("is-error"), true);
+});
+
+test("malformed links show the error UI", async () => {
+  const { doc, elements, card } = browserFixture();
+  await initLinkPage({ doc, core: fakeCore, loc: { pathname: "/l/id", hash: "" }, fetcher: async () => assert.fail("no fetch expected") });
+  assert.equal(elements.get("meta").textContent, "");
+  assert.match(elements.get("status").textContent, /missing its key/);
+  assert.equal(elements.get("status").classList.contains("error"), true);
+  assert.equal(card.classList.contains("is-error"), true);
+});
+
+test("interrupted download shows a retryable error state", async () => {
+  const { doc, elements, card } = browserFixture();
+  await initLinkPage({ doc, core: fakeCore, loc: { pathname: "/l/id", hash: "#key" },
+    fetcher: async (path) => {
+      if (path.includes("chunks")) return { ok: false };
+      if (path.endsWith(".wasm")) return { arrayBuffer: async () => new ArrayBuffer(0) };
+      return { ok: true, json: async () => ({ size_bytes: 12, expires_at: "2030-01-01", chunk_count: 1 }) };
+    },
+  });
+  await elements.get("download").listeners.click();
+  assert.match(elements.get("status").textContent, /interrupted/);
+  assert.equal(elements.get("download").disabled, false);
+  assert.equal(card.classList.contains("is-error"), true);
+});

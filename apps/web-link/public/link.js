@@ -1,23 +1,12 @@
-import {
-  LinkError,
-  decryptLink,
-  formatBytes,
-  loadCrypto,
-  parseLink,
-} from "/l/assets/sharely-link-core.js";
+import * as linkCore from "./sharely-link-core.js";
 
-const $ = (id) => document.getElementById(id);
+const $ = (id, doc = document) => doc.getElementById(id);
 
-function showError(message) {
-  $("status").textContent = message;
-  $("status").classList.add("error");
-}
-
-async function openSink(name) {
+async function openSink(name, doc = document, win = globalThis.window) {
   // Stream straight to disk where the browser allows it; otherwise collect in a Blob.
-  if (typeof window.showSaveFilePicker === "function") {
+  if (typeof win?.showSaveFilePicker === "function") {
     try {
-      const handle = await window.showSaveFilePicker({ suggestedName: name });
+      const handle = await win.showSaveFilePicker({ suggestedName: name });
       const writable = await handle.createWritable();
       return {
         write: (bytes) => writable.write(bytes),
@@ -36,10 +25,10 @@ async function openSink(name) {
     },
     finish: () => {
       const url = URL.createObjectURL(new Blob(parts, { type: "application/octet-stream" }));
-      const anchor = document.createElement("a");
+      const anchor = doc.createElement("a");
       anchor.href = url;
       anchor.download = name;
-      document.body.append(anchor);
+      doc.body.append(anchor);
       anchor.click();
       anchor.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
@@ -50,78 +39,103 @@ async function openSink(name) {
   };
 }
 
-async function main() {
+export async function initLinkPage({ doc = document, win = globalThis.window, fetcher = fetch, core = linkCore, loc = location } = {}) {
+  const $id = (id) => $(id, doc);
+  const show = (message) => {
+    const card = doc.querySelector(".card");
+    card.classList.add("is-error");
+    $id("state-icon").textContent = "!";
+    $id("status").textContent = message;
+    $id("status").classList.add("error");
+  };
   let link;
   try {
-    link = parseLink(location.pathname, location.hash);
+    link = core.parseLink(loc.pathname, loc.hash);
   } catch (error) {
-    $("meta").textContent = "";
-    showError(error instanceof LinkError ? error.message : "This link is not valid.");
+    $id("meta").textContent = "";
+    show(error instanceof core.LinkError ? error.message : "This link is not valid.");
     return;
   }
-  $("name").textContent = link.name;
-  document.title = `${link.name} · Sharely`;
+  $id("name").textContent = link.name;
+  doc.title = `${link.name} · Sharely`;
 
-  const response = await fetch(`/v1/public/links/${link.linkId}`, { cache: "no-store" });
+  const response = await fetcher(`/v1/public/links/${link.linkId}`, { cache: "no-store" });
   if (!response.ok) {
-    $("meta").textContent = "";
-    showError("This link has expired, was removed, or has reached its download limit.");
+    $id("meta").textContent = "";
+    $id("name").textContent = "Link unavailable";
+    $id("download").hidden = true;
+    $id("note").hidden = true;
+    show("This link has expired, was removed, or has reached its download limit.");
     return;
   }
   const meta = await response.json();
   const expires = new Date(meta.expires_at);
-  $("meta").textContent = `${formatBytes(meta.size_bytes)} · available until ${
+  $id("meta").textContent = `${core.formatBytes(meta.size_bytes)} · available until ${
     Number.isNaN(expires.getTime()) ? meta.expires_at : expires.toLocaleDateString()
   }`;
 
-  const button = $("download");
+  const button = $id("download");
   button.hidden = false;
   button.addEventListener("click", async () => {
     button.disabled = true;
-    $("status").classList.remove("error");
-    $("status").textContent = "Preparing…";
+    $id("status").classList.remove("error");
+    $id("status").textContent = "Preparing…";
     let sink;
     try {
-      const crypto = await loadCrypto(
-        await (await fetch("/l/assets/sharely_link.wasm")).arrayBuffer(),
+      const crypto = await core.loadCrypto(
+        await (await fetcher("/l/assets/sharely_link.wasm")).arrayBuffer(),
       );
-      $("progress").hidden = false;
+      $id("progress").hidden = false;
       // Ask where to save only once the first chunk has decrypted, so a damaged
       // link fails before the save dialog.
       const target = async () => {
-        sink ??= await openSink(link.name);
+        sink ??= await openSink(link.name, doc, win);
         return sink;
       };
-      await decryptLink({
+      await core.decryptLink({
         crypto,
         link,
         meta,
         fetchChunk: async (index) => {
-          const chunk = await fetch(`/v1/public/links/${link.linkId}/chunks/${index}`, {
+          const chunk = await fetcher(`/v1/public/links/${link.linkId}/chunks/${index}`, {
             cache: "no-store",
           });
-          if (!chunk.ok) throw new LinkError("The download was interrupted. Try again.");
+          if (!chunk.ok) throw new Error("The download was interrupted. Try again.");
           return new Uint8Array(await chunk.arrayBuffer());
         },
         write: async (bytes) => (await target()).write(bytes),
         onProgress: (done, total) => {
-          $("bar").style.width = `${Math.round((done / total) * 100)}%`;
-          $("status").textContent = `Decrypting… ${done} of ${total}`;
+          $id("bar").style.width = `${Math.round((done / total) * 100)}%`;
+          $id("status").textContent = `Decrypting… ${done} of ${total}`;
         },
       });
       await (await target()).finish();
-      $("bar").style.width = "100%";
-      $("status").textContent = "Done. The file was decrypted on this device.";
+      $id("bar").style.width = "100%";
+      $id("status").textContent = "Done. The file was decrypted on this device.";
     } catch (error) {
       await sink?.abort?.();
       if (error?.name === "AbortError") {
-        $("status").textContent = "";
+        $id("status").textContent = "";
       } else {
-        showError(error instanceof LinkError ? error.message : "The download failed. Try again.");
+        show(error?.message === "The download was interrupted. Try again."
+          ? error.message
+          : error instanceof core.LinkError ? error.message : "The download failed. Try again.");
       }
       button.disabled = false;
     }
   });
 }
 
-main().catch(() => showError("Something went wrong loading this link."));
+if (typeof document !== "undefined") {
+  initLinkPage().catch((error) => {
+    const card = document.querySelector(".card");
+    const icon = $("state-icon");
+    const status = $("status");
+    card?.classList.add("is-error");
+    if (icon) icon.textContent = "!";
+    if (status) {
+      status.textContent = "Something went wrong loading this link. Please try again.";
+      status.classList.add("error");
+    }
+  });
+}
