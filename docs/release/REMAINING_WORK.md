@@ -7,8 +7,8 @@ Play Store, the web, macOS and Windows, with the iOS app as an optional extra ta
 `LAUNCH_AUDIT.md` tracks external evidence (review sign-off, device records,
 signing); this document tracks missing product and engineering work.
 
-It describes `master` up to #67 (device and session caps, opt-in crash reporting on
-Android, and the iOS "start over" screen). No pull request is open.
+It describes `master` up to #68 (the envelope crate, and header sealing and opening
+exported to the browser). No pull request is open.
 
 Every item marked done is covered by tests in the Rust workspace and builds in CI
 (Linux, macOS, Windows, the Android debug build and the iOS simulator build).
@@ -72,6 +72,58 @@ the full web app and the desktop apps come later. Almost none of the 13 is code.
   - the payment provider sandbox runs (1.4), since paid plans stay off;
   - the self-hosted relay (1.2); internet transfers use n0's relays until then, and
     the app screens do not offer them yet.
+
+### Left to finish the whole project
+
+All 38 open items, grouped by what each one needs. The first 13 are the first
+release above; the other 25 are the later targets.
+
+| Target | Open | Code | Hosting or infrastructure | Accounts, stores or signing | Physical devices |
+|---|---|---|---|---|---|
+| First release (Android, server, download page) | 13 | 1 | 6 | 4 | 2 |
+| iOS | 7 | 4 | 0 | 2 | 1 |
+| Full web app | 4 | 4 | 0 | 0 | 0 |
+| macOS and Windows | 14 | 10 | 0 | 4 | 0 |
+| Total | 38 | 19 | 6 | 10 | 3 |
+
+First release (13):
+
+- Code (1): the download page tried in Safari, and a real link saved in Firefox.
+- Hosting (6): domain; deployed server with managed Postgres and object storage;
+  backups, monitoring and alerts; the published privacy, support and
+  account-deletion pages; the download page hosted behind that server; the
+  self-hosted relay (can wait until after launch).
+- Accounts and stores (4): Play Console account, upload key and Play App Signing;
+  the store forms and listing; the internal, closed and production tracks; the
+  payment provider sandbox runs (can wait until after launch).
+- Devices (2): both apps run on physical phones, and the Android device matrix.
+
+iOS (7):
+
+- Code (4): background receives; a share extension; retry, settings, onboarding and
+  crash reporting; APNs push for background sync.
+- Accounts (2): Apple Developer account, signing, the App Store Connect listing and
+  privacy labels; TestFlight, then App Store review.
+- Devices (1): LAN discovery on a real iPhone, which needs Apple's multicast
+  entitlement.
+
+Full web app (4, all code): account-chain operations in WebAssembly; device pairing
+and mailbox transfer screens; hosted checkout; static hosting with CSP and CORS on
+the server.
+
+macOS and Windows (14):
+
+- Code (10): the desktop app project; the same screens as the phones; drag and drop,
+  tray presence and background receiving; syncing a real folder on disk;
+  auto-update; CI packaging for both platforms; the macOS Keychain adapter and
+  local-network entitlements; the Windows DPAPI adapter and firewall handling.
+- Signing and distribution (4): Apple Developer ID signing and notarization; a DMG or
+  Mac App Store build; a Windows code-signing certificate; an MSIX or installer.
+
+Two gaps have no checkbox of their own, because the items that contain them are
+ticked: the Android app does not handle FCM wake-ups yet (sync waits for the
+15-minute poll), and the app screens do not offer internet transfers, although the
+FFI has them. Both are in step 5 of the suggested order.
 
 ## 1. Shared work (blocks every target)
 

@@ -1,0 +1,24 @@
+{
+  "name": "fileshare",
+  "version": "1.0.0",
+  "description": "Sharely is a Rust cross-device file sharing system. This repository contains the greenfield Phase 1 workspace described in `docs/build-design.md`.",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Suresh5432/fileshare.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/Suresh5432/fileshare/issues"
+  },
+  "homepage": "https://github.com/Suresh5432/fileshare#readme"
+}

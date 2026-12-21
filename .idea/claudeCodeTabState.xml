@@ -8,12 +8,15 @@
             <TabSessionState>
               <option name="projectPath" value="$PROJECT_DIR$" />
               <option name="provider" value="opencode" />
-              <option name="model" value="claude-sonnet-5[1m]" />
+              <option name="sessionId" value="ses_d66695fe5fferSDtlnT1YKge4p" />
+              <option name="cwd" value="$PROJECT_DIR$" />
+              <option name="model" value="opencode/nemotron-3.5-lightning-free" />
               <option name="permissionMode" value="default" />
+              <option name="reasoningEffort" value="xhigh" />
               <option name="claudeSupplierId" value="__cli_login__" />
               <option name="codexSupplierId" value="__codex_cli_login__" />
               <option name="ompApprovalMode" value="" />
-              <option name="reviewTargetId" value="5fe85990-5969-4af2-9560-1e8a0d5e8fac" />
+              <option name="reviewTargetId" value="3a73c82c-1f69-45f5-8e3a-5d6014d4007c" />
             </TabSessionState>
           </value>
         </entry>
