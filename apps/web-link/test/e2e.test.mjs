@@ -11,6 +11,7 @@ import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { once } from "node:events";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,6 +23,16 @@ const databaseUrl = process.env.TEST_DATABASE_URL;
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const bin = join(process.env.CARGO_TARGET_DIR ?? join(repo, "target"), "debug");
 const run = promisify(execFile);
+
+/// The CLI has no keystore, so its database holds the seed as it is.
+function seedOf(database) {
+  const store = new DatabaseSync(database, { readOnly: true });
+  try {
+    return Buffer.from(store.prepare("SELECT sealed_seed FROM identity").get().sealed_seed).toString("hex");
+  } finally {
+    store.close();
+  }
+}
 
 async function freePort() {
   const probe = createServer().listen(0, "127.0.0.1");
@@ -156,12 +167,71 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
     });
   }
 
+  await t.test("the dashboard upgrades and manages the plan on the provider's pages", async () => {
+    // Stands in for a server with Stripe, whose own calls are tested against a mock
+    // Stripe in crates/server/tests/payments.rs. The plan turns paid on the third
+    // look after checkout, as when the webhook arrives late.
+    const chrome = await openChrome({ onNewDocument: `{
+      const real = window.fetch;
+      const answer = (body, status = 200) =>
+        new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+      const looks = () => Number(sessionStorage.looks ?? -1);
+      window.fetch = async (path, options) => {
+        if (path === "/billing/purchase-options") return answer({ stripe: true, play: null, storekit: null });
+        if (path === "/billing/checkout-session") {
+          sessionStorage.looks = 0;
+          return answer({ url: "${base}/l/dashboard?billing=done" });
+        }
+        if (path === "/billing/portal-session") {
+          return sessionStorage.byCard
+            ? answer({ url: "${base}/l/dashboard" })
+            : answer({ error: "no Stripe billing account" }, 404);
+        }
+        if (path === "/billing/entitlement" && looks() >= 0) {
+          sessionStorage.looks = looks() + 1;
+          return looks() < 3
+            ? answer({ plan_id: "free", limits: {}, valid_until: null, valid_until_unix: null })
+            : answer({ plan_id: "paid", limits: {}, valid_until: "", valid_until_unix: 1900000000 });
+        }
+        return real(path, options);
+      };
+    }` });
+    const click = (id) => chrome.evaluate(`document.getElementById("${id}").click()`);
+    const status = (expected) => waitFor(expected, () => chrome.evaluate(
+      `document.getElementById("status").textContent.includes(${JSON.stringify(expected)})`));
+    const shown = (id) => chrome.evaluate(`Boolean(document.getElementById("${id}")?.getClientRects().length)`);
+    try {
+      await chrome.navigate(`${base}/l/dashboard?billing=cancelled`);
+      await status("The payment was cancelled.");
+      assert.equal(await chrome.evaluate("location.search"), "");
+      await chrome.evaluate(`document.getElementById("seed").value = "${seedOf(database)}"`);
+      await click("signin");
+      await status("Signed in.");
+      await waitFor("the device to be stored", () => shown("forget"));
+      assert.ok(await shown("upgrade") && !(await shown("manage")));
+
+      await click("upgrade");
+      await status("Payment finished.");
+      await waitFor("the stored device", () => shown("forget"));
+      await click("signin");
+      await status("Your paid plan is active.");
+      assert.match(await chrome.evaluate(`document.getElementById("plan").textContent`), /paid up to .*2030/);
+      assert.ok(await shown("manage") && !(await shown("upgrade")));
+
+      await click("manage");
+      await status("not bought by card");
+      await chrome.evaluate(`sessionStorage.byCard = "1"`);
+      await click("manage");
+      await waitFor("the page to be left and reopened", async () =>
+        (await shown("signin")) && !(await shown("dashboard")));
+      assert.equal(await chrome.evaluate(`document.getElementById("status").textContent`), "");
+    } finally {
+      await chrome.close();
+    }
+  });
+
   await t.test("the dashboard signs in, remembers its key, and makes and revokes links", async () => {
-    // The CLI has no keystore, so its database holds the seed as it is.
-    const { DatabaseSync } = await import("node:sqlite");
-    const store = new DatabaseSync(database, { readOnly: true });
-    const seed = Buffer.from(store.prepare("SELECT sealed_seed FROM identity").get().sealed_seed).toString("hex");
-    store.close();
+    const seed = seedOf(database);
 
     const chrome = await openChrome();
     const text = (id) => chrome.evaluate(`document.getElementById("${id}").textContent`);
@@ -179,6 +249,10 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       await chrome.evaluate(`document.getElementById("signin").click()`);
       await signedIn();
       assert.equal(await chrome.evaluate(`document.getElementById("seed").value`), "");
+      // This server has no payment provider, so it shows the plan and sells nothing.
+      assert.equal(await text("plan"), "Free plan");
+      assert.match(await text("usage"), /Share links: \d+ of 3/);
+      assert.ok(await chrome.evaluate(`document.getElementById("upgrade").hidden && document.getElementById("manage").hidden`));
       const kept = await chrome.evaluate(`new Promise((resolve, reject) => {
         const opening = indexedDB.open("sharely-web", 1);
         opening.onerror = () => reject(opening.error);
