@@ -27,7 +27,7 @@ fun LinksScreen(sharely: Sharely) {
         linksViewModel.setPicked(uri)
         if (uri != null) linksViewModel.showMessage("Chosen: ${context.displayName(uri)}")
     }
-    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+    val saver = rememberLauncherForActivityResult(SaveReceivedFile()) { uri ->
         val opened = state.opened ?: return@rememberLauncherForActivityResult
         if (uri != null) linksViewModel.saveOpened(opened, uri)
     }
@@ -102,7 +102,8 @@ fun LinksScreen(sharely: Sharely) {
         }
         state.opened?.let { link ->
             WideButton("Save ${link.fileName}…", enabled = !state.busy) {
-                saver.launch(File(link.path).name)
+                val file = File(link.path)
+                saver.launch(ReceivedFile(file, mediaTypeOf(file.name)))
             }
         }
         state.message?.let { message ->

@@ -1386,6 +1386,21 @@ impl SharelyClient {
             .collect())
     }
 
+    /// Hand one unfinished background send to the uploader again, as
+    /// `resume_background_sends` does for all of them.
+    pub fn retry_background_send(
+        &self,
+        share_id: Vec<u8>,
+    ) -> Result<BackgroundSendInfo, SharelyError> {
+        let send = self
+            .background_send(&id16(share_id, "share id")?)?
+            .ok_or_else(|| {
+                SharelyError::Operation("no background send with this share id".into())
+            })?;
+        let pending = pending_chunks(&send);
+        Ok(self.hand_off(send, &pending))
+    }
+
     /// Background sends not yet complete, oldest first.
     pub fn background_sends(&self) -> Result<Vec<BackgroundSendInfo>, SharelyError> {
         Ok(self

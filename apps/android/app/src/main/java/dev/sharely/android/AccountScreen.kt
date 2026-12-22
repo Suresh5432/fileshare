@@ -222,7 +222,7 @@ fun AccountScreen(sharely: Sharely) {
                 }
             }
 
-            PlanSection(sharely, state)
+            PlanSection(accountVm, state)
 
             SectionTitle("Devices")
             current.devices.forEach { device ->

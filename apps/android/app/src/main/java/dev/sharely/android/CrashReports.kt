@@ -7,6 +7,17 @@ import java.io.File
 import java.util.UUID
 
 private const val MAX_PENDING = 8
+private const val ENABLED = "crash_reporting_enabled"
+
+/** The switch in Settings, read without opening the client: it may be what crashed. */
+fun crashReportingEnabled(context: Context): Boolean =
+    context.getSharedPreferences("sharely", Context.MODE_PRIVATE).getBoolean(ENABLED, false)
+
+/** Either way, reports kept from before the change are dropped, not sent. */
+fun setCrashReportingEnabled(context: Context, enabled: Boolean) {
+    context.getSharedPreferences("sharely", Context.MODE_PRIVATE).edit().putBoolean(ENABLED, enabled).apply()
+    CrashReportRepository(context).discardPending()
+}
 private const val MAX_MESSAGE = 4096
 private const val MAX_STACK = 8192
 
@@ -49,6 +60,11 @@ class CrashReportRepository(private val context: Context) {
         }
     }
 
+    /** Drop reports not sent yet, for when the user changes the switch. */
+    fun discardPending() {
+        pending().forEach(File::delete)
+    }
+
     private fun pending(): List<File> =
         directory.listFiles { file -> file.name.startsWith("crash-") && file.name.endsWith(".json") }
             ?.sortedBy { it.name }
@@ -70,7 +86,10 @@ class CrashReportRepository(private val context: Context) {
     }
 }
 
-/** Write a pending report before Android closes the app, then let it crash normally. */
+/**
+ * With crash reporting on, write a pending report before Android closes the app.
+ * Either way, let it crash normally.
+ */
 class CrashHandler(
     private val context: Context,
     private val previous: Thread.UncaughtExceptionHandler?,
@@ -78,7 +97,7 @@ class CrashHandler(
     private val repository = CrashReportRepository(context)
 
     override fun uncaughtException(thread: Thread, throwable: Throwable) {
-        runCatching { repository.save(throwable) }
+        runCatching { if (crashReportingEnabled(context)) repository.save(throwable) }
         if (previous != null) previous.uncaughtException(thread, throwable)
         else Runtime.getRuntime().halt(2)
     }

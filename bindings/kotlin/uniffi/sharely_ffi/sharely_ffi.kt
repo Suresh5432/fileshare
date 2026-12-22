@@ -965,6 +965,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_resume_background_sends(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_retry_background_send(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_revoke_device(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_save_peer_as_contact(
@@ -1250,6 +1252,8 @@ internal object UniffiLib {
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_resend_folder_file(`ptr`: Long,`docId`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,`bodyDirectory`: RustBuffer.ByValue,`chunkSize`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_resume_background_sends(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_retry_background_send(`ptr`: Long,`shareId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_revoke_device(`ptr`: Long,`deviceId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1700,6 +1704,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_resume_background_sends() and 0xFFFF) != 27388) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_retry_background_send() and 0xFFFF) != 35214) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_revoke_device() and 0xFFFF) != 7643) {
@@ -3511,6 +3518,12 @@ public interface SharelyClientInterface {
     fun `resumeBackgroundSends`(): List<BackgroundSendInfo>
     
     /**
+     * Hand one unfinished background send to the uploader again, as
+     * `resume_background_sends` does for all of them.
+     */
+    fun `retryBackgroundSend`(`shareId`: kotlin.ByteArray): BackgroundSendInfo
+    
+    /**
      * Remove another device from the account, for example a lost phone. It can
      * no longer sign in, and nothing sent after this reaches it; what it already
      * received stays on it. Unsent document edits are re-sealed for the devices
@@ -5307,6 +5320,25 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_resume_background_sends(
         it,
         _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Hand one unfinished background send to the uploader again, as
+     * `resume_background_sends` does for all of them.
+     */
+    @Throws(SharelyException::class)override fun `retryBackgroundSend`(`shareId`: kotlin.ByteArray): BackgroundSendInfo {
+            return FfiConverterTypeBackgroundSendInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_retry_background_send(
+        it,
+        
+        FfiConverterByteArray.lower(`shareId`),_status)
 }
     }
     )

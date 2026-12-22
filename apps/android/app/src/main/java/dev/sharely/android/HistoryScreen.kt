@@ -1,7 +1,6 @@
 package dev.sharely.android
 
 import android.text.format.DateUtils
-import android.webkit.MimeTypeMap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.MaterialTheme
@@ -71,7 +70,7 @@ fun HistoryScreen(sharely: Sharely) {
                         }
                         if (saved != null) {
                             TextButton(enabled = !state.busy, onClick = {
-                                val received = ReceivedFile(saved, mediaTypeOf(saved))
+                                val received = ReceivedFile(saved, mediaTypeOf(saved.name))
                                 saving = received
                                 saver.launch(received)
                             }) { Text("Save…") }
@@ -121,7 +120,3 @@ private fun describe(transfer: TransferRecord): String {
     val time = DateUtils.getRelativeTimeSpanString(transfer.atUnix * 1000)
     return "$direction $who · $route$size · $time"
 }
-
-private fun mediaTypeOf(file: File): String =
-    MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase())
-        ?: "application/octet-stream"

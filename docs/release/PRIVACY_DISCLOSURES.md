@@ -37,9 +37,9 @@ Crash reporting is off by default on Android. The switch in Settings must be tur
 on before anything is stored or sent. When the app crashes with the switch on, it
 writes a bounded report to app-private storage: the exception class name and code
 stack frames only, the app version, and when the crash happened. These pending
-reports stay on the device. On a later launch, Sharely sends them only if crash
-reporting is still on and the device has both an account and a server configured;
-otherwise they stay pending.
+reports stay on the device. On a later launch, Sharely sends them only if the device
+has both an account and a server configured; otherwise they stay pending. Changing
+the switch deletes the reports that were not sent.
 
 Reports go to Sharely's own server at `POST /v1/crash-reports`, authenticated by the
 device's bearer token, never to a third-party crash service. The server associates

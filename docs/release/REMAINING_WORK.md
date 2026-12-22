@@ -90,22 +90,16 @@ Problems in the code on master (most urgent first):
       `browser.test.mjs` now loads the dashboard. Fix: restore the download page as
       `index.html`, give the dashboard its own file, and point the browser test at the
       download page.
-- [ ] **Android crashes on sharing into the app on Android 8 to 12.**
-      `MainActivity.kt:117` calls `intent.getParcelableExtra(Intent.EXTRA_STREAM,
-      Uri::class.java)`, an API 33 overload, but `minSdk` is 26. Fix: branch on
-      `Build.VERSION.SDK_INT`.
-- [ ] **Android history shows 200 entries, not 500.** `HistoryViewModel.kt:39` sets
-      `HISTORY_LIMIT = 200u`, while the store keeps 500 (`crates/store/src/lib.rs:1189`)
-      and section 2 says 500. Fix the limit, or the wording.
+- [x] **Android crashed on sharing into the app on Android 8 to 12.** `MainActivity`
+      reads the shared file with `IntentCompat`, which works from API 26.
+- [x] **Android history showed 200 entries, not 500.** It now asks for all 500.
 - [ ] **Browser key storage on the dashboard is incomplete.** The wrapped seed is
       never read back or decrypted; sign-in needs the seed pasted as hex; and
       `app.js` is not in the server's asset list (`links.rs:414-420`), so
       `/l/assets/app.js` returns 404. Option B's "key storage" tick and the sign-in
       note should be reworded until this works.
-- [ ] **Android Account screen calls the FFI directly.** `PlanSection` in
-      `PlayBilling.kt` calls `sharely.client` for `submitPurchase`, `fetchEntitlement`
-      and `purchaseOptions`, and `AccountViewModel` holds no state. Fix: move those
-      calls into the view model, or reword the "no direct FFI calls" item.
+- [x] **Android Account screen called the FFI directly.** The plan's state and calls
+      are in `AccountViewModel` and `AccountRepository`; `PlanSection` only draws them.
 
 Tracker entries that do not match the code:
 
@@ -120,14 +114,12 @@ Tracker entries that do not match the code:
       16 MiB, or lower the cap if 4 MiB is intended.
 - [ ] **Section 1.5, kept files: "until the object-storage item".** That sentence is
       out of date: kept-file chunks already go to S3 (the object-storage item).
-- [ ] **Section 2, "Folders tab: open, resend and remove files".** There is no open
-      action for a file, only for a folder (`FoldersScreen.kt:63`).
-- [ ] **Section 2, "Cancel, retry and resume controls for background mailbox uploads".**
-      There is no retry control. Retry happens only automatically through WorkManager
-      (`MailboxChunkWorker.kt:23, 62, 64`).
-- [ ] **Section 2, "Original file names and types".** Links and Folders save with a
-      generic `application/octet-stream` type (`LinksScreen.kt:30`,
-      `FoldersScreen.kt:33`).
+- [x] **Section 2, "Folders tab: open, resend and remove files".** Files now have an
+      Open action, which hands that one file to another app read-only.
+- [x] **Section 2, "Cancel, retry and resume controls for background mailbox uploads".**
+      Each upload has a Retry button (`retry_background_send`).
+- [x] **Section 2, "Original file names and types".** Links and Folders save with the
+      file's type, and Folders with its name instead of its hash.
 
 Gaps with no code test or enforcement:
 
@@ -139,8 +131,8 @@ Gaps with no code test or enforcement:
 - [ ] Background sends to own devices (`send_to_own_devices_in_background`) have no
       test.
 - [ ] A CLI-made share link opened in a browser is not tested end to end.
-- [ ] The Android crash handler stores crashes even with reporting off; only sending
-      depends on the switch (`CrashReports.kt:79-80`). Make sure the privacy text says so.
+- [x] The Android crash handler stores a crash only while reporting is on, as the
+      privacy text says, and changing the switch deletes reports not yet sent.
 
 ## 1. Shared work (blocks every target)
 
@@ -180,7 +172,7 @@ both apps and the CLI, and tested against the real server and PostgreSQL.
 - [x] Mailbox uploads through signed chunk URLs and a platform background-transfer
       service: `set_background_uploader`, `send_to_contact_in_background`,
       `send_to_own_devices_in_background`, `background_upload_finished`,
-      `resume_background_sends`, `cancel_background_send`. Chunks are staged as
+      `resume_background_sends`, `retry_background_send`, `cancel_background_send`. Chunks are staged as
       files and the send is kept in the client database, so it survives the app
       being stopped, and an upload resumes from the chunks the server has. Tested
       against the real server and PostgreSQL.

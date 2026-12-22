@@ -74,6 +74,9 @@ class InboxRepository(context: Context, private val sharely: Sharely) {
         io { sharely.client.resumeBackgroundSends() }
     }
 
+    suspend fun retryBackgroundSend(send: BackgroundSendInfo): BackgroundSendInfo =
+        io { sharely.client.retryBackgroundSend(send.shareId) }
+
     suspend fun cancelBackgroundSend(send: BackgroundSendInfo) {
         io {
             sharely.client.cancelBackgroundSend(send.shareId)
@@ -168,6 +171,14 @@ class InboxViewModel(private val repository: InboxRepository) : ViewModel() {
         repository.resumeBackgroundSends()
         state = state.copy(backgroundSends = repository.backgroundSends())
         "Pending uploads were queued again."
+    }
+
+    fun retryUpload(send: BackgroundSendInfo) = perform("Retrying the upload…") {
+        val retried = repository.retryBackgroundSend(send)
+        state = state.copy(backgroundSends = repository.backgroundSends())
+        // Still unfinished with a reason: the server refused it or was not reached.
+        retried.error?.let { error(it) }
+        "The upload was queued again."
     }
 
     fun requestCancel(send: BackgroundSendInfo) { state = state.copy(canceling = send) }

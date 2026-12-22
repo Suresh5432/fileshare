@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -96,7 +97,10 @@ fun InboxScreen(sharely: Sharely) {
                 InfoCard {
                     Text("Upload ${send.shareId.toHex().take(12)}", style = MaterialTheme.typography.titleSmall)
                     Text("${send.uploadedChunks} of ${send.chunkCount} chunks uploaded · ${formatBytes(send.sizeBytes)} · ${send.recipientDevices} device(s)")
-                    TextButton(enabled = !state.busy, onClick = { inboxViewModel.requestCancel(send) }) { Text("Cancel upload") }
+                    Row {
+                        TextButton(enabled = !state.busy, onClick = { inboxViewModel.retryUpload(send) }) { Text("Retry") }
+                        TextButton(enabled = !state.busy, onClick = { inboxViewModel.requestCancel(send) }) { Text("Cancel upload") }
+                    }
                 }
             }
         }

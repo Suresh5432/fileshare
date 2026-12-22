@@ -13,6 +13,7 @@ import android.provider.Settings
 import android.provider.OpenableColumns
 import androidx.activity.result.contract.ActivityResultContract
 import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uniffi.sharely_ffi.SharelyClient
@@ -70,8 +71,8 @@ class Sharely private constructor(private val context: Context) {
 
     /** Off until the user opts in from Settings; reports are sent on a later launch. */
     var crashReportingEnabled: Boolean
-        get() = preferences.getBoolean("crash_reporting_enabled", false)
-        set(value) = preferences.edit().putBoolean("crash_reporting_enabled", value).apply()
+        get() = crashReportingEnabled(context)
+        set(value) = setCrashReportingEnabled(context, value)
 
     /** Send pending reports only with the user's opt-in, an account and a server. */
     fun flushCrashReports() {
@@ -121,8 +122,23 @@ class Sharely private constructor(private val context: Context) {
     }
 }
 
-/** A received file: where it is, and the type the sender's file name suggests. */
-data class ReceivedFile(val file: File, val mediaType: String)
+/** A received file: where it is, its type, and the name to offer it under. */
+data class ReceivedFile(val file: File, val mediaType: String, val name: String = file.name)
+
+/** The type a file name's extension suggests. */
+fun mediaTypeOf(name: String): String =
+    MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
+        ?: "application/octet-stream"
+
+/** Show a file the app holds in another app, which may only read this one file. */
+fun Context.viewFile(file: ReceivedFile) {
+    val uri = FileProvider.getUriForFile(this, "$packageName.files", file.file, file.name)
+    startActivity(
+        Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, file.mediaType)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+    )
+}
 
 /** "Save as" offering the file's own name and type. */
 class SaveReceivedFile : ActivityResultContract<ReceivedFile, Uri?>() {
@@ -130,7 +146,7 @@ class SaveReceivedFile : ActivityResultContract<ReceivedFile, Uri?>() {
         Intent(Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
             .setType(input.mediaType.ifEmpty { "application/octet-stream" })
-            .putExtra(Intent.EXTRA_TITLE, input.file.name)
+            .putExtra(Intent.EXTRA_TITLE, input.name)
 
     override fun parseResult(resultCode: Int, intent: Intent?): Uri? =
         if (resultCode == Activity.RESULT_OK) intent?.data else null

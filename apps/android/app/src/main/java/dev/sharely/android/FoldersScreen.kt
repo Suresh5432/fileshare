@@ -1,5 +1,6 @@
 package dev.sharely.android
 
+import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Row
@@ -30,14 +31,23 @@ fun FoldersScreen(sharely: Sharely) {
     val directoryPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) foldersViewModel.linkDirectory(uri)
     }
-    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+    val saver = rememberLauncherForActivityResult(SaveReceivedFile()) { uri ->
         val file = state.fileToSave ?: return@rememberLauncherForActivityResult
         if (uri == null) foldersViewModel.cancelSave() else foldersViewModel.saveTo(file, uri)
     }
 
     LaunchedEffect(foldersViewModel) { foldersViewModel.syncWhileVisible() }
     LaunchedEffect(state.fileToSave) {
-        state.fileToSave?.let { saver.launch(it.name) }
+        state.fileToSave?.let { saver.launch(it) }
+    }
+    LaunchedEffect(state.fileToOpen) {
+        val file = state.fileToOpen ?: return@LaunchedEffect
+        try {
+            context.viewFile(file)
+            foldersViewModel.opened()
+        } catch (_: ActivityNotFoundException) {
+            foldersViewModel.opened("No app on this device can open ${file.name}. Save a copy instead.")
+        }
     }
 
     ScreenColumn {
@@ -101,6 +111,9 @@ fun FoldersScreen(sharely: Sharely) {
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Row {
+                        TextButton(enabled = !state.busy, onClick = { foldersViewModel.openFile(file) }) {
+                            Text("Open")
+                        }
                         TextButton(enabled = !state.busy, onClick = { foldersViewModel.saveCopy(file) }) {
                             Text("Save a copy")
                         }

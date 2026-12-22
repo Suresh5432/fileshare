@@ -26,7 +26,8 @@ data class FoldersUiState(
     val files: List<FolderFile> = emptyList(),
     val subfolder: String = "",
     val linkedDirectory: Uri? = null,
-    val fileToSave: File? = null,
+    val fileToSave: ReceivedFile? = null,
+    val fileToOpen: ReceivedFile? = null,
     val removing: FolderFile? = null,
     val deleting: DocumentSummary? = null,
     val busy: Boolean = false,
@@ -73,8 +74,10 @@ class FoldersRepository(context: Context, private val sharely: Sharely) {
         }
     }
 
-    suspend fun fetch(docId: ByteArray, filePath: String): File = io {
-        File(sharely.client.fetchFolderFile(docId, filePath, bodies))
+    /** The file's body, which is stored under its hash, with its own name and type. */
+    suspend fun fetch(docId: ByteArray, filePath: String): ReceivedFile = io {
+        val name = filePath.substringAfterLast('/')
+        ReceivedFile(File(sharely.client.fetchFolderFile(docId, filePath, bodies)), mediaTypeOf(name), name)
     }
 
     suspend fun resend(docId: ByteArray, filePath: String) {
@@ -126,8 +129,8 @@ class FoldersRepository(context: Context, private val sharely: Sharely) {
         sharely.setDirectorySyncTree(docId, null)
     }
 
-    suspend fun save(file: File, uri: Uri) {
-        io { appContext.copyToUri(file, uri) }
+    suspend fun save(file: ReceivedFile, uri: Uri) {
+        io { appContext.copyToUri(file.file, uri) }
     }
 
     private fun syncNow() {
@@ -195,6 +198,20 @@ class FoldersViewModel(private val repository: FoldersRepository) : ViewModel() 
         }
     }
 
+    fun openFile(file: FolderFile) {
+        val folder = state.current ?: return
+        perform(if (repository.isAvailable(file)) "Opening…" else "Downloading and decrypting…") {
+            state = state.copy(fileToOpen = repository.fetch(folder.docId, file.path))
+            null
+        }
+    }
+
+    /** The screen handed the file to another app, or could not and says why. */
+    fun opened(problem: String? = null) {
+        state = state.copy(fileToOpen = null)
+        if (problem != null) show(problem, error = true)
+    }
+
     fun saveCopy(file: FolderFile) {
         val folder = state.current ?: return
         perform(if (repository.isAvailable(file)) "Opening…" else "Downloading and decrypting…") {
@@ -203,7 +220,7 @@ class FoldersViewModel(private val repository: FoldersRepository) : ViewModel() 
         }
     }
 
-    fun saveTo(file: File, uri: Uri) = perform("Saving…") {
+    fun saveTo(file: ReceivedFile, uri: Uri) = perform("Saving…") {
         state = state.copy(fileToSave = null)
         repository.save(file, uri)
         "Saved."

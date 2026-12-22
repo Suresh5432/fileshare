@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only synced-folder files can be handed to other apps, one at a time. -->
+<paths>
+    <files-path name="folder-files" path="folder-files/" />
+</paths>
