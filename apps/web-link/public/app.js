@@ -2,6 +2,7 @@
 // or signs in as one already in it, exchanges files with the account's other
 // devices through the mailbox, and manages share links.
 import { accountDevices, callWasm, deviceIdentity, joinRequest, newSeed, openShare, packChain, sealShare, toHex } from "./device.js";
+import { billingReturn, isPaid, limitsText, planText, usageRows } from "./plan.js";
 import { openSink } from "./save.js";
 import { formatBytes, hexToBytes, loadCrypto, sanitizeName } from "./sharely-link-core.js";
 
@@ -98,7 +99,9 @@ async function api(path, { method = "GET", json, bytes, token } = {}) {
   });
   if (!response.ok) {
     const problem = await response.json().catch(() => null);
-    throw new Error(problem?.error ?? `The server answered ${response.status}.`);
+    const error = new Error(problem?.error ?? `The server answered ${response.status}.`);
+    error.status = response.status;
+    throw error;
   }
   if (response.status === 204) return null;
   const type = response.headers.get("content-type") ?? "";
@@ -264,18 +267,90 @@ async function showInbox(session) {
   $("send").hidden = others(session).length === 0;
 }
 
+// --- The plan ---------------------------------------------------------------------
+// Paying and managing a subscription happen on the payment provider's own pages,
+// which this page only opens. They send the user back here with `?billing=`.
+
+function usageItem({ label, used, limit, text }) {
+  const li = item(`${label}: ${text}`);
+  if (limit === null) return li;
+  const bar = document.createElement("progress");
+  bar.max = Math.max(limit, 1);
+  bar.value = Math.min(used, bar.max);
+  bar.setAttribute("aria-label", label);
+  li.append(bar);
+  return li;
+}
+
+/// Show the plan and usage, and return whether the plan is a paid one.
+async function showPlan(token) {
+  const [entitlement, options, usage] = await Promise.all([
+    api("/billing/entitlement", { token }),
+    api("/billing/purchase-options", { token }),
+    api("/v1/usage", { token }),
+  ]);
+  const paid = isPaid(entitlement);
+  $("plan").textContent = planText(entitlement);
+  $("usage").replaceChildren(...usageRows(usage).map(usageItem));
+  $("limits").textContent = limitsText(usage);
+  // A server without a card provider sells nothing here.
+  $("upgrade").hidden = paid || !options.stripe;
+  $("manage").hidden = !paid || !options.stripe;
+  return paid;
+}
+
+async function upgrade(token) {
+  try {
+    const { url } = await api("/billing/checkout-session", { method: "POST", token });
+    location.assign(url);
+  } catch (error) {
+    if (error.status !== 409) throw error;
+    // Bought on another device since this page loaded.
+    await showPlan(token);
+    say("This account already has a subscription.");
+  }
+}
+
+async function manageBilling(token) {
+  try {
+    const { url } = await api("/billing/portal-session", { method: "POST", token });
+    location.assign(url);
+  } catch (error) {
+    if (error.status !== 404) throw error;
+    throw new Error("This plan was not bought by card. Manage it in the app store you bought it from.");
+  }
+}
+
+/// After a payment the provider tells the server separately, usually within
+/// seconds, so check for a while before asking the user to come back.
+async function awaitPaidPlan(token) {
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    // The user may have forgotten the device meanwhile.
+    if ($("dashboard").hidden) return;
+    if (await showPlan(token)) {
+      say("Thank you. Your paid plan is active.");
+      return;
+    }
+    // Said once, so it does not cover what other buttons report.
+    if (attempt === 0) say("Signed in. Waiting for the payment to be confirmed…");
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+  }
+  say("The payment is not confirmed yet. If you completed it, sign in again in a few minutes.");
+}
+
 async function showDashboard(session) {
   const { token, user, device } = session;
-  const [usage] = await Promise.all([
-    api("/v1/usage", { token }),
+  await Promise.all([
+    showPlan(token),
     showInbox(session),
     showLinks(token),
   ]);
   $("account").textContent = `User ${user} · device ${device}`;
-  $("usage").textContent = JSON.stringify(usage, null, 2);
   onClick($("refresh"), () => showInbox(session));
   onClick($("upload"), () => createLink(token));
   onClick($("send"), () => send(session));
+  onClick($("upgrade"), () => upgrade(token));
+  onClick($("manage"), () => manageBilling(token));
   $("dashboard").hidden = false;
 }
 
@@ -374,6 +449,11 @@ async function signIn(seed) {
   const session = await authenticate(seed);
   await showDashboard(session);
   say("Signed in.");
+  if (returned === "done") {
+    returned = null;
+    // Not awaited: the rest of the page is usable meanwhile.
+    awaitPaidPlan(session.token).catch((error) => say(error.message, true));
+  }
 }
 
 onClick($("join"), async () => {
@@ -415,5 +495,14 @@ onClick($("forget"), async () => {
   await showStored();
   say("This browser no longer has the device's key.");
 });
+
+let returned = billingReturn(location.search);
+if (returned) {
+  // Drop the parameter, so a reload or a bookmark does not repeat the message.
+  history.replaceState(null, "", location.pathname);
+  say(returned === "done"
+    ? "Payment finished. Sign in to see your plan here; the apps show it too."
+    : "The payment was cancelled. Your plan has not changed.");
+}
 
 showStored().catch(() => say("This browser does not allow storage, so it cannot keep a device key.", true));
