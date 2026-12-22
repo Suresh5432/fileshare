@@ -5,6 +5,10 @@
 //! Ed25519 device key. Receivers sign receipts. Every transfer path goes through
 //! these functions; no path ever puts a content key on the wire in the clear.
 
+pub mod base64;
+pub mod join;
+pub mod manifest;
+
 use anyhow::{Result, anyhow, bail, ensure};
 use crypto::KeyBytes;
 use crypto::keys::{

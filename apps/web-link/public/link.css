@@ -160,6 +160,8 @@ h2 { margin: 24px 0 8px; font-size: 17px; }
 [hidden] { display: none !important; }
 #created, #links li, #inbox li, #account { overflow-wrap: anywhere; }
 #usage { overflow-x: auto; font-size: 13px; }
-#links, #inbox { padding-left: 18px; }
-#links li { margin-bottom: 12px; }
-#forget { background: var(--track); color: var(--text); }
+#links, #inbox, #devices { padding-left: 18px; }
+#links li, #inbox li { margin-bottom: 12px; }
+#inbox button { margin-top: 6px; }
+#forget { margin-top: 14px; }
+#forget, #refresh, #inbox .done { background: var(--track); color: var(--text); }

@@ -13,6 +13,7 @@ import {
   parseLink,
   sanitizeName,
 } from "../public/sharely-link-core.js";
+import { accountDevices, callWasm, deviceIdentity, joinRequest, newSeed, openShare, packChain, sealShare } from "../public/device.js";
 
 const root = new URL("../", import.meta.url);
 const vectors = JSON.parse(await readFile(new URL("test/vectors.json", root), "utf8"));
@@ -128,6 +129,40 @@ test("share headers seal to recipient devices and open only for them", () => {
   const fingerprint = call(w.fingerprint, senderKeys.subarray(0, 32), senderKeys.subarray(32));
   assert.match(new TextDecoder().decode(fingerprint), /^([0-9a-f]{4}-){4}[0-9a-f]{4}$/);
   assert.equal(call(w.open_header, header.subarray(0, 5), receiverSeed, senderKeys.subarray(0, 32), senderKeys.subarray(32)), -4);
+});
+
+test("mailbox shares open only for their recipients, sender and id", () => {
+  const w = crypto.w;
+  const device = () => {
+    const seed = newSeed();
+    const keys = callWasm(w, "device_public_keys", seed);
+    return { seed, signing: keys.slice(0, 32), encryption: keys.slice(32) };
+  };
+  const [sender, receiver, stranger] = [device(), device(), device()];
+  const id = new Uint8Array(16).fill(6);
+  const key = Uint8Array.from({ length: 32 }, (_, i) => i);
+  const header = sealShare(w, {
+    seed: sender.seed, id, key, recipients: [receiver], name: "résumé.pdf", chunkSize: 1024, count: 3,
+  });
+  assert.deepEqual(openShare(w, header, id, receiver.seed, sender), { key, chunkSize: 1024, count: 3, name: "résumé.pdf" });
+  assert.equal(openShare(w, header, id, stranger.seed, sender), null, "not a recipient");
+  assert.equal(openShare(w, header, id, receiver.seed, stranger), null, "another sender");
+  assert.equal(openShare(w, header, new Uint8Array(16), receiver.seed, sender), null, "another share");
+  const changed = header.slice();
+  changed[20] ^= 1;
+  assert.equal(openShare(w, changed, id, receiver.seed, sender), null, "tampered");
+});
+
+test("join requests carry the device, and an unverifiable chain is refused", () => {
+  const w = crypto.w;
+  const seed = newSeed();
+  const user = new Uint8Array(32).fill(1);
+  assert.match(joinRequest(w, seed, "web", user), /^sharely-join:[\w-]+$/);
+  assert.match(deviceIdentity(w, seed).id, /^[0-9a-f]{32}$/);
+  assert.match(deviceIdentity(w, seed).fingerprint, /^([0-9a-f]{4}-){4}[0-9a-f]{4}$/);
+  assert.deepEqual([...packChain(["ff00", "01"])], [2, 0, 0, 0, 255, 0, 1, 0, 0, 0, 1]);
+  assert.equal(accountDevices(w, user, packChain([]), packChain(["ff00"])), null);
+  assert.equal(accountDevices(w, user, packChain([]), packChain([])), null);
 });
 
 test("link parsing rejects broken links and cleans file names", () => {

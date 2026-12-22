@@ -11,11 +11,17 @@
 //! sender's signature and recovers the key wrapped to this device. Both exchange
 //! the header as its `proto` encoding.
 //!
+//! Account exports let a browser join an account and trust its devices:
+//! `join_request` makes the request another device approves, and `account_devices`
+//! verifies the account's device chain. `seal_manifest` and `open_share` are the
+//! mailbox's file names and headers.
+//!
 //! Everything here is the same code the apps use (`crates/crypto`,
 //! `crates/envelope`); only the calling convention is new.
 
+use crypto::chain::verify_extension;
 use crypto::keys::{DeviceKeys, DevicePublicKeys, SignContext, auth_message};
-use proto::{CipherId, ShareHeader, ShareKind};
+use proto::{ChainEntry, CipherId, ShareHeader, ShareKind};
 use std::cell::RefCell;
 
 thread_local! {
@@ -28,13 +34,8 @@ pub const ERR_CIPHER: i32 = -2;
 pub const ERR_AUTH: i32 = -3;
 pub const ERR_ENCODING: i32 = -4;
 
-/// Generate a browser device seed. Caller must protect it at rest.
-#[unsafe(no_mangle)]
-pub extern "C" fn generate_seed() -> i32 {
-    let keys = DeviceKeys::generate();
-    set_output(keys.to_seed().to_vec());
-    64
-}
+/// The largest chunk a mailbox share may use, as in `sharely-core`.
+const MAX_CHUNK_SIZE: u32 = 16 * 1024 * 1024;
 
 /// Return the 16-byte device id for a 64-byte seed.
 ///
@@ -274,6 +275,204 @@ pub unsafe extern "C" fn open_header(
     }
 }
 
+/// This device's request to join the 32-byte account `user`, as the text a device
+/// already in the account approves. `name` is the UTF-8 device name.
+///
+/// # Safety
+/// Every pointer argument must be valid for reads of the length passed with it.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn join_request(
+    seed_ptr: *const u8,
+    seed_len: usize,
+    name_ptr: *const u8,
+    name_len: usize,
+    user_ptr: *const u8,
+    user_len: usize,
+) -> i32 {
+    let (seed, name, user) = unsafe {
+        (
+            take(seed_ptr, seed_len),
+            take(name_ptr, name_len),
+            take(user_ptr, user_len),
+        )
+    };
+    let (Ok(keys), Ok(name), Ok(user)) = (
+        DeviceKeys::from_seed(seed),
+        std::str::from_utf8(name),
+        <[u8; 32]>::try_from(user),
+    ) else {
+        return ERR_ARGUMENT;
+    };
+    match envelope::join::join_request(&keys, name, &user) {
+        Ok(text) => put_output(text.into_bytes()),
+        Err(_) => ERR_ENCODING,
+    }
+}
+
+/// Chain entries packed as a little-endian `u32` length before each encoding.
+fn unpack_chain(mut bytes: &[u8]) -> Option<Vec<ChainEntry>> {
+    let mut chain = Vec::new();
+    while !bytes.is_empty() {
+        let (len, rest) = bytes.split_first_chunk::<4>()?;
+        let len = usize::try_from(u32::from_le_bytes(*len)).ok()?;
+        if len > rest.len() {
+            return None;
+        }
+        let (entry, rest) = rest.split_at(len);
+        chain.push(proto::decode(entry).ok()?);
+        bytes = rest;
+    }
+    Some(chain)
+}
+
+/// Verify account `user`'s device chain as the server sent it, and return its
+/// active devices. `cached` is the chain verified last time, or empty: the new one
+/// must extend it, so a server cannot bring back a revoked device. Both are packed
+/// (`unpack_chain`). Each device is returned as its 16-byte id, 32-byte signing key,
+/// 32-byte encryption key, little-endian `u32` name length and UTF-8 name.
+/// `ERR_AUTH` means the chain is not genuine for this account.
+///
+/// # Safety
+/// Every pointer argument must be valid for reads of the length passed with it.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn account_devices(
+    user_ptr: *const u8,
+    user_len: usize,
+    cached_ptr: *const u8,
+    cached_len: usize,
+    chain_ptr: *const u8,
+    chain_len: usize,
+) -> i32 {
+    let (user, cached, chain) = unsafe {
+        (
+            take(user_ptr, user_len),
+            take(cached_ptr, cached_len),
+            take(chain_ptr, chain_len),
+        )
+    };
+    let (Some(cached), Some(chain)) = (unpack_chain(cached), unpack_chain(chain)) else {
+        return ERR_ENCODING;
+    };
+    let set = match verify_extension(&cached, &chain) {
+        Ok(set) if set.user_id.as_slice() == user => set,
+        _ => return ERR_AUTH,
+    };
+    let mut bytes = Vec::new();
+    for device in set.active.values() {
+        bytes.extend_from_slice(&device.device_id);
+        bytes.extend_from_slice(&device.signing_public);
+        bytes.extend_from_slice(&device.encryption_public);
+        bytes.extend_from_slice(&(device.name.len() as u32).to_le_bytes());
+        bytes.extend_from_slice(device.name.as_bytes());
+    }
+    put_output(bytes)
+}
+
+/// Seal a file's UTF-8 `name`, and a type guessed from it, for `seal_header`.
+///
+/// # Safety
+/// Every pointer argument must be valid for reads of the length passed with it.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn seal_manifest(
+    key_ptr: *const u8,
+    key_len: usize,
+    share_ptr: *const u8,
+    share_len: usize,
+    name_ptr: *const u8,
+    name_len: usize,
+) -> i32 {
+    let (key, share, name) = unsafe {
+        (
+            take(key_ptr, key_len),
+            take(share_ptr, share_len),
+            take(name_ptr, name_len),
+        )
+    };
+    let (Ok(key), Ok(share), Ok(name)) = (
+        crypto::KeyBytes::try_from(key),
+        <[u8; 16]>::try_from(share),
+        std::str::from_utf8(name),
+    ) else {
+        return ERR_ARGUMENT;
+    };
+    match envelope::manifest::seal_file_manifest(&key, &share, name) {
+        Ok(sealed) => put_output(sealed),
+        Err(_) => ERR_ENCODING,
+    }
+}
+
+/// Open the header of file share `share`, sent by the device with these public
+/// keys. Returns the 32-byte content key, little-endian `u32` chunk size and chunk
+/// count, then the UTF-8 file name (empty if the header has none). `ERR_AUTH`
+/// means it is not genuine or not for this device; `ERR_CIPHER` that it is not a
+/// file this page can decrypt.
+///
+/// # Safety
+/// Every pointer argument must be valid for reads of the length passed with it.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn open_share(
+    header_ptr: *const u8,
+    header_len: usize,
+    share_ptr: *const u8,
+    share_len: usize,
+    seed_ptr: *const u8,
+    seed_len: usize,
+    signing_ptr: *const u8,
+    signing_len: usize,
+    encryption_ptr: *const u8,
+    encryption_len: usize,
+) -> i32 {
+    let (header, share, seed, signing, encryption) = unsafe {
+        (
+            take(header_ptr, header_len),
+            take(share_ptr, share_len),
+            take(seed_ptr, seed_len),
+            take(signing_ptr, signing_len),
+            take(encryption_ptr, encryption_len),
+        )
+    };
+    let Ok(header) = proto::decode::<ShareHeader>(header) else {
+        return ERR_ENCODING;
+    };
+    let (Ok(keys), Ok(signing), Ok(encryption)) = (
+        DeviceKeys::from_seed(seed),
+        <[u8; 32]>::try_from(signing),
+        <[u8; 32]>::try_from(encryption),
+    ) else {
+        return ERR_ARGUMENT;
+    };
+    let sender = DevicePublicKeys {
+        signing,
+        encryption,
+    };
+    let key = match envelope::open_header(&header, &keys, &sender) {
+        Ok(key) if header.id == share => key,
+        _ => return ERR_AUTH,
+    };
+    if header.kind != ShareKind::File
+        || header.cipher != CipherId::ChaCha20Poly1305
+        || !(1..=MAX_CHUNK_SIZE).contains(&header.chunk_size)
+    {
+        return ERR_CIPHER;
+    }
+    let name = envelope::manifest::open_file_manifest(&header, &key)
+        .map(|manifest| manifest.name)
+        .unwrap_or_default();
+    let mut bytes = key.to_vec();
+    bytes.extend_from_slice(&header.chunk_size.to_le_bytes());
+    bytes.extend_from_slice(&header.chunk_count.to_le_bytes());
+    bytes.extend_from_slice(name.as_bytes());
+    put_output(bytes)
+}
+
+/// Set the output and return its length, as the exports do.
+fn put_output(bytes: Vec<u8>) -> i32 {
+    let len = bytes.len();
+    set_output(bytes);
+    i32::try_from(len).unwrap_or(ERR_ARGUMENT)
+}
+
 fn set_output(bytes: Vec<u8>) {
     OUTPUT.with(|output| {
         let mut output = output.borrow_mut();
@@ -418,9 +617,64 @@ pub unsafe extern "C" fn encrypt_chunk(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crypto::chain::{append, entry_hash, genesis};
+    use proto::ChainOp;
 
     fn output() -> Vec<u8> {
         OUTPUT.with(|output| output.borrow().clone())
+    }
+
+    #[test]
+    fn a_chain_is_trusted_only_for_its_account_and_never_rolled_back() {
+        let phone = DeviceKeys::generate();
+        let browser = DeviceKeys::generate();
+        let first = genesis(&phone, "phone", 1).unwrap();
+        let user = entry_hash(&first).unwrap();
+
+        let seed = browser.to_seed();
+        // SAFETY: every buffer below is a live slice for the call's duration.
+        let len = unsafe { join_request(seed.as_ptr(), 64, b"web".as_ptr(), 3, user.as_ptr(), 32) };
+        assert!(len > 0);
+        let request = String::from_utf8(output()).unwrap();
+        let (_, device, possession) = envelope::join::read_join_request(&request).unwrap();
+        let mut chain = vec![first];
+        let old = pack(&chain);
+        let add = ChainOp::Add { device, possession };
+        chain.push(append(&chain, &phone, add, 2).unwrap());
+        let joined = pack(&chain);
+
+        let verify = |user: &[u8], cached: &[u8], chain: &[u8]| unsafe {
+            account_devices(
+                user.as_ptr(),
+                user.len(),
+                cached.as_ptr(),
+                cached.len(),
+                chain.as_ptr(),
+                chain.len(),
+            )
+        };
+        assert!(verify(&user, &[], &joined) > 0);
+        assert_eq!(output().len(), 2 * 84 + "phone".len() + "web".len());
+        assert!(
+            output()
+                .windows(16)
+                .any(|id| id == browser.public().device_id())
+        );
+        assert!(verify(&user, &old, &joined) > 0, "an extension");
+        assert_eq!(verify(&user, &joined, &old), ERR_AUTH, "a rollback");
+        assert_eq!(verify(&[1; 32], &[], &joined), ERR_AUTH, "another account");
+        assert_eq!(verify(&user, &[], &[]), ERR_AUTH, "nothing");
+        assert_eq!(verify(&user, &[], &joined[..9]), ERR_ENCODING, "cut short");
+    }
+
+    fn pack(chain: &[ChainEntry]) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        for entry in chain {
+            let entry = proto::encode(entry).unwrap();
+            bytes.extend_from_slice(&(entry.len() as u32).to_le_bytes());
+            bytes.extend_from_slice(&entry);
+        }
+        bytes
     }
 
     #[test]

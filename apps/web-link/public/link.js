@@ -1,3 +1,4 @@
+import { openSink } from "./save.js";
 import * as linkCore from "./sharely-link-core.js";
 
 const $ = (id, doc = document) => doc.getElementById(id);
@@ -7,43 +8,6 @@ export class DownloadInterruptedError extends Error {
     super("The download was interrupted. Try again.");
     this.name = "DownloadInterruptedError";
   }
-}
-
-async function openSink(name, doc = document, win = globalThis.window) {
-  // Stream straight to disk where the browser allows it; otherwise collect in a Blob.
-  if (typeof win?.showSaveFilePicker === "function") {
-    try {
-      const handle = await win.showSaveFilePicker({ suggestedName: name });
-      const writable = await handle.createWritable();
-      return {
-        write: (bytes) => writable.write(bytes),
-        finish: () => writable.close(),
-        abort: () => writable.abort(),
-      };
-    } catch (error) {
-      if (error?.name === "AbortError") throw error;
-      // Fall through to the Blob path (for example, inside a sandboxed frame).
-    }
-  }
-  const parts = [];
-  return {
-    write: (bytes) => {
-      parts.push(bytes);
-    },
-    finish: () => {
-      const url = URL.createObjectURL(new Blob(parts, { type: "application/octet-stream" }));
-      const anchor = doc.createElement("a");
-      anchor.href = url;
-      anchor.download = name;
-      doc.body.append(anchor);
-      anchor.click();
-      anchor.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    },
-    abort: () => {
-      parts.length = 0;
-    },
-  };
 }
 
 export async function initLinkPage({ doc = document, win = globalThis.window, fetcher = fetch, core = linkCore, loc = location } = {}) {
