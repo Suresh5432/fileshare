@@ -4,7 +4,7 @@
 //   TEST_DATABASE_URL=postgres://... node --test apps/web-link/test/e2e.test.mjs
 //
 // Skipped without TEST_DATABASE_URL. Uses google-chrome and firefox, or CHROME_BIN
-// and FIREFOX_BIN.
+// and FIREFOX_BIN, and WebKitGTK (see webkit.py).
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -16,7 +16,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import test from "node:test";
-import { openChrome, openFirefox, waitFor } from "./browsers.mjs";
+import { accountDevices, packChain } from "../public/device.js";
+import { hexToBytes, loadCrypto } from "../public/sharely-link-core.js";
+import { openChrome, openFirefox, openWebKit, waitFor } from "./browsers.mjs";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
@@ -62,9 +64,17 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
   const url = (await cli("link", "create", source)).split("\n").pop();
   assert.ok(url.startsWith(`${base}/l/`), url);
 
+  // Someone with another account.
+  const friendDatabase = join(work, "friend.sqlite");
+  const friend = async (...args) => (await run(join(bin, "sharely"),
+    [...args, ...(args[0] === "contact" ? [] : ["--server", base]), "--database", friendDatabase])).stdout.trim();
+  const friendUser = /user_id=([0-9a-f]{64})/.exec(await friend("account", "create"))[1];
+  const { w: wasm } = await loadCrypto(await readFile(join(repo, "apps/web-link/dist/sharely_link.wasm")));
+
   const browsers = {
     Chrome: () => openChrome({ onNewDocument: "delete window.showSaveFilePicker" }),
     Firefox: openFirefox,
+    WebKit: openWebKit,
   };
   for (const [name, open] of Object.entries(browsers)) {
     await t.test(`${name} downloads and decrypts a link made by the CLI`, async () => {
@@ -113,12 +123,14 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
         await waitFor("the stored request", () => shown("#request"));
         const request = await browser.evaluate(`document.getElementById("request").value`);
         assert.equal(request, joinText);
+        assert.equal(await browser.evaluate(`document.getElementById("request-qr").hidden
+          || document.getElementById("request-qr").getContext("2d").getImageData(16, 16, 1, 1).data[0]`), 0, "the QR code is drawn");
         const approval = await cli("account", "approve", request, "--yes");
         assert.ok(approval.includes(`name=${name} web fingerprint=${await text("#fingerprint")}`), approval);
         await click("#finish");
         await status("Signed in.");
 
-        const source = join(work, `for ${name}.bin`);
+        const source = join(work, `for-${name}.bin`);
         const contents = randomBytes(1024 * 1024 + 77);
         await writeFile(source, contents);
         const sent = /share_id=([0-9a-f]{32})/.exec(
@@ -130,7 +142,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
         await status("is in your downloads");
         await waitFor("the saved file", async () => {
           for (const entry of await readdir(browser.downloads)) {
-            if (contents.equals(await readFile(join(browser.downloads, entry)))) return entry === `for ${name}.bin`;
+            if (contents.equals(await readFile(join(browser.downloads, entry)))) return entry === `for-${name}.bin`;
           }
           return false;
         }, 60);
@@ -150,6 +162,53 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
         await cli("mailbox", "receive", back, "--output", output);
         assert.deepEqual(await readFile(join(output, `from ${name}.bin`)),
           Buffer.from(new Uint8Array(1024 * 1024 + 10).map((_, i) => i * 3)));
+
+        // The friend knows this browser by its key; the browser does not know them yet.
+        const { chain } = await (await fetch(`${base}/v1/accounts/${user}/chain`)).json();
+        const web = accountDevices(wasm, hexToBytes(user), packChain([]), packChain(chain))
+          .find((device) => device.name === `${name} web`);
+        const key = Buffer.concat([web.signing, web.encryption]).toString("hex");
+        await friend("contact", "add", `${name} web`, key, "--verified");
+        const letter = join(work, `from-a-friend-to-${name}.bin`);
+        const words = randomBytes(5000);
+        await writeFile(letter, words);
+        const gift = /share_id=([0-9a-f]{32})/.exec(await friend("mailbox", "send", letter, "--to", `${name} web`))[1];
+        const parcel = `li[data-share="${gift}"]`;
+        await click("#refresh");
+        await waitFor("the friend's file", () => shown(parcel));
+        assert.match(await text(parcel), /not a contact/);
+        assert.equal(await shown(`${parcel} .save`), false);
+
+        const add = async (code, expected) => {
+          await browser.evaluate(`document.getElementById("contact-name").value = "Friend"`);
+          await browser.evaluate(`document.getElementById("contact-code").value = "${code}"`);
+          await click("#add-contact");
+          await status(expected);
+        };
+        await add("abc", "That is not an account ID");
+        await add(user, "already one of your devices");
+        await add(friendUser, "Friend was added.");
+        await add(friendUser, "already one of your devices or contacts");
+        assert.match(await text(parcel), /^From Friend /);
+        await click(`${parcel} .save`);
+        await status("is in your downloads");
+        await waitFor("the friend's file to be saved", async () =>
+          words.equals(await readFile(join(browser.downloads, `from-a-friend-to-${name}.bin`))));
+        await click(`${parcel} .done`);
+        await waitFor("the inbox to clear", async () => !(await shown(parcel)));
+
+        await browser.evaluate(`document.getElementById("send-to").value = "${friendUser}"`);
+        await click("#send");
+        await status(`Sent from ${name}.bin to Friend.`);
+        const reply = new RegExp(`share_id=([0-9a-f]{32}) from=${name} web `).exec(await friend("mailbox", "inbox"))[1];
+        const replied = join(work, `reply from ${name}`);
+        await friend("mailbox", "receive", reply, "--output", replied);
+        assert.equal((await readFile(join(replied, `from ${name}.bin`))).length, 1024 * 1024 + 10);
+        assert.equal(await cli("mailbox", "inbox").then((left) => left.includes(`from=${name} web`)), false,
+          "a file for the friend does not go to the account's devices");
+
+        await click(`li[data-contact="${friendUser}"] button`);
+        await waitFor("the contact to go", async () => !(await shown(`li[data-contact="${friendUser}"]`)));
       } finally {
         await browser.close();
       }

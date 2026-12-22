@@ -14,6 +14,9 @@ import {
   sanitizeName,
 } from "../public/sharely-link-core.js";
 import { accountDevices, callWasm, deviceIdentity, joinRequest, newSeed, openShare, packChain, sealShare } from "../public/device.js";
+import { contactDevices, readContactCode, withChain } from "../public/contacts.js";
+import { drawQr } from "../public/qr.js";
+import { openSink } from "../public/save.js";
 
 const root = new URL("../", import.meta.url);
 const vectors = JSON.parse(await readFile(new URL("test/vectors.json", root), "utf8"));
@@ -163,6 +166,57 @@ test("join requests carry the device, and an unverifiable chain is refused", () 
   assert.deepEqual([...packChain(["ff00", "01"])], [2, 0, 0, 0, 255, 0, 1, 0, 0, 0, 1]);
   assert.equal(accountDevices(w, user, packChain([]), packChain(["ff00"])), null);
   assert.equal(accountDevices(w, user, packChain([]), packChain([])), null);
+});
+
+test("contacts are named by a device key or an account ID", () => {
+  const w = crypto.w;
+  const seed = newSeed();
+  const keys = Buffer.from(callWasm(w, "device_public_keys", seed)).toString("hex");
+  const code = readContactCode(w, ` ${keys.toUpperCase()}\n`);
+  assert.deepEqual(code, { keys });
+  const [device] = contactDevices(w, { name: "Ana", ...code });
+  assert.equal(device.id, deviceIdentity(w, seed).id);
+  assert.equal(Buffer.concat([device.signing, device.encryption]).toString("hex"), keys);
+
+  // A file from that device opens with the contact's keys.
+  const receiver = newSeed();
+  const receiverKeys = Buffer.from(callWasm(w, "device_public_keys", receiver)).toString("hex");
+  const id = new Uint8Array(16).fill(3);
+  const recipients = contactDevices(w, { name: "me", keys: receiverKeys });
+  const header = sealShare(w, { seed, id, key: new Uint8Array(32), recipients, name: "a.txt", chunkSize: 1, count: 1 });
+  assert.equal(openShare(w, header, id, receiver, device).name, "a.txt");
+
+  const user = "ab".repeat(32);
+  assert.deepEqual(readContactCode(w, user), { user, chain: [] });
+  for (const wrong of ["", "hello", "ab".repeat(16), `${user}0`, "zz".repeat(32)]) assert.equal(readContactCode(w, wrong), null);
+  assert.equal(withChain(w, { name: "Ana", user, chain: [] }, ["ff00"]), null, "a chain that is not theirs");
+});
+
+test("a QR code is drawn with a light border, or hidden when the text does not fit", () => {
+  const filled = [];
+  const canvas = { getContext: () => ({ fillRect: (...area) => filled.push(area) }) };
+  drawQr(crypto.w, canvas, "ab".repeat(32));
+  assert.equal(canvas.hidden, false);
+  assert.equal(canvas.width, canvas.height);
+  assert.deepEqual(filled[0], [0, 0, canvas.width, canvas.width]);
+  assert.deepEqual(filled[1], [16, 16, 4, 4], "the first dark module, past the border");
+  drawQr(crypto.w, canvas, "a".repeat(4000));
+  assert.equal(canvas.hidden, true);
+});
+
+test("a browser that cannot store the file says so", async (t) => {
+  // As Firefox does when its temporary file cannot grow: the body fails, and the
+  // stream is never read again.
+  const { Response } = globalThis;
+  t.after(() => { globalThis.Response = Response; });
+  globalThis.Response = class {
+    blob() { return Promise.reject(new DOMException("The operation was aborted.", "AbortError")); }
+  };
+  const sink = await openSink("a.bin", null, {});
+  await assert.rejects(async () => {
+    for (let index = 0; index < 3; index += 1) await sink.write(new Uint8Array(10));
+  }, (error) => error instanceof LinkError && /enough free space/.test(error.message));
+  await sink.abort();
 });
 
 test("link parsing rejects broken links and cleans file names", () => {

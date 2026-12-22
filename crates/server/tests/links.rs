@@ -232,6 +232,8 @@ async fn a_link_is_created_uploaded_and_downloaded_without_the_key_reaching_the_
         "save.js",
         "app.js",
         "device.js",
+        "contacts.js",
+        "qr.js",
         "sharely-link-core.js",
     ] {
         assert_eq!(

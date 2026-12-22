@@ -1,7 +1,9 @@
 // The web account dashboard at /l/dashboard. It joins an account as a new device,
 // or signs in as one already in it, exchanges files with the account's other
-// devices through the mailbox, and manages share links.
+// devices and with contacts through the mailbox, and manages share links.
 import { accountDevices, callWasm, deviceIdentity, joinRequest, newSeed, openShare, packChain, sealShare, toHex } from "./device.js";
+import { contactDevices, readContactCode, withChain } from "./contacts.js";
+import { drawQr } from "./qr.js";
 import { openSink } from "./save.js";
 import { formatBytes, hexToBytes, loadCrypto, sanitizeName } from "./sharely-link-core.js";
 
@@ -134,6 +136,39 @@ async function refreshDevices(user, device) {
   return devices;
 }
 
+// --- Contacts ---------------------------------------------------------------------
+// Kept in this browser only, for each account, and forgotten with its key.
+
+const loadContacts = async (user) =>
+  (await withKeys("readonly", (keys) => request(keys.get(`contacts-${user}`)))) ?? [];
+const saveContacts = (user, contacts) =>
+  withKeys("readwrite", async (keys) => { keys.put(contacts, `contacts-${user}`); });
+
+/// Fetch the chains of the account contacts among `wanted` and keep the genuine ones.
+/// A contact whose chain cannot be fetched or verified keeps the devices it had.
+async function refreshContacts(session, wanted) {
+  const { w: wasm } = await getCrypto();
+  const fresh = await Promise.all(wanted.filter(({ user }) => user).map(async (contact) => {
+    const answer = await api(`/v1/accounts/${contact.user}/chain`).catch(() => null);
+    return answer && withChain(wasm, contact, answer.chain);
+  }));
+  const contacts = (await loadContacts(session.user))
+    .map((contact) => fresh.find((one) => one && one.user === contact.user) ?? contact);
+  await saveContacts(session.user, contacts);
+  return contacts;
+}
+
+/// The own device or contact's device with this id, as `{ device, name, contact }`.
+function findSender(wasm, session, id) {
+  const own = session.devices.find((device) => device.id === id);
+  if (own) return { device: own, name: own.name };
+  for (const contact of session.contacts) {
+    const device = contactDevices(wasm, contact).find((one) => one.id === id);
+    if (device) return { device, name: contact.name, contact };
+  }
+  return null;
+}
+
 // --- The page ---------------------------------------------------------------------
 
 function say(message, isError = false) {
@@ -183,11 +218,17 @@ async function showLinks(token) {
 const others = (session) => session.devices.filter(({ id }) => id !== session.device);
 
 async function receive(share, session, li) {
-  const sender = session.devices.find(({ id }) => id === share.sender_device);
-  const { header } = await api(`/v1/mailbox/shares/${share.share_id}`, { token: session.token });
   const cipher = await getCrypto();
+  let sender = findSender(cipher.w, session, share.sender_device);
+  if (sender?.contact) {
+    // The contact may have removed the device since the inbox was shown.
+    session.contacts = await refreshContacts(session, [sender.contact]);
+    sender = findSender(cipher.w, session, share.sender_device);
+  }
+  if (!sender) throw new Error("The device that sent this is no longer one of your contact's.");
+  const { header } = await api(`/v1/mailbox/shares/${share.share_id}`, { token: session.token });
   const id = hexToBytes(share.share_id);
-  const opened = openShare(cipher.w, hexToBytes(header), id, session.seed, sender);
+  const opened = openShare(cipher.w, hexToBytes(header), id, session.seed, sender.device);
   if (!opened) throw new Error("This file could not be verified, so it was not opened.");
   const name = sanitizeName(opened.name);
   // Asked for only once the first chunk is verified.
@@ -228,13 +269,12 @@ async function finishShare(share, session, li) {
   li.remove();
 }
 
-function inboxItem(share, session) {
-  const sender = session.devices.find(({ id }) => id === share.sender_device);
-  const li = item(`From ${sender?.name || "a contact"} · ${formatBytes(share.size_bytes)} `);
+function inboxItem(share, session, sender) {
+  const li = item(`From ${sender?.name || "someone who is not a contact"} · ${formatBytes(share.size_bytes)} `);
   li.dataset.share = share.share_id;
   if (!sender) {
-    // Only the apps keep contacts, whose keys are needed to check the sender.
-    li.append("Open it in the Sharely app.");
+    // Without the sender's keys there is no telling who sent it.
+    li.append("Add the sender under Contacts to open it.");
     return li;
   }
   const save = document.createElement("button");
@@ -257,11 +297,73 @@ async function showInbox(session) {
   if (!devices) throw new Error("This browser is no longer in the account.");
   session.devices = devices;
   const inbox = await api("/v1/mailbox/inbox", { token: session.token });
-  $("inbox").replaceChildren(...inbox.map((share) => inboxItem(share, session)));
+  const { w: wasm } = await getCrypto();
+  session.contacts = await loadContacts(session.user);
+  const senders = () => inbox.map((share) => findSender(wasm, session, share.sender_device));
+  // A contact may have sent it from a device added since.
+  if (senders().includes(null)) session.contacts = await refreshContacts(session, session.contacts);
+  const from = senders();
+  $("inbox").replaceChildren(...inbox.map((share, index) => inboxItem(share, session, from[index])));
   $("inbox-empty").hidden = inbox.length > 0;
   $("devices").replaceChildren(...session.devices.map(({ id, name }) =>
     item(id === session.device ? `${name} (this browser)` : name)));
-  $("send").hidden = others(session).length === 0;
+  showContacts(session);
+}
+
+function showContacts(session) {
+  $("contacts").replaceChildren(...session.contacts.map((contact) => contactItem(contact, session)));
+  $("contacts-empty").hidden = session.contacts.length > 0;
+  const chosen = $("send-to").value;
+  const option = (label, value) => new Option(label, value, false, value === chosen);
+  $("send-to").replaceChildren(
+    ...(others(session).length > 0 ? [option("My other devices", "")] : []),
+    ...session.contacts.map((contact) => option(contact.name, contactKey(contact))),
+  );
+  $("send").hidden = $("send-to").options.length === 0;
+}
+
+/// What tells contacts apart, whatever their names.
+const contactKey = ({ user, keys }) => user ?? keys;
+
+function contactItem(contact, session) {
+  const li = item(`${contact.name} `);
+  li.dataset.contact = contactKey(contact);
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.textContent = "Remove";
+  onClick(remove, async () => {
+    const contacts = await loadContacts(session.user);
+    await saveContacts(session.user, contacts.filter((one) => contactKey(one) !== contactKey(contact)));
+    await showInbox(session);
+  });
+  li.append(remove);
+  return li;
+}
+
+async function addContact(session) {
+  const { w: wasm } = await getCrypto();
+  const name = $("contact-name").value.trim();
+  if (!name) throw new Error("Give the contact a name.");
+  const code = readContactCode(wasm, $("contact-code").value);
+  if (!code) throw new Error("That is not an account ID or a device key.");
+  let contact = { name, ...code };
+  if (contact.user) {
+    const { chain } = await api(`/v1/accounts/${contact.user}/chain`);
+    contact = withChain(wasm, contact, chain);
+    if (!contact) throw new Error("The server's list of that account's devices could not be verified.");
+  }
+  const contacts = await loadContacts(session.user);
+  // Each device belongs to one contact, so a file has one sender.
+  const known = new Set([...session.devices, ...contacts.flatMap((one) => contactDevices(wasm, one))].map(({ id }) => id));
+  if (contacts.some((one) => contactKey(one) === contactKey(contact))
+    || contactDevices(wasm, contact).some(({ id }) => known.has(id))) {
+    throw new Error("That is already one of your devices or contacts.");
+  }
+  await saveContacts(session.user, [...contacts, contact]);
+  $("contact-name").value = "";
+  $("contact-code").value = "";
+  await showInbox(session);
+  say(`${name} was added.`);
 }
 
 async function showDashboard(session) {
@@ -276,6 +378,8 @@ async function showDashboard(session) {
   onClick($("refresh"), () => showInbox(session));
   onClick($("upload"), () => createLink(token));
   onClick($("send"), () => send(session));
+  onClick($("add-contact"), () => addContact(session));
+  drawQr((await getCrypto()).w, $("account-qr"), user);
   $("dashboard").hidden = false;
 }
 
@@ -326,11 +430,21 @@ async function createLink(token) {
 
 async function send(session) {
   const chosen = chosenFile();
+  const { w: wasm } = await getCrypto();
+  const to = $("send-to").value;
   // A device removed since sign-in must not receive the file.
   await showInbox(session);
-  const recipients = others(session);
-  if (recipients.length === 0) throw new Error("The account has no other devices.");
-  const { w: wasm } = await getCrypto();
+  let recipients = others(session);
+  let receivers = recipients.map(({ name }) => name).join(", ");
+  if (to) {
+    const chosenContact = (contacts) => contacts.find((one) => contactKey(one) === to);
+    session.contacts = await refreshContacts(session, [chosenContact(session.contacts)].filter(Boolean));
+    const contact = chosenContact(session.contacts);
+    if (!contact) throw new Error("That contact was removed.");
+    recipients = contactDevices(wasm, contact);
+    receivers = contact.name;
+  }
+  if (recipients.length === 0) throw new Error("There is no device to send to.");
   const id = crypto.getRandomValues(new Uint8Array(16));
   const key = crypto.getRandomValues(new Uint8Array(32));
   const header = sealShare(wasm, {
@@ -340,7 +454,7 @@ async function send(session) {
   const path = `/v1/mailbox/shares/${toHex(id)}`;
   await api(path, { method: "PUT", token: session.token, json: { header: toHex(header), size_bytes: chosen.size } });
   await uploadChunks(chosen, { path, id, key, token: session.token });
-  say(`Sent ${chosen.file.name} to ${recipients.map(({ name }) => name).join(", ")}.`);
+  say(`Sent ${chosen.file.name} to ${receivers}.`);
 }
 
 // --- Joining and signing in -------------------------------------------------------
@@ -357,6 +471,7 @@ async function showStored() {
     const { w: wasm } = await getCrypto();
     $("request").value = joinRequest(wasm, seed, account.name, hexToBytes(account.user));
     $("fingerprint").textContent = deviceIdentity(wasm, seed).fingerprint;
+    drawQr(wasm, $("request-qr"), $("request").value);
   }
   $("forget").hidden = !seed;
   $("join-form").hidden = Boolean(seed);

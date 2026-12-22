@@ -23,9 +23,10 @@
     </section>
 
     <section id="request-form" class="form" hidden>
+      <canvas id="request-qr" class="qr" role="img" aria-label="Join request as a QR code"></canvas>
       <label for="request">Join request</label>
       <textarea id="request" rows="6" readonly></textarea>
-      <p class="note">Paste this into Sharely on a device already in the account. Approve it only if that device shows the fingerprint <code id="fingerprint"></code>.</p>
+      <p class="note">On a device already in the account, open Account in Sharely and scan the code, or paste the request. Approve it only if that device shows the fingerprint <code id="fingerprint"></code>.</p>
       <button id="finish" type="button">I approved it</button>
     </section>
 
@@ -46,13 +47,28 @@
       <div class="form">
         <label for="file">File</label>
         <input id="file" type="file">
-        <button id="send" type="button">Send to my other devices</button>
+        <label for="send-to">Send to</label>
+        <select id="send-to"></select>
+        <button id="send" type="button">Send</button>
         <button id="upload" type="button">Create encrypted link</button>
       </div>
       <p id="created" hidden></p>
       <h2>Share links</h2><ul id="links"></ul>
       <h2>Devices</h2><ul id="devices"></ul>
+      <h2>Contacts</h2>
+      <p id="contacts-empty" class="meta">Files open only from your own devices and your contacts.</p>
+      <ul id="contacts"></ul>
+      <div class="form">
+        <label for="contact-name">Name</label>
+        <input id="contact-name" autocomplete="off" maxlength="128">
+        <label for="contact-code">Account ID or device key</label>
+        <input id="contact-code" autocomplete="off" spellcheck="false">
+        <button id="add-contact" type="button">Add contact</button>
+        <p class="note">Get the code from the person directly: whoever it belongs to is who you will be exchanging files with.</p>
+      </div>
       <h2>Account</h2><p id="account"></p>
+      <canvas id="account-qr" class="qr" role="img" aria-label="Your account ID as a QR code"></canvas>
+      <p class="note">Your account ID, for people adding you as a contact and for your own new devices.</p>
       <h2>Usage</h2><pre id="usage"></pre>
     </section>
   </main>

@@ -537,11 +537,13 @@ Decide the scope first.
       serves the page (`/l/<link_id>`, `/l/assets/`); this waits for the deployment
       in 1.6.
 - [ ] Browser testing on Chrome, Firefox and Safari, including large files where
-      `showSaveFilePicker` is missing. In CI, Chrome and Firefox download links made
-      by the CLI from the real server, both without `showSaveFilePicker`
-      (`apps/web-link/test/e2e.test.mjs`), and Chrome also covers the save dialog path
-      and phone and desktop sizes (`browser.test.mjs`). Left: Safari, and a file near
-      the 2 GB link limit.
+      `showSaveFilePicker` is missing. In CI, Chrome, Firefox and WebKitGTK (the
+      engine Safari is built on) download links made by the CLI from the real server
+      without `showSaveFilePicker` (`apps/web-link/test/e2e.test.mjs`) and save a file at
+      the 2 GB link limit (`large.test.mjs`), and Chrome also covers the save dialog path
+      and phone and desktop sizes (`browser.test.mjs`). Left: a first passing run of the
+      `safari` job, which saves the 2 GB file in Safari on macOS, and a large file on an
+      iPhone, where WebKit holds the whole file in memory.
 - [x] Error, expired-link and mobile layouts: an invalid link, a link that expired,
       was removed or used up, and an interrupted download each have their own state,
       and the page adapts below 480 px (`apps/web-link/test/link.test.mjs`).
@@ -559,11 +561,10 @@ mailbox and links only.
 - [x] Key storage in the browser (IndexedDB with non-extractable wrapping keys); the
       stored key signs in again after a reload.
 - [ ] Sign-in, device pairing, upload, inbox, link management and plan screens.
-      A browser joins an account with a request approved on another device, receives
-      from and sends to the account's other devices, and manages links
-      (`apps/web-link/test/e2e.test.mjs`, in Chrome and Firefox). Left: a QR code for
-      the join request, files from contacts (they open only in the apps), and a plan
-      screen (usage is shown as raw figures).
+      A browser joins an account with a request scanned or pasted on another device,
+      keeps contacts, receives from and sends to them and the account's other devices,
+      and manages links (`apps/web-link/test/e2e.test.mjs`, in Chrome, Firefox and
+      WebKit). Left: a plan screen (usage is shown as raw figures).
 - [ ] Hosted checkout for payments.
 - [ ] Static hosting, CSP and CORS configuration on the server.
 
