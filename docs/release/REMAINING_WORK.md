@@ -49,9 +49,9 @@ sessions; the server enforces both (section 1.5).
 | 2. Android | 26 | 4 |
 | 3. iOS (optional) | 2 | 7 |
 | 4. Web (option A / B) | 1 / 1 | 2 / 4 |
-| 5. macOS and Windows | 1 | 14 |
+| 5. macOS and Windows | 2 | 13 |
 
-In total 76 items are done and 38 are open.
+In total 77 items are done and 37 are open.
 
 ### Left for the first release
 
@@ -111,10 +111,10 @@ Full web app (4, all code): account-chain operations in WebAssembly; device pair
 and mailbox transfer screens; hosted checkout; static hosting with CSP and CORS on
 the server.
 
-macOS and Windows (14):
+macOS and Windows (13):
 
-- Code (10): the desktop app project; the same screens as the phones; drag and drop,
-  tray presence and background receiving; syncing a real folder on disk;
+- Code (9): the desktop app project; the same screens as the phones; drag and drop,
+  tray presence and background receiving;
   auto-update; CI packaging for both platforms; the macOS Keychain adapter and
   local-network entitlements; the Windows DPAPI adapter and firewall handling.
 - Signing and distribution (4): Apple Developer ID signing and notarization; a DMG or
@@ -578,7 +578,13 @@ Both need an application built from scratch. Recommended: one shared desktop app
 - [ ] The same screens as the phone apps: nearby send and receive, inbox, people,
       links, clipboard, notes, folders and account.
 - [ ] Drag and drop, tray or menu-bar presence, and receiving in the background.
-- [ ] Syncing a real folder on disk, which suits desktops better than phones.
+- [x] Syncing a real folder on disk, which suits desktops better than phones.
+      `SharelyClient::sync_directory` (`crates/ffi/src/directory.rs`, over
+      `crates/core/src/directory.rs`) brings a directory and a synced folder in line
+      both ways, keeps both files when edits clash, and deletes nothing when the
+      directory is missing or was replaced (ADR 0012). It is for Rust callers, so it
+      is not in the bindings. The desktop app still has to choose the directory and
+      call it when files change.
 - [ ] Auto-update.
 - [ ] CI jobs that build and package both platforms.
 

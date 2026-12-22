@@ -18,8 +18,10 @@ use zeroize::Zeroizing;
 
 uniffi::setup_scaffolding!();
 
+mod directory;
 mod history;
 use history::{Draft, TransferRoute as Route};
+pub use sharely_core::directory::DirectoryReport;
 mod internet;
 mod usage;
 pub use history::{TransferDirection, TransferRecord, TransferRoute};
@@ -2345,7 +2347,7 @@ impl SharelyClient {
                 ))
             })
             .collect::<Result<Vec<_>, SharelyError>>()?;
-        self.put_entries(doc_id, entries, true)
+        self.put_entries(doc_id, entries, true, |_| Ok(()))
     }
 
     /// Remove files from a synced folder, as one edit. Returns how many existed.
@@ -2384,41 +2386,14 @@ impl SharelyClient {
         body_directory: String,
         chunk_size: u32,
     ) -> Result<FolderFile, SharelyError> {
-        sharely_core::documents::check_path(&path).map_err(operation_error)?;
-        {
-            // Fail before uploading if this is not a folder.
-            let engine = self.engine.lock().map_err(operation_error)?;
-            let doc_id = id16(doc_id.clone(), "document id")?;
-            engine
-                .document(&doc_id)
-                .and_then(|doc| doc.files())
-                .map_err(operation_error)?;
-        }
-        let (content_hash, size) = hash_file(Path::new(&source_path))?;
-        let body = body_path(&body_directory, &content_hash)?;
-        if !body.exists() {
-            let partial = body.with_extension("partial");
-            std::fs::copy(&source_path, &partial).map_err(operation_error)?;
-            std::fs::rename(&partial, &body).map_err(operation_error)?;
-        }
-        let kept = self.keep_folder_body(&body, size, chunk_size)?;
-        let share_id = match kept {
-            Some(_) => None,
-            None => self
-                .send_folder_body(&body, chunk_size)?
-                .map(|id| id16(id, "share id"))
-                .transpose()?,
-        };
-        let entry = sharely_core::documents::FileEntry {
-            size,
-            content_hash,
-            share_id,
-            kept,
-            modified: unix_now(),
-        };
-        let file = folder_file_info(&path, &entry);
-        self.put_entries(doc_id, vec![(path, entry)], false)?;
-        Ok(file)
+        self.add_folder_file_if(
+            doc_id,
+            source_path,
+            path,
+            body_directory,
+            chunk_size,
+            |_| Ok(()),
+        )
     }
 
     /// The local path of a folder file's body, downloading it into
@@ -2515,7 +2490,7 @@ impl SharelyClient {
             }
         }
         let file = folder_file_info(&path, &entry);
-        self.put_entries(doc_id, vec![(path, entry)], false)?;
+        self.put_entries(doc_id, vec![(path, entry)], false, |_| Ok(()))?;
         self.release_kept_files(previous.map(|kept| kept.file_id).into_iter().collect());
         Ok(file)
     }
@@ -3311,6 +3286,56 @@ impl SharelyClient {
             .ok_or_else(|| SharelyError::Operation(format!("no file {path:?} in this folder")))
     }
 
+    /// `add_folder_file`, unless `guard` refuses the folder as it is once the body
+    /// has been uploaded.
+    fn add_folder_file_if(
+        &self,
+        doc_id: Vec<u8>,
+        source_path: String,
+        path: String,
+        body_directory: String,
+        chunk_size: u32,
+        guard: impl FnOnce(&sharely_core::documents::Document) -> anyhow::Result<()>,
+    ) -> Result<FolderFile, SharelyError> {
+        sharely_core::documents::check_path(&path).map_err(operation_error)?;
+        {
+            // Fail before uploading if this is not a folder.
+            let engine = self.engine.lock().map_err(operation_error)?;
+            let doc_id = id16(doc_id.clone(), "document id")?;
+            engine
+                .document(&doc_id)
+                .and_then(|doc| doc.files())
+                .map_err(operation_error)?;
+        }
+        let (content_hash, size) = hash_file(Path::new(&source_path))?;
+        let body = body_path(&body_directory, &content_hash)?;
+        if !body.exists() {
+            let partial = body.with_extension("partial");
+            std::fs::copy(&source_path, &partial).map_err(operation_error)?;
+            std::fs::rename(&partial, &body).map_err(operation_error)?;
+        }
+        let kept = self.keep_folder_body(&body, size, chunk_size)?;
+        let share_id = match kept {
+            Some(_) => None,
+            None => self
+                .send_folder_body(&body, chunk_size)?
+                .map(|id| id16(id, "share id"))
+                .transpose()?,
+        };
+        let entry = sharely_core::documents::FileEntry {
+            size,
+            content_hash,
+            share_id,
+            kept,
+            modified: unix_now(),
+        };
+        let file = folder_file_info(&path, &entry);
+        let sent = entry.kept.as_ref().map(|kept| kept.file_id);
+        self.put_entries(doc_id, vec![(path, entry)], false, guard)
+            .inspect_err(|_| self.release_kept_files(sent.into_iter().collect()))?;
+        Ok(file)
+    }
+
     /// Write folder entries as one edit. With `keep_bodies`, an entry replacing
     /// one with the same content keeps that entry's kept body; kept bodies the
     /// folder no longer lists are deleted from the server.
@@ -3319,9 +3344,11 @@ impl SharelyClient {
         doc_id: Vec<u8>,
         mut entries: Vec<(String, sharely_core::documents::FileEntry)>,
         keep_bodies: bool,
+        guard: impl FnOnce(&sharely_core::documents::Document) -> anyhow::Result<()>,
     ) -> Result<(), SharelyError> {
         let mut released = Vec::new();
         self.edit_document(doc_id, |doc| {
+            guard(doc)?;
             for (path, entry) in &mut entries {
                 if let Some(old) = doc.file(path)?
                     && let Some(kept) = old.kept

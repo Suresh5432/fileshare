@@ -47,10 +47,27 @@ history it does not hold. Devices that were present all along do the compaction.
 - A 1,000-file folder: import, concurrent edits on three devices, sync through
   PostgreSQL and merge in 0.74 s total (release build, one machine).
 
+## Folders on disk
+
+`sharely_core::directory::sync_directory` compares each path on disk and in the folder
+with what both held after the last run, and applies the difference both ways.
+
+- That record is a file in the directory itself, bound to the folder, the device and
+  the directory's location. A missing directory is an error; a replaced one has no
+  record, so nothing in it counts as deleted.
+- An edit beats a deletion. When both sides edited, the folder's version keeps the name
+  and the local one becomes `name (conflict 1a2b3c4d).ext`, after its content hash, so
+  devices with the same version choose the same name. This includes an edit that was
+  already sent but lost to a concurrent one: automerge keeps the loser, and
+  `Document::lost_file_hashes` reports it.
+- Symbolic links are neither followed nor written through, and what cannot be read or
+  named on this system is skipped and reported, never treated as deleted.
+- Empty directories, permissions and modification times are not synced.
+
 ## Not covered
 
-- Folder sync on disk (watching a directory, sending changed bodies as shares) is app
-  and platform work; the core holds the tree.
+- Watching a directory for changes is app and platform work; the core does the sync
+  itself, as described below.
 - One op is at most 1.5 MB of automerge data. Very large documents would need
   multi-chunk ops.
 - No storage quota on synced documents yet; plan limits apply to mailbox and links only.
