@@ -125,6 +125,75 @@ ticked: the Android app does not handle FCM wake-ups yet (sync waits for the
 15-minute poll), and the app screens do not offer internet transfers, although the
 FFI has them. Both are in step 5 of the suggested order.
 
+## Audit findings to fix (2026-12-22)
+
+A code audit of the 76 ticked items, plus a check of master's download page,
+Android share intent and history limit, found the items below. Checkboxes are not
+changed here; each fix should change the code or the tracker, and then the tick.
+
+Problems in the code on master (most urgent first):
+
+- [ ] **The share-link download page is broken on master.** Commit `ff313e3` put the
+      dashboard markup in `apps/web-link/public/index.html`. The server still serves
+      that file at `/l/<link_id>` (`crates/server/src/links.rs:460`), but
+      `link.js` looks for the download page's elements (`name`, `meta`, `download`,
+      `progress`, `bar`, `note`, `state-icon`, `status`). Every real link shows only
+      the generic error. The tests miss it: `link.test.mjs` uses a mock DOM, and
+      `browser.test.mjs` now loads the dashboard. Fix: restore the download page as
+      `index.html`, give the dashboard its own file, and point the browser test at the
+      download page.
+- [ ] **Android crashes on sharing into the app on Android 8 to 12.**
+      `MainActivity.kt:117` calls `intent.getParcelableExtra(Intent.EXTRA_STREAM,
+      Uri::class.java)`, an API 33 overload, but `minSdk` is 26. Fix: branch on
+      `Build.VERSION.SDK_INT`.
+- [ ] **Android history shows 200 entries, not 500.** `HistoryViewModel.kt:39` sets
+      `HISTORY_LIMIT = 200u`, while the store keeps 500 (`crates/store/src/lib.rs:1189`)
+      and section 2 says 500. Fix the limit, or the wording.
+- [ ] **Browser key storage on the dashboard is incomplete.** The wrapped seed is
+      never read back or decrypted; sign-in needs the seed pasted as hex; and
+      `app.js` is not in the server's asset list (`links.rs:414-420`), so
+      `/l/assets/app.js` returns 404. Option B's "key storage" tick and the sign-in
+      note should be reworded until this works.
+- [ ] **Android Account screen calls the FFI directly.** `PlanSection` in
+      `PlayBilling.kt` calls `sharely.client` for `submitPurchase`, `fetchEntitlement`
+      and `purchaseOptions`, and `AccountViewModel` holds no state. Fix: move those
+      calls into the view model, or reword the "no direct FFI calls" item.
+
+Tracker entries that do not match the code:
+
+- [ ] **Section 1.4, "Remove purchase, checkout and subscription-management methods
+      from the FFI and bindings"** is ticked, but `submit_purchase`, `checkout_url`,
+      `billing_portal_url` and `purchase_options` are still exported
+      (`crates/ffi/src/lib.rs:1108-1166`), are in both binding sets, and the apps call
+      them. Untick it, or reword it to "the local grant (`cache_entitlement`) was
+      removed", which is true.
+- [ ] **Section 1.5, chunk uploads "at the 4 MiB chunk size".** The server caps
+      uploads at 16 MiB (`crates/server/src/mailbox.rs:31`). Change the tracker to
+      16 MiB, or lower the cap if 4 MiB is intended.
+- [ ] **Section 1.5, kept files: "until the object-storage item".** That sentence is
+      out of date: kept-file chunks already go to S3 (the object-storage item).
+- [ ] **Section 2, "Folders tab: open, resend and remove files".** There is no open
+      action for a file, only for a folder (`FoldersScreen.kt:63`).
+- [ ] **Section 2, "Cancel, retry and resume controls for background mailbox uploads".**
+      There is no retry control. Retry happens only automatically through WorkManager
+      (`MailboxChunkWorker.kt:23, 62, 64`).
+- [ ] **Section 2, "Original file names and types".** Links and Folders save with a
+      generic `application/octet-stream` type (`LinksScreen.kt:30`,
+      `FoldersScreen.kt:33`).
+
+Gaps with no code test or enforcement:
+
+- [ ] The replay protection for signals is an in-memory set, cleared on restart
+      (`crates/ffi/src/lib.rs:569`, `:3588`), and no test covers it.
+- [ ] The stale-event guard for Stripe lifecycle events is an SQL condition only
+      (`crates/server/src/payments/lifecycle.rs:116-118`); no test sends an
+      out-of-order event.
+- [ ] Background sends to own devices (`send_to_own_devices_in_background`) have no
+      test.
+- [ ] A CLI-made share link opened in a browser is not tested end to end.
+- [ ] The Android crash handler stores crashes even with reporting off; only sending
+      depends on the switch (`CrashReports.kt:79-80`). Make sure the privacy text says so.
+
 ## 1. Shared work (blocks every target)
 
 ### 1.1 Client-to-server networking
