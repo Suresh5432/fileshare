@@ -405,9 +405,9 @@ fn config(base: &str, apple_root: Option<Vec<u8>>) -> PaymentConfig {
             secret_key: STRIPE_KEY.into(),
             webhook_secret: WEBHOOK_SECRET.into(),
             price_id: PRICE.into(),
-            success_url: "https://sharely.example/billing/done".into(),
-            cancel_url: "https://sharely.example/billing/plans".into(),
-            portal_return_url: "https://sharely.example/billing/plans".into(),
+            success_url: "https://sharely.example/l/dashboard?billing=done".into(),
+            cancel_url: "https://sharely.example/l/dashboard?billing=cancelled".into(),
+            portal_return_url: "https://sharely.example/l/dashboard".into(),
             api_base: base.into(),
         }),
         play: Some(PlayConfig {
@@ -587,7 +587,7 @@ async fn stripe_checkout_webhooks_portal_and_refunds() {
         );
         assert_eq!(
             session["success_url"],
-            "https://sharely.example/billing/done"
+            "https://sharely.example/l/dashboard?billing=done"
         );
         assert!(!session.contains_key("customer"));
     }

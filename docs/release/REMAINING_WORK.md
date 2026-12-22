@@ -36,7 +36,7 @@ sessions; the server enforces both (section 1.5).
 |---|---|---|
 | Android (Play Store) | Compose app with tabs for Nearby, Inbox, People, Links, Clipboard, Notes, Folders, History, Settings and Account; keys sealed by Android Keystore | Feature-complete prototype; store submission and device testing remain open |
 | iOS (optional) | SwiftUI app with the same tabs; keys sealed by the Keychain | Behind Android: no settings, onboarding, share extension, background receives or crash reporting; no App Store work started |
-| Web | Share-link download page at `/l/<link_id>` and a first account dashboard at `/l/dashboard` (`apps/web-link`) | Download page built, tested in Chromium and Firefox; the dashboard joins an account, exchanges files with its other devices and manages links |
+| Web | Share-link download page at `/l/<link_id>` and a first account dashboard at `/l/dashboard` (`apps/web-link`) | Download page built, tested in Chromium, Firefox and WebKitGTK; the dashboard starts or joins an account, adds and removes devices, keeps contacts, exchanges files with them and its other devices, manages links, and shows and upgrades the plan |
 | macOS | Nothing; `apps/apple/Sharely.xcodeproj` targets iPhone only | Not started |
 | Windows | `apps/windows/README.md`; the Rust workspace, including `sharely-ffi`, builds and tests on Windows in CI | Not started |
 | Server | Accounts, sign-in, mailbox, links, clipboard, document sync, billing, rate limits, device and session caps, crash reports, account deletion | Not deployed; object storage and push delivery need provider credentials |
@@ -48,20 +48,20 @@ sessions; the server enforces both (section 1.5).
 | 1. Shared work | 45 | 7 |
 | 2. Android | 26 | 4 |
 | 3. iOS (optional) | 2 | 7 |
-| 4. Web (option A / B) | 1 / 1 | 2 / 4 |
+| 4. Web (option A / B) | 1 / 5 | 2 / 0 |
 | 5. macOS and Windows | 1 | 14 |
 
-In total 76 items are done and 38 are open.
+In total 80 items are done and 34 are open.
 
 ### Left for the first release
 
 The first release is Android, free, with the web download page (option A). That
-leaves 13 open items: the open ones in sections 1 (7), 2 (4) and 4 option A (2). iOS,
-the full web app and the desktop apps come later. Almost none of the 13 is code.
+leaves 13 open items: the open ones in sections 1 (7), 2 (4) and 4 option A (2). iOS
+and the desktop apps come later. Almost none of the 13 is code.
 
 - Code:
-  - the download page tried in Safari (section 4, option A); Chrome and Firefox tests
-    run in CI.
+  - the download page tried in Safari (section 4, option A): the `safari` CI job has to
+    pass once; Chrome, Firefox and WebKitGTK tests run in CI.
 - Needs accounts, hosting or hardware:
   - domain, deployed server with managed Postgres and object storage, backups and
     monitoring, and the published privacy, support and account-deletion pages (1.6);
@@ -75,20 +75,20 @@ the full web app and the desktop apps come later. Almost none of the 13 is code.
 
 ### Left to finish the whole project
 
-All 38 open items, grouped by what each one needs. The first 13 are the first
-release above; the other 25 are the later targets.
+All 34 open items, grouped by what each one needs. The first 13 are the first
+release above; the other 21 are the later targets.
 
 | Target | Open | Code | Hosting or infrastructure | Accounts, stores or signing | Physical devices |
 |---|---|---|---|---|---|
 | First release (Android, server, download page) | 13 | 1 | 6 | 4 | 2 |
 | iOS | 7 | 4 | 0 | 2 | 1 |
-| Full web app | 4 | 4 | 0 | 0 | 0 |
+| Full web app | 0 | 0 | 0 | 0 | 0 |
 | macOS and Windows | 14 | 10 | 0 | 4 | 0 |
-| Total | 38 | 19 | 6 | 10 | 3 |
+| Total | 34 | 15 | 6 | 10 | 3 |
 
 First release (13):
 
-- Code (1): the download page tried in Safari, and a real link saved in Firefox.
+- Code (1): the download page tried in Safari.
 - Hosting (6): domain; deployed server with managed Postgres and object storage;
   backups, monitoring and alerts; the published privacy, support and
   account-deletion pages; the download page hosted behind that server; the
@@ -107,9 +107,7 @@ iOS (7):
 - Devices (1): LAN discovery on a real iPhone, which needs Apple's multicast
   entitlement.
 
-Full web app (4, all code): account-chain operations in WebAssembly; device pairing
-and mailbox transfer screens; hosted checkout; static hosting with CSP and CORS on
-the server.
+Full web app (0): built. It goes live with the server, like the download page.
 
 macOS and Windows (14):
 
@@ -553,20 +551,29 @@ Decide the scope first.
 Browsers cannot do UDP discovery or raw TCP, so a web app works through the server
 mailbox and links only.
 
-- [ ] Compile the client core (keys, envelopes, account chain) to WebAssembly.
+- [x] Compile the client core (keys, envelopes, account chain) to WebAssembly.
       Device ids, auth challenge signing, public keys, fingerprints, envelopes, file
-      names, join requests and account-chain verification are exported. Left:
-      creating an account and approving or removing devices, which must also re-send
-      the account's documents as the apps do.
+      names, join requests and account-chain verification, and creating an account and
+      approving or removing devices. The browser re-sends the account's documents to
+      the devices left, and the apps' document sync now looks for device changes
+      first, so later edits reach a device approved elsewhere
+      (`apps/web-link/test/e2e.test.mjs`).
 - [x] Key storage in the browser (IndexedDB with non-extractable wrapping keys); the
       stored key signs in again after a reload.
-- [ ] Sign-in, device pairing, upload, inbox, link management and plan screens.
-      A browser joins an account with a request scanned or pasted on another device,
-      keeps contacts, receives from and sends to them and the account's other devices,
-      and manages links (`apps/web-link/test/e2e.test.mjs`, in Chrome, Firefox and
-      WebKit). Left: a plan screen (usage is shown as raw figures).
-- [ ] Hosted checkout for payments.
-- [ ] Static hosting, CSP and CORS configuration on the server.
+- [x] Sign-in, device pairing, upload, inbox, link management and plan screens.
+      A browser starts an account, or joins one with a request scanned or pasted on
+      another device, adds and removes devices, keeps contacts, receives from and sends
+      to them and the account's other devices, and manages links
+      (`apps/web-link/test/e2e.test.mjs`, in Chrome, Firefox and WebKit). The plan and its
+      usage are shown.
+- [x] Hosted checkout for payments: "Upgrade" and "Manage billing" open Stripe's own
+      pages, shown only where the server has Stripe configured, and the page waits for
+      the plan to change on return. Tested in Chrome with stand-in billing answers;
+      Stripe's own pages wait for the sandbox run in 1.4.
+- [x] Static hosting, CSP and CORS configuration on the server: it serves the page
+      with a strict CSP. The page and the API share one origin, and chunks go through
+      the server even when they are kept in S3, so no CORS is needed and no other
+      site is allowed in.
 
 ## 5. macOS and Windows
 

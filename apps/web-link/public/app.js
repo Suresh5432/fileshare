@@ -1,7 +1,12 @@
 // The web account dashboard at /l/dashboard. It joins an account as a new device,
 // or signs in as one already in it, exchanges files with the account's other
-// devices and with contacts through the mailbox, and manages share links.
-import { accountDevices, callWasm, deviceIdentity, joinRequest, newSeed, openShare, packChain, sealShare, toHex } from "./device.js";
+// devices and with contacts through the mailbox, adds and removes devices, and
+// manages share links.
+import {
+  accountDevices, approveJoin, callWasm, deviceIdentity, joinRequest, newAccount, newSeed, openShare, packChain,
+  readJoinRequest, resealOp, revokeDevice, sealShare, toHex,
+} from "./device.js";
+import { billingReturn, isPaid, limitsText, planText, usageRows } from "./plan.js";
 import { contactDevices, readContactCode, withChain } from "./contacts.js";
 import { drawQr } from "./qr.js";
 import { openSink } from "./save.js";
@@ -100,7 +105,9 @@ async function api(path, { method = "GET", json, bytes, token } = {}) {
   });
   if (!response.ok) {
     const problem = await response.json().catch(() => null);
-    throw new Error(problem?.error ?? `The server answered ${response.status}.`);
+    const error = new Error(problem?.error ?? `The server answered ${response.status}.`);
+    error.status = response.status;
+    throw error;
   }
   if (response.status === 204) return null;
   const type = response.headers.get("content-type") ?? "";
@@ -305,8 +312,7 @@ async function showInbox(session) {
   const from = senders();
   $("inbox").replaceChildren(...inbox.map((share, index) => inboxItem(share, session, from[index])));
   $("inbox-empty").hidden = inbox.length > 0;
-  $("devices").replaceChildren(...session.devices.map(({ id, name }) =>
-    item(id === session.device ? `${name} (this browser)` : name)));
+  $("devices").replaceChildren(...session.devices.map((device) => deviceItem(device, session)));
   showContacts(session);
 }
 
@@ -366,20 +372,202 @@ async function addContact(session) {
   say(`${name} was added.`);
 }
 
+// --- The account's devices --------------------------------------------------------
+
+/// Sign a chain entry with `sign(packedChain)` on top of the server's newest chain,
+/// and store it there. Returns the devices before and after.
+async function extendChain(session, refusal, sign) {
+  const before = await refreshDevices(session.user, session.device);
+  if (!before) throw new Error("This browser is no longer in the account.");
+  const { chain } = await loadAccount(session.device);
+  const entry = sign(packChain(chain));
+  if (!entry) throw new Error(refusal);
+  await api(`/v1/accounts/${session.user}/chain`, { method: "PUT", json: { chain: [...chain, entry] } });
+  await showInbox(session);
+  return { before, after: session.devices };
+}
+
+/// Encrypt the account's stored notes and folders again for the devices it has now,
+/// so a new device can read what was written before it joined, and what a removed
+/// device wrote stays readable. Returns how many documents had changes this browser
+/// could not read; those keep their old copies.
+async function resendDocuments(session, { before, after }) {
+  const { w: wasm } = await getCrypto();
+  const { token, seed } = session;
+  const { docs } = await api("/v1/sync/changes?after=0", { token });
+  let incomplete = 0;
+  for (const [index, { doc_id: id, latest_seq: latest }] of docs.entries()) {
+    say(`Sending notes and folders to the account's devices… ${index + 1} of ${docs.length}`);
+    const path = `/v1/sync/docs/${id}/ops`;
+    let unread = false;
+    let held = null;
+    let seen = 0;
+    // Only up to `latest`: past it are the copies this loop adds.
+    for (let more = true; more && seen < latest;) {
+      const page = await api(`${path}?after=${seen}`, { token });
+      for (const { seq, op } of page.ops.filter(({ seq }) => seq <= latest)) {
+        const item = resealOp(wasm, { seed, doc: hexToBytes(id), item: hexToBytes(op), senders: before, recipients: after });
+        if (item) {
+          if (held) await api(path, { method: "POST", token, bytes: held });
+          held = item;
+        } else {
+          unread = true;
+        }
+        seen = seq;
+      }
+      more = page.more;
+    }
+    // The last copy replaces the originals, but only when every one was copied.
+    if (held) await api(unread ? path : `${path}?snapshot_through=${seen}`, { method: "POST", token, bytes: held });
+    if (unread) incomplete += 1;
+  }
+  return incomplete;
+}
+
+/// After the chain changed: re-send documents, and say how it went. The change
+/// itself stands even if this part fails.
+async function finishDeviceChange(session, devices, done) {
+  let incomplete;
+  try {
+    incomplete = await resendDocuments(session, devices);
+  } catch {
+    incomplete = 1;
+  }
+  say(incomplete === 0 ? done
+    : `${done} Some notes could not be sent from here: open Notes in Sharely on another device to send them.`);
+}
+
+function deviceItem({ id, name }, session) {
+  if (id === session.device) return item(`${name} (this browser)`);
+  const li = item(`${name} `);
+  li.dataset.device = id;
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.textContent = "Remove";
+  onClick(remove, async () => {
+    if (!remove.dataset.sure) {
+      remove.dataset.sure = "yes";
+      remove.textContent = "Remove for good";
+      say(`${name} will be signed out and cannot be added again with the same key. What it already received stays on it.`);
+      return;
+    }
+    const { w: wasm } = await getCrypto();
+    const devices = await extendChain(session, "That device is no longer in the account.",
+      (chain) => revokeDevice(wasm, session.seed, chain, hexToBytes(id)));
+    await finishDeviceChange(session, devices, `${name} was removed.`);
+  });
+  li.append(remove);
+  return li;
+}
+
+async function checkRequest(session) {
+  $("approve-form").hidden = true;
+  const { w: wasm } = await getCrypto();
+  // Kept as checked: editing the box afterwards does not change what is approved.
+  const text = $("approve-request").value.trim();
+  const asked = readJoinRequest(wasm, text);
+  if (!asked) throw new Error("That is not a join request.");
+  if (asked.user !== session.user) throw new Error("That request is for another account.");
+  $("approve-name").textContent = asked.name;
+  $("approve-fingerprint").textContent = asked.fingerprint;
+  onClick($("approve"), async () => {
+    const devices = await extendChain(session, "That device cannot be added: it is, or was, already in the account.",
+      (chain) => approveJoin(wasm, session.seed, chain, text));
+    $("approve-form").hidden = true;
+    $("approve-request").value = "";
+    await finishDeviceChange(session, devices, `${asked.name} was added. Finish joining on that device.`);
+  });
+  $("approve-form").hidden = false;
+  say("");
+}
+
+// --- The plan ---------------------------------------------------------------------
+// Paying and managing a subscription happen on the payment provider's own pages,
+// which this page only opens. They send the user back here with `?billing=`.
+
+function usageItem({ label, used, limit, text }) {
+  const li = item(`${label}: ${text}`);
+  if (limit === null) return li;
+  const bar = document.createElement("progress");
+  bar.max = Math.max(limit, 1);
+  bar.value = Math.min(used, bar.max);
+  bar.setAttribute("aria-label", label);
+  li.append(bar);
+  return li;
+}
+
+/// Show the plan and usage, and return whether the plan is a paid one.
+async function showPlan(token) {
+  const [entitlement, options, usage] = await Promise.all([
+    api("/billing/entitlement", { token }),
+    api("/billing/purchase-options", { token }),
+    api("/v1/usage", { token }),
+  ]);
+  const paid = isPaid(entitlement);
+  $("plan").textContent = planText(entitlement);
+  $("usage").replaceChildren(...usageRows(usage).map(usageItem));
+  $("limits").textContent = limitsText(usage);
+  // A server without a card provider sells nothing here.
+  $("upgrade").hidden = paid || !options.stripe;
+  $("manage").hidden = !paid || !options.stripe;
+  return paid;
+}
+
+async function upgrade(token) {
+  try {
+    const { url } = await api("/billing/checkout-session", { method: "POST", token });
+    location.assign(url);
+  } catch (error) {
+    if (error.status !== 409) throw error;
+    // Bought on another device since this page loaded.
+    await showPlan(token);
+    say("This account already has a subscription.");
+  }
+}
+
+async function manageBilling(token) {
+  try {
+    const { url } = await api("/billing/portal-session", { method: "POST", token });
+    location.assign(url);
+  } catch (error) {
+    if (error.status !== 404) throw error;
+    throw new Error("This plan was not bought by card. Manage it in the app store you bought it from.");
+  }
+}
+
+/// After a payment the provider tells the server separately, usually within
+/// seconds, so check for a while before asking the user to come back.
+async function awaitPaidPlan(token) {
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    // The user may have forgotten the device meanwhile.
+    if ($("dashboard").hidden) return;
+    if (await showPlan(token)) {
+      say("Thank you. Your paid plan is active.");
+      return;
+    }
+    // Said once, so it does not cover what other buttons report.
+    if (attempt === 0) say("Signed in. Waiting for the payment to be confirmed…");
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+  }
+  say("The payment is not confirmed yet. If you completed it, sign in again in a few minutes.");
+}
+
 async function showDashboard(session) {
   const { token, user, device } = session;
-  const [usage] = await Promise.all([
-    api("/v1/usage", { token }),
+  await Promise.all([
+    showPlan(token),
     showInbox(session),
     showLinks(token),
   ]);
   $("account").textContent = `User ${user} · device ${device}`;
-  $("usage").textContent = JSON.stringify(usage, null, 2);
   onClick($("refresh"), () => showInbox(session));
   onClick($("upload"), () => createLink(token));
   onClick($("send"), () => send(session));
   onClick($("add-contact"), () => addContact(session));
   drawQr((await getCrypto()).w, $("account-qr"), user);
+  onClick($("check"), () => checkRequest(session));
+  onClick($("upgrade"), () => upgrade(token));
+  onClick($("manage"), () => manageBilling(token));
   $("dashboard").hidden = false;
 }
 
@@ -459,7 +647,7 @@ async function send(session) {
 
 // --- Joining and signing in -------------------------------------------------------
 
-const JOIN_INTRO = "Add this browser to your account, or sign in with the seed of a device already in it.";
+const JOIN_INTRO = "Add this browser to your account, start a new one, or sign in with the seed of a device already in it.";
 
 /// Show what the stored key allows: joining, waiting for approval, or signing in.
 async function showStored() {
@@ -489,13 +677,42 @@ async function signIn(seed) {
   const session = await authenticate(seed);
   await showDashboard(session);
   say("Signed in.");
+  if (returned === "done") {
+    returned = null;
+    // Not awaited: the rest of the page is usable meanwhile.
+    awaitPaidPlan(session.token).catch((error) => say(error.message, true));
+  }
 }
+
+function deviceName() {
+  const name = $("device-name").value.trim();
+  if (!name) throw new Error("Give this browser a name.");
+  return name;
+}
+
+onClick($("create"), async () => {
+  const name = deviceName();
+  const { w: wasm } = await getCrypto();
+  const seed = newSeed();
+  const { user, entry } = newAccount(wasm, seed, name);
+  // Stored first: an account whose only key was lost could never be used.
+  await saveSeed(seed);
+  await saveAccount({ device: deviceIdentity(wasm, seed).id, user, name, chain: [entry] });
+  try {
+    await api("/v1/accounts", { method: "POST", json: { chain: [entry] } });
+  } catch (error) {
+    await forgetSeed();
+    throw error;
+  }
+  await showStored();
+  await signIn(seed);
+  say("Account created. Add a second device soon: if this browser's data is cleared, nothing else can open the account.");
+});
 
 onClick($("join"), async () => {
   const user = $("user").value.trim().toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(user)) throw new Error("An account ID is 64 hex characters.");
-  const name = $("device-name").value.trim();
-  if (!name) throw new Error("Give this browser a name.");
+  const name = deviceName();
   const { w: wasm } = await getCrypto();
   const seed = newSeed();
   await saveSeed(seed);
@@ -530,5 +747,14 @@ onClick($("forget"), async () => {
   await showStored();
   say("This browser no longer has the device's key.");
 });
+
+let returned = billingReturn(location.search);
+if (returned) {
+  // Drop the parameter, so a reload or a bookmark does not repeat the message.
+  history.replaceState(null, "", location.pathname);
+  say(returned === "done"
+    ? "Payment finished. Sign in to see your plan here; the apps show it too."
+    : "The payment was cancelled. Your plan has not changed.");
+}
 
 showStored().catch(() => say("This browser does not allow storage, so it cannot keep a device key.", true));

@@ -192,6 +192,12 @@ async fn a_link_is_created_uploaded_and_downloaded_without_the_key_reaching_the_
         .unwrap();
     assert!(csp.contains("default-src 'none'") && csp.contains("connect-src 'self'"));
     assert_eq!(response.headers()["referrer-policy"], "no-referrer");
+    // The pages and the API share an origin; no other site may read either.
+    assert!(
+        !response
+            .headers()
+            .contains_key("access-control-allow-origin")
+    );
     let download_page = html(response).await;
     assert!(download_page.contains("/l/assets/link.js"));
     // Every element link.js looks up is on the page it is served with.
@@ -234,6 +240,7 @@ async fn a_link_is_created_uploaded_and_downloaded_without_the_key_reaching_the_
         "device.js",
         "contacts.js",
         "qr.js",
+        "plan.js",
         "sharely-link-core.js",
     ] {
         assert_eq!(

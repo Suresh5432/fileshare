@@ -13,15 +13,17 @@
 //!
 //! Account exports let a browser join an account and trust its devices:
 //! `join_request` makes the request another device approves, and `account_devices`
-//! verifies the account's device chain. `seal_manifest` and `open_share` are the
+//! verifies the account's device chain. `create_account`, `approve_join` and
+//! `revoke_device` sign new chain entries, and `reseal_op` encrypts a stored document
+//! change again for the devices the account has now. `seal_manifest` and `open_share` are the
 //! mailbox's file names and headers.
 //!
 //! Everything here is the same code the apps use (`crates/crypto`,
 //! `crates/envelope`); only the calling convention is new.
 
-use crypto::chain::verify_extension;
+use crypto::chain::{entry_hash, genesis, verify_extension};
 use crypto::keys::{DeviceKeys, DevicePublicKeys, SignContext, auth_message};
-use proto::{ChainEntry, CipherId, ShareHeader, ShareKind};
+use proto::{ChainEntry, CipherId, ShareHeader, ShareKind, SyncOpItem};
 use std::cell::RefCell;
 
 thread_local! {
@@ -184,18 +186,9 @@ pub unsafe extern "C" fn seal_header(
     if cipher != 1 {
         return ERR_CIPHER;
     }
-    if recipients.is_empty() || recipients.len() % 64 != 0 {
+    let Some(recipients) = unpack_keys(recipients) else {
         return ERR_ARGUMENT;
-    }
-    let recipients: Vec<DevicePublicKeys> = recipients
-        .as_chunks::<64>()
-        .0
-        .iter()
-        .map(|record| DevicePublicKeys {
-            signing: record[..32].try_into().expect("32 of 64 bytes"),
-            encryption: record[32..].try_into().expect("32 of 64 bytes"),
-        })
-        .collect();
+    };
     let mut header = ShareHeader {
         id: share_id,
         kind: ShareKind::File,
@@ -368,6 +361,237 @@ pub unsafe extern "C" fn account_devices(
     put_output(bytes)
 }
 
+/// Concatenated 64-byte `signing || encryption` public keys, at least one.
+fn unpack_keys(bytes: &[u8]) -> Option<Vec<DevicePublicKeys>> {
+    let (records, rest) = bytes.as_chunks::<64>();
+    (!records.is_empty() && rest.is_empty()).then(|| {
+        records
+            .iter()
+            .map(|record| DevicePublicKeys {
+                signing: record[..32].try_into().expect("32 of 64 bytes"),
+                encryption: record[32..].try_into().expect("32 of 64 bytes"),
+            })
+            .collect()
+    })
+}
+
+/// Start an account whose first device is this one, called `name`. Returns the
+/// account's 32-byte id, then the encoding of its first chain entry.
+///
+/// # Safety
+/// Every pointer argument must be valid for reads of the length passed with it.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn create_account(
+    seed_ptr: *const u8,
+    seed_len: usize,
+    name_ptr: *const u8,
+    name_len: usize,
+    now: u32,
+) -> i32 {
+    let (seed, name) = unsafe { (take(seed_ptr, seed_len), take(name_ptr, name_len)) };
+    let (Ok(keys), Ok(name)) = (DeviceKeys::from_seed(seed), std::str::from_utf8(name)) else {
+        return ERR_ARGUMENT;
+    };
+    let Ok(entry) = genesis(&keys, name, now.into()) else {
+        return ERR_ENCODING;
+    };
+    let (Ok(user), Ok(entry)) = (entry_hash(&entry), proto::encode(&entry)) else {
+        return ERR_ENCODING;
+    };
+    let mut bytes = user.to_vec();
+    bytes.extend_from_slice(&entry);
+    put_output(bytes)
+}
+
+/// The device a join request's UTF-8 text is for, to show before approving it.
+/// Returns the 32-byte account id it asks to join, the 16-byte device id, the
+/// 24-byte fingerprint, then the UTF-8 name.
+///
+/// # Safety
+/// Every pointer argument must be valid for reads of the length passed with it.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn read_join_request(request_ptr: *const u8, request_len: usize) -> i32 {
+    let Ok(request) = std::str::from_utf8(unsafe { take(request_ptr, request_len) }) else {
+        return ERR_ARGUMENT;
+    };
+    let Ok((user, device, _)) = envelope::join::read_join_request(request) else {
+        return ERR_ENCODING;
+    };
+    let mut bytes = user.to_vec();
+    bytes.extend_from_slice(&device.device_id);
+    bytes.extend_from_slice(envelope::join::device_fingerprint(&device).as_bytes());
+    bytes.extend_from_slice(device.name.as_bytes());
+    put_output(bytes)
+}
+
+/// The encoded entry that adds the device in a join request to `chain` (packed, see
+/// `unpack_chain`), signed by this device. `ERR_AUTH` means it may not be added:
+/// the request is for another account or not genuine, the device was in the account
+/// before, or this device is no longer in it.
+///
+/// # Safety
+/// Every pointer argument must be valid for reads of the length passed with it.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn approve_join(
+    seed_ptr: *const u8,
+    seed_len: usize,
+    chain_ptr: *const u8,
+    chain_len: usize,
+    request_ptr: *const u8,
+    request_len: usize,
+    now: u32,
+) -> i32 {
+    let (seed, chain, request) = unsafe {
+        (
+            take(seed_ptr, seed_len),
+            take(chain_ptr, chain_len),
+            take(request_ptr, request_len),
+        )
+    };
+    let (Ok(keys), Ok(request)) = (DeviceKeys::from_seed(seed), std::str::from_utf8(request))
+    else {
+        return ERR_ARGUMENT;
+    };
+    let Some(chain) = unpack_chain(chain) else {
+        return ERR_ENCODING;
+    };
+    put_entry(envelope::join::approve(&chain, &keys, request, now.into()).map(|(entry, _)| entry))
+}
+
+/// The encoded entry that removes the 16-byte device id from `chain`, signed by
+/// this device. `ERR_AUTH` means it may not be removed: it is this device, or not in
+/// the account.
+///
+/// # Safety
+/// Every pointer argument must be valid for reads of the length passed with it.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn revoke_device(
+    seed_ptr: *const u8,
+    seed_len: usize,
+    chain_ptr: *const u8,
+    chain_len: usize,
+    device_ptr: *const u8,
+    device_len: usize,
+    now: u32,
+) -> i32 {
+    let (seed, chain, device) = unsafe {
+        (
+            take(seed_ptr, seed_len),
+            take(chain_ptr, chain_len),
+            take(device_ptr, device_len),
+        )
+    };
+    let (Ok(keys), Ok(device)) = (DeviceKeys::from_seed(seed), <[u8; 16]>::try_from(device)) else {
+        return ERR_ARGUMENT;
+    };
+    let Some(chain) = unpack_chain(chain) else {
+        return ERR_ENCODING;
+    };
+    put_entry(envelope::join::revoke(&chain, &keys, &device, now.into()))
+}
+
+fn put_entry<E>(entry: Result<ChainEntry, E>) -> i32 {
+    match entry.map(|entry| proto::encode(&entry)) {
+        Ok(Ok(bytes)) => put_output(bytes),
+        Ok(Err(_)) => ERR_ENCODING,
+        Err(_) => ERR_AUTH,
+    }
+}
+
+/// Encrypt a stored change of document `doc` again, for the devices the account has
+/// now: `item` is a `SyncOpItem` from one of `senders`, and the result holds the same
+/// change from this device to `recipients`. Both lists are concatenated 64-byte
+/// public keys. `key` and `id` are fresh random bytes. `ERR_AUTH` means the change is
+/// not genuine, or this device cannot read it.
+///
+/// # Safety
+/// Every pointer argument must be valid for reads of the length passed with it.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn reseal_op(
+    seed_ptr: *const u8,
+    seed_len: usize,
+    doc_ptr: *const u8,
+    doc_len: usize,
+    item_ptr: *const u8,
+    item_len: usize,
+    senders_ptr: *const u8,
+    senders_len: usize,
+    recipients_ptr: *const u8,
+    recipients_len: usize,
+    key_ptr: *const u8,
+    key_len: usize,
+    id_ptr: *const u8,
+    id_len: usize,
+    now: u32,
+) -> i32 {
+    let (seed, doc, item, senders, recipients, key, id) = unsafe {
+        (
+            take(seed_ptr, seed_len),
+            take(doc_ptr, doc_len),
+            take(item_ptr, item_len),
+            take(senders_ptr, senders_len),
+            take(recipients_ptr, recipients_len),
+            take(key_ptr, key_len),
+            take(id_ptr, id_len),
+        )
+    };
+    let (Ok(keys), Ok(doc), Ok(key), Ok(id)) = (
+        DeviceKeys::from_seed(seed),
+        <[u8; 16]>::try_from(doc),
+        crypto::KeyBytes::try_from(key),
+        <[u8; 16]>::try_from(id),
+    ) else {
+        return ERR_ARGUMENT;
+    };
+    let (Some(senders), Some(recipients)) = (unpack_keys(senders), unpack_keys(recipients)) else {
+        return ERR_ARGUMENT;
+    };
+    let Ok(SyncOpItem { header, ciphertext }) = proto::decode::<SyncOpItem>(item) else {
+        return ERR_ENCODING;
+    };
+    let sender = senders
+        .iter()
+        .find(|sender| sender.device_id() == header.sender);
+    let (Some(sender), true) = (
+        sender,
+        header.kind == ShareKind::SyncOp { doc }
+            && header.chunk_count == 1
+            && header.cipher == CipherId::ChaCha20Poly1305,
+    ) else {
+        return ERR_AUTH;
+    };
+    let Ok(old_key) = envelope::open_header(&header, &keys, sender) else {
+        return ERR_AUTH;
+    };
+    let Ok(changes) = crypto::decrypt_chunk(&old_key, &header.id, 0, true, &ciphertext) else {
+        return ERR_AUTH;
+    };
+    let Ok((ciphertext, _)) = crypto::encrypt_chunk(&key, &id, 0, true, &changes) else {
+        return ERR_ENCODING;
+    };
+    let mut header = ShareHeader {
+        id,
+        kind: ShareKind::SyncOp { doc },
+        manifest: Vec::new(),
+        cipher: CipherId::ChaCha20Poly1305,
+        chunk_size: header.chunk_size,
+        chunk_count: 1,
+        sender: [0; 16],
+        recipients: Vec::new(),
+        created_at: now.into(),
+        expires_at: now.into(),
+        signature: Vec::new(),
+    };
+    if envelope::seal_header(&mut header, &keys, &recipients, &key).is_err() {
+        return ERR_ARGUMENT;
+    }
+    match proto::encode(&SyncOpItem { header, ciphertext }) {
+        Ok(bytes) => put_output(bytes),
+        Err(_) => ERR_ENCODING,
+    }
+}
+
 /// Seal a file's UTF-8 `name`, and a type guessed from it, for `seal_header`.
 ///
 /// # Safety
@@ -473,14 +697,10 @@ pub unsafe extern "C" fn open_share(
 /// Every pointer argument must be valid for reads of the length passed with it.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn public_device_id(keys_ptr: *const u8, keys_len: usize) -> i32 {
-    let Ok(keys) = <[u8; 64]>::try_from(unsafe { take(keys_ptr, keys_len) }) else {
-        return ERR_ARGUMENT;
-    };
-    let public = DevicePublicKeys {
-        signing: keys[..32].try_into().expect("32 of 64 bytes"),
-        encryption: keys[32..].try_into().expect("32 of 64 bytes"),
-    };
-    put_output(public.device_id().to_vec())
+    match unpack_keys(unsafe { take(keys_ptr, keys_len) }).as_deref() {
+        Some([keys]) => put_output(keys.device_id().to_vec()),
+        _ => ERR_ARGUMENT,
+    }
 }
 
 /// `text` as a QR code, as the apps draw it: one byte for each module, row by row, 1
@@ -722,6 +942,163 @@ mod tests {
         assert_eq!(output()[..8], [1, 1, 1, 1, 1, 1, 1, 0]);
         let long = "a".repeat(4000);
         assert_eq!(unsafe { qr_code(long.as_ptr(), long.len()) }, ERR_ENCODING);
+    }
+
+    #[test]
+    fn a_browser_starts_an_account_and_adds_and_removes_a_device() {
+        let browser = DeviceKeys::generate();
+        let phone = DeviceKeys::generate();
+        let seed = browser.to_seed();
+        // SAFETY: every buffer below is a live slice for the call's duration.
+        assert!(unsafe { create_account(seed.as_ptr(), 64, b"web".as_ptr(), 3, 1) } > 0);
+        let made = output();
+        let user: [u8; 32] = made[..32].try_into().unwrap();
+        let mut chain = vec![proto::decode::<ChainEntry>(&made[32..]).unwrap()];
+
+        let approve = |seed: &[u8], chain: &[ChainEntry], request: &str| {
+            let chain = pack(chain);
+            unsafe {
+                approve_join(
+                    seed.as_ptr(),
+                    64,
+                    chain.as_ptr(),
+                    chain.len(),
+                    request.as_ptr(),
+                    request.len(),
+                    2,
+                )
+            }
+        };
+        let request = envelope::join::join_request(&phone, "phone", &user).unwrap();
+        assert!(unsafe { read_join_request(request.as_ptr(), request.len()) } > 0);
+        let shown = output();
+        assert_eq!(shown[..32], user);
+        assert_eq!(shown[32..48], phone.public().device_id());
+        assert_eq!(
+            shown[48..72],
+            *envelope::fingerprint(&phone.public()).as_bytes()
+        );
+        assert_eq!(&shown[72..], b"phone");
+
+        let elsewhere = envelope::join::join_request(&phone, "phone", &[1; 32]).unwrap();
+        assert_eq!(approve(&seed[..], &chain, &elsewhere), ERR_AUTH);
+        let phone_seed = phone.to_seed();
+        let outsider = approve(&phone_seed[..], &chain, &request);
+        assert_eq!(outsider, ERR_AUTH, "not in the account");
+        assert!(approve(&seed[..], &chain, &request) > 0);
+        chain.push(proto::decode(&output()).unwrap());
+        assert_eq!(verify_extension(&[], &chain).unwrap().active.len(), 2);
+
+        let revoke = |chain: &[ChainEntry], device: [u8; 16]| {
+            let chain = pack(chain);
+            unsafe {
+                revoke_device(
+                    seed.as_ptr(),
+                    64,
+                    chain.as_ptr(),
+                    chain.len(),
+                    device.as_ptr(),
+                    16,
+                    3,
+                )
+            }
+        };
+        assert_eq!(
+            revoke(&chain, browser.public().device_id()),
+            ERR_AUTH,
+            "itself"
+        );
+        assert!(revoke(&chain, phone.public().device_id()) > 0);
+        chain.push(proto::decode(&output()).unwrap());
+        assert_eq!(verify_extension(&[], &chain).unwrap().active.len(), 1);
+        assert_eq!(
+            approve(&seed[..], &chain, &request),
+            ERR_AUTH,
+            "never returns"
+        );
+    }
+
+    #[test]
+    fn a_document_change_is_resealed_unchanged_for_a_new_device() {
+        let (phone, browser, tablet) = (
+            DeviceKeys::generate(),
+            DeviceKeys::generate(),
+            DeviceKeys::generate(),
+        );
+        let doc = [4; 16];
+        let changes = b"automerge changes";
+        let old_key = crypto::random_key();
+        let mut header = ShareHeader {
+            id: [5; 16],
+            kind: ShareKind::SyncOp { doc },
+            manifest: Vec::new(),
+            cipher: CipherId::ChaCha20Poly1305,
+            chunk_size: changes.len() as u32,
+            chunk_count: 1,
+            sender: [0; 16],
+            recipients: Vec::new(),
+            created_at: 1,
+            expires_at: 1,
+            signature: Vec::new(),
+        };
+        envelope::seal_header(&mut header, &phone, &[browser.public()], &old_key).unwrap();
+        let ciphertext = crypto::encrypt_chunk(&old_key, &header.id, 0, true, changes)
+            .unwrap()
+            .0;
+        let item = proto::encode(&SyncOpItem { header, ciphertext }).unwrap();
+
+        let keys = |devices: &[&DeviceKeys]| -> Vec<u8> {
+            devices
+                .iter()
+                .flat_map(|device| {
+                    let public = device.public();
+                    [public.signing, public.encryption].concat()
+                })
+                .collect()
+        };
+        let senders = keys(&[&phone, &browser]);
+        let recipients = keys(&[&browser, &tablet]);
+        let (new_key, new_id) = (crypto::random_key(), [6u8; 16]);
+        let reseal = |me: &DeviceKeys, doc: [u8; 16], senders: &[u8]| {
+            let seed = me.to_seed();
+            // SAFETY: every buffer is a live slice for the call's duration.
+            unsafe {
+                reseal_op(
+                    seed.as_ptr(),
+                    64,
+                    doc.as_ptr(),
+                    16,
+                    item.as_ptr(),
+                    item.len(),
+                    senders.as_ptr(),
+                    senders.len(),
+                    recipients.as_ptr(),
+                    recipients.len(),
+                    new_key.as_ptr(),
+                    32,
+                    new_id.as_ptr(),
+                    16,
+                    2,
+                )
+            }
+        };
+        assert_eq!(reseal(&tablet, doc, &senders), ERR_AUTH, "not addressed");
+        assert_eq!(
+            reseal(&browser, [9; 16], &senders),
+            ERR_AUTH,
+            "another document"
+        );
+        assert_eq!(
+            reseal(&browser, doc, &keys(&[&browser])),
+            ERR_AUTH,
+            "from a device not in the account"
+        );
+        assert!(reseal(&browser, doc, &senders) > 0);
+        let SyncOpItem { header, ciphertext } = proto::decode(&output()).unwrap();
+        assert_eq!(header.kind, ShareKind::SyncOp { doc });
+        let key = envelope::open_header(&header, &tablet, &browser.public()).unwrap();
+        let opened = crypto::decrypt_chunk(&key, &header.id, 0, true, &ciphertext).unwrap();
+        assert_eq!(&opened[..], changes);
     }
 
     fn pack(chain: &[ChainEntry]) -> Vec<u8> {
