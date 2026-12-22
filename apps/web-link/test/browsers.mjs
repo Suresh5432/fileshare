@@ -68,18 +68,38 @@ async function stop(child, connection, root) {
 
 export async function openChrome({ onNewDocument } = {}) {
   const { root, profile, downloads } = await workspace();
+  // Cold CI runners can take well over 20 seconds to start Chrome. A crash or a
+  // spawn error ends the wait early, and Chrome's own complaints are kept.
   const child = spawn(process.env.CHROME_BIN ?? "google-chrome", [
     "--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
     "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank",
-  ], { stdio: "ignore" });
+  ], { stdio: ["ignore", "ignore", "pipe"] });
+  let log = "";
   let spawnError;
+  let exited = null;
+  child.stderr.on("data", (data) => { log = (log + data).slice(-4000); });
   child.on("error", (error) => { spawnError = error; });
-  const endpoint = await waitFor("Chrome", async () => {
-    if (spawnError) return "failed";
-    const [port, path] = (await readFile(join(profile, "DevToolsActivePort"), "utf8")).split("\n");
-    return `ws://127.0.0.1:${port}${path}`;
-  });
-  if (spawnError) throw spawnError;
+  child.once("exit", (code, signal) => { exited = { code, signal }; });
+  const details = () => [
+    spawnError ? `spawn failed: ${spawnError.message}` : exited ? `Chrome exited with code ${exited.code}, signal ${exited.signal}` : "",
+    log.trim(),
+  ].filter(Boolean).join("\n");
+  let endpoint;
+  try {
+    endpoint = await waitFor("Chrome", async () => {
+      if (spawnError || exited) return "stopped";
+      const [port, path] = (await readFile(join(profile, "DevToolsActivePort"), "utf8")).split("\n");
+      return `ws://127.0.0.1:${port}${path}`;
+    }, 60);
+  } catch (error) {
+    child.kill("SIGTERM");
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    throw new Error(`${error.message}\n${details()}`);
+  }
+  if (endpoint === "stopped") {
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    throw new Error(`Chrome did not start\n${details()}`);
+  }
   const connection = await connect(endpoint);
   const { targetId } = await connection.send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await connection.send("Target.attachToTarget", { targetId, flatten: true });
