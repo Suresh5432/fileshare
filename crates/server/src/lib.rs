@@ -298,6 +298,7 @@ pub fn router(state: AppState) -> Router {
         .route("/account/delete", get(deletion::page))
         .route("/v1/deletion-requests", post(deletion::create))
         .route("/l/{link_id}", get(links::page))
+        .route("/l/dashboard", get(links::dashboard))
         .route("/l/assets/{file}", get(links::asset))
         .route(
             "/v1/push/registration",
