@@ -49,9 +49,9 @@ sessions; the server enforces both (section 1.5).
 | 2. Android | 26 | 4 |
 | 3. iOS (optional) | 2 | 7 |
 | 4. Web (option A / B) | 1 / 1 | 2 / 4 |
-| 5. macOS and Windows | 1 | 14 |
+| 5. macOS and Windows | 2 | 13 |
 
-In total 76 items are done and 38 are open.
+In total 77 items are done and 37 are open.
 
 ### Left for the first release
 
@@ -75,16 +75,16 @@ the full web app and the desktop apps come later. Almost none of the 13 is code.
 
 ### Left to finish the whole project
 
-All 38 open items, grouped by what each one needs. The first 13 are the first
-release above; the other 25 are the later targets.
+All 37 open items, grouped by what each one needs. The first 13 are the first
+release above; the other 24 are the later targets.
 
 | Target | Open | Code | Hosting or infrastructure | Accounts, stores or signing | Physical devices |
 |---|---|---|---|---|---|
 | First release (Android, server, download page) | 13 | 1 | 6 | 4 | 2 |
 | iOS | 7 | 4 | 0 | 2 | 1 |
 | Full web app | 4 | 4 | 0 | 0 | 0 |
-| macOS and Windows | 14 | 10 | 0 | 4 | 0 |
-| Total | 38 | 19 | 6 | 10 | 3 |
+| macOS and Windows | 13 | 9 | 0 | 4 | 0 |
+| Total | 37 | 18 | 6 | 10 | 3 |
 
 First release (13):
 
@@ -111,12 +111,12 @@ Full web app (4, all code): account-chain operations in WebAssembly; device pair
 and mailbox transfer screens; hosted checkout; static hosting with CSP and CORS on
 the server.
 
-macOS and Windows (14):
+macOS and Windows (13):
 
-- Code (10): the desktop app project; the same screens as the phones; drag and drop,
+- Code (9): the desktop app project; the same screens as the phones; drag and drop,
   tray presence and background receiving; syncing a real folder on disk;
   auto-update; CI packaging for both platforms; the macOS Keychain adapter and
-  local-network entitlements; the Windows DPAPI adapter and firewall handling.
+  local-network entitlements; Windows firewall handling.
 - Signing and distribution (4): Apple Developer ID signing and notarization; a DMG or
   Mac App Store build; a Windows code-signing certificate; an MSIX or installer.
 
@@ -592,8 +592,9 @@ Both need an application built from scratch. Recommended: one shared desktop app
 ### Windows
 
 - [x] `sharely-ffi` builds and its tests pass on Windows in CI.
-- [ ] DPAPI keystore adapter (`apps/windows/README.md` names Secret Service, which is
-      the Linux mechanism).
+- [x] DPAPI keystore adapter (`crates/keystore`): seals the device's key for the
+      Windows user. The CLI uses it on Windows, and the desktop app can take it as it
+      is. Tested on Windows in CI, including sealing an existing database.
 - [ ] Firewall prompt handling for LAN discovery and transfers.
 - [ ] Code-signing certificate.
 - [ ] MSIX or installer, for the Microsoft Store or direct download.
