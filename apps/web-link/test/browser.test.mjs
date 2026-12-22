@@ -1,110 +1,123 @@
-// Real Chromium tests over the DevTools Protocol; requires google-chrome on PATH.
+// The built pages in a real Chromium; requires google-chrome (or CHROME_BIN).
+// Build first: scripts/build-web-link.sh. Tests against a real server, and in
+// Firefox, are in e2e.test.mjs.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { once } from "node:events";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { openChrome, waitFor } from "./browsers.mjs";
 
-const css = await readFile(new URL("../public/link.css", import.meta.url), "utf8");
-const fixture = `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style>
-<main class="card" id="app"><p class="brand">Sharely</p><h1>Web account</h1>
-<p class="meta">Sign in with a device seed or create a new browser device.</p>
-<label>Server URL<input id="server" value="https://sharely.example"></label>
-<label>Device seed (hex, 128 characters)<input id="seed"></label>
-<button id="create">Create browser device</button><button id="signin">Sign in</button>
-<section id="dashboard" hidden></section></main>`;
-const server = createServer((req, res) => {
-  if (!req.url.startsWith("/l/")) return res.writeHead(404).end();
-  res.writeHead(200, { "content-type": "text/html" }).end(fixture);
+const root = new URL("../", import.meta.url);
+const vectors = JSON.parse(await readFile(new URL("test/vectors.json", root), "utf8"));
+const plaintext = Buffer.from(vectors.plaintext_hex, "hex");
+const link = new URL(vectors.url);
+const linkId = link.pathname.split("/").pop();
+
+// Serves the built files the way the server does, and one link's public API.
+const types = { html: "text/html", js: "text/javascript", css: "text/css", wasm: "application/wasm" };
+const server = createServer(async (req, res) => {
+  const { pathname } = new URL(req.url, "http://localhost");
+  const file = async (name) => res
+    .writeHead(200, { "content-type": types[name.split(".").pop()] })
+    .end(await readFile(new URL(`dist/${name}`, root)));
+  const chunk = new RegExp(`^/v1/public/links/${linkId}/chunks/(\\d+)$`).exec(pathname);
+  if (pathname === "/l/dashboard") return file("dashboard.html");
+  if (/^\/l\/[0-9a-f]{32}$/.test(pathname)) return file("index.html");
+  if (/^\/l\/assets\/[\w.-]+$/.test(pathname)) return file(pathname.split("/").pop());
+  if (chunk) return res.writeHead(200).end(Buffer.from(vectors.chunks_hex[Number(chunk[1])], "hex"));
+  if (pathname === `/v1/public/links/${linkId}`) {
+    return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
+      cipher: vectors.cipher, chunk_count: vectors.chunks_hex.length,
+      size_bytes: plaintext.length, expires_at: "2030-01-01 00:00:00+00",
+    }));
+  }
+  return res.writeHead(404).end();
 });
 server.listen(0, "127.0.0.1");
 await once(server, "listening");
 const base = `http://127.0.0.1:${server.address().port}`;
-const profile = await mkdtemp(join(tmpdir(), "sharely-cdp-test-"));
-const chrome = spawn("google-chrome", ["--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
-// Keep Chrome's own complaints, so a failed start says why.
-let chromeErrors = "";
-chrome.stderr.on("data", (chunk) => { chromeErrors = (chromeErrors + chunk).slice(-4000); });
-let exited = null;
-chrome.once("exit", (code, signal) => { exited = { code, signal }; });
-let wsUrl;
-let port;
-// A cold CI runner can take well over 10 seconds to start Chrome; a crash ends the wait early.
-for (let i = 0; i < 600 && !exited; i++) {
-  try {
-    const [portLine] = (await readFile(join(profile, "DevToolsActivePort"), "utf8")).split("\n");
-    port = Number(portLine);
-    const data = await fetch(`http://127.0.0.1:${port}/json/version`);
-    wsUrl = (await data.json()).webSocketDebuggerUrl;
-    break;
-  } catch { await new Promise((resolve) => setTimeout(resolve, 100)); }
-}
-if (!wsUrl) {
-  chrome.kill("SIGTERM");
-  await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  const how = exited ? `Chrome exited (code ${exited.code}, signal ${exited.signal})` : "Chrome did not open its DevTools port within 60 seconds";
-  throw new Error(`Chrome DevTools endpoint did not start: ${how}\n${chromeErrors}`);
-}
-const browserWs = new WebSocket(wsUrl);
-await new Promise((resolve, reject) => { browserWs.onopen = resolve; browserWs.onerror = reject; });
-const createId = 1;
-const targetReply = new Promise((resolve) => {
-  browserWs.onmessage = (event) => {
-    const message = JSON.parse(event.data);
-    if (message.id === createId) resolve(message.result);
-  };
-});
-browserWs.send(JSON.stringify({ id: createId, method: "Target.createTarget", params: { url: "about:blank" } }));
-const target = await targetReply;
-const wsUrlForTarget = `ws://127.0.0.1:${port}/devtools/page/${target.targetId}`;
-const ws = new WebSocket(wsUrlForTarget);
-await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
-let seq = 0;
-const pending = new Map();
-ws.onmessage = (event) => {
-  const message = JSON.parse(event.data);
-  if (message.id && pending.has(message.id)) { pending.get(message.id)(message); pending.delete(message.id); }
-};
-async function cdp(method, params = {}) {
-  const id = ++seq;
-  const result = new Promise((resolve) => pending.set(id, resolve));
-  ws.send(JSON.stringify({ id, method, params }));
-  const message = await result;
-  if (message.error) throw new Error(message.error.message);
-  return message.result;
-}
-await cdp("Page.enable");
-await cdp("Runtime.enable");
-await cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+const linkPath = `${link.pathname}${link.hash}`;
 
+// Each page picks its save path through `?picker`: a stand-in for the save dialog,
+// which headless Chrome cannot show, or no picker, as in Firefox and Safari.
+const chrome = await openChrome({
+  onNewDocument: `if (location.search === "?picker") {
+    window.saved = [];
+    window.showSaveFilePicker = async (options) => {
+      window.savedName = options.suggestedName;
+      return { createWritable: async () => ({
+        write: async (bytes) => { window.saved.push(...bytes); },
+        close: async () => { window.savedDone = true; },
+        abort: async () => {},
+      }) };
+    };
+  } else { delete window.showSaveFilePicker; }`,
+});
 test.after(async () => {
-  ws.close();
-  chrome.kill("SIGTERM");
-  await Promise.race([once(chrome, "exit"), new Promise((resolve) => setTimeout(resolve, 1500))]);
+  await chrome.close();
   server.close();
-  await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
-for (const viewport of [{ name: "mobile", width: 390, height: 844, mobile: true }, { name: "desktop", width: 1440, height: 900, mobile: false }]) {
-  test(`${viewport.name} Chromium shows responsive browser dashboard`, async () => {
-    await cdp("Emulation.setDeviceMetricsOverride", { width: viewport.width, height: viewport.height, deviceScaleFactor: 1, mobile: viewport.mobile });
-    await cdp("Page.navigate", { url: `${base}/l/dashboard` });
-    const expression = `(() => ({ heading: document.querySelector('h1').textContent, server: document.querySelector('#server').getBoundingClientRect().width, seed: document.querySelector('#seed').getBoundingClientRect().width, dashboardHidden: document.querySelector('#dashboard').hidden, width: document.querySelector('.card').getBoundingClientRect().width, viewport: innerWidth, overflow: document.documentElement.scrollWidth > innerWidth }))()`;
-    let state;
-    for (let attempt = 0; attempt < 50; attempt++) {
-      const evaluated = await cdp("Runtime.evaluate", { expression, returnByValue: true });
-      state = evaluated.result.value;
-      if (state?.heading === "Web account") break;
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-    assert.equal(state.heading, "Web account");
-    assert.ok(state.server > 0);
-    assert.ok(state.seed > 0);
-    assert.equal(state.dashboardHidden, true);
-    assert.ok(state.width <= state.viewport);
-    assert.equal(state.overflow, false);
+const viewports = [
+  { name: "phone", width: 390, height: 844, mobile: true },
+  { name: "desktop", width: 1440, height: 900, mobile: false },
+];
+const fits = `document.documentElement.scrollWidth <= innerWidth &&
+  document.querySelector(".card").getBoundingClientRect().width <= innerWidth`;
+
+for (const viewport of viewports) {
+  test(`a link shows its file and size, ready to download (${viewport.name})`, async () => {
+    await chrome.setViewport(viewport);
+    await chrome.navigate("about:blank");
+    await chrome.navigate(base + linkPath);
+    await waitFor("the download button", () => chrome.evaluate(
+      `location.pathname === "${link.pathname}" && document.getElementById("download")?.hidden === false`));
+    assert.equal(await chrome.evaluate(`document.getElementById("name").textContent`), "fox & dog.txt");
+    assert.match(await chrome.evaluate(`document.getElementById("meta").textContent`), /available until/);
+    assert.equal(await chrome.evaluate(`document.querySelector(".card").classList.contains("is-error")`), false);
+    assert.equal(await chrome.evaluate(fits), true);
+  });
+
+  test(`the dashboard starts at sign-in (${viewport.name})`, async () => {
+    await chrome.setViewport(viewport);
+    await chrome.navigate(`${base}/l/dashboard`);
+    await waitFor("the dashboard", () => chrome.evaluate(
+      `document.querySelector("h1")?.textContent === "Web account"
+        && document.getElementById("signin").onclick !== null`));
+    assert.equal(await chrome.evaluate(`document.getElementById("dashboard").hidden`), true);
+    assert.equal(await chrome.evaluate(`document.getElementById("forget").hidden`), true);
+    assert.equal(await chrome.evaluate(fits), true);
   });
 }
+
+test("a file saves without a save dialog, as in Firefox and Safari", async () => {
+  await chrome.navigate("about:blank");
+  await chrome.navigate(base + linkPath);
+  await waitFor("the download button", () => chrome.evaluate(
+    `document.getElementById("download")?.hidden === false`));
+  await chrome.evaluate(`document.getElementById("download").click()`);
+  const name = await waitFor("the saved file", async () =>
+    (await readdir(chrome.downloads)).find((entry) => entry.endsWith(".txt")));
+  await waitFor("the file's contents", async () =>
+    plaintext.equals(await readFile(join(chrome.downloads, name))));
+  assert.match(await chrome.evaluate(`document.getElementById("status").textContent`), /Done/);
+});
+
+test("a file streams to the place the save dialog picked", async () => {
+  await chrome.navigate(`${base}${link.pathname}?picker${link.hash}`);
+  await waitFor("the download button", () => chrome.evaluate(
+    `document.getElementById("download")?.hidden === false`));
+  await chrome.evaluate(`document.getElementById("download").click()`);
+  await waitFor("the file to be written", () => chrome.evaluate(`window.savedDone === true`));
+  assert.equal(await chrome.evaluate(`window.savedName`), "fox & dog.txt");
+  assert.deepEqual(Buffer.from(await chrome.evaluate(`window.saved`)), plaintext);
+});
+
+test("a removed link says so", async () => {
+  await chrome.navigate(`${base}/l/${"0".repeat(32)}${link.hash}`);
+  await waitFor("the error", () => chrome.evaluate(
+    `document.getElementById("name")?.textContent === "Link unavailable"`));
+  assert.equal(await chrome.evaluate(`document.getElementById("download").hidden`), true);
+});
