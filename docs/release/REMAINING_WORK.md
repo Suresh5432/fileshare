@@ -138,21 +138,15 @@ Problems in the code on master (most urgent first):
       error. `index.html` is the download page again, the dashboard has its own
       `dashboard.html` at `/l/dashboard`, and the server and browser tests load the
       real pages.
-- [ ] **Android crashes on sharing into the app on Android 8 to 12.**
-      `MainActivity.kt:117` calls `intent.getParcelableExtra(Intent.EXTRA_STREAM,
-      Uri::class.java)`, an API 33 overload, but `minSdk` is 26. Fix: branch on
-      `Build.VERSION.SDK_INT`.
-- [ ] **Android history shows 200 entries, not 500.** `HistoryViewModel.kt:39` sets
-      `HISTORY_LIMIT = 200u`, while the store keeps 500 (`crates/store/src/lib.rs:1189`)
-      and section 2 says 500. Fix the limit, or the wording.
+- [x] **Android crashed on sharing into the app on Android 8 to 12.** `MainActivity`
+      reads the shared file with `IntentCompat`, which works from API 26.
+- [x] **Android history showed 200 entries, not 500.** It now asks for all 500.
 - [x] **Browser key storage on the dashboard was incomplete.** The stored seed is now
       read back and signs in after a reload, "Forget this device" removes it, and the
       server serves `app.js`. Dashboard uploads, which declared too small a size and
       were always refused, work too.
-- [ ] **Android Account screen calls the FFI directly.** `PlanSection` in
-      `PlayBilling.kt` calls `sharely.client` for `submitPurchase`, `fetchEntitlement`
-      and `purchaseOptions`, and `AccountViewModel` holds no state. Fix: move those
-      calls into the view model, or reword the "no direct FFI calls" item.
+- [x] **Android Account screen called the FFI directly.** The plan's state and calls
+      are in `AccountViewModel` and `AccountRepository`; `PlanSection` only draws them.
 
 Tracker entries that do not match the code:
 
@@ -162,14 +156,12 @@ Tracker entries that do not match the code:
       server's 16 MiB cap.
 - [x] **Section 1.5, kept files: "until the object-storage item".** Corrected: their
       chunks go to object storage when it is configured.
-- [ ] **Section 2, "Folders tab: open, resend and remove files".** There is no open
-      action for a file, only for a folder (`FoldersScreen.kt:63`).
-- [ ] **Section 2, "Cancel, retry and resume controls for background mailbox uploads".**
-      There is no retry control. Retry happens only automatically through WorkManager
-      (`MailboxChunkWorker.kt:23, 62, 64`).
-- [ ] **Section 2, "Original file names and types".** Links and Folders save with a
-      generic `application/octet-stream` type (`LinksScreen.kt:30`,
-      `FoldersScreen.kt:33`).
+- [x] **Section 2, "Folders tab: open, resend and remove files".** Files now have an
+      Open action, which hands that one file to another app read-only.
+- [x] **Section 2, "Cancel, retry and resume controls for background mailbox uploads".**
+      Each upload has a Retry button (`retry_background_send`).
+- [x] **Section 2, "Original file names and types".** Links and Folders save with the
+      file's type, and Folders with its name instead of its hash.
 
 Gaps with no code test or enforcement:
 
@@ -182,8 +174,8 @@ Gaps with no code test or enforcement:
       with two other devices, and with none.
 - [x] A CLI-made share link is opened in Chrome and Firefox against the real server in
       CI (`apps/web-link/test/e2e.test.mjs`).
-- [ ] The Android crash handler stores crashes even with reporting off; only sending
-      depends on the switch (`CrashReports.kt:79-80`). Make sure the privacy text says so.
+- [x] The Android crash handler stores a crash only while reporting is on, as the
+      privacy text says, and changing the switch deletes reports not yet sent.
 
 ## 1. Shared work (blocks every target)
 

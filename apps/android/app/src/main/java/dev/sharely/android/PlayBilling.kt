@@ -12,10 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingClient.BillingResponseCode
@@ -39,7 +36,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import uniffi.sharely_ffi.EntitlementInfo
-import uniffi.sharely_ffi.StoreProductsInfo
 import java.text.DateFormat
 import java.util.Date
 import kotlin.coroutines.resume
@@ -50,7 +46,7 @@ import kotlin.coroutines.resume
  * acknowledges it and grants the plan. Purchases the server has not seen yet
  * (bought offline, or while the app was closed) are sent again by [restore].
  */
-class PlayBilling(context: Context, private val sharely: Sharely) : PurchasesUpdatedListener {
+class PlayBilling(context: Context, private val account: AccountRepository) : PurchasesUpdatedListener {
     private val client = BillingClient.newBuilder(context.applicationContext)
         .setListener(this)
         .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
@@ -137,7 +133,7 @@ class PlayBilling(context: Context, private val sharely: Sharely) : PurchasesUpd
                 problem.value = "The payment is pending. The plan starts when Google Play confirms it."
                 continue
             }
-            runCatching { io { sharely.client.submitPurchase("play", purchase.purchaseToken) } }
+            runCatching { account.submitPlayPurchase(purchase.purchaseToken) }
                 .onSuccess {
                     confirmed.value = it
                     problem.value = null
@@ -162,9 +158,9 @@ class PlayBilling(context: Context, private val sharely: Sharely) : PurchasesUpd
         @Volatile
         private var instance: PlayBilling? = null
 
-        fun get(context: Context, sharely: Sharely): PlayBilling =
+        fun get(context: Context, account: AccountRepository): PlayBilling =
             instance ?: synchronized(this) {
-                instance ?: PlayBilling(context, sharely).also { instance = it }
+                instance ?: PlayBilling(context, account).also { instance = it }
             }
     }
 }
@@ -177,29 +173,17 @@ private fun Context.findActivity(): Activity? = when (this) {
 
 /** The account's plan, and buying or managing the paid one through Google Play. */
 @Composable
-fun PlanSection(sharely: Sharely, state: ActionState) {
+fun PlanSection(viewModel: AccountViewModel, state: ActionState) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val billing = remember { PlayBilling.get(context, sharely) }
-    val confirmed by billing.confirmed.collectAsState()
-    val problem by billing.problem.collectAsState()
-    var plan by remember { mutableStateOf<EntitlementInfo?>(null) }
-    var products by remember { mutableStateOf<List<ProductDetails>>(emptyList()) }
-    // What the server sells through Google Play; null until known, or when it
-    // sells nothing (a free-only server), and then no purchase is offered.
-    var store by remember { mutableStateOf<StoreProductsInfo?>(null) }
+    val problem by viewModel.purchaseProblem.collectAsState()
+    val plan = viewModel.planState
 
-    LaunchedEffect(Unit) {
-        runCatching { io { sharely.client.fetchEntitlement() } }.onSuccess { plan = it }
-        runCatching { io { sharely.client.purchaseOptions() } }.onSuccess { store = it.play }
-        // Anything bought while the app was closed reaches the server now.
-        if (store != null) runCatching { billing.restore() }
-    }
-    LaunchedEffect(confirmed) { confirmed?.let { plan = it } }
+    LaunchedEffect(viewModel) { viewModel.loadPlan() }
     LaunchedEffect(problem) { problem?.let { state.show(it, error = true) } }
 
     SectionTitle("Plan")
-    val current = plan
+    val current = plan.current
     if (current != null) {
         val paid = current.planId != "free"
         Text(if (paid) "Paid plan" else "Free plan", style = MaterialTheme.typography.titleSmall)
@@ -214,35 +198,28 @@ fun PlanSection(sharely: Sharely, state: ActionState) {
             }) { Text("Manage subscription in Google Play") }
         }
     }
-    val play = store ?: return
-    if (products.isEmpty()) {
+    if (plan.store == null) return
+    if (plan.products.isEmpty()) {
         WideButton("See the paid plan", enabled = !state.busy) {
-            scope.perform(state, "Loading plans…") {
-                products = billing.products(play.productIds)
-                if (products.isEmpty()) "No plan is on sale in Google Play yet." else null
-            }
+            scope.perform(state, "Loading plans…") { viewModel.loadProducts() }
         }
     }
-    products.forEach { product ->
+    plan.products.forEach { product ->
         val price = product.subscriptionOfferDetails?.firstOrNull()
             ?.pricingPhases?.pricingPhaseList?.lastOrNull()?.formattedPrice
         WideButton(
             if (price != null) "Subscribe: ${product.name}, $price" else "Subscribe: ${product.name}",
-            enabled = !state.busy && plan?.planId == "free",
+            enabled = !state.busy && current?.planId == "free",
         ) {
             val activity = context.findActivity()
             if (activity == null) {
                 state.show("Open Sharely again and retry.", error = true)
             } else {
-                billing.buy(activity, product, play.accountToken)?.let { state.show(it, error = true) }
+                viewModel.buy(activity, product)?.let { state.show(it, error = true) }
             }
         }
     }
     TextButton(enabled = !state.busy, onClick = {
-        scope.perform(state, "Restoring purchases…") {
-            billing.restore(all = true)
-            plan = io { sharely.client.fetchEntitlement() }
-            if (plan?.planId == "free") "No subscription found for this Google account." else "Paid plan restored."
-        }
+        scope.perform(state, "Restoring purchases…") { viewModel.restorePurchases() }
     }) { Text("Restore purchases") }
 }

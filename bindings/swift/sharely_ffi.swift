@@ -1609,6 +1609,12 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func resumeBackgroundSends() throws  -> [BackgroundSendInfo]
     
     /**
+     * Hand one unfinished background send to the uploader again, as
+     * `resume_background_sends` does for all of them.
+     */
+    func retryBackgroundSend(shareId: Data) throws  -> BackgroundSendInfo
+    
+    /**
      * Remove another device from the account, for example a lost phone. It can
      * no longer sign in, and nothing sent after this reaches it; what it already
      * received stays on it. Unsent document edits are re-sealed for the devices
@@ -2990,6 +2996,20 @@ open func resumeBackgroundSends()throws  -> [BackgroundSendInfo]  {
         uniffiCallStatus in
     uniffi_sharely_ffi_fn_method_sharelyclient_resume_background_sends(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Hand one unfinished background send to the uploader again, as
+     * `resume_background_sends` does for all of them.
+     */
+open func retryBackgroundSend(shareId: Data)throws  -> BackgroundSendInfo  {
+    return try  FfiConverterTypeBackgroundSendInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_retry_background_send(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(shareId),uniffiCallStatus
     )
 })
 }
@@ -8396,6 +8416,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_resume_background_sends() != 27388) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_retry_background_send() != 35214) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_revoke_device() != 7643) {

@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import androidx.core.content.IntentCompat
 
 class MainActivity : ComponentActivity() {
     private var sharedFile by mutableStateOf<Uri?>(null)
@@ -114,7 +115,7 @@ class MainActivity : ComponentActivity() {
     private fun sharedFileUri(intent: Intent?): Uri? = when {
         intent?.action != Intent.ACTION_SEND -> null
         intent.type == null -> null
-        else -> intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        else -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
             ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
     }
 

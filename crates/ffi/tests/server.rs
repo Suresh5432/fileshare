@@ -1543,6 +1543,21 @@ fn a_background_send_survives_a_restart_and_reaches_the_contact() {
         uploader.take().is_empty(),
         "a network failure waits for resume"
     );
+    // Or for a retry of just this send, which queues what is still missing.
+    let retried = alice.retry_background_send(sent.share_id.clone()).unwrap();
+    assert_eq!(
+        (retried.uploaded_chunks, retried.state.as_str()),
+        (2, "uploading")
+    );
+    assert_eq!(
+        uploader
+            .take()
+            .iter()
+            .map(|job| job.chunk_index)
+            .collect::<Vec<_>>(),
+        [2, 3, 4]
+    );
+    assert!(alice.retry_background_send(vec![0; 16]).is_err());
     assert!(bob.mailbox_inbox().unwrap().is_empty());
 
     // The app is stopped. On the next launch the send is still there, and resume

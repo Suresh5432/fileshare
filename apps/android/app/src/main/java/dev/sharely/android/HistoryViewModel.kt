@@ -36,7 +36,10 @@ class HistoryRepository(context: Context, private val sharely: Sharely) {
         io { appContext.copyToUri(file, uri) }
     }
 
-    private companion object { const val HISTORY_LIMIT = 200u }
+    private companion object {
+        /** All the core keeps (`MAX_TRANSFER_HISTORY` in crates/store). */
+        const val HISTORY_LIMIT = 500u
+    }
 }
 
 class HistoryViewModel(private val repository: HistoryRepository) : ViewModel() {
