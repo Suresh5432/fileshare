@@ -564,9 +564,6 @@ pub struct SharelyClient {
     server: Mutex<Option<Arc<sharely_net::ServerClient>>>,
     /// Set by `set_background_uploader`.
     uploader: Mutex<Option<Arc<dyn BackgroundUploader>>>,
-    /// Signals accepted recently, by hash, with when they were sent, so a server
-    /// replaying one inside the freshness window cannot deliver it twice.
-    seen_signals: Mutex<HashMap<[u8; 32], u64>>,
     /// Set by `set_internet_mode`.
     internet_mode: Mutex<InternetMode>,
 }
@@ -591,7 +588,6 @@ impl SharelyClient {
             recent_peers: Mutex::default(),
             server: Mutex::default(),
             uploader: Mutex::default(),
-            seen_signals: Mutex::default(),
             internet_mode: Mutex::new(InternetMode::Relayed),
         }))
     }
@@ -620,7 +616,6 @@ impl SharelyClient {
             recent_peers: Mutex::default(),
             server: Mutex::default(),
             uploader: Mutex::default(),
-            seen_signals: Mutex::default(),
             internet_mode: Mutex::new(InternetMode::Relayed),
         }))
     }
@@ -1069,7 +1064,13 @@ impl SharelyClient {
             let Some((record, opened, contact_id)) = opened else {
                 continue;
             };
-            if !self.first_sighting(&signal.signed, opened.sent_at, now)? {
+            let first = self
+                .engine
+                .lock()
+                .map_err(operation_error)?
+                .first_sighting(&signal.signed, opened.sent_at, now)
+                .map_err(operation_error)?;
+            if !first {
                 continue;
             }
             received.push(SignalInfo {
@@ -3582,15 +3583,6 @@ impl SharelyClient {
                     "not one of this account's devices or a contact's device".into(),
                 )
             })
-    }
-
-    /// Record an accepted signal; false if it was already accepted.
-    fn first_sighting(&self, signed: &[u8], sent_at: u64, now: u64) -> Result<bool, SharelyError> {
-        let mut seen = self.seen_signals.lock().map_err(operation_error)?;
-        seen.retain(|_, at| *at + sharely_core::signal::MAX_SIGNAL_AGE_SECS >= now);
-        Ok(seen
-            .insert(*blake3::hash(signed).as_bytes(), sent_at)
-            .is_none())
     }
 
     /// Fetch the own account's chain and apply it, or leave the account if the

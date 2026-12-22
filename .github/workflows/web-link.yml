@@ -7,6 +7,20 @@ on:
 jobs:
   web-link:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: sharely
+          POSTGRES_PASSWORD: sharely
+          POSTGRES_DB: sharely
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sharely"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -18,3 +32,8 @@ jobs:
       - run: scripts/build-web-link.sh
       - run: node --test apps/web-link/test/link.test.mjs
       - run: node --test apps/web-link/test/browser.test.mjs
+      # A link made by the CLI, opened in Chrome and Firefox from the real server.
+      - run: cargo build -p sharely -p sharely-server
+      - run: node --test apps/web-link/test/e2e.test.mjs
+        env:
+          TEST_DATABASE_URL: postgres://sharely:sharely@127.0.0.1:5432/sharely

@@ -10,20 +10,21 @@ use tower::ServiceExt;
 mod common;
 use common::*;
 
+async fn html(response: axum::response::Response) -> String {
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    String::from_utf8(bytes.to_vec()).unwrap()
+}
+
 #[tokio::test]
 async fn a_link_is_created_uploaded_and_downloaded_without_the_key_reaching_the_server() {
     let Some(pool) = pool().await else { return };
-    let page_dir = std::env::temp_dir().join(format!("sharely-page-{}", std::process::id()));
-    std::fs::create_dir_all(&page_dir).unwrap();
-    std::fs::write(
-        page_dir.join("index.html"),
-        "<!doctype html><title>link</title>",
-    )
-    .unwrap();
-    std::fs::write(page_dir.join("link.js"), "export {};").unwrap();
+    // The page's own source files, so a page swapped for another one is noticed.
+    let page_dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../apps/web-link/public");
     let app = router(
         AppState::new(pool.clone())
-            .with_web_link_dir(&page_dir)
+            .with_web_link_dir(page_dir)
             .with_blob_store(common::blob_store()),
     );
     let alice = DeviceKeys::generate();
@@ -191,12 +192,56 @@ async fn a_link_is_created_uploaded_and_downloaded_without_the_key_reaching_the_
         .unwrap();
     assert!(csp.contains("default-src 'none'") && csp.contains("connect-src 'self'"));
     assert_eq!(response.headers()["referrer-policy"], "no-referrer");
-    assert_eq!(
-        call(&app, Method::GET, "/l/assets/link.js", None, None)
+    let download_page = html(response).await;
+    assert!(download_page.contains("/l/assets/link.js"));
+    // Every element link.js looks up is on the page it is served with.
+    for id in [
+        "state-icon",
+        "name",
+        "meta",
+        "download",
+        "progress",
+        "bar",
+        "status",
+        "note",
+    ] {
+        assert!(
+            download_page.contains(&format!("id=\"{id}\"")),
+            "#{id} is missing from the download page"
+        );
+    }
+    let response = app
+        .clone()
+        .oneshot(
+            axum::http::Request::get("/l/dashboard")
+                .body(axum::body::Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(
+        response.headers()["content-security-policy"]
+            .to_str()
+            .unwrap()
+            .contains("default-src 'none'")
+    );
+    assert!(html(response).await.contains("/l/assets/app.js"));
+    for script in ["link.js", "app.js", "sharely-link-core.js"] {
+        assert_eq!(
+            call(
+                &app,
+                Method::GET,
+                &format!("/l/assets/{script}"),
+                None,
+                None
+            )
             .await
             .0,
-        StatusCode::OK
-    );
+            StatusCode::OK,
+            "{script}"
+        );
+    }
     assert_eq!(
         call(&app, Method::GET, "/l/assets/..%2Fsecret", None, None)
             .await
@@ -230,7 +275,6 @@ async fn a_link_is_created_uploaded_and_downloaded_without_the_key_reaching_the_
         StatusCode::NO_CONTENT
     );
     let _ = std::fs::remove_dir_all(work);
-    let _ = std::fs::remove_dir_all(page_dir);
 }
 
 #[tokio::test]
