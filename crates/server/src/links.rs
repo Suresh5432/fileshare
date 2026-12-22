@@ -414,7 +414,9 @@ pub async fn public_chunk(
 const ASSETS: &[(&str, &str)] = &[
     ("link.js", "text/javascript; charset=utf-8"),
     ("sharely-link-core.js", "text/javascript; charset=utf-8"),
+    ("save.js", "text/javascript; charset=utf-8"),
     ("app.js", "text/javascript; charset=utf-8"),
+    ("device.js", "text/javascript; charset=utf-8"),
     ("link.css", "text/css; charset=utf-8"),
     ("delete.js", "text/javascript; charset=utf-8"),
     ("sharely_link.wasm", "application/wasm"),

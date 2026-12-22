@@ -54,7 +54,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
   const database = join(work, "cli.sqlite");
   const cli = async (...args) =>
     (await run(join(bin, "sharely"), [...args, "--server", base, "--database", database])).stdout.trim();
-  await cli("account", "create");
+  const user = /user_id=([0-9a-f]{64})/.exec(await cli("account", "create"))[1];
   // Three chunks, the last one short.
   const contents = randomBytes(2 * 1024 * 1024 + 4321);
   const source = join(work, "répertoire & co.bin");
@@ -82,6 +82,74 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
           return false;
         }, 60);
         assert.match(await browser.evaluate(`document.getElementById("status").textContent`), /Done/);
+      } finally {
+        await browser.close();
+      }
+    });
+  }
+
+  for (const [name, open] of Object.entries(browsers)) {
+    await t.test(`${name} joins the account and exchanges files with the CLI`, async () => {
+      const browser = await open();
+      const click = (selector) => browser.evaluate(`document.querySelector('${selector}').click()`);
+      const text = (selector) => browser.evaluate(`document.querySelector('${selector}').textContent`);
+      const shown = (selector) => browser.evaluate(
+        `(() => { const found = document.querySelector('${selector}'); return Boolean(found?.getClientRects().length); })()`);
+      const status = async (expected) => waitFor(expected, async () => (await text("#status")).includes(expected));
+      try {
+        await browser.navigate(`${base}/l/dashboard`);
+        await waitFor("the join form", () => shown("#join"));
+        await browser.evaluate(`document.getElementById("user").value = "${user}"`);
+        await browser.evaluate(`document.getElementById("device-name").value = "${name} web"`);
+        await click("#join");
+        await waitFor("the join request", () => shown("#request"));
+        await click("#finish");
+        await status("Not approved yet");
+
+        // The request survives a reload, and the approving device shows the same fingerprint.
+        const joinText = await browser.evaluate(`document.getElementById("request").value`);
+        await browser.navigate("about:blank");
+        await browser.navigate(`${base}/l/dashboard`);
+        await waitFor("the stored request", () => shown("#request"));
+        const request = await browser.evaluate(`document.getElementById("request").value`);
+        assert.equal(request, joinText);
+        const approval = await cli("account", "approve", request, "--yes");
+        assert.ok(approval.includes(`name=${name} web fingerprint=${await text("#fingerprint")}`), approval);
+        await click("#finish");
+        await status("Signed in.");
+
+        const source = join(work, `for ${name}.bin`);
+        const contents = randomBytes(1024 * 1024 + 77);
+        await writeFile(source, contents);
+        const sent = /share_id=([0-9a-f]{32})/.exec(
+          await cli("mailbox", "send", source, "--chunk-size", "300000"))[1];
+        await click("#refresh");
+        const row = `li[data-share="${sent}"]`;
+        await waitFor("the file in the inbox", () => shown(row));
+        await click(`${row} .save`);
+        await status("is in your downloads");
+        await waitFor("the saved file", async () => {
+          for (const entry of await readdir(browser.downloads)) {
+            if (contents.equals(await readFile(join(browser.downloads, entry)))) return entry === `for ${name}.bin`;
+          }
+          return false;
+        }, 60);
+        await click(`${row} .done`);
+        await waitFor("the inbox to clear", async () => !(await shown(row)));
+
+        await browser.evaluate(`(() => {
+          const files = new DataTransfer();
+          files.items.add(new File([new Uint8Array(1024 * 1024 + 10).map((_, i) => i * 3)], "from ${name}.bin"));
+          document.getElementById("file").files = files.files;
+        })()`);
+        await click("#send");
+        await status(`Sent from ${name}.bin`);
+        const waiting = await cli("mailbox", "inbox");
+        const back = new RegExp(`share_id=([0-9a-f]{32}) from=${name} web `).exec(waiting)[1];
+        const output = join(work, `received from ${name}`);
+        await cli("mailbox", "receive", back, "--output", output);
+        assert.deepEqual(await readFile(join(output, `from ${name}.bin`)),
+          Buffer.from(new Uint8Array(1024 * 1024 + 10).map((_, i) => i * 3)));
       } finally {
         await browser.close();
       }

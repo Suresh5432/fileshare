@@ -12,28 +12,48 @@
   <main class="card" id="app">
     <p class="brand">Sharely</p>
     <h1>Web account</h1>
-    <p id="intro" class="meta">Sign in with the seed of a device that is in your account.</p>
+    <p id="intro" class="meta"></p>
 
-    <section id="signin-form" class="form">
-      <label for="seed">Device seed (128 hex characters)</label>
+    <section id="join-form" class="form" hidden>
+      <label for="user">Account ID</label>
+      <input id="user" autocomplete="off" spellcheck="false" placeholder="On your other device, under Account">
+      <label for="device-name">Name for this browser</label>
+      <input id="device-name" autocomplete="off" maxlength="64" value="Web browser">
+      <button id="join" type="button">Make join request</button>
+    </section>
+
+    <section id="request-form" class="form" hidden>
+      <label for="request">Join request</label>
+      <textarea id="request" rows="6" readonly></textarea>
+      <p class="note">Paste this into Sharely on a device already in the account. Approve it only if that device shows the fingerprint <code id="fingerprint"></code>.</p>
+      <button id="finish" type="button">I approved it</button>
+    </section>
+
+    <section id="signin-form" class="form" hidden>
+      <label for="seed">Device seed <span class="optional">(128 hex characters)</span></label>
       <input id="seed" type="password" autocomplete="off" spellcheck="false">
       <button id="signin" type="button">Sign in</button>
-      <button id="forget" type="button" hidden>Forget this device</button>
     </section>
+    <button id="forget" type="button" hidden>Forget this device</button>
     <p id="status" class="status" role="status"></p>
 
     <section id="dashboard" hidden>
-      <h2>Account</h2><p id="account"></p>
-      <h2>Usage</h2><pre id="usage"></pre>
-      <h2>Inbox</h2><ul id="inbox"></ul>
-      <h2>Share links</h2>
+      <h2>Inbox</h2>
+      <p id="inbox-empty" class="meta" hidden>Nothing is waiting.</p>
+      <ul id="inbox"></ul>
+      <button id="refresh" type="button">Refresh</button>
+      <h2>Send a file</h2>
       <div class="form">
         <label for="file">File</label>
         <input id="file" type="file">
+        <button id="send" type="button">Send to my other devices</button>
         <button id="upload" type="button">Create encrypted link</button>
       </div>
       <p id="created" hidden></p>
-      <ul id="links"></ul>
+      <h2>Share links</h2><ul id="links"></ul>
+      <h2>Devices</h2><ul id="devices"></ul>
+      <h2>Account</h2><p id="account"></p>
+      <h2>Usage</h2><pre id="usage"></pre>
     </section>
   </main>
   <noscript><p class="status">This page needs JavaScript.</p></noscript>

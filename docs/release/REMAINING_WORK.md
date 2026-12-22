@@ -36,7 +36,7 @@ sessions; the server enforces both (section 1.5).
 |---|---|---|
 | Android (Play Store) | Compose app with tabs for Nearby, Inbox, People, Links, Clipboard, Notes, Folders, History, Settings and Account; keys sealed by Android Keystore | Feature-complete prototype; store submission and device testing remain open |
 | iOS (optional) | SwiftUI app with the same tabs; keys sealed by the Keychain | Behind Android: no settings, onboarding, share extension, background receives or crash reporting; no App Store work started |
-| Web | Share-link download page at `/l/<link_id>` and a first account dashboard at `/l/dashboard` (`apps/web-link`) | Download page built, tested in Chromium and Firefox; the dashboard signs in, lists the inbox and manages links, without pairing or mailbox transfer |
+| Web | Share-link download page at `/l/<link_id>` and a first account dashboard at `/l/dashboard` (`apps/web-link`) | Download page built, tested in Chromium and Firefox; the dashboard joins an account, exchanges files with its other devices and manages links |
 | macOS | Nothing; `apps/apple/Sharely.xcodeproj` targets iPhone only | Not started |
 | Windows | `apps/windows/README.md`; the Rust workspace, including `sharely-ffi`, builds and tests on Windows in CI | Not started |
 | Server | Accounts, sign-in, mailbox, links, clipboard, document sync, billing, rate limits, device and session caps, crash reports, account deletion | Not deployed; object storage and push delivery need provider credentials |
@@ -510,15 +510,19 @@ Decide the scope first.
 Browsers cannot do UDP discovery or raw TCP, so a web app works through the server
 mailbox and links only.
 
-- [ ] Compile the client core (keys, envelopes, account chain) to WebAssembly; device
-      key generation, device-id derivation, auth challenge signing, device public
-      keys, fingerprints and envelope sealing/opening are exported, but account-chain
-      operations are not.
+- [ ] Compile the client core (keys, envelopes, account chain) to WebAssembly.
+      Device ids, auth challenge signing, public keys, fingerprints, envelopes, file
+      names, join requests and account-chain verification are exported. Left:
+      creating an account and approving or removing devices, which must also re-send
+      the account's documents as the apps do.
 - [x] Key storage in the browser (IndexedDB with non-extractable wrapping keys); the
       stored key signs in again after a reload.
 - [ ] Sign-in, device pairing, upload, inbox, link management and plan screens.
-      Sign-in, link upload/list/revocation, inbox listing and usage display are built;
-      device pairing and mailbox transfer are not.
+      A browser joins an account with a request approved on another device, receives
+      from and sends to the account's other devices, and manages links
+      (`apps/web-link/test/e2e.test.mjs`, in Chrome and Firefox). Left: a QR code for
+      the join request, files from contacts (they open only in the apps), and a plan
+      screen (usage is shown as raw figures).
 - [ ] Hosted checkout for payments.
 - [ ] Static hosting, CSP and CORS configuration on the server.
 

@@ -227,7 +227,13 @@ async fn a_link_is_created_uploaded_and_downloaded_without_the_key_reaching_the_
             .contains("default-src 'none'")
     );
     assert!(html(response).await.contains("/l/assets/app.js"));
-    for script in ["link.js", "app.js", "sharely-link-core.js"] {
+    for script in [
+        "link.js",
+        "save.js",
+        "app.js",
+        "device.js",
+        "sharely-link-core.js",
+    ] {
         assert_eq!(
             call(
                 &app,

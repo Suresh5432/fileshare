@@ -1,6 +1,9 @@
-// The web account dashboard at /l/dashboard. It signs in as a device that is
-// already in the account, lists what waits for it, and manages share links.
-import { hexToBytes, loadCrypto } from "./sharely-link-core.js";
+// The web account dashboard at /l/dashboard. It joins an account as a new device,
+// or signs in as one already in it, exchanges files with the account's other
+// devices through the mailbox, and manages share links.
+import { accountDevices, callWasm, deviceIdentity, joinRequest, newSeed, openShare, packChain, sealShare, toHex } from "./device.js";
+import { openSink } from "./save.js";
+import { formatBytes, hexToBytes, loadCrypto, sanitizeName } from "./sharely-link-core.js";
 
 const CHUNK_SIZE = 1024 * 1024;
 /// Bytes the cipher adds to each chunk; the server counts ciphertext.
@@ -8,7 +11,6 @@ const TAG_BYTES = 16;
 const CIPHER = 1;
 
 const $ = (id) => document.getElementById(id);
-const toHex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 const toBase64Url = (bytes) =>
   btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
@@ -16,21 +18,6 @@ let cryptoModule;
 async function getCrypto() {
   cryptoModule ??= loadCrypto(await (await fetch("/l/assets/sharely_link.wasm")).arrayBuffer());
   return cryptoModule;
-}
-
-/// Call an export with byte arrays copied in. Returns its output, or null on error.
-function callWasm(wasm, name, ...inputs) {
-  const buffers = inputs.map((bytes) => {
-    const ptr = wasm.alloc(bytes.length);
-    new Uint8Array(wasm.memory.buffer, ptr, bytes.length).set(bytes);
-    return [ptr, bytes.length];
-  });
-  try {
-    if (wasm[name](...buffers.flat()) < 0) return null;
-    return new Uint8Array(wasm.memory.buffer, wasm.output_ptr(), wasm.output_len()).slice();
-  } finally {
-    for (const [ptr, len] of buffers) wasm.dealloc(ptr, len);
-  }
 }
 
 // --- The device key ---------------------------------------------------------------
@@ -85,6 +72,14 @@ async function loadSeed() {
   }
 }
 
+// The account this device is in: `{ device, user, chain }`. `chain` holds the
+// verified chain entries in hex, and is empty while the device waits for approval.
+const loadAccount = async (device) => {
+  const account = await withKeys("readonly", (keys) => request(keys.get("account")));
+  return account && (!device || account.device === device) ? account : null;
+};
+const saveAccount = (account) => withKeys("readwrite", async (keys) => { keys.put(account, "account"); });
+
 const forgetSeed = () => withKeys("readwrite", async (keys) => { keys.clear(); });
 
 // --- The server -------------------------------------------------------------------
@@ -105,7 +100,10 @@ async function api(path, { method = "GET", json, bytes, token } = {}) {
     const problem = await response.json().catch(() => null);
     throw new Error(problem?.error ?? `The server answered ${response.status}.`);
   }
-  return response.status === 204 ? null : response.json();
+  if (response.status === 204) return null;
+  const type = response.headers.get("content-type") ?? "";
+  if (type.startsWith("application/octet-stream")) return new Uint8Array(await response.arrayBuffer());
+  return type.startsWith("application/json") ? response.json() : null;
 }
 
 async function authenticate(seed) {
@@ -120,7 +118,20 @@ async function authenticate(seed) {
     method: "POST",
     json: { device_id: device, nonce, signature: toHex(signature) },
   });
-  return { token: session.token, user: session.user_id, device };
+  return { token: session.token, user: session.user_id, device, seed };
+}
+
+/// Fetch the account's chain and return its active devices. The chain must be
+/// genuine for the account and extend the one kept from last time.
+async function refreshDevices(user, device) {
+  const { w: wasm } = await getCrypto();
+  const cached = (await loadAccount(device))?.chain ?? [];
+  const { chain } = await api(`/v1/accounts/${user}/chain`);
+  const devices = accountDevices(wasm, hexToBytes(user), packChain(cached), packChain(chain));
+  if (!devices) throw new Error("The server's list of this account's devices could not be verified.");
+  if (!devices.some(({ id }) => id === device)) return null;
+  await saveAccount({ device, user, chain });
+  return devices;
 }
 
 // --- The page ---------------------------------------------------------------------
@@ -168,36 +179,120 @@ async function showLinks(token) {
   $("links").replaceChildren(...links.map((link) => linkItem(link, token)));
 }
 
-async function showDashboard({ token, user, device }) {
-  const [usage, inbox] = await Promise.all([
+/// The account's other devices, from the chain verified at sign-in.
+const others = (session) => session.devices.filter(({ id }) => id !== session.device);
+
+async function receive(share, session, li) {
+  const sender = session.devices.find(({ id }) => id === share.sender_device);
+  const { header } = await api(`/v1/mailbox/shares/${share.share_id}`, { token: session.token });
+  const cipher = await getCrypto();
+  const id = hexToBytes(share.share_id);
+  const opened = openShare(cipher.w, hexToBytes(header), id, session.seed, sender);
+  if (!opened) throw new Error("This file could not be verified, so it was not opened.");
+  const name = sanitizeName(opened.name);
+  // Asked for only once the first chunk is verified.
+  let sink;
+  try {
+    for (let index = 0; index < opened.count; index += 1) {
+      say(`Downloading and decrypting… ${index + 1} of ${opened.count}`);
+      const isLast = index + 1 === opened.count;
+      const sealed = await api(`/v1/mailbox/shares/${share.share_id}/chunks/${index}`, { token: session.token });
+      const plain = cipher.decrypt(CIPHER, opened.key, id, index, isLast, sealed);
+      const whole = typeof plain !== "number" && plain.length > 0 && plain.length <= opened.chunkSize
+        && (isLast || plain.length === opened.chunkSize);
+      if (!whole) throw new Error("The file is damaged and was not saved.");
+      sink ??= await openSink(name);
+      await sink.write(plain);
+    }
+    sink ??= await openSink(name);
+    const onDisk = await sink.finish();
+    sink = null;
+    if (onDisk) {
+      await finishShare(share, session, li);
+      say(`Saved ${name}.`);
+    } else {
+      // The server deletes its copy once every recipient has the file, so wait
+      // for the user to say the download arrived.
+      li.querySelector(".done").hidden = false;
+      say(`${name} is in your downloads. Remove it from the inbox once you have it.`);
+    }
+  } catch (error) {
+    await sink?.abort?.();
+    if (error?.name === "AbortError") say("");
+    else throw error;
+  }
+}
+
+async function finishShare(share, session, li) {
+  await api(`/v1/mailbox/shares/${share.share_id}/downloaded`, { method: "POST", token: session.token });
+  li.remove();
+}
+
+function inboxItem(share, session) {
+  const sender = session.devices.find(({ id }) => id === share.sender_device);
+  const li = item(`From ${sender?.name || "a contact"} · ${formatBytes(share.size_bytes)} `);
+  li.dataset.share = share.share_id;
+  if (!sender) {
+    // Only the apps keep contacts, whose keys are needed to check the sender.
+    li.append("Open it in the Sharely app.");
+    return li;
+  }
+  const save = document.createElement("button");
+  save.type = "button";
+  save.className = "save";
+  save.textContent = "Save";
+  onClick(save, () => receive(share, session, li));
+  const done = document.createElement("button");
+  done.type = "button";
+  done.className = "done";
+  done.textContent = "Remove from inbox";
+  done.hidden = true;
+  onClick(done, () => finishShare(share, session, li));
+  li.append(save, done);
+  return li;
+}
+
+async function showInbox(session) {
+  const devices = await refreshDevices(session.user, session.device);
+  if (!devices) throw new Error("This browser is no longer in the account.");
+  session.devices = devices;
+  const inbox = await api("/v1/mailbox/inbox", { token: session.token });
+  $("inbox").replaceChildren(...inbox.map((share) => inboxItem(share, session)));
+  $("inbox-empty").hidden = inbox.length > 0;
+  $("devices").replaceChildren(...session.devices.map(({ id, name }) =>
+    item(id === session.device ? `${name} (this browser)` : name)));
+  $("send").hidden = others(session).length === 0;
+}
+
+async function showDashboard(session) {
+  const { token, user, device } = session;
+  const [usage] = await Promise.all([
     api("/v1/usage", { token }),
-    api("/v1/mailbox/inbox", { token }),
+    showInbox(session),
     showLinks(token),
   ]);
   $("account").textContent = `User ${user} · device ${device}`;
   $("usage").textContent = JSON.stringify(usage, null, 2);
-  $("inbox").replaceChildren(
-    ...inbox.map((share) => item(`${share.share_id} · ${share.size_bytes} bytes · ${share.chunk_count} chunks`)),
-  );
-  onClick($("upload"), () => upload(token));
+  onClick($("refresh"), () => showInbox(session));
+  onClick($("upload"), () => createLink(token));
+  onClick($("send"), () => send(session));
   $("dashboard").hidden = false;
 }
 
-async function upload(token) {
+/// The chosen file and how it is cut into chunks. `size` is its ciphertext size.
+function chosenFile() {
   const file = $("file").files[0];
   if (!file) throw new Error("Choose a file first.");
   const count = Math.ceil(file.size / CHUNK_SIZE);
   if (count === 0) throw new Error("Empty files cannot be shared.");
+  return { file, count, size: file.size + count * TAG_BYTES };
+}
+
+/// Encrypt and upload every chunk under `path`, then complete it. On failure the
+/// upload is deleted: unfinished, it would count against the plan until it expires.
+async function uploadChunks({ file, count }, { path, id, key, token }) {
   const cipher = await getCrypto();
-  const link = await api("/v1/links", {
-    method: "POST",
-    token,
-    json: { size_bytes: file.size + count * TAG_BYTES, chunk_size: CHUNK_SIZE, chunk_count: count, cipher: CIPHER },
-  });
-  const path = `/v1/links/${link.link_id}`;
-  const key = crypto.getRandomValues(new Uint8Array(32));
   try {
-    const id = hexToBytes(link.link_id);
     for (let index = 0; index < count; index += 1) {
       say(`Encrypting and uploading… ${index + 1} of ${count}`);
       const part = file.slice(index * CHUNK_SIZE, (index + 1) * CHUNK_SIZE);
@@ -208,43 +303,116 @@ async function upload(token) {
     }
     await api(`${path}/complete`, { method: "POST", token, json: {} });
   } catch (error) {
-    // An unfinished link would count against the plan until it expires.
     await api(path, { method: "DELETE", token }).catch(() => {});
     throw error;
   }
-  const name = toBase64Url(new TextEncoder().encode(file.name));
+}
+
+async function createLink(token) {
+  const chosen = chosenFile();
+  const link = await api("/v1/links", {
+    method: "POST",
+    token,
+    json: { size_bytes: chosen.size, chunk_size: CHUNK_SIZE, chunk_count: chosen.count, cipher: CIPHER },
+  });
+  const key = crypto.getRandomValues(new Uint8Array(32));
+  await uploadChunks(chosen, { path: `/v1/links/${link.link_id}`, id: hexToBytes(link.link_id), key, token });
+  const name = toBase64Url(new TextEncoder().encode(chosen.file.name));
   $("created").textContent = `${location.origin}/l/${link.link_id}#k=${toBase64Url(key)}&n=${name}`;
   $("created").hidden = false;
   say("Link ready. Copy it now: it cannot be shown again.");
   await showLinks(token);
 }
 
-function showStored(stored) {
-  $("forget").hidden = !stored;
-  $("intro").textContent = stored
-    ? "This browser remembers its device. Sign in, or enter another device's seed."
-    : "Sign in with the seed of a device that is in your account.";
+async function send(session) {
+  const chosen = chosenFile();
+  // A device removed since sign-in must not receive the file.
+  await showInbox(session);
+  const recipients = others(session);
+  if (recipients.length === 0) throw new Error("The account has no other devices.");
+  const { w: wasm } = await getCrypto();
+  const id = crypto.getRandomValues(new Uint8Array(16));
+  const key = crypto.getRandomValues(new Uint8Array(32));
+  const header = sealShare(wasm, {
+    seed: session.seed, id, key, recipients, name: chosen.file.name, chunkSize: CHUNK_SIZE, count: chosen.count,
+  });
+  if (!header) throw new Error("The file could not be encrypted.");
+  const path = `/v1/mailbox/shares/${toHex(id)}`;
+  await api(path, { method: "PUT", token: session.token, json: { header: toHex(header), size_bytes: chosen.size } });
+  await uploadChunks(chosen, { path, id, key, token: session.token });
+  say(`Sent ${chosen.file.name} to ${recipients.map(({ name }) => name).join(", ")}.`);
 }
+
+// --- Joining and signing in -------------------------------------------------------
+
+const JOIN_INTRO = "Add this browser to your account, or sign in with the seed of a device already in it.";
+
+/// Show what the stored key allows: joining, waiting for approval, or signing in.
+async function showStored() {
+  const seed = await loadSeed();
+  const account = seed && (await loadAccount());
+  const waiting = Boolean(account && account.chain.length === 0);
+  $("forget").hidden = !seed;
+  $("join-form").hidden = Boolean(seed);
+  $("request-form").hidden = !waiting;
+  $("signin-form").hidden = waiting;
+  $("intro").textContent = waiting
+    ? "Approve this browser on a device already in the account."
+    : seed
+      ? "This browser remembers its device. Sign in, or enter another device's seed."
+      : JOIN_INTRO;
+  if (waiting) {
+    const { w: wasm } = await getCrypto();
+    $("request").value = joinRequest(wasm, seed, account.name, hexToBytes(account.user));
+    $("fingerprint").textContent = deviceIdentity(wasm, seed).fingerprint;
+  }
+}
+
+async function signIn(seed) {
+  say("Signing in…");
+  const session = await authenticate(seed);
+  await showDashboard(session);
+  say("Signed in.");
+}
+
+onClick($("join"), async () => {
+  const user = $("user").value.trim().toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(user)) throw new Error("An account ID is 64 hex characters.");
+  const name = $("device-name").value.trim();
+  if (!name) throw new Error("Give this browser a name.");
+  const { w: wasm } = await getCrypto();
+  const seed = newSeed();
+  await saveSeed(seed);
+  await saveAccount({ device: deviceIdentity(wasm, seed).id, user, name, chain: [] });
+  await showStored();
+  say("");
+});
+
+onClick($("finish"), async () => {
+  const [seed, account] = await Promise.all([loadSeed(), loadAccount()]);
+  if (!(await refreshDevices(account.user, account.device))) {
+    throw new Error("Not approved yet. Approve the request on your other device, then try again.");
+  }
+  await showStored();
+  await signIn(seed);
+});
 
 onClick($("signin"), async () => {
   const typed = $("seed").value.trim().toLowerCase();
   if (typed && !/^[0-9a-f]{128}$/.test(typed)) throw new Error("A device seed is 128 hex characters.");
   const seed = typed ? hexToBytes(typed) : await loadSeed();
   if (!seed) throw new Error("Enter a device seed.");
-  say("Signing in…");
-  const session = await authenticate(seed);
+  await signIn(seed);
   if (typed) await saveSeed(seed);
   $("seed").value = "";
-  showStored(true);
-  await showDashboard(session);
-  say("Signed in.");
+  await showStored();
 });
 
 onClick($("forget"), async () => {
   await forgetSeed();
   $("dashboard").hidden = true;
-  showStored(false);
+  await showStored();
   say("This browser no longer has the device's key.");
 });
 
-loadSeed().then((seed) => showStored(seed !== null)).catch(() => showStored(false));
+showStored().catch(() => say("This browser does not allow storage, so it cannot keep a device key.", true));

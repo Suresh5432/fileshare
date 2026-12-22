@@ -7,7 +7,7 @@ The page at `/l/<link_id>` downloads and decrypts a share link in the browser.
   after `#`, so the server stores only ciphertext and sizes, never the key or the
   file name.
 - **Same cryptography as the apps.** `crates/link-wasm` exports `crates/crypto`'s
-  chunk functions and `crates/envelope`'s header sealing as plain WebAssembly
+  chunk functions and `crates/envelope`'s headers and join requests as plain WebAssembly
   functions (ADR 0006), loaded with `WebAssembly.instantiate`; no generated glue or
   JavaScript dependencies.
 - **Hardened page.** Served with a strict Content-Security-Policy (`'self'` only,
@@ -22,17 +22,25 @@ requests (`docs/operations/RUNBOOK.md`). It uses `link.css` and the same headers
 
 ## Web account dashboard
 
-`public/dashboard.html` and `app.js` are served at `/l/dashboard`: sign in as a device
-of the account, see usage and the inbox, and create and revoke links. The device seed
-is kept in IndexedDB, encrypted under a non-extractable AES key, and "Forget this
-device" removes it. A browser cannot join an account by itself yet, so the first
-sign-in needs the seed of a device already in it. The page talks only to the server
-it came from.
+`public/dashboard.html` and `app.js` are served at `/l/dashboard`: join an account,
+exchange files with its other devices, and create and revoke links. The device seed is
+kept in IndexedDB, encrypted under a non-extractable AES key, and "Forget this device"
+removes it. The page talks only to the server it came from.
+
+- **Joining.** The browser makes its own key and a join request, to paste into a device
+  already in the account, which shows the same fingerprint before it approves.
+- **Trust.** The account's device chain must match the account ID and extend the chain
+  the browser verified last time. Files are accepted only from, and sent only to,
+  devices on it. Files from contacts open only in the apps, which keep contacts.
+- **Receiving.** The server deletes its copy once every recipient has a file. Where the
+  browser cannot confirm a download was saved, the file stays in the inbox until the
+  user removes it.
 
 ## Files
 
 - `public/index.html`, `link.css`: the page.
-- `public/link.js`: page logic (DOM, fetching, saving).
+- `public/link.js`: page logic (DOM and fetching); `save.js` saves the file.
+- `public/device.js`: what the dashboard does as a device, without the DOM.
 - `public/sharely-link-core.js`: link parsing and decryption, shared with the tests.
 - `test/link.test.mjs`: runs the page module against the WebAssembly build and
   `test/vectors.json`, which a `sharely-core` test checks against the native code.
@@ -55,7 +63,8 @@ cargo build -p sharely -p sharely-server
 TEST_DATABASE_URL=postgres://... node --test apps/web-link/test/e2e.test.mjs
 ```
 
-`e2e.test.mjs` runs the real server and CLI, and opens links in Chrome and Firefox;
+`e2e.test.mjs` runs the real server and CLI, and uses links and the dashboard in Chrome
+and Firefox;
 `CHROME_BIN` and `FIREFOX_BIN` pick other binaries (Ubuntu's Firefox snap cannot use a
 profile in `/tmp`; set `SHARELY_BROWSER_TMP` to a folder it can read).
 
