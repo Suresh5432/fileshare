@@ -4046,6 +4046,7 @@ dependencies = [
  "proto",
  "qrcode",
  "rusqlite",
+ "serde_json",
  "sharely-core",
  "sharely-net",
  "sharely-server",
@@ -4089,7 +4090,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "blake3",
  "crypto",
  "hmac 0.13.0",

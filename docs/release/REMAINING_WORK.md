@@ -73,6 +73,58 @@ the full web app and the desktop apps come later. Almost none of the 13 is code.
   - the self-hosted relay (1.2); internet transfers use n0's relays until then, and
     the app screens do not offer them yet.
 
+### Left to finish the whole project
+
+All 38 open items, grouped by what each one needs. The first 13 are the first
+release above; the other 25 are the later targets.
+
+| Target | Open | Code | Hosting or infrastructure | Accounts, stores or signing | Physical devices |
+|---|---|---|---|---|---|
+| First release (Android, server, download page) | 13 | 1 | 6 | 4 | 2 |
+| iOS | 7 | 4 | 0 | 2 | 1 |
+| Full web app | 4 | 4 | 0 | 0 | 0 |
+| macOS and Windows | 14 | 10 | 0 | 4 | 0 |
+| Total | 38 | 19 | 6 | 10 | 3 |
+
+First release (13):
+
+- Code (1): the download page tried in Safari, and a real link saved in Firefox.
+- Hosting (6): domain; deployed server with managed Postgres and object storage;
+  backups, monitoring and alerts; the published privacy, support and
+  account-deletion pages; the download page hosted behind that server; the
+  self-hosted relay (can wait until after launch).
+- Accounts and stores (4): Play Console account, upload key and Play App Signing;
+  the store forms and listing; the internal, closed and production tracks; the
+  payment provider sandbox runs (can wait until after launch).
+- Devices (2): both apps run on physical phones, and the Android device matrix.
+
+iOS (7):
+
+- Code (4): background receives; a share extension; retry, settings, onboarding and
+  crash reporting; APNs push for background sync.
+- Accounts (2): Apple Developer account, signing, the App Store Connect listing and
+  privacy labels; TestFlight, then App Store review.
+- Devices (1): LAN discovery on a real iPhone, which needs Apple's multicast
+  entitlement.
+
+Full web app (4, all code): account-chain operations in WebAssembly; device pairing
+and mailbox transfer screens; hosted checkout; static hosting with CSP and CORS on
+the server.
+
+macOS and Windows (14):
+
+- Code (10): the desktop app project; the same screens as the phones; drag and drop,
+  tray presence and background receiving; syncing a real folder on disk;
+  auto-update; CI packaging for both platforms; the macOS Keychain adapter and
+  local-network entitlements; the Windows DPAPI adapter and firewall handling.
+- Signing and distribution (4): Apple Developer ID signing and notarization; a DMG or
+  Mac App Store build; a Windows code-signing certificate; an MSIX or installer.
+
+Two gaps have no checkbox of their own, because the items that contain them are
+ticked: the Android app does not handle FCM wake-ups yet (sync waits for the
+15-minute poll), and the app screens do not offer internet transfers, although the
+FFI has them. Both are in step 5 of the suggested order.
+
 ## Audit findings to fix (2026-12-22)
 
 A code audit of the 76 ticked items, plus a check of master's download page,
@@ -126,13 +178,13 @@ Tracker entries that do not match the code:
 
 Gaps with no code test or enforcement:
 
-- [ ] The replay protection for signals is an in-memory set, cleared on restart
-      (`crates/ffi/src/lib.rs:569`, `:3588`), and no test covers it.
-- [ ] The stale-event guard for Stripe lifecycle events is an SQL condition only
-      (`crates/server/src/payments/lifecycle.rs:116-118`); no test sends an
-      out-of-order event.
-- [ ] Background sends to own devices (`send_to_own_devices_in_background`) have no
-      test.
+- [x] Accepted signals are remembered in the client database for as long as they would
+      pass as fresh, so a replay is dropped after a restart too; tested against a
+      server queue that offers the same signal again.
+- [x] The stale-event guard for subscription updates is tested with updates arriving
+      out of order, directly and through a late App Store notification.
+- [x] Background sends to own devices (`send_to_own_devices_in_background`) are tested
+      with two other devices, and with none.
 - [ ] A CLI-made share link opened in a browser is not tested end to end.
 - [ ] The Android crash handler stores crashes even with reporting off; only sending
       depends on the switch (`CrashReports.kt:79-80`). Make sure the privacy text says so.
@@ -218,7 +270,7 @@ other device is offline.
       `publish_presence`, `withdraw_presence`, `device_presence`, `send_signal` and
       `receive_signals`, for own devices and contacts only. Signals are signed by the
       sender's device key and dropped if unknown, stale (over 15 minutes) or
-      replayed; they are not encrypted. Internet transfers use them to ask a device
+      replayed (also across restarts); they are not encrypted. Internet transfers use them to ask a device
       to receive, and presence to find it.
 
 ### 1.3 Device keys and peer trust
