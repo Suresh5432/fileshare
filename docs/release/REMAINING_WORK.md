@@ -7,8 +7,8 @@ Play Store, the web, macOS and Windows, with the iOS app as an optional extra ta
 `LAUNCH_AUDIT.md` tracks external evidence (review sign-off, device records,
 signing); this document tracks missing product and engineering work.
 
-It describes `master` up to #67 (device and session caps, opt-in crash reporting on
-Android, and the iOS "start over" screen). No pull request is open.
+It describes `master` up to #68 (device and session caps, opt-in crash reporting on
+Android, the iOS "start over" screen, and the WebAssembly envelope exports).
 
 Every item marked done is covered by tests in the Rust workspace and builds in CI
 (Linux, macOS, Windows, the Android debug build and the iOS simulator build).
@@ -73,6 +73,58 @@ the full web app and the desktop apps come later. Almost none of the 13 is code.
   - the self-hosted relay (1.2); internet transfers use n0's relays until then, and
     the app screens do not offer them yet.
 
+### Left to finish the whole project
+
+All 38 open items, grouped by what each one needs. The first 13 are the first
+release above; the other 25 are the later targets.
+
+| Target | Open | Code | Hosting or infrastructure | Accounts, stores or signing | Physical devices |
+|---|---|---|---|---|---|
+| First release (Android, server, download page) | 13 | 1 | 6 | 4 | 2 |
+| iOS | 7 | 4 | 0 | 2 | 1 |
+| Full web app | 4 | 4 | 0 | 0 | 0 |
+| macOS and Windows | 14 | 10 | 0 | 4 | 0 |
+| Total | 38 | 19 | 6 | 10 | 3 |
+
+First release (13):
+
+- Code (1): the download page tried in Safari, and a real link saved in Firefox.
+- Hosting (6): domain; deployed server with managed Postgres and object storage;
+  backups, monitoring and alerts; the published privacy, support and
+  account-deletion pages; the download page hosted behind that server; the
+  self-hosted relay (can wait until after launch).
+- Accounts and stores (4): Play Console account, upload key and Play App Signing;
+  the store forms and listing; the internal, closed and production tracks; the
+  payment provider sandbox runs (can wait until after launch).
+- Devices (2): both apps run on physical phones, and the Android device matrix.
+
+iOS (7):
+
+- Code (4): background receives; a share extension; retry, settings, onboarding and
+  crash reporting; APNs push for background sync.
+- Accounts (2): Apple Developer account, signing, the App Store Connect listing and
+  privacy labels; TestFlight, then App Store review.
+- Devices (1): LAN discovery on a real iPhone, which needs Apple's multicast
+  entitlement.
+
+Full web app (4, all code): account-chain operations in WebAssembly; device pairing
+and mailbox transfer screens; hosted checkout; static hosting with CSP and CORS on
+the server.
+
+macOS and Windows (14):
+
+- Code (10): the desktop app project; the same screens as the phones; drag and drop,
+  tray presence and background receiving; syncing a real folder on disk;
+  auto-update; CI packaging for both platforms; the macOS Keychain adapter and
+  local-network entitlements; the Windows DPAPI adapter and firewall handling.
+- Signing and distribution (4): Apple Developer ID signing and notarization; a DMG or
+  Mac App Store build; a Windows code-signing certificate; an MSIX or installer.
+
+Two gaps have no checkbox of their own, because the items that contain them are
+ticked: the Android app does not handle FCM wake-ups yet (sync waits for the
+15-minute poll), and the app screens do not offer internet transfers, although the
+FFI has them. Both are in step 5 of the suggested order.
+
 ## Audit findings to fix (2026-12-22)
 
 A code audit of the 76 ticked items, plus a check of master's download page,
@@ -104,17 +156,12 @@ Problems in the code on master (most urgent first):
 
 Tracker entries that do not match the code:
 
-- [ ] **Section 1.4, "Remove purchase, checkout and subscription-management methods
-      from the FFI and bindings"** is ticked, but `submit_purchase`, `checkout_url`,
-      `billing_portal_url` and `purchase_options` are still exported
-      (`crates/ffi/src/lib.rs:1108-1166`), are in both binding sets, and the apps call
-      them. Untick it, or reword it to "the local grant (`cache_entitlement`) was
-      removed", which is true.
-- [ ] **Section 1.5, chunk uploads "at the 4 MiB chunk size".** The server caps
-      uploads at 16 MiB (`crates/server/src/mailbox.rs:31`). Change the tracker to
-      16 MiB, or lower the cap if 4 MiB is intended.
-- [ ] **Section 1.5, kept files: "until the object-storage item".** That sentence is
-      out of date: kept-file chunks already go to S3 (the object-storage item).
+- [x] **Section 1.4, "Remove purchase, checkout and subscription-management methods".**
+      Reworded: only the local grant was removed; the server-verified methods stay.
+- [x] **Section 1.5, chunk uploads "at the 4 MiB chunk size".** Corrected to the
+      server's 16 MiB cap.
+- [x] **Section 1.5, kept files: "until the object-storage item".** Corrected: their
+      chunks go to object storage when it is configured.
 - [ ] **Section 2, "Folders tab: open, resend and remove files".** There is no open
       action for a file, only for a folder (`FoldersScreen.kt:63`).
 - [ ] **Section 2, "Cancel, retry and resume controls for background mailbox uploads".**
@@ -256,11 +303,13 @@ other device is offline.
 Built and tested against mocked provider APIs; off until configured (`RUNBOOK.md`,
 "Payments"). Launch free by leaving every provider unset.
 
-- [x] Remove purchase, checkout and subscription-management methods from the FFI and
-      generated Kotlin and Swift bindings for the free release.
+- [x] Remove the local entitlement grant (`cache_entitlement`) from the FFI and the
+      generated Kotlin and Swift bindings, so a client cannot give itself a plan. The
+      server-verified purchase, checkout and portal methods below stay exported; a
+      server with no provider configured offers nothing through them.
 - [x] Purchase submission only through authenticated server verification
       (`submit_purchase`, `POST /billing/purchases`); the client caches only the
-      entitlement the server returns, and the local grant (`cache_entitlement`) is gone.
+      entitlement the server returns.
 - [x] Authenticated checkout and portal sessions (`checkout_url`,
       `billing_portal_url`; `sharely account upgrade|billing`): the account is bound
       through Checkout's `client_reference_id` and subscription metadata, a Stripe
@@ -310,7 +359,7 @@ Built and tested against mocked provider APIs; off until configured (`RUNBOOK.md
 - [x] Rate limiting per client address (strict for sign-in and account creation),
       with `429` and `Retry-After`; see `SHARELY_RATE_LIMITS` and
       `SHARELY_TRUST_PROXY` in `docs/operations/RUNBOOK.md`. Request bodies are
-      capped at 2 MB, and chunk uploads at the 4 MiB chunk size.
+      capped at 2 MB, and chunk uploads at 16 MiB.
 - [x] Account deletion: `POST /v1/accounts/{user_id}/delete`, confirmed by the
       device's signature over a fresh challenge, removes everything the server holds
       for the account. "Delete account" is in the Android and iOS Account tabs.
@@ -343,7 +392,7 @@ Built and tested against mocked provider APIs; off until configured (`RUNBOOK.md
       folder deletes its body; `prune_kept_files` cleans up what a device missed.
       The plan's `kept_files_quota_bytes` (1 GiB free, 100 GiB paid) caps them; when
       full, a new body goes through the mailbox as before. Like the mailbox, the
-      ciphertext is in Postgres until the object-storage item above.
+      ciphertext is in object storage when `SHARELY_S3_*` is set, else in Postgres.
 - [x] TLS termination and production secrets (`SHARELY_URL_SIGNING_KEY`):
       `deploy/` runs the server behind Caddy (certificates, HTTPS redirect, HSTS,
       a clean `X-Forwarded-For`); `SHARELY_ENV=production` refuses to start without
