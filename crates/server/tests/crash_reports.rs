@@ -229,11 +229,15 @@ async fn retention_removes_reports_older_than_thirty_days() {
     let report = workers::run_retention(&fixture.pool).await.unwrap();
     assert!(report.crash_reports >= 1, "{report:?}");
     assert_eq!(fixture.count().await, 1);
+    // Other tests share this database, so read only this account's reports.
     assert_eq!(
-        sqlx::query_scalar::<_, String>("SELECT message FROM crash_reports")
-            .fetch_one(&fixture.pool)
-            .await
-            .unwrap(),
+        sqlx::query_scalar::<_, String>(
+            "SELECT message FROM crash_reports WHERE user_id = decode($1, 'hex')",
+        )
+        .bind(&fixture.user_id)
+        .fetch_one(&fixture.pool)
+        .await
+        .unwrap(),
         "recent"
     );
 }
