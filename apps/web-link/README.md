@@ -43,11 +43,20 @@ removes it. The page talks only to the server it came from.
   browser cannot confirm a download was saved, the file stays in the inbox until the
   user removes it.
 
+- **Plan.** The page shows the plan and what is used of it. Where the server has Stripe
+  configured, "Upgrade" and "Manage billing" open Stripe's own pages, which return to
+  `/l/dashboard?billing=done` or `?billing=cancelled` (`docs/operations/RUNBOOK.md`).
+  The parameter only changes the wording: the server decides the plan.
+- **Same origin only.** The server that answers the API also serves the page, and chunks
+  go through it even when they are stored in S3, so there is no CORS to configure, and
+  the Content-Security-Policy lets the page connect nowhere else.
+
 ## Files
 
 - `public/index.html`, `link.css`: the page.
 - `public/link.js`: page logic (DOM and fetching); `save.js` saves the file.
 - `public/device.js`: what the dashboard does as a device, without the DOM.
+- `public/plan.js`: the wording of the plan section.
 - `public/sharely-link-core.js`: link parsing and decryption, shared with the tests.
 - `test/link.test.mjs`: runs the page module against the WebAssembly build and
   `test/vectors.json`, which a `sharely-core` test checks against the native code.

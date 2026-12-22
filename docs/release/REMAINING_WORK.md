@@ -36,7 +36,7 @@ sessions; the server enforces both (section 1.5).
 |---|---|---|
 | Android (Play Store) | Compose app with tabs for Nearby, Inbox, People, Links, Clipboard, Notes, Folders, History, Settings and Account; keys sealed by Android Keystore | Feature-complete prototype; store submission and device testing remain open |
 | iOS (optional) | SwiftUI app with the same tabs; keys sealed by the Keychain | Behind Android: no settings, onboarding, share extension, background receives or crash reporting; no App Store work started |
-| Web | Share-link download page at `/l/<link_id>` and a first account dashboard at `/l/dashboard` (`apps/web-link`) | Download page built, tested in Chromium and Firefox; the dashboard starts or joins an account, adds and removes devices, exchanges files with its other devices and manages links |
+| Web | Share-link download page at `/l/<link_id>` and a first account dashboard at `/l/dashboard` (`apps/web-link`) | Download page built, tested in Chromium and Firefox; the dashboard starts or joins an account, adds and removes devices, exchanges files with its other devices, manages links, and shows and upgrades the plan |
 | macOS | Nothing; `apps/apple/Sharely.xcodeproj` targets iPhone only | Not started |
 | Windows | `apps/windows/README.md`; the Rust workspace, including `sharely-ffi`, builds and tests on Windows in CI | Not started |
 | Server | Accounts, sign-in, mailbox, links, clipboard, document sync, billing, rate limits, device and session caps, crash reports, account deletion | Not deployed; object storage and push delivery need provider credentials |
@@ -48,10 +48,10 @@ sessions; the server enforces both (section 1.5).
 | 1. Shared work | 45 | 7 |
 | 2. Android | 26 | 4 |
 | 3. iOS (optional) | 2 | 7 |
-| 4. Web (option A / B) | 1 / 2 | 2 / 3 |
+| 4. Web (option A / B) | 1 / 4 | 2 / 1 |
 | 5. macOS and Windows | 1 | 14 |
 
-In total 77 items are done and 37 are open.
+In total 79 items are done and 35 are open.
 
 ### Left for the first release
 
@@ -75,16 +75,16 @@ the full web app and the desktop apps come later. Almost none of the 13 is code.
 
 ### Left to finish the whole project
 
-All 37 open items, grouped by what each one needs. The first 13 are the first
-release above; the other 24 are the later targets.
+All 35 open items, grouped by what each one needs. The first 13 are the first
+release above; the other 22 are the later targets.
 
 | Target | Open | Code | Hosting or infrastructure | Accounts, stores or signing | Physical devices |
 |---|---|---|---|---|---|
 | First release (Android, server, download page) | 13 | 1 | 6 | 4 | 2 |
 | iOS | 7 | 4 | 0 | 2 | 1 |
-| Full web app | 3 | 3 | 0 | 0 | 0 |
+| Full web app | 1 | 1 | 0 | 0 | 0 |
 | macOS and Windows | 14 | 10 | 0 | 4 | 0 |
-| Total | 37 | 18 | 6 | 10 | 3 |
+| Total | 35 | 16 | 6 | 10 | 3 |
 
 First release (13):
 
@@ -107,9 +107,8 @@ iOS (7):
 - Devices (1): LAN discovery on a real iPhone, which needs Apple's multicast
   entitlement.
 
-Full web app (3, all code): the rest of the screens (a QR code for the join request,
-files from contacts, a plan screen); hosted checkout; static hosting with CSP and CORS
-on the server.
+Full web app (1, all code): the sign-in, device pairing, upload, inbox, link management
+and plan screens, which include a QR code for the join request and files from contacts.
 
 macOS and Windows (14):
 
@@ -564,11 +563,17 @@ mailbox and links only.
       A browser starts an account, or joins one with a request approved on another device,
       adds and removes devices, receives
       from and sends to the account's other devices, and manages links
-      (`apps/web-link/test/e2e.test.mjs`, in Chrome and Firefox). Left: a QR code for
-      the join request, files from contacts (they open only in the apps), and a plan
-      screen (usage is shown as raw figures).
-- [ ] Hosted checkout for payments.
-- [ ] Static hosting, CSP and CORS configuration on the server.
+      (`apps/web-link/test/e2e.test.mjs`, in Chrome and Firefox). The plan and its usage are
+      shown. Left: a QR code for the join request, and files from contacts (they open
+      only in the apps).
+- [x] Hosted checkout for payments: "Upgrade" and "Manage billing" open Stripe's own
+      pages, shown only where the server has Stripe configured, and the page waits for
+      the plan to change on return. Tested in Chrome with stand-in billing answers;
+      Stripe's own pages wait for the sandbox run in 1.4.
+- [x] Static hosting, CSP and CORS configuration on the server: it serves the page
+      with a strict CSP. The page and the API share one origin, and chunks go through
+      the server even when they are kept in S3, so no CORS is needed and no other
+      site is allowed in.
 
 ## 5. macOS and Windows
 

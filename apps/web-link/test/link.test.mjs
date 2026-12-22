@@ -17,6 +17,7 @@ import {
   accountDevices, approveJoin, callWasm, deviceIdentity, joinRequest, newAccount, newSeed, openShare, packChain,
   readJoinRequest, resealOp, revokeDevice, sealShare,
 } from "../public/device.js";
+import { billingReturn, limitsText, planText, usageRows } from "../public/plan.js";
 
 const root = new URL("../", import.meta.url);
 const vectors = JSON.parse(await readFile(new URL("test/vectors.json", root), "utf8"));
@@ -284,4 +285,25 @@ test("a browser starts an account, and adds and removes devices", () => {
   assert.equal(resealOp(crypto.w, {
     seed: web, doc: new Uint8Array(16), item: new Uint8Array(40), senders: devices, recipients: devices,
   }), null, "not a document change");
+});
+test("the plan section words the server's figures", () => {
+  const usage = {
+    mailbox_used_bytes: 1_500_000_000, mailbox_quota_bytes: 5_000_000_000, mailbox_share_bytes: 2_000_000_000,
+    share_expiry_days: 7, active_share_links: 2, active_share_links_limit: 3, link_share_bytes: 2_000_000_000,
+    kept_files_used_bytes: 0, kept_files_quota_bytes: 1_000_000_000,
+  };
+  assert.deepEqual(usageRows(usage).map(({ text }) => text),
+    ["1.5 GB of 5.0 GB", "0 bytes of 1.0 GB", "2 of 3"]);
+  const links = usageRows({ ...usage, active_share_links_limit: null })[2];
+  assert.deepEqual([links.text, links.limit], ["2, no limit", null]);
+  assert.match(limitsText(usage), /2\.0 GB per file .* 7 days/);
+
+  assert.equal(planText({ plan_id: "free", valid_until_unix: null }), "Free plan");
+  assert.equal(planText({ plan_id: "paid", valid_until_unix: null }), "Paid plan");
+  assert.match(planText({ plan_id: "paid", valid_until_unix: 1_900_000_000 }), /^Paid plan, paid up to .*2030/);
+
+  assert.equal(billingReturn("?billing=done"), "done");
+  assert.equal(billingReturn("?billing=cancelled"), "cancelled");
+  assert.equal(billingReturn("?billing=%3Cb%3E"), null);
+  assert.equal(billingReturn(""), null);
 });

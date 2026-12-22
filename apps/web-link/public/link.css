@@ -159,10 +159,13 @@ h2 { margin: 24px 0 8px; font-size: 17px; }
 /* The web account dashboard. */
 [hidden] { display: none !important; }
 #created, #links li, #inbox li, #account { overflow-wrap: anywhere; }
-#usage { overflow-x: auto; font-size: 13px; }
+#plan { margin-bottom: 12px; }
+#usage { list-style: none; padding: 0; margin: 18px 0 0; font-size: 14px; }
+#usage li { margin-bottom: 12px; }
+#usage progress { display: block; width: 100%; height: 8px; margin-top: 6px; accent-color: var(--accent); }
 #links, #inbox, #devices { padding-left: 18px; }
 #links li, #inbox li, #devices li { margin-bottom: 12px; }
 #inbox button { margin-top: 6px; }
 #forget { margin-top: 14px; }
 #devices button { margin-top: 6px; }
-#forget, #refresh, #create, #check, #devices button, #inbox .done { background: var(--track); color: var(--text); }
+#forget, #refresh, #create, #check, #manage, #devices button, #inbox .done { background: var(--track); color: var(--text); }
