@@ -20,6 +20,8 @@
       <label for="device-name">Name for this browser</label>
       <input id="device-name" autocomplete="off" maxlength="64" value="Web browser">
       <button id="join" type="button">Make join request</button>
+      <p class="note">No account yet? Only the name is needed for a new one.</p>
+      <button id="create" type="button">Create a new account</button>
     </section>
 
     <section id="request-form" class="form" hidden>
@@ -52,6 +54,15 @@
       <p id="created" hidden></p>
       <h2>Share links</h2><ul id="links"></ul>
       <h2>Devices</h2><ul id="devices"></ul>
+      <div class="form">
+        <label for="approve-request">Add a device</label>
+        <textarea id="approve-request" rows="4" spellcheck="false" placeholder="Paste the join request the new device shows"></textarea>
+        <button id="check" type="button">Check request</button>
+        <div id="approve-form" class="form" hidden>
+          <p class="note">Add “<span id="approve-name"></span>”? Approve only if that device shows the fingerprint <code id="approve-fingerprint"></code>. It will be able to read this account's files and notes.</p>
+          <button id="approve" type="button">Approve</button>
+        </div>
+      </div>
       <h2>Account</h2><p id="account"></p>
       <h2>Usage</h2><pre id="usage"></pre>
     </section>

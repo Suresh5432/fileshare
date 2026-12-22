@@ -1,9 +1,10 @@
-//! A new device's request to join an account.
+//! A new device's request to join an account, and the chain entries that approve it
+//! or remove a device.
 
-use anyhow::{Context, Result};
-use crypto::chain::{device_record, possession_proof};
+use anyhow::{Context, Result, ensure};
+use crypto::chain::{append, device_record, possession_proof, verify_chain};
 use crypto::keys::{DeviceKeys, DevicePublicKeys};
-use proto::DeviceRecord;
+use proto::{ChainEntry, ChainOp, DeviceId, DeviceRecord};
 
 const JOIN_PREFIX: &str = "sharely-join:";
 
@@ -27,6 +28,54 @@ pub fn read_join_request(request: &str) -> Result<([u8; 32], DeviceRecord, Vec<u
         .context("not a Sharely join request")?;
     let bytes = crate::base64::from_base64url(text)?;
     proto::decode(&bytes).context("invalid join request")
+}
+
+/// The entry, signed by `me`, that adds the device in `request` to the account of
+/// `chain`. Only approve a request whose fingerprint the user has compared with the
+/// new device's screen.
+pub fn approve(
+    chain: &[ChainEntry],
+    me: &DeviceKeys,
+    request: &str,
+    now: u64,
+) -> Result<(ChainEntry, DeviceRecord)> {
+    let (user_id, device, possession) = read_join_request(request)?;
+    let set = verify_chain(chain).map_err(|error| anyhow::anyhow!("stored chain: {error}"))?;
+    ensure!(set.user_id == user_id, "the request is for another account");
+    ensure!(
+        !set.is_active(&device.device_id),
+        "that device is already in the account"
+    );
+    let op = ChainOp::Add {
+        device: device.clone(),
+        possession,
+    };
+    let entry = append(chain, me, op, now)
+        .map_err(|error| anyhow::anyhow!("cannot add the device: {error}"))?;
+    Ok((entry, device))
+}
+
+/// The entry, signed by `me`, that removes `device_id` from the account of `chain`.
+/// A device cannot remove itself, and the last device cannot be removed.
+pub fn revoke(
+    chain: &[ChainEntry],
+    me: &DeviceKeys,
+    device_id: &DeviceId,
+    now: u64,
+) -> Result<ChainEntry> {
+    ensure!(
+        *device_id != me.public().device_id(),
+        "revoke this device from another device of the account"
+    );
+    let set = verify_chain(chain).map_err(|error| anyhow::anyhow!("stored chain: {error}"))?;
+    ensure!(
+        set.is_active(device_id),
+        "that device is not an active device of the account"
+    );
+    let op = ChainOp::Revoke {
+        device_id: *device_id,
+    };
+    append(chain, me, op, now).map_err(|error| anyhow::anyhow!("cannot revoke the device: {error}"))
 }
 
 /// Fingerprint of a device in a join request, as `envelope::fingerprint` shows it.

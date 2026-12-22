@@ -156,6 +156,69 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
     });
   }
 
+  await t.test("an account made in the browser outlives a lost phone, notes included", async () => {
+    const device = (name) => async (...args) => (await run(join(bin, "sharely"),
+      [...args, "--server", base, "--database", join(work, `${name}.sqlite`)],
+      { env: { ...process.env, HOSTNAME: name } })).stdout.trim();
+    const [phone, tablet, laptop] = ["phone", "tablet", "laptop"].map(device);
+    const chrome = await openChrome();
+    const click = (selector) => chrome.evaluate(`document.querySelector('${selector}').click()`);
+    const text = (id) => chrome.evaluate(`document.getElementById("${id}").textContent`);
+    const shown = (id) => chrome.evaluate(`Boolean(document.getElementById("${id}")?.getClientRects().length)`);
+    const status = (expected) => waitFor(expected, async () => {
+      const said = await text("status");
+      if (await chrome.evaluate(`document.getElementById("status").classList.contains("error")`)) assert.fail(said);
+      return said.includes(expected) && said;
+    });
+    try {
+      await chrome.navigate(`${base}/l/dashboard`);
+      await waitFor("the create button", () => shown("create"));
+      await click("#create");
+      await status("Account created.");
+      const user = /User ([0-9a-f]{64})/.exec(await text("account"))[1];
+      const add = async (name, cli) => {
+        const [, fingerprint, request] = /fingerprint=(.+)\n(sharely-join:\S+)/.exec(await cli("account", "join-request", "--user-id", user));
+        await chrome.evaluate(`document.getElementById("approve-request").value = "${request}"`);
+        await click("#check");
+        await waitFor("the request to be checked", () => shown("approve"));
+        assert.deepEqual([await text("approve-name"), await text("approve-fingerprint")], [name, fingerprint]);
+        await click("#approve");
+        const said = await status(`${name} was added.`);
+        assert.ok(!said.includes("could not"), said);
+        await cli("account", "join", "--user-id", user);
+      };
+
+      await add("phone", phone);
+      const note = /[0-9a-f]{32}/.exec(await phone("docs", "new-note", "Shopping"))[0];
+      await phone("docs", "write", note, "eggs");
+      await phone("docs", "sync");
+
+      // The phone is lost: remove it, then add a tablet. Only the browser is left to
+      // pass on what the phone wrote.
+      const id = await chrome.evaluate(`document.querySelector("#devices [data-device]").dataset.device`);
+      await click("#devices button");
+      await status("phone will be signed out");
+      await click("#devices button");
+      const removed = await status("phone was removed.");
+      assert.ok(!removed.includes("could not"), removed);
+      assert.equal(await chrome.evaluate(`document.querySelector('[data-device="${id}"]')`), null);
+      await assert.rejects(phone("docs", "sync"));
+
+      await add("tablet", tablet);
+      await tablet("docs", "sync");
+      assert.equal(await tablet("docs", "show", note), "eggs");
+
+      // The tablet is not told about the laptop, and still sends it its next edit.
+      await add("laptop", laptop);
+      await tablet("docs", "write", note, "eggs and milk");
+      await tablet("docs", "sync");
+      await laptop("docs", "sync");
+      assert.equal(await laptop("docs", "show", note), "eggs and milk");
+    } finally {
+      await chrome.close();
+    }
+  });
+
   await t.test("the dashboard signs in, remembers its key, and makes and revokes links", async () => {
     // The CLI has no keystore, so its database holds the seed as it is.
     const { DatabaseSync } = await import("node:sqlite");

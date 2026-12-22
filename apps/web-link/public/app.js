@@ -1,7 +1,10 @@
 // The web account dashboard at /l/dashboard. It joins an account as a new device,
 // or signs in as one already in it, exchanges files with the account's other
-// devices through the mailbox, and manages share links.
-import { accountDevices, callWasm, deviceIdentity, joinRequest, newSeed, openShare, packChain, sealShare, toHex } from "./device.js";
+// devices through the mailbox, adds and removes devices, and manages share links.
+import {
+  accountDevices, approveJoin, callWasm, deviceIdentity, joinRequest, newAccount, newSeed, openShare, packChain,
+  readJoinRequest, resealOp, revokeDevice, sealShare, toHex,
+} from "./device.js";
 import { openSink } from "./save.js";
 import { formatBytes, hexToBytes, loadCrypto, sanitizeName } from "./sharely-link-core.js";
 
@@ -259,9 +262,117 @@ async function showInbox(session) {
   const inbox = await api("/v1/mailbox/inbox", { token: session.token });
   $("inbox").replaceChildren(...inbox.map((share) => inboxItem(share, session)));
   $("inbox-empty").hidden = inbox.length > 0;
-  $("devices").replaceChildren(...session.devices.map(({ id, name }) =>
-    item(id === session.device ? `${name} (this browser)` : name)));
+  $("devices").replaceChildren(...session.devices.map((device) => deviceItem(device, session)));
   $("send").hidden = others(session).length === 0;
+}
+
+// --- The account's devices --------------------------------------------------------
+
+/// Sign a chain entry with `sign(packedChain)` on top of the server's newest chain,
+/// and store it there. Returns the devices before and after.
+async function extendChain(session, refusal, sign) {
+  const before = await refreshDevices(session.user, session.device);
+  if (!before) throw new Error("This browser is no longer in the account.");
+  const { chain } = await loadAccount(session.device);
+  const entry = sign(packChain(chain));
+  if (!entry) throw new Error(refusal);
+  await api(`/v1/accounts/${session.user}/chain`, { method: "PUT", json: { chain: [...chain, entry] } });
+  await showInbox(session);
+  return { before, after: session.devices };
+}
+
+/// Encrypt the account's stored notes and folders again for the devices it has now,
+/// so a new device can read what was written before it joined, and what a removed
+/// device wrote stays readable. Returns how many documents had changes this browser
+/// could not read; those keep their old copies.
+async function resendDocuments(session, { before, after }) {
+  const { w: wasm } = await getCrypto();
+  const { token, seed } = session;
+  const { docs } = await api("/v1/sync/changes?after=0", { token });
+  let incomplete = 0;
+  for (const [index, { doc_id: id, latest_seq: latest }] of docs.entries()) {
+    say(`Sending notes and folders to the account's devices… ${index + 1} of ${docs.length}`);
+    const path = `/v1/sync/docs/${id}/ops`;
+    let unread = false;
+    let held = null;
+    let seen = 0;
+    // Only up to `latest`: past it are the copies this loop adds.
+    for (let more = true; more && seen < latest;) {
+      const page = await api(`${path}?after=${seen}`, { token });
+      for (const { seq, op } of page.ops.filter(({ seq }) => seq <= latest)) {
+        const item = resealOp(wasm, { seed, doc: hexToBytes(id), item: hexToBytes(op), senders: before, recipients: after });
+        if (item) {
+          if (held) await api(path, { method: "POST", token, bytes: held });
+          held = item;
+        } else {
+          unread = true;
+        }
+        seen = seq;
+      }
+      more = page.more;
+    }
+    // The last copy replaces the originals, but only when every one was copied.
+    if (held) await api(unread ? path : `${path}?snapshot_through=${seen}`, { method: "POST", token, bytes: held });
+    if (unread) incomplete += 1;
+  }
+  return incomplete;
+}
+
+/// After the chain changed: re-send documents, and say how it went. The change
+/// itself stands even if this part fails.
+async function finishDeviceChange(session, devices, done) {
+  let incomplete;
+  try {
+    incomplete = await resendDocuments(session, devices);
+  } catch {
+    incomplete = 1;
+  }
+  say(incomplete === 0 ? done
+    : `${done} Some notes could not be sent from here: open Notes in Sharely on another device to send them.`);
+}
+
+function deviceItem({ id, name }, session) {
+  if (id === session.device) return item(`${name} (this browser)`);
+  const li = item(`${name} `);
+  li.dataset.device = id;
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.textContent = "Remove";
+  onClick(remove, async () => {
+    if (!remove.dataset.sure) {
+      remove.dataset.sure = "yes";
+      remove.textContent = "Remove for good";
+      say(`${name} will be signed out and cannot be added again with the same key. What it already received stays on it.`);
+      return;
+    }
+    const { w: wasm } = await getCrypto();
+    const devices = await extendChain(session, "That device is no longer in the account.",
+      (chain) => revokeDevice(wasm, session.seed, chain, hexToBytes(id)));
+    await finishDeviceChange(session, devices, `${name} was removed.`);
+  });
+  li.append(remove);
+  return li;
+}
+
+async function checkRequest(session) {
+  $("approve-form").hidden = true;
+  const { w: wasm } = await getCrypto();
+  // Kept as checked: editing the box afterwards does not change what is approved.
+  const text = $("approve-request").value.trim();
+  const asked = readJoinRequest(wasm, text);
+  if (!asked) throw new Error("That is not a join request.");
+  if (asked.user !== session.user) throw new Error("That request is for another account.");
+  $("approve-name").textContent = asked.name;
+  $("approve-fingerprint").textContent = asked.fingerprint;
+  onClick($("approve"), async () => {
+    const devices = await extendChain(session, "That device cannot be added: it is, or was, already in the account.",
+      (chain) => approveJoin(wasm, session.seed, chain, text));
+    $("approve-form").hidden = true;
+    $("approve-request").value = "";
+    await finishDeviceChange(session, devices, `${asked.name} was added. Finish joining on that device.`);
+  });
+  $("approve-form").hidden = false;
+  say("");
 }
 
 async function showDashboard(session) {
@@ -276,6 +387,7 @@ async function showDashboard(session) {
   onClick($("refresh"), () => showInbox(session));
   onClick($("upload"), () => createLink(token));
   onClick($("send"), () => send(session));
+  onClick($("check"), () => checkRequest(session));
   $("dashboard").hidden = false;
 }
 
@@ -345,7 +457,7 @@ async function send(session) {
 
 // --- Joining and signing in -------------------------------------------------------
 
-const JOIN_INTRO = "Add this browser to your account, or sign in with the seed of a device already in it.";
+const JOIN_INTRO = "Add this browser to your account, start a new one, or sign in with the seed of a device already in it.";
 
 /// Show what the stored key allows: joining, waiting for approval, or signing in.
 async function showStored() {
@@ -376,11 +488,35 @@ async function signIn(seed) {
   say("Signed in.");
 }
 
+function deviceName() {
+  const name = $("device-name").value.trim();
+  if (!name) throw new Error("Give this browser a name.");
+  return name;
+}
+
+onClick($("create"), async () => {
+  const name = deviceName();
+  const { w: wasm } = await getCrypto();
+  const seed = newSeed();
+  const { user, entry } = newAccount(wasm, seed, name);
+  // Stored first: an account whose only key was lost could never be used.
+  await saveSeed(seed);
+  await saveAccount({ device: deviceIdentity(wasm, seed).id, user, name, chain: [entry] });
+  try {
+    await api("/v1/accounts", { method: "POST", json: { chain: [entry] } });
+  } catch (error) {
+    await forgetSeed();
+    throw error;
+  }
+  await showStored();
+  await signIn(seed);
+  say("Account created. Add a second device soon: if this browser's data is cleared, nothing else can open the account.");
+});
+
 onClick($("join"), async () => {
   const user = $("user").value.trim().toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(user)) throw new Error("An account ID is 64 hex characters.");
-  const name = $("device-name").value.trim();
-  if (!name) throw new Error("Give this browser a name.");
+  const name = deviceName();
   const { w: wasm } = await getCrypto();
   const seed = newSeed();
   await saveSeed(seed);

@@ -42,6 +42,46 @@ export function deviceIdentity(wasm, seed) {
 export const joinRequest = (wasm, seed, name, user) =>
   text(callWasm(wasm, "join_request", seed, utf8(name), user));
 
+const unixNow = () => Math.floor(Date.now() / 1000);
+const publicKeys = (devices) =>
+  Uint8Array.from(devices.flatMap(({ signing, encryption }) => [...signing, ...encryption]));
+
+/// A new account with this device in it: its id, and its first chain entry in hex.
+export function newAccount(wasm, seed, name) {
+  const bytes = callWasm(wasm, "create_account", seed, utf8(name), unixNow());
+  return { user: toHex(bytes.subarray(0, 32)), entry: toHex(bytes.subarray(32)) };
+}
+
+/// The device a join request is for, or null if the text is not a join request.
+export function readJoinRequest(wasm, request) {
+  const bytes = callWasm(wasm, "read_join_request", utf8(request));
+  return bytes && {
+    user: toHex(bytes.subarray(0, 32)),
+    id: toHex(bytes.subarray(32, 48)),
+    fingerprint: text(bytes.subarray(48, 72)),
+    name: text(bytes.subarray(72)),
+  };
+}
+
+/// The hex chain entry that adds the requesting device to `chain` (from
+/// `packChain`), or null if it may not be added.
+export function approveJoin(wasm, seed, chain, request) {
+  const entry = callWasm(wasm, "approve_join", seed, chain, utf8(request), unixNow());
+  return entry && toHex(entry);
+}
+
+/// The hex chain entry that removes device `id` (16 bytes), or null if it may not be.
+export function revokeDevice(wasm, seed, chain, id) {
+  const entry = callWasm(wasm, "revoke_device", seed, chain, id, unixNow());
+  return entry && toHex(entry);
+}
+
+/// A stored change of document `doc`, sent by one of `senders`, encrypted again for
+/// `recipients`. Null if it is not genuine or this device cannot read it.
+export const resealOp = (wasm, { seed, doc, item, senders, recipients }) =>
+  callWasm(wasm, "reseal_op", seed, doc, item, publicKeys(senders), publicKeys(recipients),
+    crypto.getRandomValues(new Uint8Array(32)), crypto.getRandomValues(new Uint8Array(16)), unixNow());
+
 /// The server's hex chain entries as the WebAssembly module reads them: each after
 /// its length, a little-endian u32.
 export function packChain(entries) {
@@ -82,9 +122,7 @@ export function accountDevices(wasm, user, cached, chain) {
 export function sealShare(wasm, { seed, id, key, recipients, name, chunkSize, count }) {
   const manifest = callWasm(wasm, "seal_manifest", key, id, utf8(name));
   if (!manifest) return null;
-  const keys = Uint8Array.from(recipients.flatMap(({ signing, encryption }) => [...signing, ...encryption]));
-  const now = Math.floor(Date.now() / 1000);
-  return callWasm(wasm, "seal_header", seed, id, manifest, 1, chunkSize, count, now, 0, key, keys);
+  return callWasm(wasm, "seal_header", seed, id, manifest, 1, chunkSize, count, unixNow(), 0, key, publicKeys(recipients));
 }
 
 /// The content key, layout and file name in a header from `sender`, or null if it is
