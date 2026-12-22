@@ -1650,6 +1650,77 @@ fn a_background_send_survives_a_restart_and_reaches_the_contact() {
     assert!(bob.mailbox_inbox().unwrap().is_empty());
 }
 
+#[test]
+fn a_background_send_reaches_every_other_own_device() {
+    let Some((_runtime, url)) = start_server() else {
+        return;
+    };
+    let phone = registered("own-background-phone", &url);
+    let directory =
+        std::env::temp_dir().join(format!("sharely-ffi-own-background-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    let stage = directory.join("stage");
+    std::fs::create_dir_all(&stage).unwrap();
+    let source = directory.join("notes.pdf");
+    let bytes: Vec<u8> = (0..100_000u32).map(|i| (i * 11 % 253) as u8).collect();
+    std::fs::write(&source, &bytes).unwrap();
+    let uploader = Arc::new(RecordingUploader::default());
+    phone.set_background_uploader(uploader.clone()).unwrap();
+    let send = || {
+        phone.send_to_own_devices_in_background(
+            source.to_string_lossy().into_owned(),
+            65_536,
+            stage.to_string_lossy().into_owned(),
+        )
+    };
+
+    // With no other device there is nobody to send to, and nothing is staged.
+    assert!(send().is_err());
+    assert_eq!(std::fs::read_dir(&stage).unwrap().count(), 0);
+    assert!(uploader.take().is_empty());
+
+    let others: Vec<_> = ["own-background-laptop", "own-background-tablet"]
+        .into_iter()
+        .map(|name| {
+            let device = SharelyClient::new(database(name)).unwrap();
+            device.connect_server(url.clone()).unwrap();
+            pair(&phone, &device);
+            device
+        })
+        .collect();
+    let sent = send().unwrap();
+    assert_eq!((sent.recipient_devices, sent.chunk_count), (2, 2));
+    let http = sharely_net::ServerClient::new(&url).unwrap();
+    let mut state = String::new();
+    for job in uploader.take() {
+        upload(&http, &job);
+        state = phone
+            .background_upload_finished(job.share_id, job.chunk_index, 200)
+            .unwrap()
+            .state;
+    }
+    assert_eq!(state, "complete");
+    assert!(phone.background_sends().unwrap().is_empty());
+
+    for (index, device) in others.iter().enumerate() {
+        device.refresh_account().unwrap();
+        let inbox = device.mailbox_inbox().unwrap();
+        assert_eq!(inbox.len(), 1);
+        assert_eq!(inbox[0].share_id, sent.share_id);
+        let received = directory.join(format!("received-{index}"));
+        let summary = device
+            .receive_from_mailbox(
+                sent.share_id.clone(),
+                received.to_string_lossy().into_owned(),
+                None,
+            )
+            .unwrap();
+        assert_eq!(std::fs::read(&summary.path).unwrap(), bytes);
+    }
+    // The sender does not get its own copy.
+    assert!(phone.mailbox_inbox().unwrap().is_empty());
+}
+
 /// The push registration the server holds for a device, as `(platform, token)`.
 fn push_registration(
     runtime: &tokio::runtime::Runtime,
@@ -1834,6 +1905,89 @@ fn presence_and_signals_reach_only_known_devices() {
             .send_signal(laptop_id, "big".into(), vec![0; 16 * 1024 + 1])
             .is_err()
     );
+}
+
+/// Copies of a device's queued signals, or put copies back in its queue, as a
+/// server that replays old signals would.
+fn queued_signals(
+    runtime: &tokio::runtime::Runtime,
+    recipient: &str,
+    replay: &[(String, String, serde_json::Value)],
+) -> Vec<(String, String, serde_json::Value)> {
+    let database_url = std::env::var("TEST_DATABASE_URL").unwrap();
+    runtime.block_on(async {
+        let pool = PgPoolOptions::new()
+            .max_connections(1)
+            .connect(&database_url)
+            .await
+            .unwrap();
+        for (sender, kind, payload) in replay {
+            sqlx::query(
+                "INSERT INTO relay_signals (recipient_device_id, sender_device_id, kind, payload)
+                 VALUES ($1, $2, $3, $4)",
+            )
+            .bind(recipient)
+            .bind(sender)
+            .bind(kind)
+            .bind(payload)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        sqlx::query_as(
+            "SELECT sender_device_id, kind, payload FROM relay_signals
+             WHERE recipient_device_id = $1 ORDER BY signal_id",
+        )
+        .bind(recipient)
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+    })
+}
+
+#[test]
+fn a_replayed_signal_is_dropped_even_after_a_restart() {
+    let Some((runtime, url)) = start_server() else {
+        return;
+    };
+    let phone_db = database("replay-phone");
+    let phone = SharelyClient::new(phone_db.clone()).unwrap();
+    phone.connect_server(url.clone()).unwrap();
+    phone.create_account().unwrap();
+    let laptop = SharelyClient::new(database("replay-laptop")).unwrap();
+    laptop.connect_server(url.clone()).unwrap();
+    pair(&phone, &laptop);
+    let phone_id = phone.device_info().device_id;
+    let recipient: String = phone_id.iter().map(|byte| format!("{byte:02x}")).collect();
+
+    laptop
+        .send_signal(phone_id.clone(), "test.once".into(), b"first".to_vec())
+        .unwrap();
+    let copies = queued_signals(&runtime, &recipient, &[]);
+    assert_eq!(copies.len(), 1);
+    assert_eq!(phone.receive_signals().unwrap().len(), 1);
+
+    // The server offers the same signed signal again.
+    assert_eq!(queued_signals(&runtime, &recipient, &copies).len(), 1);
+    assert!(phone.receive_signals().unwrap().is_empty());
+    assert!(
+        queued_signals(&runtime, &recipient, &[]).is_empty(),
+        "the replay is cleared from the queue"
+    );
+
+    // And once more after the app restarts.
+    drop(phone);
+    let phone = SharelyClient::new(phone_db).unwrap();
+    phone.connect_server(url).unwrap();
+    queued_signals(&runtime, &recipient, &copies);
+    assert!(phone.receive_signals().unwrap().is_empty());
+
+    // A new signal with the same contents a moment later is not a replay.
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    laptop
+        .send_signal(phone_id, "test.once".into(), b"first".to_vec())
+        .unwrap();
+    assert_eq!(phone.receive_signals().unwrap().len(), 1);
 }
 
 /// Wait for a `sharely.receive` signal, then receive over the internet.

@@ -54,6 +54,8 @@ pub struct RateLimits {
     pub trust_forwarded_for: bool,
     /// Keep the buckets in Postgres, shared by every instance.
     pub shared: bool,
+    /// A shared take slower than this falls back to the per-process bucket.
+    pub shared_timeout: Duration,
 }
 
 impl Default for RateLimits {
@@ -69,6 +71,7 @@ impl Default for RateLimits {
             },
             trust_forwarded_for: false,
             shared: false,
+            shared_timeout: Duration::from_millis(250),
         }
     }
 }
@@ -128,8 +131,6 @@ pub struct RateLimiter {
     shared_down_until: Arc<Mutex<Option<Instant>>>,
 }
 
-/// A shared take slower than this falls back to the per-process bucket.
-const SHARED_TIMEOUT: Duration = Duration::from_millis(250);
 /// How long to stay on the per-process buckets after a failure.
 const SHARED_RETRY_AFTER: Duration = Duration::from_secs(5);
 
@@ -211,9 +212,12 @@ impl RateLimiter {
         let bucket = self.bucket(class);
         let want = self.lease_size(class).min(bucket.burst.max(1));
         let key = format!("{}:{client}", class.name());
-        let taken = tokio::time::timeout(SHARED_TIMEOUT, lease_tokens(pool, &key, bucket, want))
-            .await
-            .unwrap_or_else(|_| Err(sqlx::Error::PoolTimedOut));
+        let taken = tokio::time::timeout(
+            self.limits.shared_timeout,
+            lease_tokens(pool, &key, bucket, want),
+        )
+        .await
+        .unwrap_or_else(|_| Err(sqlx::Error::PoolTimedOut));
         match taken {
             Ok(Ok(granted)) => {
                 if granted > 1 {

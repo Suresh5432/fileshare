@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Sharely · Web account</title>
+  <link rel="stylesheet" href="/l/assets/link.css">
+  <script type="module" src="/l/assets/app.js"></script>
+</head>
+<body>
+  <main class="card" id="app">
+    <p class="brand">Sharely</p>
+    <h1>Web account</h1>
+    <p id="intro" class="meta">Sign in with the seed of a device that is in your account.</p>
+
+    <section id="signin-form" class="form">
+      <label for="seed">Device seed (128 hex characters)</label>
+      <input id="seed" type="password" autocomplete="off" spellcheck="false">
+      <button id="signin" type="button">Sign in</button>
+      <button id="forget" type="button" hidden>Forget this device</button>
+    </section>
+    <p id="status" class="status" role="status"></p>
+
+    <section id="dashboard" hidden>
+      <h2>Account</h2><p id="account"></p>
+      <h2>Usage</h2><pre id="usage"></pre>
+      <h2>Inbox</h2><ul id="inbox"></ul>
+      <h2>Share links</h2>
+      <div class="form">
+        <label for="file">File</label>
+        <input id="file" type="file">
+        <button id="upload" type="button">Create encrypted link</button>
+      </div>
+      <p id="created" hidden></p>
+      <ul id="links"></ul>
+    </section>
+  </main>
+  <noscript><p class="status">This page needs JavaScript.</p></noscript>
+</body>
+</html>

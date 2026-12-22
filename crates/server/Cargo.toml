@@ -14,7 +14,7 @@ crypto = { path = "../crypto" }
 hmac = "0.13"
 proto = { path = "../proto" }
 axum = "0.8"
-base64 = "0.22"
+base64 = "0.23"
 p256 = { version = "0.14", default-features = false, features = ["ecdsa", "pem", "std"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "json"] }
 rsa = { version = "0.9", default-features = false, features = ["std", "pem", "sha2", "u64_digit"] }
