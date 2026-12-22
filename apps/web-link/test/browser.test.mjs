@@ -24,10 +24,16 @@ server.listen(0, "127.0.0.1");
 await once(server, "listening");
 const base = `http://127.0.0.1:${server.address().port}`;
 const profile = await mkdtemp(join(tmpdir(), "sharely-cdp-test-"));
-const chrome = spawn("google-chrome", ["--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+const chrome = spawn("google-chrome", ["--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+// Keep Chrome's own complaints, so a failed start says why.
+let chromeErrors = "";
+chrome.stderr.on("data", (chunk) => { chromeErrors = (chromeErrors + chunk).slice(-4000); });
+let exited = null;
+chrome.once("exit", (code, signal) => { exited = { code, signal }; });
 let wsUrl;
 let port;
-for (let i = 0; i < 100; i++) {
+// A cold CI runner can take well over 10 seconds to start Chrome; a crash ends the wait early.
+for (let i = 0; i < 600 && !exited; i++) {
   try {
     const [portLine] = (await readFile(join(profile, "DevToolsActivePort"), "utf8")).split("\n");
     port = Number(portLine);
@@ -36,7 +42,12 @@ for (let i = 0; i < 100; i++) {
     break;
   } catch { await new Promise((resolve) => setTimeout(resolve, 100)); }
 }
-if (!wsUrl) throw new Error("Chrome DevTools endpoint did not start");
+if (!wsUrl) {
+  chrome.kill("SIGTERM");
+  await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  const how = exited ? `Chrome exited (code ${exited.code}, signal ${exited.signal})` : "Chrome did not open its DevTools port within 60 seconds";
+  throw new Error(`Chrome DevTools endpoint did not start: ${how}\n${chromeErrors}`);
+}
 const browserWs = new WebSocket(wsUrl);
 await new Promise((resolve, reject) => { browserWs.onopen = resolve; browserWs.onerror = reject; });
 const createId = 1;
