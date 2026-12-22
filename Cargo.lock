@@ -4046,6 +4046,7 @@ dependencies = [
  "proto",
  "qrcode",
  "rusqlite",
+ "serde_json",
  "sharely-core",
  "sharely-net",
  "sharely-server",

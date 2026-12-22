@@ -22,6 +22,7 @@ use serde_json::{Value, json};
 use sharely_server::accounts::{account_deletion_message, hex, unhex};
 use sharely_server::payments::appstore::{self, AppStoreConfig};
 use sharely_server::payments::google::ServiceAccount;
+use sharely_server::payments::lifecycle::{self, SubState, SubscriptionUpdate};
 use sharely_server::payments::play::PlayConfig;
 use sharely_server::payments::stripe::StripeConfig;
 use sharely_server::payments::{self, PaymentConfig, Payments, reconcile, sign_webhook};
@@ -781,6 +782,50 @@ async fn a_stripe_dispute_revokes_and_other_accounts_cannot_claim_a_customer() {
 }
 
 #[tokio::test]
+async fn an_update_older_than_the_stored_one_changes_nothing() {
+    let (base, _mock) = mock().await;
+    let Some((app, pool)) = app_with_pool(config(&base, None)).await else {
+        return;
+    };
+    let buyer = user(&app).await;
+    let subscription = format!("sub_{}", random_id());
+    let now = unix_now();
+    let update = |state: SubState, observed_at: i64| SubscriptionUpdate {
+        provider: "stripe",
+        provider_ref: subscription.clone(),
+        user_id: buyer.id.clone(),
+        product_id: PRICE.into(),
+        state,
+        period_end: Some(FAR_FUTURE),
+        auto_renew: Some(true),
+        observed_at,
+    };
+
+    // A cancellation that has run out, then the renewal from before it, late.
+    lifecycle::apply(&pool, &update(SubState::Active, now - 100))
+        .await
+        .unwrap();
+    assert_eq!(plan(&app, &buyer).await, "paid");
+    lifecycle::apply(&pool, &update(SubState::Expired, now))
+        .await
+        .unwrap();
+    assert_eq!(plan(&app, &buyer).await, "free");
+    lifecycle::apply(&pool, &update(SubState::Active, now - 50))
+        .await
+        .unwrap();
+    assert_eq!(plan(&app, &buyer).await, "free", "stale renewal ignored");
+
+    // The other way round: a late failure cannot take a newer renewal away.
+    lifecycle::apply(&pool, &update(SubState::Active, now + 10))
+        .await
+        .unwrap();
+    lifecycle::apply(&pool, &update(SubState::Expired, now + 5))
+        .await
+        .unwrap();
+    assert_eq!(plan(&app, &buyer).await, "paid", "stale expiry ignored");
+}
+
+#[tokio::test]
 async fn failed_events_and_stale_subscriptions_are_reconciled() {
     let (base, mock) = mock().await;
     let config = config(&base, None);
@@ -1333,6 +1378,16 @@ async fn app_store_renewal_info_decides_grace_and_cancellation() {
             "GRACE_PERIOD_EXPIRED"
         )
         .await,
+        StatusCode::OK
+    );
+    assert_eq!(plan(&app, &buyer).await, "free");
+
+    // The notification of the first period, delivered late, does not bring the
+    // plan back although that transaction claimed to run on.
+    let mut late = apple_transaction(Some(&buyer.id), &original, expires);
+    late["purchaseDate"] = json!((unix_now() - 3600) * 1000);
+    assert_eq!(
+        send(late, json!({ "autoRenewStatus": 1 }), "DID_RENEW").await,
         StatusCode::OK
     );
     assert_eq!(plan(&app, &buyer).await, "free");
