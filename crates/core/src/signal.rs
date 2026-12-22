@@ -63,6 +63,17 @@ pub fn sign_signal(
 }
 
 impl ShareEngine {
+    /// Record an accepted signal; false if this device accepted it before. Kept
+    /// in the database for as long as the signal would still pass as fresh, so
+    /// a server replaying it cannot deliver it twice, even after a restart.
+    pub fn first_sighting(&self, encoded: &[u8], sent_at: u64, now: u64) -> Result<bool> {
+        self.store.remember_signal(
+            blake3::hash(encoded).as_bytes(),
+            sent_at,
+            now.saturating_sub(MAX_SIGNAL_AGE_SECS),
+        )
+    }
+
     /// Check a signal the server delivered to `me`, which says `sender` sent it
     /// with this `kind`. Returns the sender's record and the signal, or an error
     /// if the sender is not a device this one trusts, the signature or addressing
