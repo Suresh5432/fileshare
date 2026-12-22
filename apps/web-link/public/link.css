@@ -155,3 +155,11 @@ h2 { margin: 24px 0 8px; font-size: 17px; }
 .form input:focus-visible,
 .form textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 .form button { margin-top: 14px; }
+
+/* The web account dashboard. */
+[hidden] { display: none !important; }
+#created, #links li, #inbox li, #account { overflow-wrap: anywhere; }
+#usage { overflow-x: auto; font-size: 13px; }
+#links, #inbox { padding-left: 18px; }
+#links li { margin-bottom: 12px; }
+#forget { background: var(--track); color: var(--text); }

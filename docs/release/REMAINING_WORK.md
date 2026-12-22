@@ -36,7 +36,7 @@ sessions; the server enforces both (section 1.5).
 |---|---|---|
 | Android (Play Store) | Compose app with tabs for Nearby, Inbox, People, Links, Clipboard, Notes, Folders, History, Settings and Account; keys sealed by Android Keystore | Feature-complete prototype; store submission and device testing remain open |
 | iOS (optional) | SwiftUI app with the same tabs; keys sealed by the Keychain | Behind Android: no settings, onboarding, share extension, background receives or crash reporting; no App Store work started |
-| Web | Share-link download page at `/l/<link_id>` and a first account dashboard at `/l/dashboard` (`apps/web-link`) | Download page built, tested in Chromium only; the dashboard signs in, lists the inbox and manages links, without pairing or mailbox transfer |
+| Web | Share-link download page at `/l/<link_id>` and a first account dashboard at `/l/dashboard` (`apps/web-link`) | Download page built, tested in Chromium and Firefox; the dashboard signs in, lists the inbox and manages links, without pairing or mailbox transfer |
 | macOS | Nothing; `apps/apple/Sharely.xcodeproj` targets iPhone only | Not started |
 | Windows | `apps/windows/README.md`; the Rust workspace, including `sharely-ffi`, builds and tests on Windows in CI | Not started |
 | Server | Accounts, sign-in, mailbox, links, clipboard, document sync, billing, rate limits, device and session caps, crash reports, account deletion | Not deployed; object storage and push delivery need provider credentials |
@@ -60,8 +60,8 @@ leaves 13 open items: the open ones in sections 1 (7), 2 (4) and 4 option A (2).
 the full web app and the desktop apps come later. Almost none of the 13 is code.
 
 - Code:
-  - the download page tried in Safari (section 4, option A); Chromium browser tests
-    now run in CI, and the dashboard layout was checked in Firefox.
+  - the download page tried in Safari (section 4, option A); Chrome and Firefox tests
+    run in CI.
 - Needs accounts, hosting or hardware:
   - domain, deployed server with managed Postgres and object storage, backups and
     monitoring, and the published privacy, support and account-deletion pages (1.6);
@@ -81,15 +81,11 @@ changed here; each fix should change the code or the tracker, and then the tick.
 
 Problems in the code on master (most urgent first):
 
-- [ ] **The share-link download page is broken on master.** Commit `ff313e3` put the
-      dashboard markup in `apps/web-link/public/index.html`. The server still serves
-      that file at `/l/<link_id>` (`crates/server/src/links.rs:460`), but
-      `link.js` looks for the download page's elements (`name`, `meta`, `download`,
-      `progress`, `bar`, `note`, `state-icon`, `status`). Every real link shows only
-      the generic error. The tests miss it: `link.test.mjs` uses a mock DOM, and
-      `browser.test.mjs` now loads the dashboard. Fix: restore the download page as
-      `index.html`, give the dashboard its own file, and point the browser test at the
-      download page.
+- [x] **The share-link download page was broken on master.** Commit `ff313e3` had put
+      the dashboard markup in `index.html`, so every real link showed the generic
+      error. `index.html` is the download page again, the dashboard has its own
+      `dashboard.html` at `/l/dashboard`, and the server and browser tests load the
+      real pages.
 - [ ] **Android crashes on sharing into the app on Android 8 to 12.**
       `MainActivity.kt:117` calls `intent.getParcelableExtra(Intent.EXTRA_STREAM,
       Uri::class.java)`, an API 33 overload, but `minSdk` is 26. Fix: branch on
@@ -97,11 +93,10 @@ Problems in the code on master (most urgent first):
 - [ ] **Android history shows 200 entries, not 500.** `HistoryViewModel.kt:39` sets
       `HISTORY_LIMIT = 200u`, while the store keeps 500 (`crates/store/src/lib.rs:1189`)
       and section 2 says 500. Fix the limit, or the wording.
-- [ ] **Browser key storage on the dashboard is incomplete.** The wrapped seed is
-      never read back or decrypted; sign-in needs the seed pasted as hex; and
-      `app.js` is not in the server's asset list (`links.rs:414-420`), so
-      `/l/assets/app.js` returns 404. Option B's "key storage" tick and the sign-in
-      note should be reworded until this works.
+- [x] **Browser key storage on the dashboard was incomplete.** The stored seed is now
+      read back and signs in after a reload, "Forget this device" removes it, and the
+      server serves `app.js`. Dashboard uploads, which declared too small a size and
+      were always refused, work too.
 - [ ] **Android Account screen calls the FFI directly.** `PlanSection` in
       `PlayBilling.kt` calls `sharely.client` for `submitPurchase`, `fetchEntitlement`
       and `purchaseOptions`, and `AccountViewModel` holds no state. Fix: move those
@@ -138,7 +133,8 @@ Gaps with no code test or enforcement:
       out-of-order event.
 - [ ] Background sends to own devices (`send_to_own_devices_in_background`) have no
       test.
-- [ ] A CLI-made share link opened in a browser is not tested end to end.
+- [x] A CLI-made share link is opened in Chrome and Firefox against the real server in
+      CI (`apps/web-link/test/e2e.test.mjs`).
 - [ ] The Android crash handler stores crashes even with reporting off; only sending
       depends on the switch (`CrashReports.kt:79-80`). Make sure the privacy text says so.
 
@@ -500,11 +496,11 @@ Decide the scope first.
       serves the page (`/l/<link_id>`, `/l/assets/`); this waits for the deployment
       in 1.6.
 - [ ] Browser testing on Chrome, Firefox and Safari, including large files where
-      `showSaveFilePicker` is missing. Chromium runs the browser test in CI
-      (`apps/web-link/test/browser.test.mjs`, at a phone and a desktop size), and
-      the dashboard layout was checked once in Firefox too. Safari has not been
-      tried, and the Firefox save path (no `showSaveFilePicker`) still needs a real
-      link.
+      `showSaveFilePicker` is missing. In CI, Chrome and Firefox download links made
+      by the CLI from the real server, both without `showSaveFilePicker`
+      (`apps/web-link/test/e2e.test.mjs`), and Chrome also covers the save dialog path
+      and phone and desktop sizes (`browser.test.mjs`). Left: Safari, and a file near
+      the 2 GB link limit.
 - [x] Error, expired-link and mobile layouts: an invalid link, a link that expired,
       was removed or used up, and an interrupted download each have their own state,
       and the page adapts below 480 px (`apps/web-link/test/link.test.mjs`).
@@ -518,7 +514,8 @@ mailbox and links only.
       key generation, device-id derivation, auth challenge signing, device public
       keys, fingerprints and envelope sealing/opening are exported, but account-chain
       operations are not.
-- [x] Key storage in the browser (IndexedDB with non-extractable wrapping keys).
+- [x] Key storage in the browser (IndexedDB with non-extractable wrapping keys); the
+      stored key signs in again after a reload.
 - [ ] Sign-in, device pairing, upload, inbox, link management and plan screens.
       Sign-in, link upload/list/revocation, inbox listing and usage display are built;
       device pairing and mailbox transfer are not.
@@ -563,7 +560,7 @@ Both need an application built from scratch. Recommended: one shared desktop app
 2. Get a domain and deploy the server with managed Postgres and object storage; set
    up backups and monitoring; publish the privacy, support and account-deletion pages;
    host the web download page (1.6, section 4 option A).
-3. Try the download page in Firefox and Safari, and run the browser tests in CI.
+3. Try the download page in Safari.
 4. Play Store: Console account and signing, Data Safety and the listing, the internal
    track, then closed testing and production.
 5. After launch, as wanted:

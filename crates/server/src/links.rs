@@ -414,6 +414,7 @@ pub async fn public_chunk(
 const ASSETS: &[(&str, &str)] = &[
     ("link.js", "text/javascript; charset=utf-8"),
     ("sharely-link-core.js", "text/javascript; charset=utf-8"),
+    ("app.js", "text/javascript; charset=utf-8"),
     ("link.css", "text/css; charset=utf-8"),
     ("delete.js", "text/javascript; charset=utf-8"),
     ("sharely_link.wasm", "application/wasm"),
@@ -457,7 +458,18 @@ pub async fn page(
     Path(link_id): Path<String>,
 ) -> Result<Response, (StatusCode, Json<ApiError>)> {
     link_path_id(&link_id)?;
-    let html = read_asset(&state, "index.html").await?;
+    html_page(&state, "index.html").await
+}
+
+/// `GET /l/dashboard`: the web account page.
+pub async fn dashboard(
+    State(state): State<AppState>,
+) -> Result<Response, (StatusCode, Json<ApiError>)> {
+    html_page(&state, "dashboard.html").await
+}
+
+async fn html_page(state: &AppState, file: &str) -> ApiResult<Response> {
+    let html = read_asset(state, file).await?;
     Ok(hardened(Response::builder())
         .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
         .body(Body::from(html))
