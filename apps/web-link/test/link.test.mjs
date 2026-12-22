@@ -13,7 +13,10 @@ import {
   parseLink,
   sanitizeName,
 } from "../public/sharely-link-core.js";
-import { accountDevices, callWasm, deviceIdentity, joinRequest, newSeed, openShare, packChain, sealShare } from "../public/device.js";
+import {
+  accountDevices, approveJoin, callWasm, deviceIdentity, joinRequest, newAccount, newSeed, openShare, packChain,
+  readJoinRequest, resealOp, revokeDevice, sealShare,
+} from "../public/device.js";
 import { billingReturn, limitsText, planText, usageRows } from "../public/plan.js";
 
 const root = new URL("../", import.meta.url);
@@ -260,6 +263,29 @@ test("interrupted download uses a typed error and shows a retryable error state"
   assert.equal(card.classList.contains("is-error"), true);
 });
 
+test("a browser starts an account, and adds and removes devices", () => {
+  const [web, phone] = [newSeed(), newSeed()];
+  const { user, entry } = newAccount(crypto.w, web, "Web");
+  const account = hexToBytes(user);
+  const request = joinRequest(crypto.w, phone, "Phone é", account);
+  const identity = deviceIdentity(crypto.w, phone);
+  assert.deepEqual(readJoinRequest(crypto.w, request), { user, name: "Phone é", ...identity });
+  assert.equal(readJoinRequest(crypto.w, "sharely-join:nonsense"), null);
+
+  const chain = [entry];
+  chain.push(approveJoin(crypto.w, web, packChain(chain), request));
+  const names = () => accountDevices(crypto.w, account, packChain([]), packChain(chain)).map(({ name }) => name).sort();
+  assert.deepEqual(names(), ["Phone é", "Web"]);
+  assert.equal(approveJoin(crypto.w, web, packChain(chain), request), null, "already in the account");
+  assert.equal(revokeDevice(crypto.w, web, packChain(chain), hexToBytes(deviceIdentity(crypto.w, web).id)), null, "itself");
+  chain.push(revokeDevice(crypto.w, web, packChain(chain), hexToBytes(identity.id)));
+  assert.deepEqual(names(), ["Web"]);
+
+  const devices = accountDevices(crypto.w, account, packChain([]), packChain(chain));
+  assert.equal(resealOp(crypto.w, {
+    seed: web, doc: new Uint8Array(16), item: new Uint8Array(40), senders: devices, recipients: devices,
+  }), null, "not a document change");
+});
 test("the plan section words the server's figures", () => {
   const usage = {
     mailbox_used_bytes: 1_500_000_000, mailbox_quota_bytes: 5_000_000_000, mailbox_share_bytes: 2_000_000_000,

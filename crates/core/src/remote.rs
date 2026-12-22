@@ -116,6 +116,10 @@ pub fn sync_documents<G: Deref<Target = ShareEngine>>(
     server: &impl SyncServer,
     wait_seconds: u64,
 ) -> Result<DocSyncReport> {
+    // Another device may have approved or removed one since the chain was cached. An
+    // op sealed to the old devices would never reach a new one, so look before
+    // posting. This also queues the snapshots a new device needs.
+    server.refresh_chain()?;
     let mut report = DocSyncReport::default();
     let mut refreshed = false;
     'post: loop {
