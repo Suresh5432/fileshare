@@ -11,7 +11,7 @@ use sharely_server::{
     ratelimit::{Bucket, RateLimits},
     router,
 };
-use std::net::SocketAddr;
+use std::{net::SocketAddr, time::Duration};
 use tower::ServiceExt;
 
 fn app(trust_forwarded_for: bool) -> axum::Router {
@@ -119,6 +119,15 @@ async fn behind_a_trusted_proxy_the_last_forwarded_address_counts() {
 mod common;
 
 fn shared_app(pool: sqlx::PgPool, sign_in_burst: u32, general_burst: u32) -> axum::Router {
+    shared_app_with(pool, sign_in_burst, general_burst, RateLimits::default())
+}
+
+fn shared_app_with(
+    pool: sqlx::PgPool,
+    sign_in_burst: u32,
+    general_burst: u32,
+    limits: RateLimits,
+) -> axum::Router {
     router(AppState::new(pool).with_rate_limits(RateLimits {
         sign_in: Bucket {
             burst: sign_in_burst,
@@ -129,7 +138,7 @@ fn shared_app(pool: sqlx::PgPool, sign_in_burst: u32, general_burst: u32) -> axu
             per_second: 0.001,
         },
         shared: true,
-        ..RateLimits::default()
+        ..limits
     }))
 }
 
@@ -158,9 +167,14 @@ async fn instances_share_one_limit() {
     let Some(pool) = common::pool().await else {
         return;
     };
-    // Two instances on one database.
-    let first = shared_app(pool.clone(), 3, 40);
-    let second = shared_app(pool.clone(), 3, 40);
+    // Two instances on one database. A slow database must not switch them to
+    // their per-process buckets, where each would admit its own burst.
+    let patient = || RateLimits {
+        shared_timeout: Duration::from_secs(30),
+        ..RateLimits::default()
+    };
+    let first = shared_app_with(pool.clone(), 3, 40, patient());
+    let second = shared_app_with(pool.clone(), 3, 40, patient());
     let client = fresh_client();
 
     // Sign-in is exact: three requests in all, whichever instance serves them.
