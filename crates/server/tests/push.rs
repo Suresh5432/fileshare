@@ -233,6 +233,13 @@ async fn pushes_reach_fcm_and_apns_with_signed_tokens() {
         );
         assert_eq!(message["android"]["priority"], "high");
     }
+    // Background sync shows nothing, so it does not ask for high priority.
+    let quiet = json!({ "kind": "sync_doc", "doc_id": "cd34" });
+    sender.send("fcm", "phone-token", &quiet).await.unwrap();
+    assert_eq!(
+        seen.lock().unwrap().fcm_messages[2]["message"]["android"]["priority"],
+        "normal"
+    );
     // Unregistered and malformed tokens are dropped; outages are retried.
     assert_eq!(
         sender.send("fcm", "gone-token", &payload).await,

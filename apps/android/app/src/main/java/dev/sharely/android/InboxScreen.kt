@@ -17,6 +17,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -31,6 +32,7 @@ fun InboxScreen(sharely: Sharely) {
         factory = InboxViewModel.factory(context, sharely),
     )
     val state = inboxViewModel.state
+    val requests by IncomingFiles.requests.collectAsState()
     DisposableEffect(inboxViewModel) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
@@ -56,16 +58,35 @@ fun InboxScreen(sharely: Sharely) {
         if (state.backgroundSends.isNotEmpty()) inboxViewModel.pollBackgroundSends()
     }
 
+    fun mustAskForNotifications() = Build.VERSION.SDK_INT >= 33 &&
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+
+    fun accept(request: IncomingRequest) {
+        if (mustAskForNotifications()) {
+            inboxViewModel.requestAccept(request)
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else inboxViewModel.accept(request)
+    }
+
     fun receive(shareId: ByteArray) {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
+        if (mustAskForNotifications()) {
             inboxViewModel.requestReceive(shareId)
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else inboxViewModel.startReceive(shareId)
     }
 
     ScreenColumn {
+        requests.forEach { request ->
+            InfoCard {
+                Text("${request.senderName} wants to send you a file", style = MaterialTheme.typography.titleSmall)
+                Text("It comes straight from that device over the internet.", style = MaterialTheme.typography.bodySmall)
+                Row {
+                    TextButton(enabled = !state.busy, onClick = { accept(request) }) { Text("Receive") }
+                    TextButton(onClick = { inboxViewModel.dismiss(request) }) { Text("Not now") }
+                }
+            }
+        }
+
         SectionTitle("Send")
         WideButton("Choose file", enabled = !state.busy) { picker.launch(arrayOf("*/*")) }
         WideButton("Send to my other devices", enabled = !state.busy && state.picked != null) {
@@ -84,6 +105,25 @@ fun InboxScreen(sharely: Sharely) {
                 enabled = !state.busy && state.picked != null,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Send to group ${group.name}") }
+        }
+
+        if (state.internetDevices.isNotEmpty()) {
+            SectionTitle("Send directly over the internet")
+            Text(
+                "Goes straight to one device and is not stored on the server, so it does not count against your plan. " +
+                    "The other device has to accept it within ${INTERNET_WAIT_SECONDS / 60} minutes. If the two cannot " +
+                    "connect directly, a public relay passes on the encrypted data: it sees both internet addresses, " +
+                    "not the file.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            state.internetDevices.forEach { device ->
+                OutlinedButton(
+                    onClick = { inboxViewModel.sendOverInternet(device) },
+                    enabled = !state.busy && state.picked != null,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Send to ${device.label}") }
+            }
+            ReceiveProgress(state.sendingTo != null, cancelLabel = "Cancel send")
         }
 
         if (state.backgroundSends.isNotEmpty()) {

@@ -28,9 +28,11 @@ class AccountRepository(private val sharely: Sharely) {
     suspend fun leftStatus() = io { sharely.client.leftAccountStatus() }
     suspend fun accountStatus() = io { sharely.client.accountStatus() }
     suspend fun dismissNotice() = io { sharely.client.dismissAccountNotice() }
-    suspend fun createAccount() = io { sharely.client.createAccount() }
+    suspend fun createAccount() = io { sharely.client.createAccount().also { runCatching { sharely.registerPush() } } }
     suspend fun joinRequest(userId: ByteArray) = io { sharely.client.joinRequest(userId) }
-    suspend fun joinAccount(userId: ByteArray) = io { sharely.client.joinAccount(userId) }
+    suspend fun joinAccount(userId: ByteArray) = io {
+        sharely.client.joinAccount(userId).also { runCatching { sharely.registerPush() } }
+    }
     suspend fun describeJoinRequest(request: String) = io { sharely.client.describeJoinRequest(request.trim()) }
     suspend fun approveDevice(request: String) = io { sharely.client.approveDevice(request.trim()) }
     suspend fun refreshAccount() = io { sharely.client.refreshAccount() }

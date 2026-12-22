@@ -59,6 +59,13 @@ with the account. No third-party crash-reporting SDK is included, and reports ne
 contain file contents, encryption keys, message text, contacts or chunks. Show the
 same explanation in the Settings switch so the choice is disclosed in the app.
 
+## Data safety and push
+
+If the release is built with push (`SHARELY_FCM_*`), also list "Device or other IDs":
+the Firebase installation token, collected for app functionality, sent to Sharely's
+server and handled by Google as a service provider. The user can turn it off in
+Settings → Wake-ups. No analytics SDK is included.
+
 ## Content and permissions
 
 Explain these permissions in the listing and questionnaire:
