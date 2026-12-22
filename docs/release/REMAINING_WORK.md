@@ -126,13 +126,13 @@ Tracker entries that do not match the code:
 
 Gaps with no code test or enforcement:
 
-- [ ] The replay protection for signals is an in-memory set, cleared on restart
-      (`crates/ffi/src/lib.rs:569`, `:3588`), and no test covers it.
-- [ ] The stale-event guard for Stripe lifecycle events is an SQL condition only
-      (`crates/server/src/payments/lifecycle.rs:116-118`); no test sends an
-      out-of-order event.
-- [ ] Background sends to own devices (`send_to_own_devices_in_background`) have no
-      test.
+- [x] Accepted signals are remembered in the client database for as long as they would
+      pass as fresh, so a replay is dropped after a restart too; tested against a
+      server queue that offers the same signal again.
+- [x] The stale-event guard for subscription updates is tested with updates arriving
+      out of order, directly and through a late App Store notification.
+- [x] Background sends to own devices (`send_to_own_devices_in_background`) are tested
+      with two other devices, and with none.
 - [x] A CLI-made share link is opened in Chrome and Firefox against the real server in
       CI (`apps/web-link/test/e2e.test.mjs`).
 - [ ] The Android crash handler stores crashes even with reporting off; only sending
@@ -219,7 +219,7 @@ other device is offline.
       `publish_presence`, `withdraw_presence`, `device_presence`, `send_signal` and
       `receive_signals`, for own devices and contacts only. Signals are signed by the
       sender's device key and dropped if unknown, stale (over 15 minutes) or
-      replayed; they are not encrypted. Internet transfers use them to ask a device
+      replayed (also across restarts); they are not encrypted. Internet transfers use them to ask a device
       to receive, and presence to find it.
 
 ### 1.3 Device keys and peer trust

@@ -134,6 +134,10 @@ impl Store {
                  PRIMARY KEY (group_id, contact_id),
                  FOREIGN KEY (group_id) REFERENCES recipient_groups(group_id) ON DELETE CASCADE,
                  FOREIGN KEY (contact_id) REFERENCES contacts(contact_id) ON DELETE CASCADE
+             );
+             CREATE TABLE IF NOT EXISTS seen_signals (
+                 signal_hash BLOB PRIMARY KEY,
+                 sent_at INTEGER NOT NULL
              );",
         )?;
         migrate(&connection)?;
@@ -287,6 +291,25 @@ impl Store {
             params!(blob, share_id.as_slice()),
         )?;
         Ok(())
+    }
+
+    /// Record a signal by hash; false if it was recorded before. Signals sent
+    /// before `forget_before` are dropped first: their age alone refuses them.
+    pub fn remember_signal(
+        &self,
+        hash: &[u8; 32],
+        sent_at: u64,
+        forget_before: u64,
+    ) -> Result<bool> {
+        self.connection.execute(
+            "DELETE FROM seen_signals WHERE sent_at < ?1",
+            params!(forget_before as i64),
+        )?;
+        let added = self.connection.execute(
+            "INSERT OR IGNORE INTO seen_signals (signal_hash, sent_at) VALUES (?1, ?2)",
+            params!(hash.as_slice(), sent_at as i64),
+        )?;
+        Ok(added == 1)
     }
 
     pub fn save_recipient_group(&self, group: &RecipientGroup) -> Result<()> {
@@ -1850,6 +1873,30 @@ mod tests {
         assert_eq!(statuses[1].state, OutboxState::Failed);
         assert_eq!(statuses[1].reason.as_deref(), Some("declined"));
         assert!(store.recipient_statuses(&[8; 16]).unwrap().is_empty());
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn a_signal_is_new_once_until_it_is_too_old_to_accept() {
+        let path =
+            std::env::temp_dir().join(format!("sharely-signals-{}.sqlite", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let store = Store::open(&path).unwrap();
+        assert!(store.remember_signal(&[1; 32], 100, 50).unwrap());
+        assert!(!store.remember_signal(&[1; 32], 100, 50).unwrap());
+        assert!(store.remember_signal(&[2; 32], 100, 50).unwrap());
+        drop(store);
+        // Still known after a restart, and at the edge of its lifetime.
+        let store = Store::open(&path).unwrap();
+        assert!(!store.remember_signal(&[1; 32], 100, 100).unwrap());
+        // Past it, the record is dropped.
+        assert!(store.remember_signal(&[3; 32], 200, 101).unwrap());
+        let kept: i64 = store
+            .connection
+            .query_row("SELECT COUNT(*) FROM seen_signals", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(kept, 1);
+        drop(store);
         let _ = std::fs::remove_file(path);
     }
 
