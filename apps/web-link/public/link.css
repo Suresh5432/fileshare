@@ -164,7 +164,8 @@ h2 { margin: 24px 0 8px; font-size: 17px; }
 #usage li { margin-bottom: 12px; }
 #usage progress { display: block; width: 100%; height: 8px; margin-top: 6px; accent-color: var(--accent); }
 #links, #inbox, #devices { padding-left: 18px; }
-#links li, #inbox li { margin-bottom: 12px; }
+#links li, #inbox li, #devices li { margin-bottom: 12px; }
 #inbox button { margin-top: 6px; }
 #forget { margin-top: 14px; }
-#forget, #refresh, #manage, #inbox .done { background: var(--track); color: var(--text); }
+#devices button { margin-top: 6px; }
+#forget, #refresh, #create, #check, #manage, #devices button, #inbox .done { background: var(--track); color: var(--text); }

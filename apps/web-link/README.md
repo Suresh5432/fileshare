@@ -23,12 +23,19 @@ requests (`docs/operations/RUNBOOK.md`). It uses `link.css` and the same headers
 ## Web account dashboard
 
 `public/dashboard.html` and `app.js` are served at `/l/dashboard`: join an account,
-exchange files with its other devices, and create and revoke links. The device seed is
+or start one, add and remove its devices, exchange files with them, and create and
+revoke links. The device seed is
 kept in IndexedDB, encrypted under a non-extractable AES key, and "Forget this device"
 removes it. The page talks only to the server it came from.
 
 - **Joining.** The browser makes its own key and a join request, to paste into a device
   already in the account, which shows the same fingerprint before it approves.
+- **New accounts.** The browser can start an account as its first device. Its key is then
+  the only one, so the page asks for a second device soon.
+- **Adding and removing devices.** The page shows the name and fingerprint in a join
+  request before approving it, and signs the change to the device chain itself.
+  Afterwards it encrypts the stored notes and folders again for the devices left
+  (`resendDocuments`), so a new device can read them even if every other one is lost.
 - **Trust.** The account's device chain must match the account ID and extend the chain
   the browser verified last time. Files are accepted only from, and sent only to,
   devices on it. Files from contacts open only in the apps, which keep contacts.
