@@ -352,6 +352,12 @@ async function showStored() {
   const seed = await loadSeed();
   const account = seed && (await loadAccount());
   const waiting = Boolean(account && account.chain.length === 0);
+  // Filled in before the form is shown, so it never appears empty.
+  if (waiting) {
+    const { w: wasm } = await getCrypto();
+    $("request").value = joinRequest(wasm, seed, account.name, hexToBytes(account.user));
+    $("fingerprint").textContent = deviceIdentity(wasm, seed).fingerprint;
+  }
   $("forget").hidden = !seed;
   $("join-form").hidden = Boolean(seed);
   $("request-form").hidden = !waiting;
@@ -361,11 +367,6 @@ async function showStored() {
     : seed
       ? "This browser remembers its device. Sign in, or enter another device's seed."
       : JOIN_INTRO;
-  if (waiting) {
-    const { w: wasm } = await getCrypto();
-    $("request").value = joinRequest(wasm, seed, account.name, hexToBytes(account.user));
-    $("fingerprint").textContent = deviceIdentity(wasm, seed).fingerprint;
-  }
 }
 
 async function signIn(seed) {
