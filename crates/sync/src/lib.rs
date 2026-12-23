@@ -234,6 +234,25 @@ impl Document {
         }
     }
 
+    /// Contents other devices saved at `path` at the same moment as the entry `file`
+    /// returns, which lost to it. Empty again once the path is written anew.
+    pub fn lost_file_hashes(&self, path: &str) -> Result<Vec<[u8; 32]>> {
+        let files = self.object(FILES, DocKind::Folder)?;
+        let Some(current) = self.file(path)? else {
+            return Ok(Vec::new());
+        };
+        let mut lost = Vec::new();
+        for (value, id) in self.doc.get_all(&files, path)? {
+            if matches!(value, Value::Object(ObjType::Map))
+                && let Some(entry) = self.read_entry(&id)?
+                && entry.content_hash != current.content_hash
+            {
+                lost.push(entry.content_hash);
+            }
+        }
+        Ok(lost)
+    }
+
     /// Add or replace a file. Two devices writing the same path at once resolve to the
     /// same one of the two entries everywhere.
     pub fn put_file(&mut self, path: &str, entry: &FileEntry) -> Result<()> {
@@ -379,6 +398,27 @@ mod tests {
             }),
             modified: 1_700_000_000 + n,
         }
+    }
+
+    #[test]
+    fn a_file_that_lost_to_a_concurrent_one_is_reported_until_rewritten() {
+        let mut a = Document::create(DocKind::Folder, "F").unwrap();
+        a.put_file("x", &entry(1)).unwrap();
+        let mut b = Document::load(&a.save()).unwrap();
+        a.take_changes();
+        assert!(a.lost_file_hashes("x").unwrap().is_empty());
+        a.put_file("x", &entry(2)).unwrap();
+        b.put_file("x", &entry(3)).unwrap();
+        let (from_a, from_b) = (a.take_changes(), b.take_changes());
+        a.apply(&from_b).unwrap();
+        b.apply(&from_a).unwrap();
+        let won = a.file("x").unwrap().unwrap().content_hash;
+        let lost = if won == [2; 32] { [3; 32] } else { [2; 32] };
+        assert_eq!(a.lost_file_hashes("x").unwrap(), [lost]);
+        assert_eq!(b.lost_file_hashes("x").unwrap(), [lost]);
+        a.put_file("x", &entry(4)).unwrap();
+        assert!(a.lost_file_hashes("x").unwrap().is_empty());
+        assert!(a.lost_file_hashes("absent").unwrap().is_empty());
     }
 
     /// Three replicas of one document, as three devices would hold it.

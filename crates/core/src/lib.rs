@@ -19,6 +19,7 @@ use zeroize::Zeroizing;
 pub mod account;
 pub mod clipboard;
 pub mod contacts;
+pub mod directory;
 pub mod documents;
 pub use envelope;
 pub mod link;

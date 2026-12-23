@@ -49,9 +49,9 @@ sessions; the server enforces both (section 1.5).
 | 2. Android | 26 | 4 |
 | 3. iOS (optional) | 2 | 7 |
 | 4. Web (option A / B) | 1 / 5 | 2 / 0 |
-| 5. macOS and Windows | 2 | 13 |
+| 5. macOS and Windows | 3 | 12 |
 
-In total 81 items are done and 33 are open.
+In total 82 items are done and 32 are open.
 
 ### Left for the first release
 
@@ -75,16 +75,16 @@ and the desktop apps come later. Almost none of the 13 is code.
 
 ### Left to finish the whole project
 
-All 33 open items, grouped by what each one needs. The first 13 are the first
-release above; the other 20 are the later targets.
+All 32 open items, grouped by what each one needs. The first 13 are the first
+release above; the other 19 are the later targets.
 
 | Target | Open | Code | Hosting or infrastructure | Accounts, stores or signing | Physical devices |
 |---|---|---|---|---|---|
 | First release (Android, server, download page) | 13 | 1 | 6 | 4 | 2 |
 | iOS | 7 | 4 | 0 | 2 | 1 |
 | Full web app | 0 | 0 | 0 | 0 | 0 |
-| macOS and Windows | 13 | 9 | 0 | 4 | 0 |
-| Total | 33 | 14 | 6 | 10 | 3 |
+| macOS and Windows | 12 | 8 | 0 | 4 | 0 |
+| Total | 32 | 13 | 6 | 10 | 3 |
 
 First release (13):
 
@@ -109,11 +109,10 @@ iOS (7):
 
 Full web app (0): built. It goes live with the server, like the download page.
 
-macOS and Windows (13):
+macOS and Windows (12):
 
-- Code (9): the desktop app project; the same screens as the phones; drag and drop,
-  tray presence and background receiving; syncing a real folder on disk;
-  auto-update; CI packaging for both platforms; the macOS Keychain adapter and
+- Code (8): the desktop app project; the same screens as the phones; drag and drop,
+  tray presence and background receiving; auto-update; CI packaging for both platforms; the macOS Keychain adapter and
   local-network entitlements; Windows firewall handling.
 - Signing and distribution (4): Apple Developer ID signing and notarization; a DMG or
   Mac App Store build; a Windows code-signing certificate; an MSIX or installer.
@@ -499,7 +498,9 @@ release version values still need to be chosen.
 - [ ] Play Console account, upload key and Play App Signing.
 - [ ] Privacy policy URL, account-deletion URL, Data Safety form (including Google
       Play services ML Kit for QR scanning), content rating, screenshots and feature
-      graphic (`STORE_LISTING.md`).
+      graphic (`STORE_LISTING.md`). Written: the listing text, draft Data Safety and
+      content-rating answers, the icon and the feature graphic. Left: the two URLs,
+      screenshots from a phone, and entering it all in the Play Console.
 - [ ] Device matrix run on physical phones (`DEVICE_MATRIX.md`).
 - [ ] Internal track, then closed testing, then production.
 
@@ -586,7 +587,13 @@ Both need an application built from scratch. Recommended: one shared desktop app
 - [ ] The same screens as the phone apps: nearby send and receive, inbox, people,
       links, clipboard, notes, folders and account.
 - [ ] Drag and drop, tray or menu-bar presence, and receiving in the background.
-- [ ] Syncing a real folder on disk, which suits desktops better than phones.
+- [x] Syncing a real folder on disk, which suits desktops better than phones.
+      `SharelyClient::sync_directory` (`crates/ffi/src/directory.rs`, over
+      `crates/core/src/directory.rs`) brings a directory and a synced folder in line
+      both ways, keeps both files when edits clash, and deletes nothing when the
+      directory is missing or was replaced (ADR 0012). It is for Rust callers, so it
+      is not in the bindings. The desktop app still has to choose the directory and
+      call it when files change.
 - [ ] Auto-update.
 - [ ] CI jobs that build and package both platforms.
 
