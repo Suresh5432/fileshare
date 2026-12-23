@@ -179,7 +179,13 @@ fn the_app_stays_usable_while_it_waits_for_a_sender() {
             "{:?}",
             started.elapsed()
         );
-        assert!(!receive.is_finished(), "still waiting");
+        // On a slow runner a receive has been seen to end early; say how, not just that.
+        if receive.is_finished() {
+            panic!(
+                "the receive ended before the app was asked: {:?}",
+                receive.join().unwrap()
+            );
+        }
         let again = pc.fails("receive_nearby", json!({ "transfer": "wait" }));
         assert!(again.contains("already"));
 
