@@ -199,6 +199,20 @@ impl Document {
         Ok(())
     }
 
+    /// Save what the user made of `base`, the text their editor started from. Edits
+    /// that reached the body since then are kept: only the user's own are applied.
+    /// Saving the same text again changes nothing.
+    pub fn save_text(&mut self, base: &str, text: &str) -> Result<()> {
+        let now = self.text()?;
+        if text == base || text == now {
+            return Ok(());
+        }
+        if now == base {
+            return self.set_text(text);
+        }
+        self.set_text(&merge_texts(base, &now, text)?)
+    }
+
     /// Insert and delete at a position in characters (Unicode scalar values).
     pub fn splice_text(&mut self, position: usize, delete: usize, insert: &str) -> Result<()> {
         let body = self.object(BODY, DocKind::Note)?;
@@ -382,6 +396,21 @@ pub fn check_path(path: &str) -> Result<()> {
     Ok(())
 }
 
+/// Both changes to `base`. Two insertions at one place are both kept, in either order.
+fn merge_texts(base: &str, theirs: &str, mine: &str) -> Result<String> {
+    // A document made only for this: the real one's history does not say which of its
+    // versions the editor showed.
+    let mut start = AutoCommit::new_with_encoding(ENCODING);
+    let body = start.put_object(ROOT, BODY, ObjType::Text)?;
+    start.splice_text(&body, 0, 0, base)?;
+    let mut merged = start.fork();
+    merged.update_text(&body, theirs)?;
+    let mut other = start.fork();
+    other.update_text(&body, mine)?;
+    merged.merge(&mut other)?;
+    Ok(merged.text(&body)?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -398,6 +427,43 @@ mod tests {
             }),
             modified: 1_700_000_000 + n,
         }
+    }
+
+    #[test]
+    fn saving_a_note_keeps_what_changed_since_it_was_opened() {
+        let saved = |base: &str, now: &str, mine: &str| {
+            let mut note = Document::create(DocKind::Note, "N").unwrap();
+            note.set_text(now).unwrap();
+            note.save_text(base, mine).unwrap();
+            // As after a sync that failed and a second tap on Save.
+            let once = note.text().unwrap();
+            if once == mine {
+                note.save_text(base, mine).unwrap();
+                assert_eq!(note.text().unwrap(), once);
+            }
+            once
+        };
+        assert_eq!(saved("a", "a", "a b"), "a b");
+        assert_eq!(saved("a", "a b", "a"), "a b", "nothing typed");
+        assert_eq!(
+            saved("milk\neggs", "milk\neggs\ntea", "oat milk\neggs"),
+            "oat milk\neggs\ntea"
+        );
+        assert_eq!(saved("milk\neggs", "milk\neggs\ntea", "milk"), "milk\ntea");
+        assert_eq!(
+            saved("un café 🍞", "un café 🍞🧀", "deux cafés 🍞"),
+            "deux cafés 🍞🧀"
+        );
+        // The user changed two places, and the other device one between them.
+        assert_eq!(
+            saved("1\n2\n3", "1\n2 b\n3", "1 a\n2\n3 c"),
+            "1 a\n2 b\n3 c"
+        );
+        let same_place = saved("", "theirs", "mine");
+        assert!(
+            ["theirsmine", "minetheirs"].contains(&&*same_place),
+            "{same_place}"
+        );
     }
 
     #[test]

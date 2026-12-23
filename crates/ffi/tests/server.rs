@@ -2410,3 +2410,38 @@ fn card_checkout_opens_a_stripe_session_for_the_account() {
     // Nobody has paid by card yet, so there is no portal to open.
     assert!(client.billing_portal_url().is_err());
 }
+
+/// What another device wrote while the user was typing stays when the user saves.
+#[test]
+fn saving_a_note_keeps_what_arrived_while_typing() {
+    let Some((_runtime, url)) = start_server() else {
+        return;
+    };
+    let phone = registered("typing-phone", &url);
+    let tablet = SharelyClient::new(database("typing-tablet")).unwrap();
+    tablet.connect_server(url).unwrap();
+    pair(&phone, &tablet);
+
+    let note = phone.create_note("Shopping".into()).unwrap();
+    phone
+        .set_note_text(note.clone(), "milk\neggs".into())
+        .unwrap();
+    phone.sync_documents(0).unwrap();
+    tablet.sync_documents(0).unwrap();
+
+    // The phone's editor opens; the tablet's edit arrives before the phone saves.
+    let base = phone.note_text(note.clone()).unwrap();
+    let typed = base.replace("milk", "oat milk");
+    tablet
+        .set_note_text(note.clone(), "milk\neggs\ntea".into())
+        .unwrap();
+    tablet.sync_documents(0).unwrap();
+    phone.sync_documents(0).unwrap();
+    let now = phone.save_note_text(note.clone(), base, typed).unwrap();
+    assert_eq!(now, "oat milk\neggs\ntea");
+    phone.sync_documents(0).unwrap();
+    tablet.sync_documents(0).unwrap();
+    for device in [&phone, &tablet] {
+        assert_eq!(device.note_text(note.clone()).unwrap(), now);
+    }
+}

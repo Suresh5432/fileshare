@@ -1623,6 +1623,14 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func revokeDevice(deviceId: Data) throws  -> AccountInfo
     
     /**
+     * Save what the user made of a note in an editor. `base` is the text the editor
+     * last got from here. Edits from other devices that arrived since are merged in,
+     * not overwritten. Returns the text as it is now: show it, and use it as the
+     * next `base`.
+     */
+    func saveNoteText(docId: Data, base: String, text: String) throws  -> String
+    
+    /**
      * Save a device met in a transfer during this session as a contact.
      */
     func savePeerAsContact(deviceId: Data, name: String, verified: Bool) throws  -> ContactInfo
@@ -1716,8 +1724,10 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func setClipboardSync(enabled: Bool) throws 
     
     /**
-     * Replace a note's text. The difference is recorded as edits, so concurrent
-     * edits elsewhere in the text survive.
+     * Replace a note's text with a new one, whatever it is now. The difference is
+     * recorded as edits, so concurrent edits elsewhere in the text that have not
+     * arrived yet survive; ones that have are replaced. For an editor, use
+     * `save_note_text`.
      */
     func setNoteText(docId: Data, text: String) throws 
     
@@ -3031,6 +3041,24 @@ open func revokeDevice(deviceId: Data)throws  -> AccountInfo  {
 }
     
     /**
+     * Save what the user made of a note in an editor. `base` is the text the editor
+     * last got from here. Edits from other devices that arrived since are merged in,
+     * not overwritten. Returns the text as it is now: show it, and use it as the
+     * next `base`.
+     */
+open func saveNoteText(docId: Data, base: String, text: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_save_note_text(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(docId),
+        FfiConverterString.lower(base),
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Save a device met in a transfer during this session as a contact.
      */
 open func savePeerAsContact(deviceId: Data, name: String, verified: Bool)throws  -> ContactInfo  {
@@ -3269,8 +3297,10 @@ open func setClipboardSync(enabled: Bool)throws   {try rustCallWithError(FfiConv
 }
     
     /**
-     * Replace a note's text. The difference is recorded as edits, so concurrent
-     * edits elsewhere in the text survive.
+     * Replace a note's text with a new one, whatever it is now. The difference is
+     * recorded as edits, so concurrent edits elsewhere in the text that have not
+     * arrived yet survive; ones that have are replaced. For an editor, use
+     * `save_note_text`.
      */
 open func setNoteText(docId: Data, text: String)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
@@ -8424,6 +8454,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_revoke_device() != 7643) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_save_note_text() != 4607) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_save_peer_as_contact() != 16061) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -8469,7 +8502,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_set_clipboard_sync() != 11621) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sharely_ffi_checksum_method_sharelyclient_set_note_text() != 6278) {
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_set_note_text() != 28229) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_set_own_chain() != 38642) {
