@@ -75,6 +75,13 @@ reports as well. Report contents are never written to server logs. Sharely never
 includes file contents, encryption keys, message text, contacts, chunks or other
 user files in a crash report.
 
+## Push wake-ups on iOS
+
+On by default, with a switch in Settings. The app registers a token with Apple's push
+service and gives it to Sharely's server. A push carries only what kind of thing is
+waiting and a random ID or sequence number; the app fetches the rest itself. Turning the
+switch off unregisters the token with both.
+
 ## Account deletion
 
 Any active device of an account can delete it from the Account tab. The device signs a

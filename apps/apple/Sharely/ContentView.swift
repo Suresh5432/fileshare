@@ -28,7 +28,18 @@ struct ContentView: View {
                 WelcomeView { welcomed = true }
             }
             // Files shared from another app wait to be sent from here.
-            .onChange(of: phase) { now in if now == .active { lookForSharedFiles() } }
+            .onChange(of: phase) { now in
+                switch now {
+                case .active:
+                    // The screens take over; a file cut short goes on from there.
+                    BackgroundWork.shared.stop()
+                    lookForSharedFiles()
+                case .background:
+                    BackgroundWork.shared.schedule()
+                default:
+                    break
+                }
+            }
             .onAppear { lookForSharedFiles() }
         }
     }

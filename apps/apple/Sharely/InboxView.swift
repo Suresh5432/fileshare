@@ -105,6 +105,7 @@ struct InboxView: View {
             backgroundSends = (try? await sharely.call { try $0.backgroundSends() }) ?? []
             if sharely.serverUrl != nil { refresh() }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .mailboxChanged)) { _ in refresh() }
         // Follow uploads while any are running.
         .task(id: backgroundSends.isEmpty) {
             while !backgroundSends.isEmpty && !Task.isCancelled {
