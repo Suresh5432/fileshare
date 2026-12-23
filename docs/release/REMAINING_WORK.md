@@ -49,9 +49,9 @@ sessions; the server enforces both (section 1.5).
 | 2. Android | 26 | 4 |
 | 3. iOS (optional) | 2 | 7 |
 | 4. Web (option A / B) | 1 / 4 | 2 / 1 |
-| 5. macOS and Windows | 2 | 13 |
+| 5. macOS and Windows | 3 | 12 |
 
-In total 80 items are done and 34 are open.
+In total 81 items are done and 33 are open.
 
 ### Left for the first release
 
@@ -75,16 +75,16 @@ the full web app and the desktop apps come later. Almost none of the 13 is code.
 
 ### Left to finish the whole project
 
-All 34 open items, grouped by what each one needs. The first 13 are the first
-release above; the other 21 are the later targets.
+All 33 open items, grouped by what each one needs. The first 13 are the first
+release above; the other 20 are the later targets.
 
 | Target | Open | Code | Hosting or infrastructure | Accounts, stores or signing | Physical devices |
 |---|---|---|---|---|---|
 | First release (Android, server, download page) | 13 | 1 | 6 | 4 | 2 |
 | iOS | 7 | 4 | 0 | 2 | 1 |
 | Full web app | 1 | 1 | 0 | 0 | 0 |
-| macOS and Windows | 13 | 9 | 0 | 4 | 0 |
-| Total | 34 | 15 | 6 | 10 | 3 |
+| macOS and Windows | 12 | 8 | 0 | 4 | 0 |
+| Total | 33 | 14 | 6 | 10 | 3 |
 
 First release (13):
 
@@ -110,12 +110,11 @@ iOS (7):
 Full web app (1, all code): the sign-in, device pairing, upload, inbox, link management
 and plan screens, which include a QR code for the join request and files from contacts.
 
-macOS and Windows (13):
+macOS and Windows (12):
 
-- Code (9): the desktop app project; the same screens as the phones; drag and drop,
+- Code (8): the desktop app project; the same screens as the phones; drag and drop,
   tray presence and background receiving; syncing a real folder on disk;
-  auto-update; CI packaging for both platforms; the macOS Keychain adapter and
-  local-network entitlements; Windows firewall handling.
+  auto-update; CI packaging for both platforms; macOS local-network entitlements; Windows firewall handling.
 - Signing and distribution (4): Apple Developer ID signing and notarization; a DMG or
   Mac App Store build; a Windows code-signing certificate; an MSIX or installer.
 
@@ -592,7 +591,9 @@ Both need an application built from scratch. Recommended: one shared desktop app
 
 ### macOS
 
-- [ ] Keychain keystore adapter (the iOS one is a starting point).
+- [x] Keychain keystore adapter (`crates/keystore`): keeps a random key in the login
+      keychain and seals the device's key under it, for the desktop app. Its Keychain
+      test runs on macOS in CI.
 - [ ] Local-network permission and entitlements.
 - [ ] Apple Developer account, Developer ID signing and notarization.
 - [ ] DMG for direct download, or a sandboxed build for the Mac App Store.
