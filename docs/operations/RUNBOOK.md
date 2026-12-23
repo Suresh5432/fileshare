@@ -101,7 +101,12 @@ plan) at start-up.
    `invoice.paid`, `invoice.payment_failed`, `charge.refunded` and
    `charge.dispute.created`; set `SHARELY_STRIPE_WEBHOOK_SECRET`.
 3. Turn on the Customer Portal (cancel and update payment method).
-4. A restricted key needs write access to Checkout Sessions, Customer Portal and
+4. Set the pages Stripe sends people back to. The web dashboard is built for this:
+   `SHARELY_STRIPE_SUCCESS_URL=https://<domain>/l/dashboard?billing=done`,
+   `SHARELY_STRIPE_CANCEL_URL=https://<domain>/l/dashboard?billing=cancelled` and
+   `SHARELY_STRIPE_PORTAL_RETURN_URL=https://<domain>/l/dashboard`. Set the last one
+   too: it defaults to the success page, which says a payment was made.
+5. A restricted key needs write access to Checkout Sessions, Customer Portal and
    Subscriptions, and read access to Charges.
 
 The server fetches each subscription from Stripe rather than trusting the event body,

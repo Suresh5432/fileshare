@@ -417,6 +417,7 @@ const ASSETS: &[(&str, &str)] = &[
     ("save.js", "text/javascript; charset=utf-8"),
     ("app.js", "text/javascript; charset=utf-8"),
     ("device.js", "text/javascript; charset=utf-8"),
+    ("plan.js", "text/javascript; charset=utf-8"),
     ("link.css", "text/css; charset=utf-8"),
     ("delete.js", "text/javascript; charset=utf-8"),
     ("sharely_link.wasm", "application/wasm"),
