@@ -13,6 +13,9 @@ updates:
     ignore:
       - dependency-name: rand
         versions: [">= 0.10.0"]
+      # sqlx 0.8 and rusqlite must link the same libsqlite3-sys; newer rusqlite cannot.
+      - dependency-name: rusqlite
+        versions: [">= 0.33.0"]
 
   - package-ecosystem: cargo
     directory: "/apps/desktop/shell"
@@ -24,6 +27,10 @@ updates:
       desktop-shell:
         patterns:
           - "*"
+    ignore:
+      # Set by the workspace's Cargo.toml; see the rule above.
+      - dependency-name: rusqlite
+        versions: [">= 0.33.0"]
 
   - package-ecosystem: github-actions
     directory: "/"
