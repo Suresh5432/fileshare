@@ -6,7 +6,7 @@
   "app": {
     "withGlobalTauri": true,
     "windows": [
-      { "title": "Sharely", "width": 960, "height": 720, "minWidth": 640, "minHeight": 480 }
+      { "title": "Sharely", "visible": false, "width": 960, "height": 720, "minWidth": 640, "minHeight": 480 }
     ],
     "security": {
       "csp": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src ipc: http://ipc.localhost"
