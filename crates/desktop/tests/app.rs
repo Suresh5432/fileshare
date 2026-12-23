@@ -23,7 +23,7 @@ impl KeyStore for TestKeyStore {
 }
 
 struct Computer {
-    app: Desktop,
+    app: Arc<Desktop>,
     folder: PathBuf,
 }
 
@@ -33,7 +33,7 @@ impl Computer {
             std::env::temp_dir().join(format!("sharely-desktop-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         Self {
-            app: open(&folder, name),
+            app: Arc::new(open(&folder, name)),
             folder,
         }
     }
@@ -60,6 +60,7 @@ impl Computer {
 
 impl Drop for Computer {
     fn drop(&mut self) {
+        self.app.stop();
         let _ = std::fs::remove_dir_all(&self.folder);
     }
 }
@@ -415,4 +416,216 @@ fn a_file_goes_straight_to_a_nearby_computer() {
             );
         }
     });
+}
+
+/// Wait for the news `kind`, up to half a minute, going on from number `after`.
+fn news(computer: &Computer, after: &mut u64, kind: &str) -> Value {
+    let until = Instant::now() + Duration::from_secs(30);
+    while Instant::now() < until {
+        let news = computer.call("news", json!({ "after": *after, "wait": 1 }));
+        *after = news["last"].as_u64().unwrap();
+        let items = news["items"].as_array().unwrap();
+        if let Some(found) = items.iter().find(|item| item["kind"] == kind) {
+            return found.clone();
+        }
+    }
+    panic!("no news of {kind}");
+}
+
+fn eventually(what: &str, mut done: impl FnMut() -> bool) {
+    let until = Instant::now() + Duration::from_secs(45);
+    while !done() {
+        assert!(Instant::now() < until, "never happened: {what}");
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
+#[test]
+fn news_is_numbered_and_wakes_who_waits() {
+    let pc = Computer::new("news");
+    let mut after = pc.call("news", json!({}))["last"].as_u64().unwrap();
+    pc.app.tell(json!({ "kind": "dropped", "paths": ["a"] }));
+    assert_eq!(news(&pc, &mut after, "dropped")["paths"], json!(["a"]));
+    let nothing = pc.call("news", json!({ "after": after, "wait": 0 }));
+    assert_eq!(nothing, json!({ "last": after, "items": [] }));
+    std::thread::scope(|scope| {
+        let waiting = scope.spawn(|| pc.call("news", json!({ "after": after, "wait": 20 })));
+        std::thread::sleep(Duration::from_millis(100));
+        let started = Instant::now();
+        pc.app.tell(json!({ "kind": "x" }));
+        assert_eq!(waiting.join().unwrap()["items"][0]["kind"], "x");
+        assert!(started.elapsed() < Duration::from_secs(2));
+    });
+}
+
+#[test]
+fn a_directory_for_a_folder_must_be_its_own() {
+    let pc = Computer::new("directories");
+    let (one, two) = ("11".repeat(16), "22".repeat(16));
+    let make = |name: &str| {
+        let path = pc.folder.join(name);
+        std::fs::create_dir_all(&path).unwrap();
+        path
+    };
+    let (trip, inside) = (make("trip"), make("trip/inside"));
+    let choose = |id: &str, path: &Path| json!({ "id": id, "directory": path });
+    let missing = pc.folder.join("missing");
+    pc.fails("set_directory", choose(&one, &missing));
+    // The app's data, and anything around it.
+    assert!(
+        pc.fails("set_directory", choose(&one, &pc.folder))
+            .contains("its own data")
+    );
+    pc.call("set_directory", choose(&one, &trip));
+    assert!(
+        pc.fails("set_directory", choose(&two, &inside))
+            .contains("Another synced folder")
+    );
+    pc.call("set_directory", choose(&one, &trip));
+
+    let kept = open(&pc.folder, "directories");
+    let shown = kept.call("directory", &json!({ "id": one })).unwrap();
+    assert_eq!(shown["directory"], json!(trip.canonicalize().unwrap()));
+    pc.call("set_directory", json!({ "id": one, "directory": null }));
+    assert_eq!(pc.call("directory", json!({ "id": one })), Value::Null);
+    assert!(
+        pc.fails("sync_directory", json!({ "id": one }))
+            .contains("not kept")
+    );
+}
+
+/// Two computers of one account, as after joining.
+fn joined(url: &str, names: [&str; 2]) -> [Computer; 2] {
+    let [mac, pc] = names.map(Computer::new);
+    for computer in [&mac, &pc] {
+        computer.call("set_server", json!({ "url": url }));
+    }
+    let user = mac.call("create_account", json!({}))["user"].clone();
+    let request = pc.call("join_request", json!({ "user": user }));
+    mac.call("approve_request", json!({ "request": request }));
+    pc.call("join_account", json!({ "user": user }));
+    [mac, pc]
+}
+
+#[test]
+fn files_arrive_with_nobody_at_the_window() {
+    let Some((_runtime, url)) = start_server() else {
+        return;
+    };
+    let _alone = nearby();
+    let [mac, pc] = joined(&url, ["back-mac", "back-pc"]);
+    let report = mac.file("report.pdf", b"quarterly");
+    let send = || mac.call("send_mailbox", json!({ "path": report, "to": "own" }));
+    pc.app.start();
+
+    // Off until the user turns it on.
+    send();
+    std::thread::sleep(Duration::from_secs(2));
+    assert_eq!(pc.call("inbox", json!({})).as_array().unwrap().len(), 1);
+    let mut after = 0;
+    let settings = pc.call("set_background", json!({ "background": true }));
+    assert_eq!(settings["background"], true);
+    let file = news(&pc, &mut after, "received")["file"].clone();
+    assert_eq!(read(&file), b"quarterly");
+    assert_eq!(pc.call("inbox", json!({})), json!([]));
+
+    // A stranger's file is left for the user to decide about.
+    let stranger = Computer::new("back-stranger");
+    stranger.call("set_server", json!({ "url": url }));
+    stranger.call("create_account", json!({}));
+    let user = pc.call("status", json!({}))["account"]["user"].clone();
+    let contact = json!({ "name": "Pc", "code": user, "verified": false });
+    let contact = stranger.call("add_contact", contact);
+    let to = json!({ "path": report, "to": "contact", "id": contact["id"] });
+    stranger.call("send_mailbox", to);
+
+    // Waiting nearby in the background gives way to a receive the user starts, and
+    // leaves nothing in the history.
+    std::thread::scope(|scope| {
+        let receive = scope.spawn(|| pc.app.call("receive_nearby", &json!({ "transfer": "me" })));
+        std::thread::sleep(Duration::from_secs(1));
+        pc.call("cancel_transfer", json!({ "transfer": "me" }));
+        assert_eq!(receive.join().unwrap().unwrap_err().kind, "cancelled");
+    });
+    assert_eq!(pc.call("history", json!({})).as_array().unwrap().len(), 1);
+    assert_eq!(pc.call("inbox", json!({})).as_array().unwrap().len(), 1);
+    for computer in [&mac, &stranger] {
+        computer.call("delete_account", json!({}));
+    }
+}
+
+#[test]
+fn a_nearby_file_arrives_in_the_background() {
+    let Some((_runtime, url)) = start_server() else {
+        return;
+    };
+    let _alone = nearby();
+    let [mac, pc] = joined(&url, ["near-back-mac", "near-back-pc"]);
+    // Only the account's devices may send, and each now knows the other's.
+    mac.call("refresh_account", json!({}));
+    let photo = mac.file("photo.jpg", &[7; 200_000]);
+    pc.call("set_background", json!({ "background": true }));
+    pc.app.start();
+    let peers = (0..5).find_map(|_| {
+        let peers = mac.app.call("peers", &json!({})).ok()?;
+        peers.as_array().filter(|peers| !peers.is_empty()).cloned()
+    });
+    let Some([peer]) = peers.as_deref() else {
+        eprintln!("nearby discovery found {peers:?}; skipping");
+        return;
+    };
+    let send = json!({ "path": photo, "address": peer["address"], "to": "own" });
+    mac.call("send_nearby", send);
+    let mut after = 0;
+    let file = news(&pc, &mut after, "received")["file"].clone();
+    assert_eq!(read(&file), [7; 200_000]);
+    mac.call("delete_account", json!({}));
+}
+
+#[test]
+fn a_directory_follows_its_folder_and_an_open_note_still_hears_of_edits() {
+    let Some((_runtime, url)) = start_server() else {
+        return;
+    };
+    let [mac, pc] = joined(&url, ["dir-mac", "dir-pc"]);
+    let folder = mac.call("create_folder", json!({ "title": "Trip" }));
+    let note = mac.call("create_note", json!({ "title": "List" }));
+    let choose = |computer: &Computer| {
+        let path = computer.folder.join("Trip");
+        std::fs::create_dir_all(&path).unwrap();
+        computer.call("set_directory", json!({ "id": folder, "directory": path }));
+        path
+    };
+    mac.call("sync", json!({}));
+    let mut after = 0;
+    let there = choose(&mac);
+    let id = json!({ "id": folder });
+    std::fs::write(there.join("map.txt"), "north").unwrap();
+    mac.call("sync_directory", id.clone());
+    assert_eq!(mac.call("folder_files", id.clone())[0]["path"], "map.txt");
+
+    pc.call("sync", json!({}));
+    let here = choose(&pc);
+    pc.app.start();
+    eventually("the file on the other computer", || {
+        std::fs::read(here.join("map.txt")).is_ok_and(|text| text == b"north")
+    });
+    assert_eq!(news(&pc, &mut after, "folder")["id"], folder);
+    let state = pc.call("directory", id.clone())["state"].clone();
+    assert_eq!(state, json!({ "conflicts": [], "skipped": [] }));
+
+    // The directory's sync brings a note's edit too, and says so.
+    mac.call(
+        "save_note",
+        json!({ "id": note, "base": "", "text": "milk" }),
+    );
+    mac.call("sync", json!({}));
+    pc.call("sync_directory", id.clone());
+    assert_eq!(news(&pc, &mut after, "documents")["ids"], json!([note]));
+
+    // Deleting the folder everywhere leaves the files here alone.
+    mac.call("delete_document", id.clone());
+    assert_eq!(mac.call("directory", id), Value::Null);
+    assert!(there.join("map.txt").exists());
+    mac.call("delete_account", json!({}));
 }

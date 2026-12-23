@@ -2843,7 +2843,10 @@ impl SharelyClient {
         trust: impl FnOnce(&ShareEngine) -> anyhow::Result<TrustPolicy>,
     ) -> Result<ShareSummary, SharelyError> {
         let watch = watch_of(&watch);
-        self.recorded(
+        // Until a sender connects there is no transfer to remember.
+        let connected = std::cell::Cell::new(false);
+        self.recorded_if(
+            || connected.get(),
             Draft::receive(Route::Nearby),
             |draft, summary: &ShareSummary| {
                 draft.share_id(&summary.share_id);
@@ -2863,6 +2866,7 @@ impl SharelyClient {
                     device_id,
                     &trust,
                     &watch.watch,
+                    || connected.set(true),
                 )
                 .map_err(transfer_error)?;
                 self.remember(peer)?;
@@ -3163,6 +3167,7 @@ fn receive_file(
     device_id: [u8; 16],
     trust: &TrustPolicy,
     watch: &Watch,
+    connected: impl FnOnce(),
 ) -> anyhow::Result<(ShareSummary, proto::DeviceRecord)> {
     let server = TcpTransport::listen("0.0.0.0:0")?;
     let address = server.local_addr()?;
@@ -3173,10 +3178,19 @@ fn receive_file(
         address.port(),
         Box::new(move |message| keys.sign(crypto::keys::SignContext::LanPresence, message)),
     )?;
-    receive_file_from_server(engine, device, output_directory, &server, trust, watch)
+    receive_file_from_server(
+        engine,
+        device,
+        output_directory,
+        &server,
+        trust,
+        watch,
+        connected,
+    )
 }
 
-/// Wait for one sender on `server` and receive its share. Cancelling `watch`
+/// Wait for one sender on `server` and receive its share, calling `connected` when it
+/// comes. Cancelling `watch`
 /// stops the wait, or closes the connection mid-transfer.
 fn receive_file_from_server(
     engine: &ShareEngine,
@@ -3185,10 +3199,12 @@ fn receive_file_from_server(
     server: &TcpServer,
     trust: &TrustPolicy,
     watch: &Watch,
+    connected: impl FnOnce(),
 ) -> anyhow::Result<(ShareSummary, proto::DeviceRecord)> {
     let mut connection = server
         .accept_until(|| watch.is_cancelled())?
         .ok_or(sharely_core::Cancelled)?;
+    connected();
     watch.on_cancel(connection.closer()?);
     let received = block_on(receive_share(
         engine,
@@ -4167,6 +4183,7 @@ mod tests {
                 &server,
                 &TrustPolicy::FirstUse,
                 &Watch::default(),
+                || (),
             )
             .unwrap();
             (receiver_output, summary, client.device_info().fingerprint)
@@ -4255,6 +4272,7 @@ mod tests {
                 &server,
                 &TrustPolicy::FirstUse,
                 &watch.watch,
+                || (),
             )
             .map(|(summary, _)| summary)
             .map_err(transfer_error)
@@ -4346,6 +4364,7 @@ mod tests {
                 &server,
                 &TrustPolicy::FirstUse,
                 &watch.watch,
+                || (),
             )
             .map_err(transfer_error)
             .unwrap_err()
@@ -4464,6 +4483,7 @@ mod tests {
                         &server,
                         &trust,
                         &Watch::default(),
+                        || (),
                     )
                     .map(|(summary, _)| summary)
                 });
@@ -4548,6 +4568,7 @@ mod tests {
                         &server,
                         &trust,
                         &Watch::default(),
+                        || (),
                     );
                     drop(engine);
                     result.map(|(summary, peer)| {

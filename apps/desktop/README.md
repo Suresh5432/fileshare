@@ -43,6 +43,11 @@ Run one at a time: only one program on a computer can wait for nearby senders.
 
 - A transfer keeps its client busy until it ends, and a nearby receive while it waits, so
   `Desktop` opens the database three times: for the screens, transfers and nearby receives.
+- `Desktop::start` runs the background work (`crates/desktop/src/background.rs`): nearby
+  and inbox receives if the user turned them on, and the chosen directories. A nearby
+  receive the user starts takes over from the background one. What happened goes out as
+  news (`tell`, `wait_news`), which the screens and the shell both follow.
+- While there is background work, closing the window only hides it.
 - The window may call only the app's own commands. It may show only files Sharely received,
   and open only `https` pages.
 - Notes save against the text the editor started from, so an edit that arrives from another

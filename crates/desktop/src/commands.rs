@@ -6,12 +6,11 @@ use std::sync::{Arc, Mutex};
 use rand::Rng;
 use serde_json::{Value, json};
 use sharely_ffi::{
-    AccountStatus, DocumentKind, ShareSummary, SharelyClient, SharelyError, TransferListener,
-    TransferProgress, TransferWatch,
+    AccountStatus, DocumentKind, SharelyClient, SharelyError, TransferListener, TransferProgress,
 };
 
 use crate::args::{Args, hex, unhex};
-use crate::{Desktop, Failure, Reply, Transfer, json as records, lock, text_path};
+use crate::{Desktop, Failure, Reply, json as records, lock, text_path};
 
 /// As in the phone apps.
 const CHUNK_SIZE: u32 = 1024 * 1024;
@@ -41,6 +40,28 @@ pub(crate) fn run(app: &Desktop, command: &str, args: &Value) -> Reply {
             settings.save()?;
             Ok(settings.to_json())
         }
+        "set_background" => {
+            let mut settings = app.settings();
+            settings.background = args.flag("background")?;
+            settings.save()?;
+            let (on, reply) = (settings.background, settings.to_json());
+            drop(settings);
+            if !on {
+                app.end_background_wait();
+            }
+            Ok(reply)
+        }
+        "news" => {
+            let after = args.0["after"].as_u64();
+            let wait = std::time::Duration::from_secs(wait(&args)?);
+            Ok(app.wait_news(after, wait))
+        }
+        "directory" => Ok(app.directory(&args.text("id")?)),
+        "set_directory" => {
+            let directory = args.0["directory"].as_str().map(PathBuf::from);
+            app.set_directory(&args.text("id")?, directory)
+        }
+        "sync_directory" => app.sync_directory(&args.text("id")?),
         "qr" => {
             let code = sharely_ffi::qr_code(args.text("text")?)?;
             Ok(json!({ "size": code.size, "modules": code.modules }))
@@ -129,17 +150,14 @@ pub(crate) fn run(app: &Desktop, command: &str, args: &Value) -> Reply {
         "receive_nearby" => {
             let known_only = app.settings().known_only;
             let downloads = app.downloads()?;
-            app.receive(&args.text("transfer")?, |watch| {
-                let device = random_id();
+            let _paused = app.pause_background()?;
+            app.receive_as(&args.text("transfer")?, |watch| {
+                let _turn = lock(&app.nearby_turn);
+                let (client, device) = (&app.nearby_client, random_id());
                 if known_only {
-                    app.nearby_client.receive_file_from_known_devices(
-                        downloads,
-                        device,
-                        Some(watch),
-                    )
+                    client.receive_file_from_known_devices(downloads, device, Some(watch))
                 } else {
-                    app.nearby_client
-                        .receive_file(downloads, device, Some(watch))
+                    client.receive_file(downloads, device, Some(watch))
                 }
             })
         }
@@ -149,14 +167,7 @@ pub(crate) fn run(app: &Desktop, command: &str, args: &Value) -> Reply {
             entries.retain(|entry| entry.folder_title.is_none());
             Ok(records::list(entries, records::waiting))
         }
-        "receive_mailbox" => {
-            let share = args.id("share")?;
-            let downloads = app.downloads()?;
-            app.receive(&args.text("transfer")?, |watch| {
-                app.transfer_client
-                    .receive_from_mailbox(share, downloads, Some(watch))
-            })
-        }
+        "receive_mailbox" => app.receive_mailbox(args.id("share")?, &args.text("transfer")?),
         "send_mailbox" => send_mailbox(&app.transfer_client, &args),
         "transfer" => Ok(app.transfer(&args.text("transfer")?)),
         "cancel_transfer" => {
@@ -227,7 +238,11 @@ pub(crate) fn run(app: &Desktop, command: &str, args: &Value) -> Reply {
         "rename_document" => {
             done(client.rename_document(args.id("id")?, args.filled("title", "a name")?))
         }
-        "delete_document" => done(client.delete_document(args.id("id")?)),
+        "delete_document" => {
+            client.delete_document(args.id("id")?)?;
+            // What is on this computer stays; there is nothing to keep it in line with.
+            app.set_directory(&args.text("id")?, None)
+        }
         "note_text" => Ok(json!(client.note_text(args.id("id")?)?)),
         "save_note" => {
             let (base, text) = (args.text("base")?, args.text("text")?);
@@ -278,7 +293,7 @@ fn done(result: Result<(), SharelyError>) -> Reply {
     Ok(Value::Null)
 }
 
-fn random_id() -> Vec<u8> {
+pub(crate) fn random_id() -> Vec<u8> {
     let mut id = vec![0; 16];
     rand::rng().fill_bytes(&mut id);
     id
@@ -430,7 +445,7 @@ fn save_folder_file(app: &Desktop, args: &Args) -> Reply {
 }
 
 /// Keeps a receive's latest progress for the screen to ask for.
-struct Progress(Arc<Mutex<Option<TransferProgress>>>);
+pub(crate) struct Progress(pub Arc<Mutex<Option<TransferProgress>>>);
 
 impl TransferListener for Progress {
     fn progress(&self, progress: TransferProgress) {
@@ -439,27 +454,6 @@ impl TransferListener for Progress {
 }
 
 impl Desktop {
-    /// Receive under `key`, so `transfer` and `cancel_transfer` can find it.
-    fn receive(
-        &self,
-        key: &str,
-        work: impl FnOnce(Arc<TransferWatch>) -> Result<ShareSummary, SharelyError>,
-    ) -> Reply {
-        let progress = Arc::new(Mutex::new(None));
-        let watch = TransferWatch::new(Some(Arc::new(Progress(progress.clone()))));
-        {
-            let mut transfers = lock(&self.transfers);
-            if transfers.contains_key(key) {
-                return Err(Failure::new("That transfer is already running."));
-            }
-            let watch = watch.clone();
-            transfers.insert(key.to_owned(), Transfer { watch, progress });
-        }
-        let received = work(watch);
-        lock(&self.transfers).remove(key);
-        Ok(records::summary(&received?))
-    }
-
     /// How far a receive is, or null before it starts and after it ends.
     fn transfer(&self, key: &str) -> Value {
         let transfers = lock(&self.transfers);

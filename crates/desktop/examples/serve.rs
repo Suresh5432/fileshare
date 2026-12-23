@@ -45,6 +45,11 @@ async fn call(State(app): State<Arc<Desktop>>, Json(request): Json<Value>) -> Re
     }
 }
 
+/// Files dropped on the window, which only the shell sees.
+async fn dropped(State(app): State<Arc<Desktop>>, Json(paths): Json<Value>) {
+    app.tell(json!({ "kind": "dropped", "paths": paths }));
+}
+
 async fn asset(uri: axum::http::Uri) -> Response {
     let name = match uri.path() {
         "/" => "index.html",
@@ -90,11 +95,14 @@ async fn main() {
         Arc::new(NoKeyStore),
     )
     .unwrap_or_else(|error| panic!("{}", error.message));
+    let app = Arc::new(app);
+    app.start();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     println!("http://{}", listener.local_addr().unwrap());
     let router = Router::new()
         .route("/call", post(call))
+        .route("/dropped", post(dropped))
         .fallback(asset)
-        .with_state(Arc::new(app));
+        .with_state(app);
     axum::serve(listener, router).await.unwrap();
 }

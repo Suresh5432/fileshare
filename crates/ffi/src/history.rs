@@ -180,7 +180,21 @@ impl SharelyClient {
         finish: impl FnOnce(&mut Draft, &T),
         run: impl FnOnce() -> Result<T, SharelyError>,
     ) -> Result<T, SharelyError> {
+        self.recorded_if(|| true, draft, finish, run)
+    }
+
+    /// As `recorded`, but leave no trace of a run that failed with `began` false.
+    pub(crate) fn recorded_if<T>(
+        &self,
+        began: impl FnOnce() -> bool,
+        draft: Draft,
+        finish: impl FnOnce(&mut Draft, &T),
+        run: impl FnOnce() -> Result<T, SharelyError>,
+    ) -> Result<T, SharelyError> {
         let result = run();
+        if result.is_err() && !began() {
+            return result;
+        }
         let mut draft = draft;
         match &result {
             Ok(value) => {
