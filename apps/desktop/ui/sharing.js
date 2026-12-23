@@ -2,7 +2,7 @@
 import { call, pickFile, readClipboard, writeClipboard } from "./bridge.js";
 import {
   ask, button, card, check, danger, fail, field, h, item, note, plain, qr, refresh, revealButton, row,
-  say, size, transfer,
+  say, show, showing, size, transfer,
 } from "./ui.js";
 
 /// The file to send next, kept while the user goes from screen to screen.
@@ -16,13 +16,23 @@ let stranger = null;
 
 const nameOf = (path) => path.split(/[\\/]/).pop();
 
+/// A file that arrived without this window asking for it.
+export const arrived = (file) => { received = file; };
+
+/// Files dropped on the window are chosen as if picked, ready to send.
+export async function chooseDropped(paths) {
+  [chosen] = paths;
+  await show([nearby, inbox, links].includes(showing()) ? showing() : nearby);
+  say(paths.length > 1 ? `Sharely sends one file at a time. ${nameOf(chosen)} is chosen.` : `${nameOf(chosen)} is chosen.`);
+}
+
 const copyButton = (text, label = "Copy") => plain(label, async () => {
   await writeClipboard(text);
   say("Copied.");
 });
 
 const fileCard = () => card("File",
-  h("p", {}, chosen ? nameOf(chosen) : "No file chosen."),
+  h("p", {}, chosen ? nameOf(chosen) : "No file chosen. Choose one, or drop it on this window."),
   plain(chosen ? "Choose another file" : "Choose a file", async () => {
     const path = await pickFile();
     if (path === null) return undefined;

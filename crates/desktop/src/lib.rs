@@ -7,14 +7,16 @@
 //! transfer takes, so callers run each on a thread of its own.
 
 mod args;
+mod background;
 mod commands;
 mod json;
 mod merge;
 mod settings;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicBool, AtomicU32};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
 use serde_json::{Value, json};
 use sharely_ffi::{KeyStore, SharelyClient, SharelyError, TransferProgress, TransferWatch};
@@ -81,6 +83,18 @@ pub struct Desktop {
     data: PathBuf,
     settings: Mutex<Settings>,
     transfers: Mutex<HashMap<String, Transfer>>,
+    /// Mailbox shares being downloaded.
+    arriving: Mutex<HashSet<Vec<u8>>>,
+    news: Mutex<background::News>,
+    news_came: Condvar,
+    stopped: AtomicBool,
+    /// Nearby receives the user asked for. While there are any, the background one waits.
+    manual: AtomicU32,
+    /// Held by the one nearby receive that listens.
+    nearby_turn: Mutex<()>,
+    directory_turn: Mutex<()>,
+    /// How each chosen directory's last sync went, by folder id.
+    directory_states: Mutex<HashMap<String, Value>>,
 }
 
 impl Desktop {
@@ -108,6 +122,14 @@ impl Desktop {
             data: data.to_owned(),
             settings: Mutex::new(settings),
             transfers: Mutex::default(),
+            arriving: Mutex::default(),
+            news: Mutex::default(),
+            news_came: Condvar::new(),
+            stopped: AtomicBool::new(false),
+            manual: AtomicU32::new(0),
+            nearby_turn: Mutex::default(),
+            directory_turn: Mutex::default(),
+            directory_states: Mutex::default(),
         };
         let server = app.settings().server_url.clone();
         if let Some(url) = server {
@@ -122,6 +144,12 @@ impl Desktop {
         self.client.connect_server(url.to_owned())?;
         self.transfer_client.connect_server(url.to_owned())?;
         Ok(())
+    }
+
+    /// Whether there is work to go on with after the window is closed.
+    pub fn works_unattended(&self) -> bool {
+        let settings = self.settings();
+        settings.background || !settings.directories.is_empty()
     }
 
     /// Do what the screens ask. See `commands` for the names.

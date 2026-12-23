@@ -18,8 +18,9 @@ tauri-build = "2"
 [dependencies]
 serde_json = "1"
 sharely-desktop = { path = "../../../crates/desktop" }
-tauri = "2"
+tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-dialog = "2"
+tauri-plugin-notification = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"

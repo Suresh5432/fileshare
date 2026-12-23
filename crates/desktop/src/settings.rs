@@ -1,5 +1,6 @@
 //! The app's own settings, in a JSON file beside its database.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
@@ -12,6 +13,10 @@ pub(crate) struct Settings {
     /// Nearby receives accept only the account's devices and contacts.
     pub known_only: bool,
     pub downloads: PathBuf,
+    /// Receive from own devices and contacts without being asked to.
+    pub background: bool,
+    /// Directories kept in line with synced folders, by folder id.
+    pub directories: BTreeMap<String, PathBuf>,
 }
 
 impl Settings {
@@ -29,6 +34,13 @@ impl Settings {
             downloads: stored["downloads"]
                 .as_str()
                 .map_or_else(|| downloads.to_owned(), PathBuf::from),
+            background: stored["background"].as_bool().unwrap_or(false),
+            directories: stored["directories"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .filter_map(|(id, path)| Some((id.clone(), PathBuf::from(path.as_str()?))))
+                .collect(),
         })
     }
 
@@ -37,6 +49,10 @@ impl Settings {
             "serverUrl": self.server_url,
             "knownOnly": self.known_only,
             "downloads": text_path(&self.downloads),
+            "background": self.background,
+            "directories": self.directories.iter()
+                .map(|(id, path)| (id.clone(), text_path(path).into()))
+                .collect::<serde_json::Map<String, Value>>(),
         })
     }
 
