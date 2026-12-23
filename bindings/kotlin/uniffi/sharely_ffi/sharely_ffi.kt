@@ -1323,9 +1323,9 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_transfer_history(`ptr`: Long,`limit`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sharely_ffi_fn_method_sharelyclient_receive_file_over_internet(`ptr`: Long,`outputDirectory`: RustBuffer.ByValue,`timeoutSeconds`: Int,uniffi_out_err: Pointer, 
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_receive_file_over_internet(`ptr`: Long,`outputDirectory`: RustBuffer.ByValue,`timeoutSeconds`: Int,`watch`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_file_over_internet(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`deviceId`: RustBuffer.ByValue,`timeoutSeconds`: Int,uniffi_out_err: Pointer, 
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_file_over_internet(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`deviceId`: RustBuffer.ByValue,`timeoutSeconds`: Int,`watch`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_set_internet_mode(`ptr`: Long,`mode`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
@@ -1812,10 +1812,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_transfer_history() and 0xFFFF) != 62671) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_over_internet() and 0xFFFF) != 50819) {
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_over_internet() and 0xFFFF) != 58318) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_over_internet() and 0xFFFF) != 8361) {
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_over_internet() and 0xFFFF) != 6467) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_set_internet_mode() and 0xFFFF) != 25630) {
@@ -3749,17 +3749,19 @@ public interface SharelyClientInterface {
      * from another device of this account or a contact's device, and save it in
      * `output_directory`. Call it when `receive_signals` returns a signal of kind
      * `sharely.receive`. This device's presence is published while it waits and
-     * withdrawn afterwards.
+     * withdrawn afterwards. `watch` reports progress and can stop it, also while it
+     * waits.
      */
-    fun `receiveFileOverInternet`(`outputDirectory`: kotlin.String, `timeoutSeconds`: kotlin.UInt): ShareSummary
+    fun `receiveFileOverInternet`(`outputDirectory`: kotlin.String, `timeoutSeconds`: kotlin.UInt, `watch`: TransferWatch? = null): ShareSummary
     
     /**
      * Send a file over the internet to another device of this account or a
      * contact's device. Signals it to receive, waits up to `timeout_seconds`
      * (1 to 600) for it to publish its presence, then connects. Only that device
-     * is accepted at the other end.
+     * is accepted at the other end. `watch` can stop it, also while it waits; a send
+     * reports no progress.
      */
-    fun `sendFileOverInternet`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `deviceId`: kotlin.ByteArray, `timeoutSeconds`: kotlin.UInt): ShareSummary
+    fun `sendFileOverInternet`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `deviceId`: kotlin.ByteArray, `timeoutSeconds`: kotlin.UInt, `watch`: TransferWatch? = null): ShareSummary
     
     /**
      * Choose how internet transfers connect. `Relayed` until set.
@@ -6035,9 +6037,10 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
      * from another device of this account or a contact's device, and save it in
      * `output_directory`. Call it when `receive_signals` returns a signal of kind
      * `sharely.receive`. This device's presence is published while it waits and
-     * withdrawn afterwards.
+     * withdrawn afterwards. `watch` reports progress and can stop it, also while it
+     * waits.
      */
-    @Throws(SharelyException::class)override fun `receiveFileOverInternet`(`outputDirectory`: kotlin.String, `timeoutSeconds`: kotlin.UInt): ShareSummary {
+    @Throws(SharelyException::class)override fun `receiveFileOverInternet`(`outputDirectory`: kotlin.String, `timeoutSeconds`: kotlin.UInt, `watch`: TransferWatch?): ShareSummary {
             return FfiConverterTypeShareSummary.lift(
     callWithHandle {
     uniffiRustCallWithError(SharelyException) { _status ->
@@ -6045,7 +6048,8 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         it,
         
         FfiConverterString.lower(`outputDirectory`),
-        FfiConverterUInt.lower(`timeoutSeconds`),_status)
+        FfiConverterUInt.lower(`timeoutSeconds`),
+        FfiConverterOptionalTypeTransferWatch.lower(`watch`),_status)
 }
     }
     )
@@ -6057,9 +6061,10 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
      * Send a file over the internet to another device of this account or a
      * contact's device. Signals it to receive, waits up to `timeout_seconds`
      * (1 to 600) for it to publish its presence, then connects. Only that device
-     * is accepted at the other end.
+     * is accepted at the other end. `watch` can stop it, also while it waits; a send
+     * reports no progress.
      */
-    @Throws(SharelyException::class)override fun `sendFileOverInternet`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `deviceId`: kotlin.ByteArray, `timeoutSeconds`: kotlin.UInt): ShareSummary {
+    @Throws(SharelyException::class)override fun `sendFileOverInternet`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `deviceId`: kotlin.ByteArray, `timeoutSeconds`: kotlin.UInt, `watch`: TransferWatch?): ShareSummary {
             return FfiConverterTypeShareSummary.lift(
     callWithHandle {
     uniffiRustCallWithError(SharelyException) { _status ->
@@ -6069,7 +6074,8 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         FfiConverterString.lower(`sourcePath`),
         FfiConverterUInt.lower(`chunkSize`),
         FfiConverterByteArray.lower(`deviceId`),
-        FfiConverterUInt.lower(`timeoutSeconds`),_status)
+        FfiConverterUInt.lower(`timeoutSeconds`),
+        FfiConverterOptionalTypeTransferWatch.lower(`watch`),_status)
 }
     }
     )

@@ -1833,17 +1833,19 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * from another device of this account or a contact's device, and save it in
      * `output_directory`. Call it when `receive_signals` returns a signal of kind
      * `sharely.receive`. This device's presence is published while it waits and
-     * withdrawn afterwards.
+     * withdrawn afterwards. `watch` reports progress and can stop it, also while it
+     * waits.
      */
-    func receiveFileOverInternet(outputDirectory: String, timeoutSeconds: UInt32) throws  -> ShareSummary
+    func receiveFileOverInternet(outputDirectory: String, timeoutSeconds: UInt32, watch: TransferWatch?) throws  -> ShareSummary
     
     /**
      * Send a file over the internet to another device of this account or a
      * contact's device. Signals it to receive, waits up to `timeout_seconds`
      * (1 to 600) for it to publish its presence, then connects. Only that device
-     * is accepted at the other end.
+     * is accepted at the other end. `watch` can stop it, also while it waits; a send
+     * reports no progress.
      */
-    func sendFileOverInternet(sourcePath: String, chunkSize: UInt32, deviceId: Data, timeoutSeconds: UInt32) throws  -> ShareSummary
+    func sendFileOverInternet(sourcePath: String, chunkSize: UInt32, deviceId: Data, timeoutSeconds: UInt32, watch: TransferWatch?) throws  -> ShareSummary
     
     /**
      * Choose how internet transfers connect. `Relayed` until set.
@@ -3531,15 +3533,17 @@ open func transferHistory(limit: UInt32)throws  -> [TransferRecord]  {
      * from another device of this account or a contact's device, and save it in
      * `output_directory`. Call it when `receive_signals` returns a signal of kind
      * `sharely.receive`. This device's presence is published while it waits and
-     * withdrawn afterwards.
+     * withdrawn afterwards. `watch` reports progress and can stop it, also while it
+     * waits.
      */
-open func receiveFileOverInternet(outputDirectory: String, timeoutSeconds: UInt32)throws  -> ShareSummary  {
+open func receiveFileOverInternet(outputDirectory: String, timeoutSeconds: UInt32, watch: TransferWatch? = nil)throws  -> ShareSummary  {
     return try  FfiConverterTypeShareSummary_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
     uniffi_sharely_ffi_fn_method_sharelyclient_receive_file_over_internet(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(outputDirectory),
-        FfiConverterUInt32.lower(timeoutSeconds),uniffiCallStatus
+        FfiConverterUInt32.lower(timeoutSeconds),
+        FfiConverterOptionTypeTransferWatch.lower(watch),uniffiCallStatus
     )
 })
 }
@@ -3548,9 +3552,10 @@ open func receiveFileOverInternet(outputDirectory: String, timeoutSeconds: UInt3
      * Send a file over the internet to another device of this account or a
      * contact's device. Signals it to receive, waits up to `timeout_seconds`
      * (1 to 600) for it to publish its presence, then connects. Only that device
-     * is accepted at the other end.
+     * is accepted at the other end. `watch` can stop it, also while it waits; a send
+     * reports no progress.
      */
-open func sendFileOverInternet(sourcePath: String, chunkSize: UInt32, deviceId: Data, timeoutSeconds: UInt32)throws  -> ShareSummary  {
+open func sendFileOverInternet(sourcePath: String, chunkSize: UInt32, deviceId: Data, timeoutSeconds: UInt32, watch: TransferWatch? = nil)throws  -> ShareSummary  {
     return try  FfiConverterTypeShareSummary_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
     uniffi_sharely_ffi_fn_method_sharelyclient_send_file_over_internet(
@@ -3558,7 +3563,8 @@ open func sendFileOverInternet(sourcePath: String, chunkSize: UInt32, deviceId: 
         FfiConverterString.lower(sourcePath),
         FfiConverterUInt32.lower(chunkSize),
         FfiConverterData.lower(deviceId),
-        FfiConverterUInt32.lower(timeoutSeconds),uniffiCallStatus
+        FfiConverterUInt32.lower(timeoutSeconds),
+        FfiConverterOptionTypeTransferWatch.lower(watch),uniffiCallStatus
     )
 })
 }
@@ -8550,10 +8556,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_transfer_history() != 62671) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_over_internet() != 50819) {
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_over_internet() != 58318) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_over_internet() != 8361) {
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_over_internet() != 6467) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_set_internet_mode() != 25630) {

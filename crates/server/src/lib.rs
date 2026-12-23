@@ -779,6 +779,24 @@ async fn send_signal(
     use sqlx::Row;
     let signal_id: i64 = row.try_get("signal_id").unwrap_or_default();
 
+    // Wake the recipient, once for however many signals are waiting. Best effort: it
+    // also finds the signal when it next asks.
+    let woken = sqlx::query(
+        r#"INSERT INTO push_notifications (device_id, kind, payload)
+           SELECT d.device_id, 'signal', '{}'::jsonb FROM devices d
+           WHERE d.device_id = decode($1, 'hex') AND d.revoked_at IS NULL
+             AND NOT EXISTS (
+               SELECT 1 FROM push_notifications n
+               WHERE n.device_id = d.device_id AND n.kind = 'signal'
+                 AND n.delivered_at IS NULL AND n.abandoned_at IS NULL)"#,
+    )
+    .bind(&recipient_device_id)
+    .execute(&state.pool)
+    .await;
+    if let Err(cause) = woken {
+        tracing::warn!(%cause, "could not queue a signal wake-up");
+    }
+
     Ok((
         StatusCode::ACCEPTED,
         Json(serde_json::json!({ "signal_id": signal_id })),

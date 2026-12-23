@@ -71,7 +71,9 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
     DisposableEffect(Unit) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
-                if (intent.action != TransferService.ACTION_RESULT) return
+                if (intent.action != TransferService.ACTION_RESULT ||
+                    intent.getStringExtra(TransferService.EXTRA_OPERATION) != TransferService.OP_NEARBY
+                ) return
                 val error = intent.getStringExtra(TransferService.EXTRA_ERROR)
                 if (error != null) {
                     vm.failReceive(error, intent.getBooleanExtra(TransferService.EXTRA_CANCELLED, false))

@@ -382,7 +382,7 @@ async fn a_share_travels_from_sender_to_recipient_and_is_then_deleted() {
     assert_eq!(ours.len(), 1);
     assert_eq!(
         ours[0].2,
-        json!({ "share_id": share }),
+        json!({ "kind": "mailbox_share", "share_id": share }),
         "no file name or sender in the push"
     );
     workers::run_push(&pool, &recorder, 1000).await.unwrap();
@@ -397,6 +397,31 @@ async fn a_share_travels_from_sender_to_recipient_and_is_then_deleted() {
         1,
         "delivered once"
     );
+
+    // Signals wake their recipient once, however many are waiting.
+    let bob_id = hex(&bob.public().device_id());
+    for _ in 0..2 {
+        let (status, _) = call(
+            &app,
+            Method::POST,
+            &format!("/v1/signals/{bob_id}"),
+            Some(&alice_token),
+            Some(json!({ "kind": "sharely.receive", "payload": {} })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED);
+    }
+    let recorder = Recorder(Mutex::new(Vec::new()));
+    workers::run_push(&pool, &recorder, 1000).await.unwrap();
+    let woken: Vec<_> = recorder
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(_, token, _)| *token == format!("tok-{share}"))
+        .map(|(_, _, payload)| payload.clone())
+        .collect();
+    assert_eq!(woken, [json!({ "kind": "signal" })]);
 
     // Once Bob has it, the share is deleted and Alice's quota released.
     let (status, done) = call(
