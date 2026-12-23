@@ -57,15 +57,14 @@ In total 90 items are done and 26 are open.
 
 The first release is Android, free, with the web download page (option A). That
 leaves 13 open items: the open ones in sections 1 (7), 2 (4) and 4 option A (2). iOS
-and the desktop apps come later. Almost none of the 13 is code.
+and the desktop apps come later. None of the 13 is
+code.
 
-- Code:
-  - the download page tried in Safari (section 4, option A): the `safari` CI job has to
-    pass once; Chrome, Firefox and WebKitGTK tests run in CI.
 - Needs accounts, hosting or hardware:
   - domain, deployed server with managed Postgres and object storage, backups and
     monitoring, and the published privacy, support and account-deletion pages (1.6);
-  - the apps run on physical phones, and the device matrix (1.7, section 2);
+  - the apps run on physical phones, the device matrix (1.7, section 2), and a large
+    download in Safari on an iPhone (section 4, option A);
   - Play Console account and signing, the store forms, and the internal, closed and
     production tracks (section 2).
 - Can wait until after a free launch:
@@ -79,15 +78,15 @@ release above; the other 13 are the later targets.
 
 | Target | Open | Code | Hosting or infrastructure | Accounts, stores or signing | Physical devices |
 |---|---|---|---|---|---|
-| First release (Android, server, download page) | 13 | 1 | 6 | 4 | 2 |
+| First release (Android, server, download page) | 13 | 0 | 6 | 4 | 3 |
 | iOS | 5 | 2 | 0 | 2 | 1 |
 | Full web app | 0 | 0 | 0 | 0 | 0 |
 | macOS and Windows | 8 | 4 | 0 | 4 | 0 |
-| Total | 26 | 7 | 6 | 10 | 3 |
+| Total | 26 | 6 | 6 | 10 | 4 |
 
 First release (13):
 
-- Code (1): the download page tried in Safari.
+- Code (0): done.
 - Hosting (6): domain; deployed server with managed Postgres and object storage;
   backups, monitoring and alerts; the published privacy, support and
   account-deletion pages; the download page hosted behind that server; the
@@ -95,7 +94,7 @@ First release (13):
 - Accounts and stores (4): Play Console account, upload key and Play App Signing;
   the store forms and listing; the internal, closed and production tracks; the
   payment provider sandbox runs (can wait until after launch).
-- Devices (2): both apps run on physical phones, and the Android device matrix.
+- Devices (3): a large download in Safari on an iPhone; both apps run on physical phones, and the Android device matrix.
 
 iOS (5):
 
@@ -551,9 +550,10 @@ Decide the scope first.
       engine Safari is built on) download links made by the CLI from the real server
       without `showSaveFilePicker` (`apps/web-link/test/e2e.test.mjs`) and save a file at
       the 2 GB link limit (`large.test.mjs`), and Chrome also covers the save dialog path
-      and phone and desktop sizes (`browser.test.mjs`). Left: a first passing run of the
-      `safari` job, which saves the 2 GB file in Safari on macOS, and a large file on an
-      iPhone, where WebKit holds the whole file in memory.
+      and phone and desktop sizes (`browser.test.mjs`). The
+      `safari` job saves the 2 GB file in Safari on macOS; it first passed on
+      2026-12-23. Left: a large file on an iPhone, where WebKit holds the whole file in
+      memory.
 - [x] Error, expired-link and mobile layouts: an invalid link, a link that expired,
       was removed or used up, and an interrupted download each have their own state,
       and the page adapts below 480 px (`apps/web-link/test/link.test.mjs`).
@@ -638,7 +638,7 @@ been used on a real Mac or PC yet.
 2. Get a domain and deploy the server with managed Postgres and object storage; set
    up backups and monitoring; publish the privacy, support and account-deletion pages;
    host the web download page (1.6, section 4 option A).
-3. Try the download page in Safari.
+3. Try a large download in Safari on an iPhone.
 4. Play Store: Console account and signing, Data Safety and the listing, the internal
    track, then closed testing and production.
 5. After launch, as wanted:
