@@ -1,0 +1,84 @@
+name: desktop
+
+# Once per commit: a branch is checked through its pull request, `master` on push.
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+# A new commit in a pull request stops the run for the old one. On `master` every
+# commit is checked to the end.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # The screens in Chrome, with the real app logic and server behind them.
+  screens:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: sharely
+          POSTGRES_PASSWORD: sharely
+          POSTGRES_DB: sharely
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sharely"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://sharely:sharely@127.0.0.1:5432/sharely
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: cargo test -p sharely-desktop
+      - run: cargo build -p sharely-server
+      - run: cargo build -p sharely-desktop --example serve
+      - run: node --test apps/desktop/test/screens.test.mjs
+
+  # The app itself, as an installer nobody has signed yet.
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/desktop/shell
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: cargo fmt -- --check
+      - run: cargo clippy --locked -- -D warnings
+      - run: npx --yes @tauri-apps/cli@2 build -- --locked
+      - name: Start it, and see that it stays open and made its database
+        run: |
+          case "$RUNNER_OS" in
+            macOS) data="$HOME/Library/Application Support/dev.sharely.desktop" ;;
+            Windows) data="$(cygpath "$LOCALAPPDATA")/dev.sharely.desktop" ;;
+          esac
+          target/release/Sharely &
+          app=$!
+          sleep 15
+          kill -0 "$app"
+          test -s "$data/sharely.sqlite"
+          kill "$app"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sharely-${{ matrix.os }}-unsigned
+          path: |
+            apps/desktop/shell/target/release/bundle/dmg/*.dmg
+            apps/desktop/shell/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
