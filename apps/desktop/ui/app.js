@@ -40,6 +40,10 @@ const news = {
     if ([nearby, inbox, history].includes(showing())) await refresh();
     say(`Received ${file.fileName}.`);
   },
+  async request({ from }) {
+    if (showing() === inbox) await refresh();
+    say(`${from} wants to send you a file. You can accept it under Inbox.`);
+  },
   problem: ({ message }) => say(message, true),
   documents: ({ ids }) => documentsChanged(ids),
   folder: ({ id }) => folderSynced(id),

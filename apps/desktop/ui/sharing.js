@@ -93,7 +93,7 @@ export async function nearby() {
       check("Only from my devices and contacts", knownOnly),
       button("Receive a file", async () => {
         const checked = knownOnly.checked;
-        received = await transfer("Waiting for a sender…", "receive_nearby", {}, { receive: true });
+        received = await transfer("Waiting for a sender…", "receive_nearby", {}, { cancellable: true });
         finished(received, checked);
         return `Received ${received.fileName}.`;
       })),
@@ -128,18 +128,27 @@ export async function inbox() {
   if (!settings.serverUrl || !account) {
     return [note("The inbox keeps files until your devices are online. To use it, create or join an account under Account.")];
   }
-  const [waiting, contacts, groups] = await Promise.all([call("inbox"), call("contacts"), call("groups")]);
+  const [waiting, contacts, groups, requests, devices] = await Promise.all(
+    ["inbox", "contacts", "groups", "requests", "internet_devices"].map((each) => call(each)));
   const to = h("select", {},
     h("option", { value: "own" }, "My other devices"),
     ...contacts.map((contact) => h("option", { value: `contact ${contact.id}` }, contact.name)),
     ...groups.map((group) => h("option", { value: `group ${group.id}` }, `${group.name} (group)`)));
+  const device = h("select", {}, ...devices.map((each) => h("option", { value: each.id }, each.name)));
   return [
     note("Files for devices that are not nearby or not online now."),
+    requests.length > 0 && card("Waiting for your yes",
+      requests.map((each) => item(`${each.name} wants to send you a file`, "Straight from that device, over the internet.",
+        button("Accept", async () => {
+          received = await transfer(`Connecting to ${each.name}…`, "accept_request", { device: each.device }, { cancellable: true });
+          return `Received ${received.fileName}.`;
+        }),
+        plain("Dismiss", async () => { await call("dismiss_request", { device: each.device }); return ""; })))),
     receivedCard(),
     card("Waiting for you",
       waiting.map((entry) => item(`From ${entry.from ?? "an unknown device"}`, size(entry.size),
         button("Receive", async () => {
-          received = await transfer("Receiving…", "receive_mailbox", { share: entry.share }, { receive: true });
+          received = await transfer("Receiving…", "receive_mailbox", { share: entry.share }, { cancellable: true });
           return `Received ${received.fileName}.`;
         }))),
       waiting.length === 0 && note("Nothing is waiting."),
@@ -152,6 +161,17 @@ export async function inbox() {
       chosen = null;
       return `Sent ${name} to ${devices} device${devices === 1 ? "" : "s"}.`;
     }, { disabled: !chosen })),
+    devices.length > 0 && card("Send directly over the internet",
+      field("To device", device),
+      button("Ask to send", async () => {
+        const name = nameOf(chosen);
+        const to = devices.find((each) => each.id === device.value).name;
+        await transfer(`Sending ${name}. Waiting for ${to} to accept…`, "send_internet",
+          { path: chosen, device: device.value }, { cancellable: true });
+        chosen = null;
+        return `Sent ${name} to ${to}.`;
+      }, { disabled: !chosen }),
+      note("Nothing is stored on the server. The other device has to accept within 5 minutes. If the two cannot connect directly, a public relay passes on the encrypted data: it sees both internet addresses, as does the other device.")),
   ];
 }
 inbox.title = "Inbox";

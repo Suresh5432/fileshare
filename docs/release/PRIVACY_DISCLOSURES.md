@@ -50,7 +50,8 @@ through Sharely's server, which holds the receiving device's network addresses o
 while it waits. Until Sharely runs its own relay, the app uses the public relays and
 address lookup of n0 (the makers of Iroh): they see both devices' IP addresses and
 endpoint keys and how much data passes, not the content. The other device also learns
-this device's IP address.
+this device's IP address. A direct send has to be accepted first; only the desktop app,
+once told to receive by itself, accepts them from the user's own devices without asking.
 
 ## Crash reporting (optional)
 

@@ -33,7 +33,11 @@ pub(crate) struct News {
 impl Desktop {
     /// Start the background work. It goes on until `stop`.
     pub fn start(self: &Arc<Self>) {
-        for work in [Self::receive_nearby_always, Self::look_regularly] {
+        for work in [
+            Self::receive_nearby_always,
+            Self::look_regularly,
+            Self::follow_requests,
+        ] {
             let app = self.clone();
             std::thread::spawn(move || work(&app));
         }
@@ -96,7 +100,7 @@ impl Desktop {
                 continue;
             }
             let received = self.downloads().and_then(|downloads| {
-                self.receive_as("background", |watch| {
+                self.transfer_as("background", |watch| {
                     let _turn = lock(&self.nearby_turn);
                     // The switch may have moved while this waited for its turn.
                     if !self.receives_always() {
@@ -115,7 +119,7 @@ impl Desktop {
     }
 
     /// Wait, but not past `stop`.
-    fn sleep(&self, time: Duration) {
+    pub(crate) fn sleep(&self, time: Duration) {
         let until = Instant::now() + time;
         while !self.stopped() && Instant::now() < until {
             std::thread::sleep(TICK);
@@ -167,7 +171,7 @@ impl Desktop {
         }
     }
 
-    fn online(&self) -> bool {
+    pub(crate) fn online(&self) -> bool {
         self.settings().server_url.is_some() && matches!(self.client.own_account(), Ok(Some(_)))
     }
 
@@ -213,7 +217,7 @@ impl Desktop {
             });
         }
         let received = self.downloads().and_then(|downloads| {
-            self.receive_as(key, |watch| {
+            self.transfer_as(key, |watch| {
                 self.transfer_client
                     .receive_from_mailbox(share.clone(), downloads, Some(watch))
             })
@@ -222,8 +226,8 @@ impl Desktop {
         received
     }
 
-    /// Receive under `key`, so `transfer` and `cancel_transfer` can find it.
-    pub(crate) fn receive_as(
+    /// Move a file under `key`, so `transfer` and `cancel_transfer` can find it.
+    pub(crate) fn transfer_as(
         &self,
         key: &str,
         work: impl FnOnce(Arc<TransferWatch>) -> Result<sharely_ffi::ShareSummary, SharelyError>,
