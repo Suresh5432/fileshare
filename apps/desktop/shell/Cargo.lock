@@ -3057,7 +3057,7 @@ dependencies = [
  "chacha20poly1305",
  "rand",
  "security-framework",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "zeroize",
 ]
 
