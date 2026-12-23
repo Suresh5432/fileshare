@@ -15,6 +15,17 @@ val androidVersionName = System.getenv("SHARELY_ANDROID_VERSION_NAME")
     ?.takeIf { it.isNotEmpty() }
     ?: "0.1.0"
 
+// The app's own Firebase settings, for push wake-ups. They identify the project and are
+// not secret. Without them the app builds and works, and looks for changes itself.
+val fcmSettings = listOf("PROJECT_ID", "APP_ID", "API_KEY", "SENDER_ID").associate { name ->
+    val value = System.getenv("SHARELY_FCM_$name")?.trim().orEmpty()
+    check(value.all { it.isLetterOrDigit() || it in "-_:." }) { "SHARELY_FCM_$name has an unexpected character" }
+    "FCM_$name" to value
+}
+check(fcmSettings.values.all { it.isEmpty() } || fcmSettings.values.none { it.isEmpty() }) {
+    "Set all four SHARELY_FCM_* build settings, or none"
+}
+
 android {
     namespace = "dev.sharely.android"
     compileSdk = 35
@@ -25,12 +36,14 @@ android {
         targetSdk = 35
         versionCode = androidVersionCode
         versionName = androidVersionName
+        fcmSettings.forEach { (name, value) -> buildConfigField("String", name, "\"$value\"") }
     }
 
     sourceSets["main"].java.srcDir(rootProject.file("../../bindings/kotlin"))
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     val uploadKeystore = System.getenv("SHARELY_UPLOAD_KEYSTORE")
@@ -105,6 +118,8 @@ dependencies {
     implementation("net.java.dev.jna:jna:5.17.0@aar")
     // The system QR scanner from Google Play services: no camera permission.
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // Push wake-ups that carry no content; see Push.kt.
+    implementation("com.google.firebase:firebase-messaging:24.1.0")
     // Google Play subscriptions; purchases are verified by the server.
     implementation("com.android.billingclient:billing-ktx:7.1.1")
     debugImplementation("androidx.compose.ui:ui-tooling")

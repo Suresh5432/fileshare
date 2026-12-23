@@ -21,7 +21,7 @@ sharely-net = { path = "../net" }
 thiserror = { workspace = true }
 uniffi = { workspace = true }
 transport = { path = "../transport", features = ["iroh-transport"] }
-tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time"] }
 zeroize = { workspace = true }
 
 [dev-dependencies]

@@ -20,15 +20,22 @@ import uniffi.sharely_ffi.MailboxSendInfo
 import uniffi.sharely_ffi.RecipientGroupInfo
 import java.io.File
 
+/** A device a file can go to directly over the internet. */
+data class InternetDevice(val deviceId: ByteArray, val label: String)
+
 data class InboxUiState(
     val picked: Uri? = null,
     val contacts: List<ContactInfo> = emptyList(),
     val groups: List<RecipientGroupInfo> = emptyList(),
     val inbox: List<MailboxEntry> = emptyList(),
+    val internetDevices: List<InternetDevice> = emptyList(),
     val backgroundSends: List<BackgroundSendInfo> = emptyList(),
     val canceling: BackgroundSendInfo? = null,
     val received: ReceivedFile? = null,
     val pendingShareId: ByteArray? = null,
+    val pendingRequest: IncomingRequest? = null,
+    /** Who a direct send running in TransferService goes to. */
+    val sendingTo: String? = null,
     /** A receive is running in TransferService. */
     val receiving: Boolean = false,
     val busy: Boolean = false,
@@ -49,6 +56,35 @@ class InboxRepository(context: Context, private val sharely: Sharely) {
         val entries = all.filter { it.folderTitle == null }
         entries to (all.size - entries.size)
     }
+
+    /** This account's other devices and the contacts' devices. */
+    suspend fun internetDevices(): List<InternetDevice> = io {
+        val account = sharely.client.ownAccount() ?: return@io emptyList()
+        val own = account.devices.filterNot { it.isThisDevice }
+            .map { InternetDevice(it.deviceId, "my ${it.name}") }
+        val contacts = sharely.client.listContacts().flatMap { contact ->
+            contact.devices.filterNot { it.revoked }
+                .map { InternetDevice(it.deviceId, "${contact.name} (${it.name})") }
+        }
+        own + contacts
+    }
+
+    suspend fun sendOverInternet(uri: Uri, device: InternetDevice) {
+        val source = io { appContext.copyToCache(uri) }
+        try {
+            TransferService.sendOverInternet(appContext, source, device.deviceId)
+        } catch (error: Exception) {
+            source.parentFile?.deleteRecursively()
+            throw error
+        }
+    }
+
+    fun acceptRequest(request: IncomingRequest) {
+        TransferService.start(appContext, TransferService.OP_INTERNET)
+        IncomingFiles.remove(appContext, request)
+    }
+
+    fun dismissRequest(request: IncomingRequest) = IncomingFiles.remove(appContext, request)
 
     suspend fun sendToOwn(uri: Uri): MailboxSendInfo = withSource(uri) { source ->
         io { sharely.client.sendToOwnDevicesViaMailbox(source.absolutePath, CHUNK_SIZE) }
@@ -107,11 +143,21 @@ class InboxViewModel(private val repository: InboxRepository) : ViewModel() {
         private set
 
     suspend fun load() {
+        if ((state.receiving || state.sendingTo != null) && !TransferService.isRunning) {
+            // It ended while this screen was away, and its result with it.
+            state = state.copy(
+                busy = false, receiving = false, sendingTo = null,
+                message = "The transfer has ended. See History for how it went.", isError = false,
+            )
+        }
         try {
             val contacts = repository.loadContacts()
             val groups = repository.loadGroups()
             val backgroundSends = repository.backgroundSends()
-            state = state.copy(contacts = contacts, groups = groups, backgroundSends = backgroundSends)
+            val internetDevices = repository.internetDevices()
+            state = state.copy(
+                contacts = contacts, groups = groups, backgroundSends = backgroundSends, internetDevices = internetDevices,
+            )
             refresh()
         } catch (error: Exception) {
             show(error.userMessage(), true)
@@ -157,6 +203,15 @@ class InboxViewModel(private val repository: InboxRepository) : ViewModel() {
         }
     }
 
+    fun sendOverInternet(device: InternetDevice) {
+        val uri = state.picked ?: return
+        perform("Preparing the file…") {
+            repository.sendOverInternet(uri, device)
+            state = state.copy(picked = null, sendingTo = device.label)
+            "Asked ${device.label} to receive. It has to accept within ${INTERNET_WAIT_SECONDS / 60} minutes."
+        }
+    }
+
     fun refresh() = perform("Checking the inbox…") {
         val (entries, folderCount) = repository.inbox()
         state = state.copy(inbox = entries)
@@ -192,7 +247,24 @@ class InboxViewModel(private val repository: InboxRepository) : ViewModel() {
 
     fun requestReceive(shareId: ByteArray) { state = state.copy(pendingShareId = shareId) }
 
+    fun requestAccept(request: IncomingRequest) { state = state.copy(pendingRequest = request) }
+
+    fun accept(request: IncomingRequest) {
+        repository.acceptRequest(request)
+        state = state.copy(
+            busy = true, receiving = true, message = "Connecting to ${request.senderName}…", isError = false,
+        )
+    }
+
+    fun dismiss(request: IncomingRequest) = repository.dismissRequest(request)
+
     fun onNotificationPermission(granted: Boolean) {
+        state.pendingRequest?.let { request ->
+            state = state.copy(pendingRequest = null)
+            if (granted) accept(request)
+            else show("Allow notifications so Sharely can show transfer progress while receiving.", true)
+            return
+        }
         val shareId = state.pendingShareId ?: return
         state = state.copy(pendingShareId = null)
         if (granted) startReceive(shareId)
@@ -207,6 +279,20 @@ class InboxViewModel(private val repository: InboxRepository) : ViewModel() {
     fun onTransferResult(intent: Intent) {
         if (intent.action != TransferService.ACTION_RESULT) return
         val error = intent.getStringExtra(TransferService.EXTRA_ERROR)
+        if (intent.getStringExtra(TransferService.EXTRA_OPERATION) == TransferService.OP_INTERNET_SEND) {
+            val cancelled = intent.getBooleanExtra(TransferService.EXTRA_CANCELLED, false)
+            state = state.copy(
+                busy = state.receiving,
+                sendingTo = null,
+                message = when {
+                    cancelled -> "Cancelled."
+                    error != null -> error
+                    else -> "Sent to ${state.sendingTo ?: "the other device"}."
+                },
+                isError = error != null && !cancelled,
+            )
+            return
+        }
         if (error != null) {
             // A cancel the user asked for is not a failure.
             val cancelled = intent.getBooleanExtra(TransferService.EXTRA_CANCELLED, false)
@@ -237,7 +323,8 @@ class InboxViewModel(private val repository: InboxRepository) : ViewModel() {
         viewModelScope.launch {
             try {
                 val message = action()
-                state = state.copy(busy = false, message = message, isError = false)
+                // A direct send goes on in TransferService until its result arrives.
+                state = state.copy(busy = state.sendingTo != null, message = message, isError = false)
             } catch (error: Exception) {
                 state = state.copy(busy = false, message = error.userMessage(), isError = true)
             }

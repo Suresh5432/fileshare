@@ -20,11 +20,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 
 /**
- * While [active], shows how far the receive running in `TransferService` is and
- * offers to cancel it. The result still arrives as `TransferService.ACTION_RESULT`.
+ * While [active], shows how far the transfer running in `TransferService` is, if it
+ * tells, and offers to cancel it. The result still arrives as `TransferService.ACTION_RESULT`.
  */
 @Composable
-fun ReceiveProgress(active: Boolean) {
+fun ReceiveProgress(active: Boolean, cancelLabel: String = "Cancel receive") {
     val context = LocalContext.current
     var fraction by remember { mutableStateOf<Float?>(null) }
     var text by remember { mutableStateOf<String?>(null) }
@@ -55,5 +55,5 @@ fun ReceiveProgress(active: Boolean) {
     TextButton(enabled = !cancelling, onClick = {
         cancelling = true
         TransferService.cancel(context)
-    }) { Text(if (cancelling) "Cancelling…" else "Cancel receive") }
+    }) { Text(if (cancelling) "Cancelling…" else cancelLabel) }
 }

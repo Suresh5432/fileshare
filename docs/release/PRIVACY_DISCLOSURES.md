@@ -31,6 +31,27 @@ account's devices and people it shared its key or account ID with) can tell who 
 is; for everyone else the answer names no device. Server endpoints receive
 presence, signaling, mailbox metadata and ciphertext according to the selected route.
 
+## Push wake-ups (Android)
+
+In a build with push configured, the Android app registers a Firebase Cloud Messaging
+token with Sharely's server once the device has an account. "Wake-ups" in Settings turns
+this off, which removes the token from the server and from Google. When a file, a direct
+send, a clipboard item or a note or folder change is waiting, the server sends that token
+a message through Google with the kind of item and its random id or number: no file name, sender,
+size or content. Google therefore handles an installation token and learns when the
+device has something waiting. The names shown in notifications are fetched from
+Sharely's server and decrypted on the device. Firebase Analytics is not included, and
+message delivery data is not exported.
+
+## Direct internet transfers
+
+A direct send goes from device to device and is not stored on a server. The devices meet
+through Sharely's server, which holds the receiving device's network addresses only
+while it waits. Until Sharely runs its own relay, the app uses the public relays and
+address lookup of n0 (the makers of Iroh): they see both devices' IP addresses and
+endpoint keys and how much data passes, not the content. The other device also learns
+this device's IP address.
+
 ## Crash reporting (optional)
 
 Crash reporting is off by default on Android. The switch in Settings must be turned
@@ -91,7 +112,7 @@ The release owner must confirm and publish:
 - account deletion behavior;
 - data deletion or export options;
 - data retention and expiration;
-- third-party SDK and provider names;
+- third-party SDK and provider names, including Firebase Cloud Messaging and n0's relays;
 - analytics and crash-reporting status. Crash reporting is optional and off by
   default: with opt-in it sends the exception type, code frames, app version, crash
   time and account/device IDs to Sharely's server, retained 30 days, with no
