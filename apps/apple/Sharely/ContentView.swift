@@ -1,6 +1,10 @@
 import SwiftUI
 
 struct ContentView: View {
+    @AppStorage(AppSettings.welcomedKey) private var welcomed = false
+    @Environment(\.scenePhase) private var phase
+    @State private var selected = "Nearby"
+
     var body: some View {
         if let message = Sharely.shared.openError {
             NavigationStack {
@@ -8,7 +12,7 @@ struct ContentView: View {
                     .navigationTitle("Startup problem")
             }
         } else {
-            TabView {
+            TabView(selection: $selected) {
                 tab(NearbyView(), "Nearby", "wifi")
                 tab(InboxView(), "Inbox", "tray")
                 tab(PeopleView(), "People", "person.2")
@@ -17,9 +21,21 @@ struct ContentView: View {
                 tab(NotesView(), "Notes", "note.text")
                 tab(FoldersView(), "Folders", "folder")
                 tab(HistoryView(), "History", "clock.arrow.circlepath")
+                tab(SettingsView(), "Settings", "gearshape")
                 tab(AccountView(), "Account", "person.crop.circle")
             }
+            .fullScreenCover(isPresented: Binding(get: { !welcomed }, set: { welcomed = !$0 })) {
+                WelcomeView { welcomed = true }
+            }
+            // Files shared from another app wait to be sent from here.
+            .onChange(of: phase) { now in if now == .active { lookForSharedFiles() } }
+            .onAppear { lookForSharedFiles() }
         }
+    }
+
+    private func lookForSharedFiles() {
+        SharedFolder.tidy()
+        if SharedFiles.shared.refresh() { selected = "Inbox" }
     }
 
     private func tab<Content: View>(_ content: Content, _ title: String, _ symbol: String) -> some View {
@@ -27,5 +43,6 @@ struct ContentView: View {
             content.navigationTitle(title)
         }
         .tabItem { Label(title, systemImage: symbol) }
+        .tag(title)
     }
 }
