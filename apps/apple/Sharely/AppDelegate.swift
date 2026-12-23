@@ -32,6 +32,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             // The Inbox shows it; nothing is received behind the user's back.
             NotificationCenter.default.post(name: .mailboxChanged, object: nil)
             done(.newData)
+        case "signal":
+            DispatchQueue.global(qos: .userInitiated).async {
+                let checked = (try? DirectRequests.check(announce: !active)) != nil
+                DispatchQueue.main.async { done(checked ? .newData : .failed) }
+            }
         case "mailbox_share", "sync_doc":
             let timer = Task {
                 try await Task.sleep(nanoseconds: UInt64(BackgroundWork.pushSeconds * 1_000_000_000))

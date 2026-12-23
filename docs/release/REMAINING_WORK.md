@@ -35,7 +35,7 @@ sessions; the server enforces both (section 1.5).
 | Target | What exists | State |
 |---|---|---|
 | Android (Play Store) | Compose app with tabs for Nearby, Inbox, People, Links, Clipboard, Notes, Folders, History, Settings and Account; keys sealed by Android Keystore | Feature-complete prototype; store submission and device testing remain open |
-| iOS (optional) | SwiftUI app with the same tabs; keys sealed by the Keychain | Never run on a device; no internet transfers; no App Store work started |
+| iOS (optional) | SwiftUI app with the same tabs; keys sealed by the Keychain | Never run on a device; no App Store work started |
 | Web | Share-link download page at `/l/<link_id>` and a first account dashboard at `/l/dashboard` (`apps/web-link`) | Download page built, tested in Chromium, Firefox and WebKitGTK; the dashboard starts or joins an account, adds and removes devices, keeps contacts, exchanges files with them and its other devices, manages links, and shows and upgrades the plan |
 | macOS | Nothing; `apps/apple/Sharely.xcodeproj` targets iPhone only | Not started |
 | Windows | `apps/windows/README.md`; the Rust workspace, including `sharely-ffi`, builds and tests on Windows in CI | Not started |
@@ -47,11 +47,11 @@ sessions; the server enforces both (section 1.5).
 |---|---|---|
 | 1. Shared work | 45 | 7 |
 | 2. Android | 28 | 4 |
-| 3. iOS (optional) | 6 | 3 |
+| 3. iOS (optional) | 7 | 3 |
 | 4. Web (option A / B) | 1 / 5 | 2 / 0 |
 | 5. macOS and Windows | 3 | 12 |
 
-In total 88 items are done and 28 are open.
+In total 89 items are done and 28 are open.
 
 ### Left for the first release
 
@@ -113,10 +113,6 @@ macOS and Windows (12):
   local-network entitlements; Windows firewall handling.
 - Signing and distribution (4): Apple Developer ID signing and notarization; a DMG or
   Mac App Store build; a Windows code-signing certificate; an MSIX or installer.
-
-One gap has no checkbox of its own, because the item that contains it is ticked: the
-iOS app does not offer internet transfers, although the FFI has them. It is in step 5
-of the suggested order.
 
 ## Audit findings to fix (2026-12-22)
 
@@ -519,6 +515,10 @@ The SwiftUI app mirrors the Android tabs and builds for the simulator in CI.
       transfer running when the user leaves the app gets about half a minute more; iOS
       allows no waiting for nearby senders in the background. (Mailbox sends upload in
       the background, through a background `URLSession`.) Not tried on a device.
+- [x] Internet transfers in the Inbox tab, as on Android: send straight to one device of
+      the account or a contact, which accepts it there. A push or, while the app is open,
+      a look every ten seconds brings the request. iOS suspends the app soon after the
+      user leaves it, so both sides keep it open. Not tried on a device.
 - [x] Share extension (`apps/apple/ShareExtension`), so other apps can send to Sharely:
       up to 10 files, photos or videos at a time. It hands them to the app, which offers
       them on Inbox, Nearby and Links; iOS does not let it open the app itself. It needs
@@ -644,7 +644,7 @@ Both need an application built from scratch. Recommended: one shared desktop app
    track, then closed testing and production.
 5. After launch, as wanted:
    - a Firebase project, to turn on push wake-ups in the Android app;
-   - internet transfers in the iOS app, and a self-hosted relay (1.2);
+   - a self-hosted relay (1.2);
    - payments: configure the providers and run their sandboxes (1.4);
    - iOS (section 3);
    - the shared desktop app for macOS and Windows (section 5);

@@ -10,12 +10,35 @@ struct InboxView: View {
     @State private var groups: [RecipientGroupInfo] = []
     @State private var inbox: [MailboxEntry] = []
     @State private var received: URL?
+    @State private var requests = DirectRequests.waiting
+    /// Where a file can go directly: own devices and contacts' devices.
+    @State private var devices: [DirectDevice] = []
     /// Mailbox sends still uploading in the background.
     @State private var backgroundSends: [BackgroundSendInfo] = []
     @State private var canceling: BackgroundSendInfo?
 
     var body: some View {
         Form {
+            if !requests.isEmpty {
+                Section {
+                    ForEach(requests) { request in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("\(request.name) wants to send you a file").bold()
+                            HStack(spacing: 24) {
+                                Button("Accept") { accept(request) }
+                                Button("Dismiss", role: .cancel) { DirectRequests.remove(request) }
+                            }
+                            // Otherwise a tap on the row would press both.
+                            .buttonStyle(.borderless)
+                            .disabled(state.busy)
+                        }
+                    }
+                } header: {
+                    Text("Waiting for your yes")
+                } footer: {
+                    Text("It comes straight from that device over the internet. Keep Sharely open until it has arrived.")
+                }
+            }
             SharedFilesSection(picked: $picked)
             Section("Send") {
                 Button("Choose file") { picking = true }.disabled(state.busy)
@@ -49,6 +72,18 @@ struct InboxView: View {
                         }
                     }
                     .disabled(state.busy || picked == nil)
+                }
+            }
+            if !devices.isEmpty {
+                Section {
+                    ForEach(devices) { device in
+                        Button("Send to \(device.name)") { sendDirectly(to: device) }
+                            .disabled(state.busy || picked == nil)
+                    }
+                } header: {
+                    Text("Send directly over the internet")
+                } footer: {
+                    Text("Goes straight to one device and is not stored on the server, so it does not count against your plan. The other device has to accept it within \(DirectRequests.senderWaits / 60) minutes; keep Sharely open meanwhile. If the two cannot connect directly, a public relay passes on the encrypted data: it sees both internet addresses, not the file.")
                 }
             }
             if !backgroundSends.isEmpty {
@@ -104,11 +139,22 @@ struct InboxView: View {
         }
         .task {
             contacts = (try? await sharely.call { try $0.listContacts() }) ?? []
+            devices = (try? await sharely.call(DirectDevice.all)) ?? []
             groups = (try? await sharely.call { try $0.listRecipientGroups() }) ?? []
             backgroundSends = (try? await sharely.call { try $0.backgroundSends() }) ?? []
             if sharely.serverUrl != nil { refresh() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .mailboxChanged)) { _ in refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: .directRequestsChanged)) { _ in
+            requests = DirectRequests.waiting
+        }
+        // Requests go out of date by themselves.
+        .task(id: requests.isEmpty) {
+            while !requests.isEmpty && !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 10_000_000_000)
+                requests = DirectRequests.waiting
+            }
+        }
         // Follow uploads while any are running.
         .task(id: backgroundSends.isEmpty) {
             while !backgroundSends.isEmpty && !Task.isCancelled {
@@ -179,10 +225,47 @@ struct InboxView: View {
         }
     }
 
+    private func sendDirectly(to device: DirectDevice) {
+        guard let url = picked else { return }
+        state.perform("Waiting for \(device.name) to accept…") {
+            let watch = state.watchTransfer("Sending", cancelled: "Cancelled. Nothing was sent.")
+            _ = try await sharely.call { client -> ShareSummary in
+                let source = try Sharely.copyPicked(url)
+                defer { try? FileManager.default.removeItem(at: source.deletingLastPathComponent()) }
+                return try client.sendFileOverInternet(
+                    sourcePath: source.path, chunkSize: chunkSize, deviceId: device.deviceId,
+                    timeoutSeconds: DirectRequests.senderWaits, watch: watch
+                )
+            }
+            picked = nil
+            SharedFiles.shared.sent(url)
+            return "Sent to \(device.name)."
+        }
+    }
+
+    private func accept(_ request: DirectRequest) {
+        state.perform("Connecting to \(request.name)…") {
+            guard request.isCurrent else {
+                DirectRequests.remove(request)
+                throw AppError("\(request.name) no longer waits. Ask them to send it again.")
+            }
+            DirectRequests.remove(request)
+            let directory = Sharely.directory("received")
+            let watch = state.watchTransfer("Receiving", cancelled: "Cancelled. Ask \(request.name) to send it again if you want it.")
+            let summary = try await sharely.call {
+                try $0.receiveFileOverInternet(
+                    outputDirectory: directory.path, timeoutSeconds: DirectRequests.receiverWaits, watch: watch
+                )
+            }
+            received = URL(fileURLWithPath: summary.path)
+            return "Received. Use Save or share to keep it."
+        }
+    }
+
     private func receive(_ entry: MailboxEntry) {
         state.perform("Downloading and decrypting…") {
             let directory = Sharely.directory("received")
-            let watch = state.watchReceive("Downloading")
+            let watch = state.watchTransfer("Downloading")
             let summary = try await sharely.call {
                 try $0.receiveFromMailbox(shareId: entry.shareId, outputDirectory: directory.path, watch: watch)
             }
@@ -190,5 +273,24 @@ struct InboxView: View {
             inbox.removeAll { $0.shareId == entry.shareId }
             return "Received. Use Save or share to keep it."
         }
+    }
+}
+
+/// A device a file can go to directly over the internet.
+private struct DirectDevice: Identifiable {
+    let deviceId: Data
+    let name: String
+    var id: Data { deviceId }
+
+    /// This account's other devices and the contacts' devices.
+    static func all(_ client: SharelyClient) throws -> [DirectDevice] {
+        guard let account = try client.ownAccount() else { return [] }
+        let own = account.devices.filter { !$0.isThisDevice }
+            .map { DirectDevice(deviceId: $0.deviceId, name: "my \($0.name)") }
+        let contacts = try client.listContacts().flatMap { contact in
+            contact.devices.filter { !$0.revoked }
+                .map { DirectDevice(deviceId: $0.deviceId, name: "\(contact.name) (\($0.name))") }
+        }
+        return own + contacts
     }
 }

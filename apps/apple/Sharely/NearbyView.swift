@@ -166,7 +166,7 @@ struct NearbyView: View {
         let checked = knownOnly
         state.perform("Waiting for a sender on the local network…") {
             let directory = Sharely.directory("received")
-            let watch = state.watchReceive("Receiving")
+            let watch = state.watchTransfer("Receiving")
             let summary = try await sharely.call { client -> ShareSummary in
                 if checked {
                     return try client.receiveFileFromKnownDevices(

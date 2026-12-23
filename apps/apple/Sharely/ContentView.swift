@@ -4,6 +4,7 @@ struct ContentView: View {
     @AppStorage(AppSettings.welcomedKey) private var welcomed = false
     @Environment(\.scenePhase) private var phase
     @State private var selected = "Nearby"
+    @State private var requests = DirectRequests.waiting.count
 
     var body: some View {
         if let message = Sharely.shared.openError {
@@ -14,7 +15,7 @@ struct ContentView: View {
         } else {
             TabView(selection: $selected) {
                 tab(NearbyView(), "Nearby", "wifi")
-                tab(InboxView(), "Inbox", "tray")
+                tab(InboxView(), "Inbox", "tray").badge(requests)
                 tab(PeopleView(), "People", "person.2")
                 tab(LinksView(), "Links", "link")
                 tab(ClipboardView(), "Clipboard", "doc.on.clipboard")
@@ -41,6 +42,17 @@ struct ContentView: View {
                 }
             }
             .onAppear { lookForSharedFiles() }
+            .onReceive(NotificationCenter.default.publisher(for: .directRequestsChanged)) { _ in
+                requests = DirectRequests.waiting.count
+            }
+            // Another device may ask to send while the app is open, push or no push.
+            .task(id: phase) {
+                while phase == .active && !Task.isCancelled {
+                    _ = try? await Task.detached { try DirectRequests.check(announce: false) }.value
+                    requests = DirectRequests.waiting.count
+                    try? await Task.sleep(nanoseconds: 10_000_000_000)
+                }
+            }
         }
     }
 
