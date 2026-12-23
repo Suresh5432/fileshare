@@ -969,6 +969,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_revoke_device(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_save_note_text(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_save_peer_as_contact(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_seal_clipboard(
@@ -1256,6 +1258,8 @@ internal object UniffiLib {
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_retry_background_send(`ptr`: Long,`shareId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_revoke_device(`ptr`: Long,`deviceId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_save_note_text(`ptr`: Long,`docId`: RustBuffer.ByValue,`base`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_save_peer_as_contact(`ptr`: Long,`deviceId`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`verified`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1712,6 +1716,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_revoke_device() and 0xFFFF) != 7643) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_save_note_text() and 0xFFFF) != 4607) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_save_peer_as_contact() and 0xFFFF) != 16061) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1757,7 +1764,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_set_clipboard_sync() and 0xFFFF) != 11621) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_set_note_text() and 0xFFFF) != 6278) {
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_set_note_text() and 0xFFFF) != 28229) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_set_own_chain() and 0xFFFF) != 38642) {
@@ -3532,6 +3539,14 @@ public interface SharelyClientInterface {
     fun `revokeDevice`(`deviceId`: kotlin.ByteArray): AccountInfo
     
     /**
+     * Save what the user made of a note in an editor. `base` is the text the editor
+     * last got from here. Edits from other devices that arrived since are merged in,
+     * not overwritten. Returns the text as it is now: show it, and use it as the
+     * next `base`.
+     */
+    fun `saveNoteText`(`docId`: kotlin.ByteArray, `base`: kotlin.String, `text`: kotlin.String): kotlin.String
+    
+    /**
      * Save a device met in a transfer during this session as a contact.
      */
     fun `savePeerAsContact`(`deviceId`: kotlin.ByteArray, `name`: kotlin.String, `verified`: kotlin.Boolean): ContactInfo
@@ -3625,8 +3640,10 @@ public interface SharelyClientInterface {
     fun `setClipboardSync`(`enabled`: kotlin.Boolean)
     
     /**
-     * Replace a note's text. The difference is recorded as edits, so concurrent
-     * edits elsewhere in the text survive.
+     * Replace a note's text with a new one, whatever it is now. The difference is
+     * recorded as edits, so concurrent edits elsewhere in the text that have not
+     * arrived yet survive; ones that have are replaced. For an editor, use
+     * `save_note_text`.
      */
     fun `setNoteText`(`docId`: kotlin.ByteArray, `text`: kotlin.String)
     
@@ -5370,6 +5387,29 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
 
     
     /**
+     * Save what the user made of a note in an editor. `base` is the text the editor
+     * last got from here. Edits from other devices that arrived since are merged in,
+     * not overwritten. Returns the text as it is now: show it, and use it as the
+     * next `base`.
+     */
+    @Throws(SharelyException::class)override fun `saveNoteText`(`docId`: kotlin.ByteArray, `base`: kotlin.String, `text`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_save_note_text(
+        it,
+        
+        FfiConverterByteArray.lower(`docId`),
+        FfiConverterString.lower(`base`),
+        FfiConverterString.lower(`text`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Save a device met in a transfer during this session as a contact.
      */
     @Throws(SharelyException::class)override fun `savePeerAsContact`(`deviceId`: kotlin.ByteArray, `name`: kotlin.String, `verified`: kotlin.Boolean): ContactInfo {
@@ -5683,8 +5723,10 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
 
     
     /**
-     * Replace a note's text. The difference is recorded as edits, so concurrent
-     * edits elsewhere in the text survive.
+     * Replace a note's text with a new one, whatever it is now. The difference is
+     * recorded as edits, so concurrent edits elsewhere in the text that have not
+     * arrived yet survive; ones that have are replaced. For an editor, use
+     * `save_note_text`.
      */
     @Throws(SharelyException::class)override fun `setNoteText`(`docId`: kotlin.ByteArray, `text`: kotlin.String)
         = 
