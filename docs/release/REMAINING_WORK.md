@@ -500,7 +500,9 @@ release version values still need to be chosen.
 - [ ] Play Console account, upload key and Play App Signing.
 - [ ] Privacy policy URL, account-deletion URL, Data Safety form (including Google
       Play services ML Kit for QR scanning), content rating, screenshots and feature
-      graphic (`STORE_LISTING.md`).
+      graphic (`STORE_LISTING.md`). Written: the listing text, draft Data Safety and
+      content-rating answers, the icon and the feature graphic. Left: the two URLs,
+      screenshots from a phone, and entering it all in the Play Console.
 - [ ] Device matrix run on physical phones (`DEVICE_MATRIX.md`).
 - [ ] Internal track, then closed testing, then production.
 
