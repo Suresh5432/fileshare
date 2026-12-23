@@ -68,6 +68,7 @@ final class Sharely: @unchecked Sendable {
                 }
             }
         }
+        if let shared = SharedFolder.url { try? fileManager.removeItem(at: shared) }
         DeviceKeystore.forget()
         if let bundleId = Bundle.main.bundleIdentifier {
             UserDefaults.standard.removePersistentDomain(forName: bundleId)

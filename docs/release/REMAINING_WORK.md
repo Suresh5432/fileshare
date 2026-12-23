@@ -35,7 +35,7 @@ sessions; the server enforces both (section 1.5).
 | Target | What exists | State |
 |---|---|---|
 | Android (Play Store) | Compose app with tabs for Nearby, Inbox, People, Links, Clipboard, Notes, Folders, History, Settings and Account; keys sealed by Android Keystore | Feature-complete prototype; store submission and device testing remain open |
-| iOS (optional) | SwiftUI app with the same tabs; keys sealed by the Keychain | Behind Android: no share extension or background receives; no App Store work started |
+| iOS (optional) | SwiftUI app with the same tabs; keys sealed by the Keychain | Behind Android: no background receives; no App Store work started |
 | Web | Share-link download page at `/l/<link_id>` and a first account dashboard at `/l/dashboard` (`apps/web-link`) | Download page built, tested in Chromium, Firefox and WebKitGTK; the dashboard starts or joins an account, adds and removes devices, keeps contacts, exchanges files with them and its other devices, manages links, and shows and upgrades the plan |
 | macOS | Nothing; `apps/apple/Sharely.xcodeproj` targets iPhone only | Not started |
 | Windows | `apps/windows/README.md`; the Rust workspace, including `sharely-ffi`, builds and tests on Windows in CI | Not started |
@@ -47,11 +47,11 @@ sessions; the server enforces both (section 1.5).
 |---|---|---|
 | 1. Shared work | 45 | 7 |
 | 2. Android | 28 | 4 |
-| 3. iOS (optional) | 3 | 6 |
+| 3. iOS (optional) | 4 | 5 |
 | 4. Web (option A / B) | 1 / 5 | 2 / 0 |
 | 5. macOS and Windows | 3 | 12 |
 
-In total 85 items are done and 31 are open.
+In total 86 items are done and 30 are open.
 
 ### Left for the first release
 
@@ -74,16 +74,16 @@ and the desktop apps come later. Almost none of the 13 is code.
 
 ### Left to finish the whole project
 
-All 31 open items, grouped by what each one needs. The first 13 are the first
-release above; the other 18 are the later targets.
+All 30 open items, grouped by what each one needs. The first 13 are the first
+release above; the other 17 are the later targets.
 
 | Target | Open | Code | Hosting or infrastructure | Accounts, stores or signing | Physical devices |
 |---|---|---|---|---|---|
 | First release (Android, server, download page) | 13 | 1 | 6 | 4 | 2 |
-| iOS | 6 | 3 | 0 | 2 | 1 |
+| iOS | 5 | 2 | 0 | 2 | 1 |
 | Full web app | 0 | 0 | 0 | 0 | 0 |
 | macOS and Windows | 12 | 8 | 0 | 4 | 0 |
-| Total | 31 | 12 | 6 | 10 | 3 |
+| Total | 30 | 11 | 6 | 10 | 3 |
 
 First release (13):
 
@@ -97,9 +97,9 @@ First release (13):
   payment provider sandbox runs (can wait until after launch).
 - Devices (2): both apps run on physical phones, and the Android device matrix.
 
-iOS (6):
+iOS (5):
 
-- Code (3): background receives; a share extension; APNs push for background sync.
+- Code (2): background receives; APNs push for background sync.
 - Accounts (2): Apple Developer account, signing, the App Store Connect listing and
   privacy labels; TestFlight, then App Store review.
 - Devices (1): LAN discovery on a real iPhone, which needs Apple's multicast
@@ -516,7 +516,11 @@ The SwiftUI app mirrors the Android tabs and builds for the simulator in CI.
 - [ ] Background receives: mailbox and nearby receives run only while the app is
       open. (Mailbox sends to your devices and contacts upload in the background,
       through a background `URLSession`; group sends do not yet.)
-- [ ] Share extension, so other apps can send to Sharely.
+- [x] Share extension (`apps/apple/ShareExtension`), so other apps can send to Sharely:
+      up to 10 files, photos or videos at a time. It hands them to the app, which offers
+      them on Inbox, Nearby and Links; iOS does not let it open the app itself. It needs
+      the app group `group.dev.sharely.ios` in the signing profile. Built for the
+      simulator only.
 - [x] Retry, settings, onboarding and crash reporting, as on Android, besides original
       file names, transfer history, and receive progress with Cancel. Each background
       upload has a Retry button. Crash reporting is off by default and uses iOS's own

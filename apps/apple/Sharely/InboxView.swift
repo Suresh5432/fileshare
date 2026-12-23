@@ -16,6 +16,7 @@ struct InboxView: View {
 
     var body: some View {
         Form {
+            SharedFilesSection(picked: $picked)
             Section("Send") {
                 Button("Choose file") { picking = true }.disabled(state.busy)
                 if let picked { Text(picked.lastPathComponent).font(.footnote) }
@@ -149,6 +150,7 @@ struct InboxView: View {
                 return try upload(client, source.path, staging.path)
             }
             picked = nil
+            SharedFiles.shared.sent(url)
             backgroundSends = try await sharely.call { try $0.backgroundSends() }
             return "Queued \(formatBytes(info.sizeBytes)) for \(label) (\(info.recipientDevices) device(s)). Upload continues in the background."
         }
@@ -182,6 +184,7 @@ struct InboxView: View {
                 return try upload(client, source.path)
             }
             picked = nil
+            SharedFiles.shared.sent(url)
             return "Sent \(formatBytes(info.sizeBytes)) to \(label) (\(info.recipientDevices) device(s))."
         }
     }
