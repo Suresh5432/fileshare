@@ -991,6 +991,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_contact_via_mailbox(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_group_in_background(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_group_via_mailbox(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_own_devices_in_background(
@@ -1280,6 +1282,8 @@ internal object UniffiLib {
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_to_contact_in_background(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`contactId`: RustBuffer.ByValue,`stagingDirectory`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_to_contact_via_mailbox(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`contactId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_to_group_in_background(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`groupId`: RustBuffer.ByValue,`stagingDirectory`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_to_group_via_mailbox(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`groupId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1747,6 +1751,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_contact_via_mailbox() and 0xFFFF) != 3608) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_group_in_background() and 0xFFFF) != 14532) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_group_via_mailbox() and 0xFFFF) != 11881) {
@@ -3612,6 +3619,12 @@ public interface SharelyClientInterface {
      * none of them is online now.
      */
     fun `sendToContactViaMailbox`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `contactId`: kotlin.ByteArray): MailboxSendInfo
+    
+    /**
+     * Like `send_to_group_via_mailbox`, through the background uploader. See
+     * `send_to_contact_in_background`.
+     */
+    fun `sendToGroupInBackground`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `groupId`: kotlin.ByteArray, `stagingDirectory`: kotlin.String): BackgroundSendInfo
     
     /**
      * Upload a file to the server mailbox for every device in a recipient group
@@ -5621,6 +5634,28 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         FfiConverterString.lower(`sourcePath`),
         FfiConverterUInt.lower(`chunkSize`),
         FfiConverterByteArray.lower(`contactId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Like `send_to_group_via_mailbox`, through the background uploader. See
+     * `send_to_contact_in_background`.
+     */
+    @Throws(SharelyException::class)override fun `sendToGroupInBackground`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `groupId`: kotlin.ByteArray, `stagingDirectory`: kotlin.String): BackgroundSendInfo {
+            return FfiConverterTypeBackgroundSendInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_send_to_group_in_background(
+        it,
+        
+        FfiConverterString.lower(`sourcePath`),
+        FfiConverterUInt.lower(`chunkSize`),
+        FfiConverterByteArray.lower(`groupId`),
+        FfiConverterString.lower(`stagingDirectory`),_status)
 }
     }
     )

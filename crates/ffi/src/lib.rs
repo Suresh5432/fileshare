@@ -1308,10 +1308,35 @@ impl SharelyClient {
         contact_id: Vec<u8>,
         staging_directory: String,
     ) -> Result<BackgroundSendInfo, SharelyError> {
+        let name = self.contact_name(&contact_id);
         let contact_id = id16(contact_id, "contact id")?;
-        self.send_in_background(source_path, chunk_size, staging_directory, |engine, _| {
-            engine.contact_recipients(&contact_id)
-        })
+        self.send_in_background(
+            source_path,
+            chunk_size,
+            staging_directory,
+            name,
+            |engine, _| engine.contact_recipients(&contact_id),
+        )
+    }
+
+    /// Like `send_to_group_via_mailbox`, through the background uploader. See
+    /// `send_to_contact_in_background`.
+    pub fn send_to_group_in_background(
+        &self,
+        source_path: String,
+        chunk_size: u32,
+        group_id: Vec<u8>,
+        staging_directory: String,
+    ) -> Result<BackgroundSendInfo, SharelyError> {
+        let name = self.group_name(&group_id);
+        let group_id = id16(group_id, "group id")?;
+        self.send_in_background(
+            source_path,
+            chunk_size,
+            staging_directory,
+            name,
+            |engine, me| engine.group_recipients(&group_id, me),
+        )
     }
 
     /// Like `send_to_own_devices_via_mailbox`, through the background uploader.
@@ -1322,11 +1347,18 @@ impl SharelyClient {
         chunk_size: u32,
         staging_directory: String,
     ) -> Result<BackgroundSendInfo, SharelyError> {
-        self.send_in_background(source_path, chunk_size, staging_directory, |engine, me| {
-            let devices = engine.own_other_devices(me)?;
-            anyhow::ensure!(!devices.is_empty(), "this account has no other devices");
-            Ok(devices)
-        })
+        let name = Some("Your devices".into());
+        self.send_in_background(
+            source_path,
+            chunk_size,
+            staging_directory,
+            name,
+            |engine, me| {
+                let devices = engine.own_other_devices(me)?;
+                anyhow::ensure!(!devices.is_empty(), "this account has no other devices");
+                Ok(devices)
+            },
+        )
     }
 
     /// Report that the background uploader finished a chunk, with the HTTP status
@@ -1358,12 +1390,9 @@ impl SharelyClient {
             403 => Ok(self.hand_off(send, &[chunk_index])),
             404 => {
                 // The share expired or was withdrawn on the server.
-                self.drop_background_send(&send);
-                Ok(background_send_failure(
-                    &send,
-                    "failed",
-                    Some("the server no longer has this share".into()),
-                ))
+                let error = "the server no longer has this share";
+                self.drop_background_send(&send, error);
+                Ok(background_send_failure(&send, "failed", Some(error.into())))
             }
             _ => Ok(background_send_info(&send, "uploading")),
         }
@@ -3826,6 +3855,7 @@ impl SharelyClient {
         source_path: String,
         chunk_size: u32,
         staging_directory: String,
+        peer_name: Option<String>,
         recipients: impl FnOnce(
             &ShareEngine,
             &LocalDevice,
@@ -3833,9 +3863,6 @@ impl SharelyClient {
     ) -> Result<BackgroundSendInfo, SharelyError> {
         self.server()?;
         self.background_uploader()?;
-        let share_id: [u8; 16] = crypto::random_key()[..16]
-            .try_into()
-            .map_err(operation_error)?;
         let send = {
             let engine = self.engine.lock().map_err(operation_error)?;
             let recipients = recipients(&engine, &self.device).map_err(operation_error)?;
@@ -3843,9 +3870,9 @@ impl SharelyClient {
                 .stage_background_send(
                     Path::new(&source_path),
                     chunk_size,
-                    share_id,
                     &self.device,
                     &recipients,
+                    peer_name.as_deref(),
                     Path::new(&staging_directory),
                 )
                 .map_err(engine_error)?
@@ -3899,9 +3926,7 @@ impl SharelyClient {
         let urls = match result {
             Ok(Some(urls)) => urls,
             Ok(None) => {
-                let _ = self
-                    .engine_guard()
-                    .and_then(|engine| engine.finish_background_send(&share_id));
+                self.end_background_send(&send, None);
                 return background_send_info(&send, "complete");
             }
             Err(error) => {
@@ -3916,7 +3941,7 @@ impl SharelyClient {
                 if transient {
                     return background_send_failure(&send, "uploading", message);
                 }
-                self.drop_background_send(&send);
+                self.drop_background_send(&send, &format!("{error:#}"));
                 return background_send_failure(&send, "failed", message);
             }
         };
@@ -3939,15 +3964,28 @@ impl SharelyClient {
     }
 
     /// Withdraw a send the server refused or lost, and delete its staged files.
-    fn drop_background_send(&self, send: &sharely_core::mailbox::BackgroundSend) {
+    fn drop_background_send(&self, send: &sharely_core::mailbox::BackgroundSend, error: &str) {
         if send.created
             && let Ok(server) = self.server()
         {
             let _ = server.delete_mailbox_share(&self.device.keys, &send.header.id);
         }
-        let _ = self
+        self.end_background_send(send, Some(error.into()));
+    }
+
+    /// Forget a send that is over and add it to the history. Two reports can end it at
+    /// once; only one records it.
+    fn end_background_send(
+        &self,
+        send: &sharely_core::mailbox::BackgroundSend,
+        error: Option<String>,
+    ) {
+        let ended = self
             .engine_guard()
             .and_then(|engine| engine.finish_background_send(&send.header.id));
+        if matches!(ended, Ok(true)) {
+            self.record_background_send(send, error);
+        }
     }
 }
 

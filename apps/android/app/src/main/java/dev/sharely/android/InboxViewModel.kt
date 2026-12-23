@@ -90,13 +90,17 @@ class InboxRepository(context: Context, private val sharely: Sharely) {
         io { sharely.client.sendToOwnDevicesViaMailbox(source.absolutePath, CHUNK_SIZE) }
     }
 
-    suspend fun sendToGroup(uri: Uri, group: RecipientGroupInfo): MailboxSendInfo = withSource(uri) { source ->
-        io { sharely.client.sendToGroupViaMailbox(source.absolutePath, CHUNK_SIZE, group.groupId) }
+    suspend fun sendToGroupInBackground(uri: Uri, group: RecipientGroupInfo): BackgroundSendInfo = withSource(uri) { source ->
+        val staging = stagingFolder()
+        io { sharely.client.sendToGroupInBackground(source.absolutePath, CHUNK_SIZE, group.groupId, staging.absolutePath) }
+    }
+
+    private fun stagingFolder() = File(appContext.filesDir, "mailbox-staging").also {
+        check(it.isDirectory || it.mkdirs()) { "Could not create the upload staging folder." }
     }
 
     suspend fun sendToContactInBackground(uri: Uri, contact: ContactInfo?): BackgroundSendInfo = withSource(uri) { source ->
-        val staging = File(appContext.filesDir, "mailbox-staging")
-        check(staging.isDirectory || staging.mkdirs()) { "Could not create the upload staging folder." }
+        val staging = stagingFolder()
         io {
             if (contact == null) {
                 sharely.client.sendToOwnDevicesInBackground(source.absolutePath, CHUNK_SIZE, staging.absolutePath)
@@ -196,10 +200,10 @@ class InboxViewModel(private val repository: InboxRepository) : ViewModel() {
 
     fun sendToGroup(group: RecipientGroupInfo) {
         val uri = state.picked ?: return
-        perform("Encrypting and uploading…") {
-            val info = repository.sendToGroup(uri, group)
-            state = state.copy(picked = null)
-            "Sent ${formatBytes(info.sizeBytes)} to ${group.name} (${info.recipientDevices} device(s))."
+        perform("Encrypting and queueing for ${group.name}…") {
+            val info = repository.sendToGroupInBackground(uri, group)
+            state = state.copy(picked = null, backgroundSends = repository.backgroundSends())
+            "Queued ${formatBytes(info.sizeBytes)} for ${group.name} (${info.recipientDevices} device(s)). Upload continues in the background."
         }
     }
 
