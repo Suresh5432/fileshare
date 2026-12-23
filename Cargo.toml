@@ -12,6 +12,7 @@ members = [
     "crates/link-wasm",
     "crates/sync",
     "crates/net",
+    "crates/keystore",
 ]
 resolver = "3"
 

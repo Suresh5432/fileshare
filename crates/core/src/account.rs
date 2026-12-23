@@ -3,9 +3,9 @@
 //! only from them.
 
 use anyhow::{Context, Result, ensure};
-use crypto::chain::{DeviceSet, append, verify_chain, verify_extension};
+use crypto::chain::{DeviceSet, verify_chain, verify_extension};
 use crypto::keys::DeviceKeys;
-use proto::{ChainEntry, ChainOp, DeviceRecord};
+use proto::{ChainEntry, DeviceRecord};
 
 use crate::ShareEngine;
 
@@ -43,26 +43,10 @@ impl ShareEngine {
         request: &str,
         now: u64,
     ) -> Result<(Vec<ChainEntry>, DeviceRecord)> {
-        let (user_id, device, possession) = read_join_request(request)?;
         let mut chain = self
             .own_chain()?
             .context("this device has not joined an account")?;
-        let set = verify_chain(&chain).map_err(|error| anyhow::anyhow!("stored chain: {error}"))?;
-        ensure!(set.user_id == user_id, "the request is for another account");
-        ensure!(
-            !set.is_active(&device.device_id),
-            "that device is already in the account"
-        );
-        let entry = append(
-            &chain,
-            me,
-            ChainOp::Add {
-                device: device.clone(),
-                possession,
-            },
-            now,
-        )
-        .map_err(|error| anyhow::anyhow!("cannot add the device: {error}"))?;
+        let (entry, device) = envelope::join::approve(&chain, me, request, now)?;
         chain.push(entry);
         Ok((chain, device))
     }
@@ -78,27 +62,10 @@ impl ShareEngine {
         device_id: &proto::DeviceId,
         now: u64,
     ) -> Result<Vec<ChainEntry>> {
-        ensure!(
-            *device_id != me.public().device_id(),
-            "revoke this device from another device of the account"
-        );
         let mut chain = self
             .own_chain()?
             .context("this device has not joined an account")?;
-        let set = verify_chain(&chain).map_err(|error| anyhow::anyhow!("stored chain: {error}"))?;
-        ensure!(
-            set.is_active(device_id),
-            "that device is not an active device of the account"
-        );
-        let entry = append(
-            &chain,
-            me,
-            ChainOp::Revoke {
-                device_id: *device_id,
-            },
-            now,
-        )
-        .map_err(|error| anyhow::anyhow!("cannot revoke the device: {error}"))?;
+        let entry = envelope::join::revoke(&chain, me, device_id, now)?;
         chain.push(entry);
         Ok(chain)
     }
@@ -277,6 +244,7 @@ impl ShareEngine {
 mod tests {
     use super::*;
     use crypto::chain::{append, device_record, genesis, possession_proof};
+    use proto::ChainOp;
     use zeroize::Zeroizing;
 
     struct Device {
