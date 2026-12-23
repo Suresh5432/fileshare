@@ -65,8 +65,13 @@ struct InboxView: View {
                             if let error = send.error {
                                 Text(error).font(.footnote).foregroundStyle(.red)
                             }
-                            Button("Cancel upload", role: .destructive) { canceling = send }
-                                .disabled(state.busy)
+                            HStack(spacing: 24) {
+                                Button("Retry") { retryUpload(send) }
+                                Button("Cancel upload", role: .destructive) { canceling = send }
+                            }
+                            // Otherwise a tap on the row would press both.
+                            .buttonStyle(.borderless)
+                            .disabled(state.busy)
                         }
                     }
                 }
@@ -146,6 +151,15 @@ struct InboxView: View {
             picked = nil
             backgroundSends = try await sharely.call { try $0.backgroundSends() }
             return "Queued \(formatBytes(info.sizeBytes)) for \(label) (\(info.recipientDevices) device(s)). Upload continues in the background."
+        }
+    }
+
+    /// Only what the server does not have yet is sent again.
+    private func retryUpload(_ send: BackgroundSendInfo) {
+        state.perform("Retrying the upload…") {
+            let retried = try await sharely.call { try $0.retryBackgroundSend(shareId: send.shareId) }
+            backgroundSends = try await sharely.call { try $0.backgroundSends() }
+            return "Queued again: \(retried.uploadedChunks) of \(retried.chunkCount) chunks were already uploaded."
         }
     }
 
