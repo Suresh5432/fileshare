@@ -754,6 +754,11 @@ RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_retry_background_send(uint
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_revoke_device(uint64_t ptr, RustBuffer device_id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SAVE_NOTE_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SAVE_NOTE_TEXT
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_save_note_text(uint64_t ptr, RustBuffer doc_id, RustBuffer base, RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SAVE_PEER_AS_CONTACT
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SAVE_PEER_AS_CONTACT
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_save_peer_as_contact(uint64_t ptr, RustBuffer device_id, RustBuffer name, int8_t verified, RustCallStatus *_Nonnull out_status
@@ -1728,6 +1733,12 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_retry_background_send(
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_REVOKE_DEVICE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_REVOKE_DEVICE
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_revoke_device(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SAVE_NOTE_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SAVE_NOTE_TEXT
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_save_note_text(void
     
 );
 #endif
