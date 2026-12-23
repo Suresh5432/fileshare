@@ -62,6 +62,10 @@ jobs:
           node-version: 22
       - run: cargo fmt -- --check
       - run: cargo clippy --locked -- -D warnings
+      - name: Windows' firewall rules, on this throwaway machine
+        if: runner.os == 'Windows'
+        run: |
+          cargo test --manifest-path ../../../Cargo.toml -p sharely-desktop --lib -- --ignored
       - run: npx --yes @tauri-apps/cli@2 build -- --locked
       - name: Start it, and see that it stays open and made its database
         run: |
@@ -75,6 +79,13 @@ jobs:
           kill -0 "$app"
           test -s "$data/sharely.sqlite"
           kill "$app"
+      - name: Let it through the firewall, as the app does when started as administrator
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $run = Start-Process target/release/Sharely.exe -ArgumentList --allow-firewall -Wait -PassThru
+          if ($run.ExitCode -ne 0) { throw "exit $($run.ExitCode)" }
+          Get-NetFirewallRule -DisplayName Sharely
       - uses: actions/upload-artifact@v7
         with:
           name: sharely-${{ matrix.os }}-unsigned

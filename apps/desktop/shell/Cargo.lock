@@ -5133,6 +5133,7 @@ dependencies = [
  "serde_json",
  "sharely-core",
  "sharely-ffi",
+ "winreg",
 ]
 
 [[package]]

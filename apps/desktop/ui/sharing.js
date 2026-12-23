@@ -1,5 +1,5 @@
 // Sending and receiving: Nearby, Inbox, People, Links and Clipboard.
-import { call, pickFile, readClipboard, writeClipboard } from "./bridge.js";
+import { allowFirewall, call, openNetworkSettings, pickFile, readClipboard, writeClipboard } from "./bridge.js";
 import {
   ask, button, card, check, danger, fail, field, h, item, note, plain, qr, refresh, revealButton, row,
   say, show, showing, size, transfer,
@@ -62,14 +62,31 @@ const finished = (summary, checked) => {
   stranger = checked || summary.contactName ? null : summary;
 };
 
+/// Windows' firewall keeps senders out without the app hearing of it, so say so first.
+const firewallCard = (state) => state && state !== "allowed" && card("Windows may block receiving",
+  h("p", {}, state === "blocked"
+    ? "Windows Firewall blocks Sharely, so other devices cannot find this computer or send to it."
+    : "Windows Firewall has no rule for Sharely yet. Without one, other devices may not find this computer."),
+  note("Allowing it needs an administrator, and lets in only devices on your own network."),
+  button("Allow Sharely", async () => {
+    if (!await allowFirewall()) throw new Error("Nothing was changed: Windows needs an administrator's yes.");
+    return "Windows lets nearby devices in now.";
+  }));
+
+const macHelp = () => [
+  note("If they are there, macOS may be keeping Sharely off the local network. Turn it on under Privacy & Security → Local Network."),
+  plain("Open System Settings", async () => { await openNetworkSettings(); }), " ",
+];
+
 export async function nearby() {
-  const { settings, account } = await call("status");
+  const [{ settings, account }, access] = await Promise.all([call("status"), call("network_access")]);
   const knownOnly = h("input", {
     type: "checkbox", checked: settings.knownOnly,
     onchange: () => call("set_known_only", { knownOnly: knownOnly.checked }).catch(fail),
   });
   return [
     note("Files go straight to a device on the same network."),
+    firewallCard(access.firewall),
     strangerCard(),
     receivedCard(),
     card("Receive",
@@ -96,6 +113,7 @@ export async function nearby() {
           return `Sent ${name}.`;
         }, { disabled: !chosen }))),
       peers?.length === 0 && note("No devices found. On the other device, choose Receive and keep Sharely open."),
+      peers?.length === 0 && access.system === "macos" && macHelp(),
       plain(peers ? "Search again" : "Find devices", async () => {
         say("Searching the local network…");
         peers = await call("peers");

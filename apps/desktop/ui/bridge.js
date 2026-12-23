@@ -14,5 +14,10 @@ export const reveal = (path) => invoke("reveal", { path });
 /// Open a web page in the user's browser.
 export const openUrl = (url) => invoke("open_url", { url });
 
+/// macOS: where the user lets apps onto the local network.
+export const openNetworkSettings = () => invoke("open_network_settings");
+/// Windows: ask an administrator to let the app through the firewall. True if it is.
+export const allowFirewall = () => invoke("allow_firewall");
+
 export const readClipboard = () => invoke("read_clipboard");
 export const writeClipboard = (text) => invoke("write_clipboard", { text });

@@ -9,6 +9,7 @@
 mod args;
 mod background;
 mod commands;
+pub mod firewall;
 mod json;
 mod merge;
 mod settings;

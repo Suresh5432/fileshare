@@ -56,6 +56,11 @@ pub(crate) fn run(app: &Desktop, command: &str, args: &Value) -> Reply {
             let wait = std::time::Duration::from_secs(wait(&args)?);
             Ok(app.wait_news(after, wait))
         }
+        // What the system may keep from the app on the local network.
+        "network_access" => Ok(json!({
+            "system": std::env::consts::OS,
+            "firewall": crate::firewall::state().map(crate::firewall::Access::name),
+        })),
         "directory" => Ok(app.directory(&args.text("id")?)),
         "set_directory" => {
             let directory = args.0["directory"].as_str().map(PathBuf::from);
