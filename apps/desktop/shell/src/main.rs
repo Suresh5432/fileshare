@@ -16,6 +16,18 @@ use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_dialog::{DialogExt, FilePath, MessageDialogKind};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
+use tauri_plugin_updater::{Update, UpdaterExt};
+
+/// Where new versions are announced, and the public half of the key they are signed
+/// with. Set when a release is built (desktop-release.yml); other builds never look.
+const UPDATES: Option<(&str, &str)> = match (
+    option_env!("SHARELY_UPDATE_URL"),
+    option_env!("SHARELY_UPDATE_PUBLIC_KEY"),
+) {
+    (Some(url), Some(key)) if !url.is_empty() && !key.is_empty() => Some((url, key)),
+    _ => None,
+};
+const LOOK_FOR_UPDATES_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
 type App<'a> = State<'a, Arc<Desktop>>;
 
@@ -100,6 +112,69 @@ async fn allow_firewall() -> Result<bool, String> {
     Err("There is no Windows firewall here.".into())
 }
 
+async fn find_update(app: &AppHandle) -> Result<Option<Update>, Box<dyn Error + Send + Sync>> {
+    let Some((url, key)) = UPDATES else {
+        return Ok(None);
+    };
+    let handle = app.clone();
+    let updater = app
+        .updater_builder()
+        .endpoints(vec![url.parse()?])?
+        .pubkey(key)
+        // On Windows the installer ends this program itself.
+        .on_before_exit(move || stop(&handle))
+        .build()?;
+    Ok(updater.check().await?)
+}
+
+#[tauri::command]
+fn app_version(app: AppHandle) -> Value {
+    json!({ "version": app.package_info().version.to_string(), "updates": UPDATES.is_some() })
+}
+
+/// The newer version there is, or null.
+#[tauri::command]
+async fn check_update(app: AppHandle) -> Result<Option<String>, String> {
+    match find_update(&app).await {
+        Ok(update) => Ok(update.map(|update| update.version)),
+        Err(error) => Err(format!("Could not look for updates: {error}")),
+    }
+}
+
+/// Install the newest version and start it. Returns only if there is none, or it failed.
+#[tauri::command]
+async fn install_update(app: AppHandle, desktop: App<'_>) -> Result<(), String> {
+    let failed = |error: &dyn std::fmt::Display| format!("The update failed: {error}");
+    let update = find_update(&app).await.map_err(|error| failed(&error))?;
+    let Some(update) = update else {
+        return Ok(());
+    };
+    let package = update
+        .download(|_, _| {}, || {})
+        .await
+        .map_err(|error| failed(&error))?;
+    if desktop.busy() {
+        return Err("A file is on its way. Update when it has arrived.".into());
+    }
+    update.install(package).map_err(|error| failed(&error))?;
+    app.restart()
+}
+
+/// Say once when there is a newer version. Installing it is up to the user.
+fn look_for_updates(app: AppHandle, desktop: Arc<Desktop>) {
+    let mut told = None;
+    loop {
+        // Offline, for example: next time.
+        if let Ok(Some(update)) = tauri::async_runtime::block_on(find_update(&app))
+            && told.as_ref() != Some(&update.version)
+        {
+            desktop.tell(json!({ "kind": "update", "version": update.version }));
+            told = Some(update.version);
+        }
+        std::thread::sleep(LOOK_FOR_UPDATES_EVERY);
+    }
+}
+
 #[tauri::command]
 async fn read_clipboard(app: AppHandle) -> String {
     // An error here means there is no text on it.
@@ -121,6 +196,12 @@ fn open(app: &AppHandle) -> Result<Desktop, Box<dyn Error>> {
     let name = sharely_desktop::computer_name();
     let keystore = Arc::new(sharely_desktop::SystemKeyStore);
     Desktop::open(&data, &downloads, &name, keystore).map_err(|failure| failure.message.into())
+}
+
+fn stop(app: &AppHandle) {
+    if let Some(desktop) = app.try_state::<Arc<Desktop>>() {
+        desktop.stop();
+    }
 }
 
 fn show_window(app: &AppHandle) {
@@ -200,6 +281,7 @@ fn main() {
             show_window(app)
         }))
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -211,6 +293,10 @@ fn main() {
                     desktop.start();
                     add_tray(app.handle())?;
                     let handle = app.handle().clone();
+                    if UPDATES.is_some() {
+                        let (handle, desktop) = (handle.clone(), desktop.clone());
+                        std::thread::spawn(move || look_for_updates(handle, desktop));
+                    }
                     std::thread::spawn(move || notify(handle, desktop));
                 }
                 Err(error) => {
@@ -233,17 +319,16 @@ fn main() {
             open_url,
             open_network_settings,
             allow_firewall,
+            app_version,
+            check_update,
+            install_update,
             read_clipboard,
             write_clipboard
         ])
         .build(tauri::generate_context!())
         .expect("the window could not be opened")
         .run(|app, event| match event {
-            RunEvent::Exit => {
-                if let Some(desktop) = app.try_state::<Arc<Desktop>>() {
-                    desktop.stop();
-                }
-            }
+            RunEvent::Exit => stop(app),
             // Its Dock icon was clicked with the window closed.
             #[cfg(target_os = "macos")]
             RunEvent::Reopen { .. } => show_window(app),

@@ -16,7 +16,7 @@ mod settings;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU32};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
 use serde_json::{Value, json};
@@ -89,6 +89,8 @@ pub struct Desktop {
     news: Mutex<background::News>,
     news_came: Condvar,
     stopped: AtomicBool,
+    /// Calls that move a file, running now.
+    moving: AtomicU32,
     /// Nearby receives the user asked for. While there are any, the background one waits.
     manual: AtomicU32,
     /// Held by the one nearby receive that listens.
@@ -127,6 +129,7 @@ impl Desktop {
             news: Mutex::default(),
             news_came: Condvar::new(),
             stopped: AtomicBool::new(false),
+            moving: AtomicU32::new(0),
             manual: AtomicU32::new(0),
             nearby_turn: Mutex::default(),
             directory_turn: Mutex::default(),
@@ -155,7 +158,22 @@ impl Desktop {
 
     /// Do what the screens ask. See `commands` for the names.
     pub fn call(&self, command: &str, args: &Value) -> Reply {
-        commands::run(self, command, args)
+        if !commands::MOVING.contains(&command) {
+            return commands::run(self, command, args);
+        }
+        self.moving.fetch_add(1, Ordering::AcqRel);
+        let reply = commands::run(self, command, args);
+        self.moving.fetch_sub(1, Ordering::AcqRel);
+        reply
+    }
+
+    /// Whether quitting now would cut a transfer short.
+    pub fn busy(&self) -> bool {
+        self.moving.load(Ordering::Acquire) > 0
+            || self.directory_turn.try_lock().is_err()
+            || lock(&self.transfers)
+                .values()
+                .any(|transfer| lock(&transfer.progress).is_some())
     }
 
     /// Whether `path` is a file this app received, which the shell may show in the

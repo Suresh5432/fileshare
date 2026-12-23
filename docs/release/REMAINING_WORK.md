@@ -49,9 +49,9 @@ sessions; the server enforces both (section 1.5).
 | 2. Android | 28 | 4 |
 | 3. iOS (optional) | 2 | 7 |
 | 4. Web (option A / B) | 1 / 5 | 2 / 0 |
-| 5. macOS and Windows | 9 | 6 |
+| 5. macOS and Windows | 10 | 5 |
 
-In total 90 items are done and 26 are open.
+In total 91 items are done and 25 are open.
 
 ### Left for the first release
 
@@ -74,16 +74,16 @@ and the desktop apps come later. Almost none of the 13 is code.
 
 ### Left to finish the whole project
 
-All 26 open items, grouped by what each one needs. The first 13 are the first
-release above; the other 13 are the later targets.
+All 25 open items, grouped by what each one needs. The first 13 are the first
+release above; the other 12 are the later targets.
 
 | Target | Open | Code | Hosting or infrastructure | Accounts, stores or signing | Physical devices |
 |---|---|---|---|---|---|
 | First release (Android, server, download page) | 13 | 1 | 6 | 4 | 2 |
 | iOS | 7 | 4 | 0 | 2 | 1 |
 | Full web app | 0 | 0 | 0 | 0 | 0 |
-| macOS and Windows | 6 | 1 | 0 | 4 | 1 |
-| Total | 26 | 6 | 6 | 10 | 4 |
+| macOS and Windows | 5 | 0 | 0 | 4 | 1 |
+| Total | 25 | 5 | 6 | 10 | 4 |
 
 First release (13):
 
@@ -108,9 +108,9 @@ iOS (7):
 
 Full web app (0): built. It goes live with the server, like the download page.
 
-macOS and Windows (6):
+macOS and Windows (5):
 
-- Code (1): auto-update.
+- Code (0): done.
 - Devices (1): the local-network permission, tried on a Mac.
 - Signing and distribution (4): Apple Developer ID signing and notarization; a DMG or
   Mac App Store build; a Windows code-signing certificate; an MSIX or installer.
@@ -606,7 +606,11 @@ been used on a real Mac or PC yet.
       directory is missing or was replaced (ADR 0012). It is for Rust callers, so it
       is not in the bindings. In the desktop app: Folders → a folder → On this
       computer.
-- [ ] Auto-update.
+- [x] Auto-update. A release build looks once a day, says when there is a newer version,
+      and installs it from Settings after checking its signature and version.
+      `desktop-release.yml` (started by hand) builds the signed packages and the
+      manifest. It has not been run: it needs an update key and an address to serve the
+      files from (`apps/desktop/README.md`).
 - [x] CI jobs that build and package both platforms (`desktop.yml`): a `.dmg` and a
       Windows installer, unsigned, after checking that the app starts.
 
