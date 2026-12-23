@@ -205,6 +205,12 @@ impl HttpPushSender {
             return Err(PushError::Temporary("FCM is not configured".into()));
         };
         let access = self.fcm_access_token(config, key).await?;
+        // High priority wakes a sleeping phone at once, and Google lowers it for apps
+        // that use it without showing the user anything: only for files offered.
+        let priority = match payload["kind"].as_str() {
+            Some("mailbox_share" | "signal") => "high",
+            _ => "normal",
+        };
         // FCM data values must be strings.
         let data: serde_json::Map<String, Value> = payload
             .as_object()
@@ -229,7 +235,7 @@ impl HttpPushSender {
                 "message": {
                     "token": token,
                     "data": data,
-                    "android": { "priority": "high" },
+                    "android": { "priority": priority },
                 }
             }))
             .send()

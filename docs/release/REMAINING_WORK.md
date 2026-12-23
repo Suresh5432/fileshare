@@ -46,22 +46,22 @@ sessions; the server enforces both (section 1.5).
 | Area | Done | Open |
 |---|---|---|
 | 1. Shared work | 45 | 7 |
-| 2. Android | 26 | 4 |
+| 2. Android | 28 | 4 |
 | 3. iOS (optional) | 2 | 7 |
-| 4. Web (option A / B) | 1 / 4 | 2 / 1 |
+| 4. Web (option A / B) | 1 / 5 | 2 / 0 |
 | 5. macOS and Windows | 7 | 8 |
 
-In total 85 items are done and 29 are open.
+In total 88 items are done and 28 are open.
 
 ### Left for the first release
 
 The first release is Android, free, with the web download page (option A). That
-leaves 13 open items: the open ones in sections 1 (7), 2 (4) and 4 option A (2). iOS,
-the full web app and the desktop apps come later. Almost none of the 13 is code.
+leaves 13 open items: the open ones in sections 1 (7), 2 (4) and 4 option A (2). iOS
+and the desktop apps come later. Almost none of the 13 is code.
 
 - Code:
-  - the download page tried in Safari (section 4, option A); Chrome and Firefox tests
-    run in CI.
+  - the download page tried in Safari (section 4, option A): the `safari` CI job has to
+    pass once; Chrome, Firefox and WebKitGTK tests run in CI.
 - Needs accounts, hosting or hardware:
   - domain, deployed server with managed Postgres and object storage, backups and
     monitoring, and the published privacy, support and account-deletion pages (1.6);
@@ -70,25 +70,24 @@ the full web app and the desktop apps come later. Almost none of the 13 is code.
     production tracks (section 2).
 - Can wait until after a free launch:
   - the payment provider sandbox runs (1.4), since paid plans stay off;
-  - the self-hosted relay (1.2); internet transfers use n0's relays until then, and
-    the app screens do not offer them yet.
+  - the self-hosted relay (1.2); internet transfers use n0's relays until then.
 
 ### Left to finish the whole project
 
-All 29 open items, grouped by what each one needs. The first 13 are the first
-release above; the other 16 are the later targets.
+All 28 open items, grouped by what each one needs. The first 13 are the first
+release above; the other 15 are the later targets.
 
 | Target | Open | Code | Hosting or infrastructure | Accounts, stores or signing | Physical devices |
 |---|---|---|---|---|---|
 | First release (Android, server, download page) | 13 | 1 | 6 | 4 | 2 |
 | iOS | 7 | 4 | 0 | 2 | 1 |
-| Full web app | 1 | 1 | 0 | 0 | 0 |
+| Full web app | 0 | 0 | 0 | 0 | 0 |
 | macOS and Windows | 8 | 4 | 0 | 4 | 0 |
-| Total | 29 | 10 | 6 | 10 | 3 |
+| Total | 28 | 9 | 6 | 10 | 3 |
 
 First release (13):
 
-- Code (1): the download page tried in Safari, and a real link saved in Firefox.
+- Code (1): the download page tried in Safari.
 - Hosting (6): domain; deployed server with managed Postgres and object storage;
   backups, monitoring and alerts; the published privacy, support and
   account-deletion pages; the download page hosted behind that server; the
@@ -107,8 +106,7 @@ iOS (7):
 - Devices (1): LAN discovery on a real iPhone, which needs Apple's multicast
   entitlement.
 
-Full web app (1, all code): the sign-in, device pairing, upload, inbox, link management
-and plan screens, which include a QR code for the join request and files from contacts.
+Full web app (0): built. It goes live with the server, like the download page.
 
 macOS and Windows (8):
 
@@ -117,10 +115,9 @@ macOS and Windows (8):
 - Signing and distribution (4): Apple Developer ID signing and notarization; a DMG or
   Mac App Store build; a Windows code-signing certificate; an MSIX or installer.
 
-Two gaps have no checkbox of their own, because the items that contain them are
-ticked: the Android app does not handle FCM wake-ups yet (sync waits for the
-15-minute poll), and the app screens do not offer internet transfers, although the
-FFI has them. Both are in step 5 of the suggested order.
+One gap has no checkbox of its own, because the item that contains it is ticked: the
+iOS app does not offer internet transfers, although the FFI has them. It is in step 5
+of the suggested order.
 
 ## Audit findings to fix (2026-12-22)
 
@@ -465,9 +462,17 @@ release version values still need to be chosen.
       free-tier limits.
 - [x] Optional WorkManager background sync for notes and folders, with network
       constraints and a Settings toggle. It polls at the platform's minimum 15-minute
-      interval; FCM wake-up delivery is not yet wired into the app. Clipboard receive
+      interval, and at once when a push says there is something new. Clipboard receive
       still requires the app to be open because Android restricts background clipboard
       access.
+- [x] Push wake-ups (`Push.kt`): a Firebase message that carries no content makes the
+      app sync, or fetch who sent a file and show a notification. Settings → Wake-ups
+      turns it off. It needs a Firebase project: its key on the server and the
+      `SHARELY_FCM_*` settings in the build (RUNBOOK); without them the app builds and
+      works as before. Not yet tried on a device or against Google.
+- [x] Internet transfers in the Inbox tab: send straight to one device of the account
+      or a contact, which gets a notification and accepts it there. Either side can
+      cancel, also while waiting. Not yet tried on a device.
 - [x] Optional Android directory sync for a user-selected SAF tree: WorkManager
       uploads new and changed files to a chosen synced folder. Android polls at its
       minimum 15-minute interval; removing a source file does not delete its synced
@@ -536,11 +541,13 @@ Decide the scope first.
       serves the page (`/l/<link_id>`, `/l/assets/`); this waits for the deployment
       in 1.6.
 - [ ] Browser testing on Chrome, Firefox and Safari, including large files where
-      `showSaveFilePicker` is missing. In CI, Chrome and Firefox download links made
-      by the CLI from the real server, both without `showSaveFilePicker`
-      (`apps/web-link/test/e2e.test.mjs`), and Chrome also covers the save dialog path
-      and phone and desktop sizes (`browser.test.mjs`). Left: Safari, and a file near
-      the 2 GB link limit.
+      `showSaveFilePicker` is missing. In CI, Chrome, Firefox and WebKitGTK (the
+      engine Safari is built on) download links made by the CLI from the real server
+      without `showSaveFilePicker` (`apps/web-link/test/e2e.test.mjs`) and save a file at
+      the 2 GB link limit (`large.test.mjs`), and Chrome also covers the save dialog path
+      and phone and desktop sizes (`browser.test.mjs`). Left: a first passing run of the
+      `safari` job, which saves the 2 GB file in Safari on macOS, and a large file on an
+      iPhone, where WebKit holds the whole file in memory.
 - [x] Error, expired-link and mobile layouts: an invalid link, a link that expired,
       was removed or used up, and an interrupted download each have their own state,
       and the page adapts below 480 px (`apps/web-link/test/link.test.mjs`).
@@ -559,13 +566,12 @@ mailbox and links only.
       (`apps/web-link/test/e2e.test.mjs`).
 - [x] Key storage in the browser (IndexedDB with non-extractable wrapping keys); the
       stored key signs in again after a reload.
-- [ ] Sign-in, device pairing, upload, inbox, link management and plan screens.
-      A browser starts an account, or joins one with a request approved on another device,
-      adds and removes devices, receives
-      from and sends to the account's other devices, and manages links
-      (`apps/web-link/test/e2e.test.mjs`, in Chrome and Firefox). The plan and its usage are
-      shown. Left: a QR code for the join request, and files from contacts (they open
-      only in the apps).
+- [x] Sign-in, device pairing, upload, inbox, link management and plan screens.
+      A browser starts an account, or joins one with a request scanned or pasted on
+      another device, adds and removes devices, keeps contacts, receives from and sends
+      to them and the account's other devices, and manages links
+      (`apps/web-link/test/e2e.test.mjs`, in Chrome, Firefox and WebKit). The plan and its
+      usage are shown.
 - [x] Hosted checkout for payments: "Upgrade" and "Manage billing" open Stripe's own
       pages, shown only where the server has Stripe configured, and the page waits for
       the plan to change on return. Tested in Chrome with stand-in billing answers;
@@ -630,8 +636,8 @@ been used on a real Mac or PC yet.
 4. Play Store: Console account and signing, Data Safety and the listing, the internal
    track, then closed testing and production.
 5. After launch, as wanted:
-   - FCM wake-ups in the Android app, so sync does not wait for the 15-minute poll;
-   - internet transfers in the app screens, and a self-hosted relay (1.2);
+   - a Firebase project, to turn on push wake-ups in the Android app;
+   - internet transfers in the iOS app, and a self-hosted relay (1.2);
    - payments: configure the providers and run their sandboxes (1.4);
    - iOS (section 3);
    - the shared desktop app for macOS and Windows (section 5);

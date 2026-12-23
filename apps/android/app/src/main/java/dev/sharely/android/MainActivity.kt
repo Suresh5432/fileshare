@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -18,15 +19,23 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private var sharedFile by mutableStateOf<Uri?>(null)
@@ -43,12 +52,24 @@ class MainActivity : ComponentActivity() {
         if (sharely.backgroundDocumentSyncEnabled) DocumentSyncWorker.enable(this)
         val openError = sharely.openError
         sharedFile = sharedFileUri(intent)
-        selectedTab = 0
+        selectedTab = if (intent?.getBooleanExtra(EXTRA_OPEN_INBOX, false) == true) INBOX_TAB else 0
         showWelcome = !getSharedPreferences("sharely", MODE_PRIVATE).getBoolean("welcome_complete", false)
+        if (openError == null) {
+            // Another device may ask to send while the app is open, push or no push.
+            lifecycleScope.launch {
+                repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    while (true) {
+                        runCatching { io { IncomingFiles.checkRequests(applicationContext) } }
+                        delay(REQUEST_POLL_MILLIS)
+                    }
+                }
+            }
+        }
         setContent {
             LaunchedEffect(sharely) {
                 runCatching { io { sharely.client.resumeBackgroundSends() } }
                 runCatching { io { sharely.flushCrashReports() } }
+                runCatching { io { sharely.registerPush() } }
             }
             MaterialTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
@@ -87,6 +108,16 @@ class MainActivity : ComponentActivity() {
                                 Tab(selected = selectedTab == index, onClick = { selectedTab = index }, text = { Text(title) })
                             }
                         }
+                        val requests by IncomingFiles.requests.collectAsState()
+                        requests.firstOrNull()?.takeIf { selectedTab != INBOX_TAB }?.let { request ->
+                            Row(
+                                Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("${request.senderName} wants to send you a file", modifier = Modifier.weight(1f))
+                                TextButton(onClick = { selectedTab = INBOX_TAB }) { Text("Open") }
+                            }
+                        }
                         when (selectedTab) {
                             0 -> NearbyScreen(sharely, sharedFile)
                             1 -> InboxScreen(sharely)
@@ -110,6 +141,17 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         sharedFile = sharedFileUri(intent)
         if (sharedFile != null) selectedTab = 0
+        else if (intent.getBooleanExtra(EXTRA_OPEN_INBOX, false)) selectedTab = INBOX_TAB
+    }
+
+    override fun onStart() {
+        super.onStart()
+        IncomingFiles.appVisible = true
+    }
+
+    override fun onStop() {
+        IncomingFiles.appVisible = false
+        super.onStop()
     }
 
     private fun sharedFileUri(intent: Intent?): Uri? = when {
@@ -119,7 +161,11 @@ class MainActivity : ComponentActivity() {
             ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
     }
 
-    private companion object {
-        val TABS = listOf("Nearby", "Inbox", "People", "Links", "Clipboard", "Notes", "Folders", "History", "Settings", "Account")
+    companion object {
+        /** Set on the intent of a notification about an incoming file. */
+        const val EXTRA_OPEN_INBOX = "open_inbox"
+        private const val INBOX_TAB = 1
+        private const val REQUEST_POLL_MILLIS = 5_000L
+        private val TABS = listOf("Nearby", "Inbox", "People", "Links", "Clipboard", "Notes", "Folders", "History", "Settings", "Account")
     }
 }

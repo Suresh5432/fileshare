@@ -27,13 +27,13 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Owns receive operations so they continue when the activity is backgrounded.
- * The notification shows each receive's progress and can cancel it.
+ * Owns receives, and sends over the internet, so they continue when the activity is
+ * backgrounded. The notification shows a receive's progress and can cancel either.
  */
 class TransferService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** The receives running now, so Cancel reaches them. */
+    /** The transfers running now, so Cancel reaches them. */
     private val watches = ConcurrentHashMap.newKeySet<TransferWatch>()
     private val running = AtomicInteger(0)
 
@@ -49,6 +49,7 @@ class TransferService : Service() {
             ?: return START_NOT_STICKY.also { if (running.get() == 0) stopSelf() }
         startForeground(NOTIFICATION_ID, notification("Preparing transfer…"))
         running.incrementAndGet()
+        active.incrementAndGet()
         val watch = TransferWatch(ProgressNotifier(if (operation == OP_MAILBOX) "Downloading" else "Receiving"))
         watches.add(watch)
         scope.launch {
@@ -72,15 +73,33 @@ class TransferService : Service() {
                         update("Downloading and decrypting from inbox…")
                         Sharely.get(this@TransferService).client.receiveFromMailbox(shareId, directory.absolutePath, watch)
                     }
+                    OP_INTERNET -> {
+                        update("Connecting to the sender…")
+                        Sharely.get(this@TransferService).client
+                            .receiveFileOverInternet(directory.absolutePath, INTERNET_ACCEPT_SECONDS, watch)
+                    }
+                    OP_INTERNET_SEND -> {
+                        val source = intent?.getStringExtra(EXTRA_SOURCE) ?: error("The file to send is missing.")
+                        val deviceId = intent?.getByteArrayExtra(EXTRA_DEVICE_ID) ?: error("The device to send to is missing.")
+                        update("Waiting for the other device to accept…")
+                        try {
+                            Sharely.get(this@TransferService).client
+                                .sendFileOverInternet(source, CHUNK_SIZE, deviceId, INTERNET_WAIT_SECONDS.toUInt(), watch)
+                        } finally {
+                            File(source).parentFile?.deleteRecursively()
+                        }
+                    }
                     else -> error("Unknown transfer operation.")
                 }
                 // The core saved it under the sender's file name, made safe.
-                result(summary, File(summary.path), null)
+                val file = if (operation == OP_INTERNET_SEND) null else File(summary.path)
+                result(operation, summary, file, null)
             } catch (error: SharelyException.Cancelled) {
-                result(null, null, error.userMessage(), cancelled = true)
+                result(operation, null, null, error.userMessage(), cancelled = true)
             } catch (error: Exception) {
-                result(null, null, error.userMessage())
+                result(operation, null, null, error.userMessage())
             } finally {
+                active.decrementAndGet()
                 watches.remove(watch)
                 watch.close()
                 if (running.decrementAndGet() == 0) {
@@ -143,8 +162,9 @@ class TransferService : Service() {
             .build()
     }
 
-    private fun result(summary: ShareSummary?, file: File?, error: String?, cancelled: Boolean = false) {
+    private fun result(operation: String, summary: ShareSummary?, file: File?, error: String?, cancelled: Boolean = false) {
         sendBroadcast(Intent(ACTION_RESULT).setPackage(packageName).apply {
+            putExtra(EXTRA_OPERATION, operation)
             putExtra(EXTRA_FILE, file?.absolutePath)
             putExtra(EXTRA_ERROR, error)
             putExtra(EXTRA_CANCELLED, cancelled)
@@ -187,11 +207,22 @@ class TransferService : Service() {
         const val EXTRA_CONTACT = "contact"
         const val OP_NEARBY = "nearby"
         const val OP_MAILBOX = "mailbox"
+        const val OP_INTERNET = "internet"
+        const val OP_INTERNET_SEND = "internet_send"
+        const val EXTRA_SOURCE = "source"
+
+        /** The sender is already waiting when this device accepts. */
+        private const val INTERNET_ACCEPT_SECONDS = 120u
+
+        private val active = AtomicInteger(0)
+
+        /** Whether a transfer is running: a screen that was away may have missed its result. */
+        val isRunning: Boolean get() = active.get() > 0
 
         private const val CHANNEL_ID = "transfers"
         private const val NOTIFICATION_ID = 41
 
-        /** Cancel the running receives. Chunks already received are kept. */
+        /** Cancel the running transfers. Chunks already received are kept. */
         fun cancel(context: Context) {
             context.startService(Intent(context, TransferService::class.java).setAction(ACTION_CANCEL))
         }
@@ -208,6 +239,21 @@ class TransferService : Service() {
                 .putExtra(EXTRA_OPERATION, operation)
                 .putExtra(EXTRA_KNOWN_ONLY, knownOnly)
             shareId?.let { intent.putExtra(EXTRA_SHARE_ID, it) }
+            launch(context, intent)
+        }
+
+        /** Send [source] to a device over the internet; its directory is deleted afterwards. */
+        fun sendOverInternet(context: Context, source: File, deviceId: ByteArray) {
+            launch(
+                context,
+                Intent(context, TransferService::class.java)
+                    .putExtra(EXTRA_OPERATION, OP_INTERNET_SEND)
+                    .putExtra(EXTRA_SOURCE, source.absolutePath)
+                    .putExtra(EXTRA_DEVICE_ID, deviceId),
+            )
+        }
+
+        private fun launch(context: Context, intent: Intent) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
             else context.startService(intent)
         }

@@ -48,6 +48,11 @@ jobs:
         env:
           SHARELY_ANDROID_VERSION_CODE: ${{ inputs.version_code }}
           SHARELY_ANDROID_VERSION_NAME: ${{ inputs.version_name }}
+          # Optional, and not secret: push wake-ups (docs/operations/RUNBOOK.md).
+          SHARELY_FCM_PROJECT_ID: ${{ vars.SHARELY_FCM_PROJECT_ID }}
+          SHARELY_FCM_APP_ID: ${{ vars.SHARELY_FCM_APP_ID }}
+          SHARELY_FCM_API_KEY: ${{ vars.SHARELY_FCM_API_KEY }}
+          SHARELY_FCM_SENDER_ID: ${{ vars.SHARELY_FCM_SENDER_ID }}
           SHARELY_UPLOAD_KEYSTORE: ${{ runner.temp }}/sharely-upload.jks
           SHARELY_UPLOAD_KEY_ALIAS: ${{ secrets.SHARELY_UPLOAD_KEY_ALIAS }}
           SHARELY_UPLOAD_STORE_PASSWORD: ${{ secrets.SHARELY_UPLOAD_STORE_PASSWORD }}

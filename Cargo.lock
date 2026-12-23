@@ -4094,6 +4094,7 @@ dependencies = [
  "crypto",
  "envelope",
  "proto",
+ "qrcode",
 ]
 
 [[package]]

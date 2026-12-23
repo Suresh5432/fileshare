@@ -74,6 +74,29 @@ class Sharely private constructor(private val context: Context) {
         get() = crashReportingEnabled(context)
         set(value) = setCrashReportingEnabled(context, value)
 
+    /** On until the user turns it off; does nothing in a build without Firebase. */
+    var pushEnabled: Boolean
+        get() = preferences.getBoolean("push_enabled", true)
+        private set(value) = preferences.edit().putBoolean("push_enabled", value).apply()
+
+    /** Tell the server how to wake this device. Blocks. */
+    fun registerPush(token: String? = null) {
+        if (!Push.configured || !pushEnabled || serverUrl == null || client.ownAccount() == null) return
+        client.registerPushToken("fcm", token ?: Push.token())
+    }
+
+    /** Blocks. Offline, turning it on takes effect at the next launch. */
+    fun setPush(enabled: Boolean) {
+        pushEnabled = enabled
+        if (enabled) {
+            runCatching { registerPush() }
+        } else {
+            runCatching { client.unregisterPushToken() }
+            // The server drops a token Google no longer knows, had it not heard.
+            runCatching { Push.deleteToken() }
+        }
+    }
+
     /** Send pending reports only with the user's opt-in, an account and a server. */
     fun flushCrashReports() {
         if (!crashReportingEnabled || serverUrl == null) return

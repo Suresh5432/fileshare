@@ -2079,7 +2079,7 @@ fn receive_when_asked(
             assert!(std::time::Instant::now() < deadline, "no receive signal");
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
-        client.receive_file_over_internet(output.to_string_lossy().into_owned(), 30)
+        client.receive_file_over_internet(output.to_string_lossy().into_owned(), 30, None)
     })
 }
 
@@ -2125,6 +2125,7 @@ fn a_file_crosses_the_internet_to_an_own_device_and_a_contact() {
             64 * 1024,
             laptop.device_info().device_id,
             30,
+            None,
         )
         .unwrap();
     let received = receiving.join().unwrap().unwrap();
@@ -2175,6 +2176,7 @@ fn a_file_crosses_the_internet_to_an_own_device_and_a_contact() {
             64 * 1024,
             bob.device_info().device_id,
             30,
+            None,
         )
         .unwrap();
     let received = receiving.join().unwrap().unwrap();
@@ -2191,6 +2193,7 @@ fn a_file_crosses_the_internet_to_an_own_device_and_a_contact() {
             64 * 1024,
             stranger.device_info().device_id,
             5,
+            None,
         )
         .unwrap_err();
     assert!(
@@ -2204,7 +2207,8 @@ fn a_file_crosses_the_internet_to_an_own_device_and_a_contact() {
                 source_path.clone(),
                 64 * 1024,
                 phone.device_info().device_id,
-                5
+                5,
+                None
             )
             .is_err()
     );
@@ -2214,7 +2218,8 @@ fn a_file_crosses_the_internet_to_an_own_device_and_a_contact() {
                 source_path.clone(),
                 64 * 1024,
                 laptop.device_info().device_id,
-                0
+                0,
+                None
             )
             .is_err(),
         "wait out of range"
@@ -2226,7 +2231,8 @@ fn a_file_crosses_the_internet_to_an_own_device_and_a_contact() {
                 source_path.clone(),
                 64 * 1024,
                 laptop.device_info().device_id,
-                2
+                2,
+                None
             )
             .is_err()
     );
@@ -2237,7 +2243,7 @@ fn a_file_crosses_the_internet_to_an_own_device_and_a_contact() {
     // A receiver that nobody calls gives up and withdraws its presence.
     assert!(
         laptop
-            .receive_file_over_internet(inbox.to_string_lossy().into_owned(), 1)
+            .receive_file_over_internet(inbox.to_string_lossy().into_owned(), 1, None)
             .is_err()
     );
     assert_eq!(
@@ -2254,7 +2260,7 @@ fn a_file_crosses_the_internet_to_an_own_device_and_a_contact() {
         let phone = phone.clone();
         let phone_inbox = phone_inbox.clone();
         std::thread::spawn(move || {
-            phone.receive_file_over_internet(phone_inbox.to_string_lossy().into_owned(), 8)
+            phone.receive_file_over_internet(phone_inbox.to_string_lossy().into_owned(), 8, None)
         })
     };
     add_as_contact(&stranger, &phone, "Alice");
@@ -2263,6 +2269,7 @@ fn a_file_crosses_the_internet_to_an_own_device_and_a_contact() {
         64 * 1024,
         phone.device_info().device_id,
         8,
+        None,
     );
     assert!(pushed.is_err());
     let refused = phone_receiving.join().unwrap().unwrap_err();
@@ -2270,6 +2277,47 @@ fn a_file_crosses_the_internet_to_an_own_device_and_a_contact() {
         refused.to_string().contains("not trusted"),
         "refused for the wrong reason: {refused}"
     );
+
+    // Either side can stop while it waits for the other, at once.
+    let started = std::time::Instant::now();
+    let watch = TransferWatch::new(None);
+    let stop = |watch: &Arc<TransferWatch>| {
+        let watch = watch.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            watch.cancel();
+        })
+    };
+    let stopping = stop(&watch);
+    assert!(matches!(
+        laptop.receive_file_over_internet(
+            inbox.to_string_lossy().into_owned(),
+            60,
+            Some(watch.clone())
+        ),
+        Err(SharelyError::Cancelled(_))
+    ));
+    stopping.join().unwrap();
+    assert_eq!(
+        phone
+            .device_presence(laptop.device_info().device_id)
+            .unwrap(),
+        None
+    );
+    let watch = TransferWatch::new(None);
+    let stopping = stop(&watch);
+    assert!(matches!(
+        phone.send_file_over_internet(
+            source_path.clone(),
+            64 * 1024,
+            laptop.device_info().device_id,
+            60,
+            Some(watch.clone())
+        ),
+        Err(SharelyError::Cancelled(_))
+    ));
+    stopping.join().unwrap();
+    assert!(started.elapsed() < std::time::Duration::from_secs(20));
 
     let _ = std::fs::remove_file(&source);
     let _ = std::fs::remove_dir_all(&inbox);

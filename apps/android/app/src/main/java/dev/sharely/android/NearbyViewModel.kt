@@ -84,6 +84,10 @@ class NearbyViewModel(private val repository: NearbyRepository) : ViewModel() {
     init { state = state.copy(knownOnly = repository.receiveKnownDevicesOnly()) }
 
     fun load() {
+        if (state.receiving && !TransferService.isRunning) {
+            // It ended while this screen was away, and its result with it.
+            failReceive("The receive has ended. See History for how it went.", cancelled = true)
+        }
         viewModelScope.launch {
             try {
                 val snapshot = repository.load()

@@ -17,17 +17,18 @@
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::Context;
 use sharely_core::envelope::public_keys;
-use sharely_core::{LocalDevice, TrustPolicy};
+use sharely_core::{Cancelled, LocalDevice, TrustPolicy, Watch};
 use transport::IrohTransport;
 
 use crate::history::{Draft, TransferRoute};
 use crate::{
-    ShareSummary, SharelyClient, SharelyError, device_id_arg, network_error, operation_error,
-    receive_share, summary,
+    ShareSummary, SharelyClient, SharelyError, TransferWatch, device_id_arg, network_error,
+    operation_error, receive_share, summary, transfer_error, watch_of,
 };
 
 /// The signal kind that asks a device to call `receive_file_over_internet`.
@@ -70,13 +71,18 @@ impl SharelyClient {
     /// from another device of this account or a contact's device, and save it in
     /// `output_directory`. Call it when `receive_signals` returns a signal of kind
     /// `sharely.receive`. This device's presence is published while it waits and
-    /// withdrawn afterwards.
+    /// withdrawn afterwards. `watch` reports progress and can stop it, also while it
+    /// waits.
+    #[uniffi::method(default(watch = None))]
     #[allow(clippy::await_holding_lock)] // See the comment at the transfer.
     pub fn receive_file_over_internet(
         &self,
         output_directory: String,
         timeout_seconds: u32,
+        watch: Option<Arc<TransferWatch>>,
     ) -> Result<ShareSummary, SharelyError> {
+        let watch = watch_of(&watch);
+        let watch = &watch.watch;
         self.recorded(
             Draft::receive(TransferRoute::Internet),
             |draft, summary: &ShareSummary| {
@@ -105,7 +111,11 @@ impl SharelyClient {
                 let received = runtime()?.block_on(async {
                     let endpoint = bind(&self.device, &mode).await?;
                     if mode == InternetMode::Relayed {
-                        endpoint.wait_online(RELAY_WAIT).await;
+                        unless_cancelled(watch, async {
+                            endpoint.wait_online(RELAY_WAIT).await;
+                            Ok(())
+                        })
+                        .await?;
                     }
                     let (relay_url, direct) = endpoint.reachable_at();
                     let direct: Vec<String> =
@@ -114,15 +124,21 @@ impl SharelyClient {
                     server
                         .put_presence(&self.device.keys, relay_url.as_deref(), &direct, ttl)
                         .context("publish presence")?;
-                    let accepted = tokio::time::timeout(timeout, endpoint.accept()).await;
+                    let accepted = unless_cancelled(watch, async {
+                        match tokio::time::timeout(timeout, endpoint.accept()).await {
+                            Ok(connection) => connection,
+                            Err(_) => anyhow::bail!("no device connected in time"),
+                        }
+                    })
+                    .await;
                     // Not reachable once the wait is over, whatever happened. If this
                     // fails the presence still expires with its TTL.
                     let _ = server.delete_presence(&self.device.keys);
                     let mut connection = match accepted {
-                        Ok(connection) => connection?,
-                        Err(_) => {
+                        Ok(connection) => connection,
+                        Err(error) => {
                             endpoint.close().await;
-                            anyhow::bail!("no device connected in time");
+                            return Err(error);
                         }
                     };
                     // The engine stays locked for the whole transfer, as on the LAN. The
@@ -133,15 +149,15 @@ impl SharelyClient {
                             .engine
                             .lock()
                             .map_err(|_| anyhow::anyhow!("engine lock poisoned"))?;
-                        receive_share(
+                        let receiving = receive_share(
                             &engine,
                             &self.device,
                             PathBuf::from(&output_directory),
                             &mut connection,
                             &trust,
-                            &sharely_core::Watch::default(),
-                        )
-                        .await
+                            watch,
+                        );
+                        unless_cancelled(watch, receiving).await
                     };
                     // The receipt was this side's last message: let the sender read it
                     // and hang up before the endpoint goes.
@@ -149,7 +165,7 @@ impl SharelyClient {
                     endpoint.close().await;
                     received
                 });
-                let (summary, peer) = received.map_err(operation_error)?;
+                let (summary, peer) = received.map_err(transfer_error)?;
                 self.remember(peer)?;
                 Ok(summary)
             },
@@ -159,7 +175,9 @@ impl SharelyClient {
     /// Send a file over the internet to another device of this account or a
     /// contact's device. Signals it to receive, waits up to `timeout_seconds`
     /// (1 to 600) for it to publish its presence, then connects. Only that device
-    /// is accepted at the other end.
+    /// is accepted at the other end. `watch` can stop it, also while it waits; a send
+    /// reports no progress.
+    #[uniffi::method(default(watch = None))]
     #[allow(clippy::await_holding_lock)] // See the comment at the transfer.
     pub fn send_file_over_internet(
         &self,
@@ -167,7 +185,10 @@ impl SharelyClient {
         chunk_size: u32,
         device_id: Vec<u8>,
         timeout_seconds: u32,
+        watch: Option<Arc<TransferWatch>>,
     ) -> Result<ShareSummary, SharelyError> {
+        let watch = watch_of(&watch);
+        let watch = &watch.watch;
         self.recorded(
             Draft::send(
                 TransferRoute::Internet,
@@ -221,37 +242,50 @@ impl SharelyClient {
                 let sent = runtime()?.block_on(async {
                     let endpoint = bind(&self.device, &mode).await?;
                     if mode == InternetMode::Relayed {
-                        endpoint.wait_online(RELAY_WAIT).await;
+                        unless_cancelled(watch, async {
+                            endpoint.wait_online(RELAY_WAIT).await;
+                            Ok(())
+                        })
+                        .await?;
                     }
-                    let mut connection = loop {
-                        let presence = server
-                            .get_presence(&self.device.keys, &device_id)
-                            .map_err(|error| anyhow::anyhow!(network_error(error).to_string()))?;
-                        if let Some(presence) = presence {
-                            let direct: Vec<SocketAddr> = presence
-                                .endpoints
-                                .iter()
-                                .filter_map(|address| address.parse().ok())
-                                .collect();
-                            let left = deadline.saturating_duration_since(Instant::now());
-                            let attempt = tokio::time::timeout(
-                                left.min(CONNECT_ATTEMPT),
-                                endpoint.connect_to(
-                                    &record.signing_public,
-                                    presence.relay_url.as_deref(),
-                                    &direct,
-                                ),
-                            )
-                            .await;
-                            if let Ok(Ok(connection)) = attempt {
-                                break connection;
+                    let connecting = async {
+                        loop {
+                            let presence =
+                                server.get_presence(&self.device.keys, &device_id).map_err(
+                                    |error| anyhow::anyhow!(network_error(error).to_string()),
+                                )?;
+                            if let Some(presence) = presence {
+                                let direct: Vec<SocketAddr> = presence
+                                    .endpoints
+                                    .iter()
+                                    .filter_map(|address| address.parse().ok())
+                                    .collect();
+                                let left = deadline.saturating_duration_since(Instant::now());
+                                let attempt = tokio::time::timeout(
+                                    left.min(CONNECT_ATTEMPT),
+                                    endpoint.connect_to(
+                                        &record.signing_public,
+                                        presence.relay_url.as_deref(),
+                                        &direct,
+                                    ),
+                                )
+                                .await;
+                                if let Ok(Ok(connection)) = attempt {
+                                    break Ok(connection);
+                                }
                             }
+                            if Instant::now() >= deadline {
+                                anyhow::bail!("the device did not start receiving in time");
+                            }
+                            tokio::time::sleep(Duration::from_millis(500)).await;
                         }
-                        if Instant::now() >= deadline {
+                    };
+                    let mut connection = match unless_cancelled(watch, connecting).await {
+                        Ok(connection) => connection,
+                        Err(error) => {
                             endpoint.close().await;
-                            anyhow::bail!("the device did not start receiving in time");
+                            return Err(error);
                         }
-                        tokio::time::sleep(Duration::from_millis(500)).await;
                     };
                     // The engine stays locked for the whole transfer, as on the LAN. The
                     // future runs in `block_on` on this thread and no other task of this
@@ -261,16 +295,14 @@ impl SharelyClient {
                             .engine
                             .lock()
                             .map_err(|_| anyhow::anyhow!("engine lock poisoned"))?;
-                        match engine
-                            .send_file(
-                                &mut connection,
-                                Path::new(&source_path),
-                                &prepared,
-                                &self.device,
-                                &trust,
-                            )
-                            .await
-                        {
+                        let sending = engine.send_file(
+                            &mut connection,
+                            Path::new(&source_path),
+                            &prepared,
+                            &self.device,
+                            &trust,
+                        );
+                        match unless_cancelled(watch, sending).await {
                             Ok(receiver) => summary(&engine, &prepared.header, &receiver)
                                 .map(|summary| (summary, receiver)),
                             Err(error) => Err(error),
@@ -279,12 +311,29 @@ impl SharelyClient {
                     endpoint.close().await;
                     sent
                 });
-                let (summary, peer) = sent.map_err(operation_error)?;
+                let (summary, peer) = sent.map_err(transfer_error)?;
                 self.remember(peer)?;
                 Ok(summary)
             },
         )
     }
+}
+
+/// Run `work`, dropping it once `watch` is cancelled.
+async fn unless_cancelled<T>(
+    watch: &Watch,
+    work: impl Future<Output = anyhow::Result<T>>,
+) -> anyhow::Result<T> {
+    let cancelled = Arc::new(tokio::sync::Notify::new());
+    let wake = cancelled.clone();
+    watch.on_cancel(move || wake.notify_one());
+    let result = tokio::select! {
+        biased;
+        () = cancelled.notified() => Err(Cancelled.into()),
+        result = work => result,
+    };
+    watch.clear_hooks();
+    result
 }
 
 fn wait_arg(seconds: u32) -> Result<Duration, SharelyError> {

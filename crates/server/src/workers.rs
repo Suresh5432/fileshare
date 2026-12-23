@@ -104,7 +104,7 @@ pub async fn run_push<S: PushSender>(
     let mut report = PushReport::default();
     let mut transaction = pool.begin().await?;
     let due = sqlx::query(
-        r#"SELECT n.id, n.payload, n.attempts, r.platform, r.token
+        r#"SELECT n.id, n.kind, n.payload, n.attempts, r.platform, r.token
            FROM push_notifications n
            LEFT JOIN push_registrations r ON r.device_id = n.device_id
            WHERE n.delivered_at IS NULL AND n.abandoned_at IS NULL
@@ -134,7 +134,11 @@ pub async fn run_push<S: PushSender>(
             report.abandoned += 1;
             continue;
         };
-        let payload: serde_json::Value = row.get("payload");
+        // The app decides by `kind` what to fetch.
+        let mut payload: serde_json::Value = row.get("payload");
+        if let Some(fields) = payload.as_object_mut() {
+            fields.insert("kind".into(), row.get::<String, _>("kind").into());
+        }
         match sender.send(&platform, &token, &payload).await {
             Ok(()) => {
                 sqlx::query(
