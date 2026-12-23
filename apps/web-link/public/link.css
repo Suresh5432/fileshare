@@ -137,10 +137,13 @@ code { font-size: 12px; }
 /* The account deletion page. */
 h2 { margin: 24px 0 8px; font-size: 17px; }
 .card p { line-height: 1.5; }
+.qr { display: block; max-width: 100%; margin: 0 auto; }
+.qr[hidden] { display: none; }
 .form { display: grid; gap: 6px; margin-top: 12px; }
 .form label { font-size: 14px; font-weight: 600; margin-top: 8px; }
 .form .optional { font-weight: 400; color: var(--muted); }
 .form input,
+.form select,
 .form textarea {
   width: 100%;
   font: inherit;
@@ -153,6 +156,7 @@ h2 { margin: 24px 0 8px; font-size: 17px; }
 }
 .form textarea { resize: vertical; }
 .form input:focus-visible,
+.form select:focus-visible,
 .form textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 .form button { margin-top: 14px; }
 

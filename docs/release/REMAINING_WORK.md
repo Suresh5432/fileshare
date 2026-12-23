@@ -36,7 +36,7 @@ sessions; the server enforces both (section 1.5).
 |---|---|---|
 | Android (Play Store) | Compose app with tabs for Nearby, Inbox, People, Links, Clipboard, Notes, Folders, History, Settings and Account; keys sealed by Android Keystore | Feature-complete prototype; store submission and device testing remain open |
 | iOS (optional) | SwiftUI app with the same tabs; keys sealed by the Keychain | Behind Android: no settings, onboarding, share extension, background receives or crash reporting; no App Store work started |
-| Web | Share-link download page at `/l/<link_id>` and a first account dashboard at `/l/dashboard` (`apps/web-link`) | Download page built, tested in Chromium and Firefox; the dashboard starts or joins an account, adds and removes devices, exchanges files with its other devices, manages links, and shows and upgrades the plan |
+| Web | Share-link download page at `/l/<link_id>` and a first account dashboard at `/l/dashboard` (`apps/web-link`) | Download page built, tested in Chromium, Firefox and WebKitGTK; the dashboard starts or joins an account, adds and removes devices, keeps contacts, exchanges files with them and its other devices, manages links, and shows and upgrades the plan |
 | macOS | Nothing; `apps/apple/Sharely.xcodeproj` targets iPhone only | Not started |
 | Windows | `apps/windows/README.md`; the Rust workspace, including `sharely-ffi`, builds and tests on Windows in CI | Not started |
 | Server | Accounts, sign-in, mailbox, links, clipboard, document sync, billing, rate limits, device and session caps, crash reports, account deletion | Not deployed; object storage and push delivery need provider credentials |
@@ -48,20 +48,20 @@ sessions; the server enforces both (section 1.5).
 | 1. Shared work | 45 | 7 |
 | 2. Android | 28 | 4 |
 | 3. iOS (optional) | 2 | 7 |
-| 4. Web (option A / B) | 1 / 4 | 2 / 1 |
+| 4. Web (option A / B) | 1 / 5 | 2 / 0 |
 | 5. macOS and Windows | 3 | 12 |
 
-In total 83 items are done and 33 are open.
+In total 84 items are done and 32 are open.
 
 ### Left for the first release
 
 The first release is Android, free, with the web download page (option A). That
-leaves 13 open items: the open ones in sections 1 (7), 2 (4) and 4 option A (2). iOS,
-the full web app and the desktop apps come later. Almost none of the 13 is code.
+leaves 13 open items: the open ones in sections 1 (7), 2 (4) and 4 option A (2). iOS
+and the desktop apps come later. Almost none of the 13 is code.
 
 - Code:
-  - the download page tried in Safari (section 4, option A); Chrome and Firefox tests
-    run in CI.
+  - the download page tried in Safari (section 4, option A): the `safari` CI job has to
+    pass once; Chrome, Firefox and WebKitGTK tests run in CI.
 - Needs accounts, hosting or hardware:
   - domain, deployed server with managed Postgres and object storage, backups and
     monitoring, and the published privacy, support and account-deletion pages (1.6);
@@ -74,20 +74,20 @@ the full web app and the desktop apps come later. Almost none of the 13 is code.
 
 ### Left to finish the whole project
 
-All 33 open items, grouped by what each one needs. The first 13 are the first
-release above; the other 20 are the later targets.
+All 32 open items, grouped by what each one needs. The first 13 are the first
+release above; the other 19 are the later targets.
 
 | Target | Open | Code | Hosting or infrastructure | Accounts, stores or signing | Physical devices |
 |---|---|---|---|---|---|
 | First release (Android, server, download page) | 13 | 1 | 6 | 4 | 2 |
 | iOS | 7 | 4 | 0 | 2 | 1 |
-| Full web app | 1 | 1 | 0 | 0 | 0 |
+| Full web app | 0 | 0 | 0 | 0 | 0 |
 | macOS and Windows | 12 | 8 | 0 | 4 | 0 |
-| Total | 33 | 14 | 6 | 10 | 3 |
+| Total | 32 | 13 | 6 | 10 | 3 |
 
 First release (13):
 
-- Code (1): the download page tried in Safari, and a real link saved in Firefox.
+- Code (1): the download page tried in Safari.
 - Hosting (6): domain; deployed server with managed Postgres and object storage;
   backups, monitoring and alerts; the published privacy, support and
   account-deletion pages; the download page hosted behind that server; the
@@ -106,8 +106,7 @@ iOS (7):
 - Devices (1): LAN discovery on a real iPhone, which needs Apple's multicast
   entitlement.
 
-Full web app (1, all code): the sign-in, device pairing, upload, inbox, link management
-and plan screens, which include a QR code for the join request and files from contacts.
+Full web app (0): built. It goes live with the server, like the download page.
 
 macOS and Windows (12):
 
@@ -543,11 +542,13 @@ Decide the scope first.
       serves the page (`/l/<link_id>`, `/l/assets/`); this waits for the deployment
       in 1.6.
 - [ ] Browser testing on Chrome, Firefox and Safari, including large files where
-      `showSaveFilePicker` is missing. In CI, Chrome and Firefox download links made
-      by the CLI from the real server, both without `showSaveFilePicker`
-      (`apps/web-link/test/e2e.test.mjs`), and Chrome also covers the save dialog path
-      and phone and desktop sizes (`browser.test.mjs`). Left: Safari, and a file near
-      the 2 GB link limit.
+      `showSaveFilePicker` is missing. In CI, Chrome, Firefox and WebKitGTK (the
+      engine Safari is built on) download links made by the CLI from the real server
+      without `showSaveFilePicker` (`apps/web-link/test/e2e.test.mjs`) and save a file at
+      the 2 GB link limit (`large.test.mjs`), and Chrome also covers the save dialog path
+      and phone and desktop sizes (`browser.test.mjs`). Left: a first passing run of the
+      `safari` job, which saves the 2 GB file in Safari on macOS, and a large file on an
+      iPhone, where WebKit holds the whole file in memory.
 - [x] Error, expired-link and mobile layouts: an invalid link, a link that expired,
       was removed or used up, and an interrupted download each have their own state,
       and the page adapts below 480 px (`apps/web-link/test/link.test.mjs`).
@@ -566,13 +567,12 @@ mailbox and links only.
       (`apps/web-link/test/e2e.test.mjs`).
 - [x] Key storage in the browser (IndexedDB with non-extractable wrapping keys); the
       stored key signs in again after a reload.
-- [ ] Sign-in, device pairing, upload, inbox, link management and plan screens.
-      A browser starts an account, or joins one with a request approved on another device,
-      adds and removes devices, receives
-      from and sends to the account's other devices, and manages links
-      (`apps/web-link/test/e2e.test.mjs`, in Chrome and Firefox). The plan and its usage are
-      shown. Left: a QR code for the join request, and files from contacts (they open
-      only in the apps).
+- [x] Sign-in, device pairing, upload, inbox, link management and plan screens.
+      A browser starts an account, or joins one with a request scanned or pasted on
+      another device, adds and removes devices, keeps contacts, receives from and sends
+      to them and the account's other devices, and manages links
+      (`apps/web-link/test/e2e.test.mjs`, in Chrome, Firefox and WebKit). The plan and its
+      usage are shown.
 - [x] Hosted checkout for payments: "Upgrade" and "Manage billing" open Stripe's own
       pages, shown only where the server has Stripe configured, and the page waits for
       the plan to change on return. Tested in Chrome with stand-in billing answers;
