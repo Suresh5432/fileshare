@@ -2380,6 +2380,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "keystore"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "sharely-core",
+ "windows-sys 0.61.2",
+ "zeroize",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4011,6 +4021,7 @@ dependencies = [
  "blake3",
  "clap",
  "crypto",
+ "keystore",
  "proto",
  "sharely-core",
  "sharely-net",

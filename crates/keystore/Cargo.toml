@@ -1,0 +1,14 @@
+[package]
+name = "keystore"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Desktop platform key stores that seal the device seed (ADR 0003)"
+
+[target.'cfg(windows)'.dependencies]
+anyhow = { workspace = true }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
+zeroize = { workspace = true }
+
+[target.'cfg(windows)'.dev-dependencies]
+sharely-core = { path = "../core" }
