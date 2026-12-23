@@ -25,6 +25,11 @@
 		A1000000000000000000010C /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000011C /* HistoryView.swift */; };
 		A1000000000000000000010D /* BackgroundUploads.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000011D /* BackgroundUploads.swift */; };
 		A1000000000000000000010E /* StartupProblemView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000011E /* StartupProblemView.swift */; };
+		A10000000000000000000120 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000170 /* AppSettings.swift */; };
+		A10000000000000000000121 /* CrashStack.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000171 /* CrashStack.swift */; };
+		A10000000000000000000122 /* CrashReports.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000172 /* CrashReports.swift */; };
+		A10000000000000000000123 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000173 /* SettingsView.swift */; };
+		A10000000000000000000124 /* WelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000174 /* WelcomeView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -49,6 +54,11 @@
 		A1000000000000000000011C /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
 		A1000000000000000000011D /* BackgroundUploads.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundUploads.swift; sourceTree = "<group>"; };
 		A1000000000000000000011E /* StartupProblemView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartupProblemView.swift; sourceTree = "<group>"; };
+		A10000000000000000000170 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
+		A10000000000000000000171 /* CrashStack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrashStack.swift; sourceTree = "<group>"; };
+		A10000000000000000000172 /* CrashReports.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrashReports.swift; sourceTree = "<group>"; };
+		A10000000000000000000173 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		A10000000000000000000174 /* WelcomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -103,6 +113,11 @@
 				A1000000000000000000011C /* HistoryView.swift */,
 				A1000000000000000000011D /* BackgroundUploads.swift */,
 				A1000000000000000000011E /* StartupProblemView.swift */,
+				A10000000000000000000170 /* AppSettings.swift */,
+				A10000000000000000000171 /* CrashStack.swift */,
+				A10000000000000000000172 /* CrashReports.swift */,
+				A10000000000000000000173 /* SettingsView.swift */,
+				A10000000000000000000174 /* WelcomeView.swift */,
 				A10000000000000000000013 /* sharely_ffi.swift */,
 				A10000000000000000000015 /* Info.plist */,
 				A10000000000000000000016 /* Sharely.entitlements */,
@@ -180,6 +195,11 @@
 				A1000000000000000000010C /* HistoryView.swift in Sources */,
 				A1000000000000000000010D /* BackgroundUploads.swift in Sources */,
 				A1000000000000000000010E /* StartupProblemView.swift in Sources */,
+				A10000000000000000000120 /* AppSettings.swift in Sources */,
+				A10000000000000000000121 /* CrashStack.swift in Sources */,
+				A10000000000000000000122 /* CrashReports.swift in Sources */,
+				A10000000000000000000123 /* SettingsView.swift in Sources */,
+				A10000000000000000000124 /* WelcomeView.swift in Sources */,
 				A10000000000000000000003 /* sharely_ffi.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
