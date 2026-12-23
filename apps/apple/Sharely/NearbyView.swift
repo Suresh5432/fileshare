@@ -19,7 +19,7 @@ struct NearbyView: View {
     @State private var hasAccount = false
     @State private var contacts: [ContactInfo] = []
     @State private var target: Target = .anyone
-    @State private var knownOnly = true
+    @State private var knownOnly = AppSettings.knownDevicesOnly
     /// A device met in an unchecked transfer, which can be saved as a contact.
     @State private var unknownPeer: ShareSummary?
     @State private var peerName = ""

@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct ContentView: View {
+    @AppStorage(AppSettings.welcomedKey) private var welcomed = false
+
     var body: some View {
         if let message = Sharely.shared.openError {
             NavigationStack {
@@ -17,7 +19,11 @@ struct ContentView: View {
                 tab(NotesView(), "Notes", "note.text")
                 tab(FoldersView(), "Folders", "folder")
                 tab(HistoryView(), "History", "clock.arrow.circlepath")
+                tab(SettingsView(), "Settings", "gearshape")
                 tab(AccountView(), "Account", "person.crop.circle")
+            }
+            .fullScreenCover(isPresented: Binding(get: { !welcomed }, set: { welcomed = !$0 })) {
+                WelcomeView { welcomed = true }
             }
         }
     }

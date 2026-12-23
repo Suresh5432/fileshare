@@ -9,6 +9,7 @@ struct SharelyApp: App {
         // Reconnects to uploads still running from an earlier launch, including
         // when iOS launches the app in the background only to report them.
         _ = BackgroundUploads.shared
+        CrashReports.shared.start()
     }
 
     var body: some Scene {
