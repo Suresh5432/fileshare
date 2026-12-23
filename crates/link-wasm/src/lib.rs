@@ -691,6 +691,38 @@ pub unsafe extern "C" fn open_share(
 }
 
 /// Set the output and return its length, as the exports do.
+/// The 16-byte device id for a device's 64-byte public keys, signing then encryption.
+///
+/// # Safety
+/// Every pointer argument must be valid for reads of the length passed with it.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn public_device_id(keys_ptr: *const u8, keys_len: usize) -> i32 {
+    match unpack_keys(unsafe { take(keys_ptr, keys_len) }).as_deref() {
+        Some([keys]) => put_output(keys.device_id().to_vec()),
+        _ => ERR_ARGUMENT,
+    }
+}
+
+/// `text` as a QR code, as the apps draw it: one byte for each module, row by row, 1
+/// where dark. The code is square, without its quiet zone. `ERR_ENCODING` means the
+/// text is too long.
+///
+/// # Safety
+/// Every pointer argument must be valid for reads of the length passed with it.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn qr_code(text_ptr: *const u8, text_len: usize) -> i32 {
+    let text = unsafe { take(text_ptr, text_len) };
+    match qrcode::QrCode::with_error_correction_level(text, qrcode::EcLevel::M) {
+        Ok(code) => put_output(
+            code.to_colors()
+                .into_iter()
+                .map(|color| u8::from(color == qrcode::Color::Dark))
+                .collect(),
+        ),
+        Err(_) => ERR_ENCODING,
+    }
+}
+
 fn put_output(bytes: Vec<u8>) -> i32 {
     let len = bytes.len();
     set_output(bytes);
@@ -889,6 +921,27 @@ mod tests {
         assert_eq!(verify(&[1; 32], &[], &joined), ERR_AUTH, "another account");
         assert_eq!(verify(&user, &[], &[]), ERR_AUTH, "nothing");
         assert_eq!(verify(&user, &[], &joined[..9]), ERR_ENCODING, "cut short");
+    }
+
+    #[test]
+    fn a_device_is_named_by_its_public_keys() {
+        let public = DeviceKeys::generate().public();
+        let keys = [public.signing, public.encryption].concat();
+        assert_eq!(unsafe { public_device_id(keys.as_ptr(), 64) }, 16);
+        assert_eq!(output(), public.device_id());
+        assert_eq!(unsafe { public_device_id(keys.as_ptr(), 63) }, ERR_ARGUMENT);
+    }
+
+    #[test]
+    fn a_qr_code_is_square_and_refuses_what_does_not_fit() {
+        let text = "ab".repeat(32);
+        let len = unsafe { qr_code(text.as_ptr(), text.len()) };
+        let size = len.isqrt() as usize;
+        assert_eq!(size * size, len as usize);
+        // The top row of a finder pattern, then its light border.
+        assert_eq!(output()[..8], [1, 1, 1, 1, 1, 1, 1, 0]);
+        let long = "a".repeat(4000);
+        assert_eq!(unsafe { qr_code(long.as_ptr(), long.len()) }, ERR_ENCODING);
     }
 
     #[test]

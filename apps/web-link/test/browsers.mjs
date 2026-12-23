@@ -1,10 +1,13 @@
 // Drives real browsers without dependencies: Chrome over the DevTools Protocol,
-// Firefox over WebDriver BiDi. Both return the same small interface.
+// Firefox over WebDriver BiDi, WebKitGTK through its Python bindings, and Safari over
+// WebDriver. All return the same small interface.
 import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { once } from "node:events";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -54,9 +57,10 @@ async function workspace() {
   const root = await mkdtemp(join(process.env.SHARELY_BROWSER_TMP ?? tmpdir(), "sharely-browser-"));
   const profile = join(root, "profile");
   const downloads = join(root, "downloads");
-  await mkdir(profile);
-  await mkdir(downloads);
-  return { root, profile, downloads };
+  // Browsers keep large blobs in temporary files, and leave them if they are killed.
+  const temporary = join(root, "tmp");
+  for (const folder of [profile, downloads, temporary]) await mkdir(folder);
+  return { root, profile, downloads, env: { ...process.env, TMPDIR: temporary } };
 }
 
 async function stop(child, connection, root) {
@@ -67,13 +71,13 @@ async function stop(child, connection, root) {
 }
 
 export async function openChrome({ onNewDocument } = {}) {
-  const { root, profile, downloads } = await workspace();
+  const { root, profile, downloads, env } = await workspace();
   // Cold CI runners can take well over 20 seconds to start Chrome. A crash or a
   // spawn error ends the wait early, and Chrome's own complaints are kept.
   const child = spawn(process.env.CHROME_BIN ?? "google-chrome", [
     "--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
     "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank",
-  ], { stdio: ["ignore", "ignore", "pipe"] });
+  ], { env, stdio: ["ignore", "ignore", "pipe"] });
   let log = "";
   let spawnError;
   let exited = null;
@@ -124,7 +128,7 @@ export async function openChrome({ onNewDocument } = {}) {
 }
 
 export async function openFirefox() {
-  const { root, profile, downloads } = await workspace();
+  const { root, profile, downloads, env } = await workspace();
   await writeFile(join(profile, "user.js"), Object.entries({
     "browser.download.folderList": 2,
     "browser.download.dir": downloads,
@@ -135,7 +139,7 @@ export async function openFirefox() {
   }).map(([name, value]) => `user_pref(${JSON.stringify(name)}, ${JSON.stringify(value)});\n`).join(""));
   const child = spawn(process.env.FIREFOX_BIN ?? "firefox", [
     "--headless", "--no-remote", "--remote-debugging-port=0", "--profile", profile, "about:blank",
-  ], { stdio: ["ignore", "ignore", "pipe"] });
+  ], { env, stdio: ["ignore", "ignore", "pipe"] });
   let log = "";
   let spawnError;
   child.on("error", (error) => { spawnError = error; });
@@ -161,5 +165,97 @@ export async function openFirefox() {
       return JSON.parse(reply.result.value);
     },
     close: () => stop(child, connection, root),
+  };
+}
+
+/// WebKitGTK, the engine Safari is built on, through `webkit.py`.
+export async function openWebKit() {
+  const { root, profile, downloads, env } = await workspace();
+  const child = spawn(process.env.PYTHON_BIN ?? "python3", [
+    fileURLToPath(new URL("webkit.py", import.meta.url)), profile, downloads,
+  ], { env, stdio: ["pipe", "pipe", "pipe"] });
+  let log = "";
+  let failed;
+  const waiting = [];
+  const fail = (reason) => {
+    failed = new Error(`WebKit stopped: ${reason}\n${log.trim()}`);
+    for (const { reject } of waiting.splice(0)) reject(failed);
+  };
+  child.stderr.on("data", (data) => { log = (log + data).slice(-4000); });
+  child.on("error", (error) => fail(error.message));
+  child.once("close", (code, signal) => fail(signal ?? `exit code ${code}`));
+  // One command runs at a time, so answers arrive in order.
+  createInterface({ input: child.stdout }).on("line", (line) => waiting.shift()?.resolve(JSON.parse(line)));
+  const reply = () => new Promise((resolve, reject) => {
+    if (failed) reject(failed);
+    else waiting.push({ resolve, reject });
+  });
+  const send = async (command) => {
+    const answer = reply();
+    child.stdin.write(`${JSON.stringify(command)}\n`);
+    const message = await answer;
+    if (message.error) throw new Error(message.error);
+    return message;
+  };
+  try {
+    await reply();
+  } catch (error) {
+    await rm(root, { recursive: true, force: true });
+    throw error;
+  }
+  return {
+    downloads,
+    navigate: (url) => send({ url }),
+    evaluate: async (expression) =>
+      JSON.parse((await send({ body: `return JSON.stringify(await (${expression})) ?? "null"` })).value),
+    close: () => stop(child, { close: () => child.stdin.end() }, root),
+  };
+}
+
+/// Safari itself, on a Mac where `safaridriver --enable` was run. It cannot be given
+/// a profile or a download folder, so files arrive in the user's Downloads.
+export async function openSafari() {
+  const port = Number(process.env.SAFARIDRIVER_PORT ?? 4447);
+  const child = spawn("safaridriver", ["-p", String(port)], { stdio: "ignore" });
+  let spawnError;
+  child.on("error", (error) => { spawnError = error; });
+  const command = async (method, path, body) => {
+    const response = await fetch(`http://127.0.0.1:${port}${path}`, {
+      method, body: body && JSON.stringify(body), headers: { "content-type": "application/json" },
+    });
+    const { value } = await response.json();
+    if (!response.ok) throw new Error(`${path}: ${value?.message ?? response.status}`);
+    return value;
+  };
+  let session;
+  try {
+    await waitFor("safaridriver", async () => {
+      if (spawnError) return true;
+      return command("GET", "/status");
+    });
+    if (spawnError) throw spawnError;
+    const { sessionId } = await command("POST", "/session", { capabilities: { alwaysMatch: { browserName: "safari" } } });
+    session = `/session/${sessionId}`;
+  } catch (error) {
+    child.kill("SIGTERM");
+    throw error;
+  }
+  return {
+    downloads: join(homedir(), "Downloads"),
+    navigate: (url) => command("POST", `${session}/url`, { url }),
+    async evaluate(expression) {
+      const { value, error } = await command("POST", `${session}/execute/async`, {
+        script: `const done = arguments[arguments.length - 1];
+          (async () => JSON.stringify(await (${expression})) ?? "null")()
+            .then((value) => done({ value }), (error) => done({ error: String(error) }));`,
+        args: [],
+      });
+      if (error) throw new Error(error);
+      return JSON.parse(value);
+    },
+    async close() {
+      await command("DELETE", session).catch(() => {});
+      child.kill("SIGTERM");
+    },
   };
 }

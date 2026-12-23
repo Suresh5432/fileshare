@@ -1,5 +1,34 @@
 // Saving a decrypted file: straight to disk where the browser allows it, otherwise
-// collected in memory and handed to the browser's downloads.
+// gathered by the browser and handed to its downloads.
+import { LinkError } from "./sharely-link-core.js";
+
+/// Without a save dialog the file is gathered in pieces, each as a response body.
+/// Chrome and Firefox move those to disk as they grow, and WebKit copies a body when
+/// it ends, so the pieces keep that copy small. An array of chunks would hold the
+/// whole file in the page's memory.
+const PIECE_SIZE = 256 * 1024 * 1024;
+
+function newPiece() {
+  const { readable, writable } = new TransformStream();
+  const writer = writable.getWriter();
+  const blob = new Response(readable).blob();
+  blob.catch(() => {});
+  // When the disk is full, Firefox fails the body and may leave writes waiting. Its
+  // error is an AbortError, which would pass for the user cancelling the save.
+  const stored = (work) => Promise.race([work, blob.then(() => work)]).catch(() => {
+    throw new LinkError("The browser could not store the file. Check that this device has enough free space.");
+  });
+  return {
+    size: 0,
+    write: (bytes) => stored(writer.write(bytes)),
+    end: async () => {
+      await stored(writer.close());
+      return stored(blob);
+    },
+    // Not awaited: after a failure Firefox never finishes it.
+    abort: () => { writer.abort().catch(() => {}); },
+  };
+}
 
 /// `finish` resolves to whether the file is known to be on disk. A browser does not
 /// report what became of a download, so that route resolves to false.
@@ -21,13 +50,21 @@ export async function openSink(name, doc = document, win = globalThis.window) {
       // Fall through to the Blob path (for example, inside a sandboxed frame).
     }
   }
-  const parts = [];
+  const pieces = [];
+  let piece = null;
   return {
-    write: (bytes) => {
-      parts.push(bytes);
+    write: async (bytes) => {
+      piece ??= newPiece();
+      await piece.write(bytes);
+      piece.size += bytes.length;
+      if (piece.size >= PIECE_SIZE) {
+        pieces.push(await piece.end());
+        piece = null;
+      }
     },
-    finish: () => {
-      const url = URL.createObjectURL(new Blob(parts, { type: "application/octet-stream" }));
+    finish: async () => {
+      if (piece) pieces.push(await piece.end());
+      const url = URL.createObjectURL(new Blob(pieces, { type: "application/octet-stream" }));
       const anchor = doc.createElement("a");
       anchor.href = url;
       anchor.download = name;
@@ -38,7 +75,8 @@ export async function openSink(name, doc = document, win = globalThis.window) {
       return false;
     },
     abort: () => {
-      parts.length = 0;
+      pieces.length = 0;
+      piece?.abort();
     },
   };
 }

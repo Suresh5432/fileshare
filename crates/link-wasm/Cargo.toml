@@ -12,3 +12,4 @@ crate-type = ["cdylib", "rlib"]
 crypto = { path = "../crypto" }
 envelope = { path = "../envelope" }
 proto = { path = "../proto" }
+qrcode = { version = "0.15", default-features = false, features = ["std"] }
