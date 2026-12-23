@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -40,7 +40,8 @@ async function computer(t, work, name) {
   const browser = await openChrome();
   t.after(() => browser.close());
   await browser.setViewport({ width: 960, height: 760, mobile: false });
-  await browser.navigate(String(line).trim());
+  const address = String(line).trim();
+  await browser.navigate(address);
   const js = browser.evaluate;
   const self = {
     js,
@@ -78,6 +79,9 @@ async function computer(t, work, name) {
       await waitFor(screen, () => js(`document.querySelector("main h1")?.innerText === ${text(screen)}`));
     },
     text: (selector) => waitFor(selector, () => js(`document.querySelector(${text(selector)})?.innerText`)),
+    drop: (...paths) => fetch(`${address}/dropped`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: text(paths),
+    }),
     system: (key, value) => js(value === undefined ? `window.system.${key}` : `void (window.system.${key} = ${text(value)})`),
     async shot(file) { if (process.env.SHARELY_SHOTS) await writeFile(join(process.env.SHARELY_SHOTS, file), await browser.screenshot()); },
   };
@@ -197,6 +201,46 @@ test("two computers, from first start to shared files", { skip: !databaseUrl && 
     await pc.sees("holiday photo.jpg");
     await pc.click("Save a copy");
     await pc.sees("Saved holiday photo.jpg.");
+  });
+
+  await t.test("a folder on disk follows it, and dropped files go in", async () => {
+    const onDisk = join(work, "Trip on PC");
+    await mkdir(onDisk);
+    await pc.system("folder", onDisk);
+    await pc.click("Choose a folder…");
+    await pc.sees("This folder is kept on this computer now.");
+    assert.deepEqual(await readFile(join(onDisk, "holiday photo.jpg")), contents);
+    await pc.shot("folder.png");
+    const [plan, list] = [join(work, "plan.txt"), join(work, "list.txt")];
+    await writeFile(plan, "north");
+    await writeFile(list, "tent");
+    await mac.drop(plan, list);
+    await mac.sees("Added 2 files.");
+    await waitFor("the dropped file on the PC", async () =>
+      await readFile(join(onDisk, "plan.txt"), "utf8").catch(() => "") === "north", 60);
+    await pc.sees("list.txt");
+    await pc.click("Stop syncing here");
+    await pc.sees("Stopped. The files on this computer stay.");
+  });
+
+  await t.test("a dropped file is chosen, and arrives by itself", async () => {
+    await mac.go("History");
+    await mac.drop(join(work, "plan.txt"));
+    await mac.sees("plan.txt is chosen.");
+    await mac.go("Inbox");
+    await mac.click("Send");
+    await mac.sees("Sent plan.txt to 1 device.");
+    await pc.go("Settings");
+    const toggle = `[...document.querySelectorAll("label")].find((each) => each.innerText.includes("Receive by itself")).querySelector("input")`;
+    await pc.js(`${toggle}.click()`);
+    await pc.sees("Received plan.txt.", 30);
+    assert.equal(await pc.js(`${toggle}.checked`), true);
+    await pc.shot("settings.png");
+    await pc.go("Inbox");
+    await pc.sees("Nothing is waiting.");
+    await pc.sees("Show in folder");
+    await pc.go("Settings");
+    await pc.js(`${toggle}.click()`);
   });
 
   await t.test("copied text reaches the other computer", async () => {

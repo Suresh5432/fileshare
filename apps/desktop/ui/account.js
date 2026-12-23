@@ -159,9 +159,15 @@ export async function settings() {
     type: "checkbox", checked: now.knownOnly,
     onchange: () => call("set_known_only", { knownOnly: knownOnly.checked }).then(refresh).catch(fail),
   });
+  const background = h("input", {
+    type: "checkbox", checked: now.background,
+    onchange: () => call("set_background", { background: background.checked }).then(refresh).catch(fail),
+  });
   return [
     card("Receiving",
       check("Nearby: only from my devices and contacts", knownOnly),
+      check("Receive by itself from my devices and contacts", background),
+      note("Files they send, nearby or through the inbox, are saved without asking. With this on, closing the window leaves Sharely running, with an icon by the clock; choose Quit there to stop it."),
       h("p", {}, "Received files are saved in:"),
       h("p", {}, h("code", {}, now.downloads)),
       plain("Choose another folder", async () => {

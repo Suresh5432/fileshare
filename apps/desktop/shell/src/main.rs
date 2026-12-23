@@ -5,12 +5,16 @@
 use std::error::Error;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use sharely_desktop::Desktop;
-use tauri::{AppHandle, Manager, State};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, DragDropEvent, Manager, RunEvent, State, Window, WindowEvent};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_dialog::{DialogExt, FilePath, MessageDialogKind};
+use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 
 type App<'a> = State<'a, Arc<Desktop>>;
@@ -87,22 +91,90 @@ fn open(app: &AppHandle) -> Result<Desktop, Box<dyn Error>> {
     Desktop::open(&data, &downloads, &name, keystore).map_err(|failure| failure.message.into())
 }
 
+fn show_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+/// The icon by the clock, which is all there is to see while the window is closed.
+fn add_tray(app: &AppHandle) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "open", "Open Sharely", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit Sharely", true, None::<&str>)?;
+    let mut tray = TrayIconBuilder::new()
+        .tooltip("Sharely")
+        .menu(&Menu::with_items(app, &[&open, &quit])?)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "open" => show_window(app),
+            "quit" => app.exit(0),
+            _ => {}
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(())
+}
+
+/// Tell of files that arrive while the window is not in front.
+fn notify(app: AppHandle, desktop: Arc<Desktop>) {
+    let mut last = desktop.wait_news(None, Duration::ZERO)["last"].as_u64();
+    loop {
+        let news = desktop.wait_news(last, Duration::from_secs(60));
+        last = news["last"].as_u64();
+        let window = app.get_webview_window("main");
+        if window.is_some_and(|window| window.is_focused().unwrap_or(false)) {
+            continue;
+        }
+        for item in news["items"].as_array().into_iter().flatten() {
+            if item["kind"] == "received"
+                && let Some(name) = item["file"]["fileName"].as_str()
+            {
+                let notification = app.notification().builder().title("File received");
+                let _ = notification.body(name).show();
+            }
+        }
+    }
+}
+
+fn on_window_event(window: &Window, event: &WindowEvent) {
+    let Some(desktop) = window.try_state::<Arc<Desktop>>() else {
+        return;
+    };
+    match event {
+        // Without the background work, closing the window ends the app.
+        WindowEvent::CloseRequested { api, .. } if desktop.works_unattended() => {
+            api.prevent_close();
+            let _ = window.hide();
+        }
+        WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) if !paths.is_empty() => {
+            desktop.tell(json!({ "kind": "dropped", "paths": paths }));
+        }
+        _ => {}
+    }
+}
+
 fn main() {
     tauri::Builder::default()
         // First, so a second copy stops before it opens anything.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
+            show_window(app)
         }))
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .setup(|app| {
             match open(app.handle()) {
                 Ok(desktop) => {
-                    app.manage(Arc::new(desktop));
+                    let desktop = Arc::new(desktop);
+                    app.manage(desktop.clone());
+                    desktop.start();
+                    add_tray(app.handle())?;
+                    let handle = app.handle().clone();
+                    std::thread::spawn(move || notify(handle, desktop));
                 }
                 Err(error) => {
                     app.dialog()
@@ -115,6 +187,7 @@ fn main() {
             }
             Ok(())
         })
+        .on_window_event(on_window_event)
         .invoke_handler(tauri::generate_handler![
             call,
             pick_file,
@@ -124,6 +197,17 @@ fn main() {
             read_clipboard,
             write_clipboard
         ])
-        .run(tauri::generate_context!())
-        .expect("the window could not be opened");
+        .build(tauri::generate_context!())
+        .expect("the window could not be opened")
+        .run(|app, event| match event {
+            RunEvent::Exit => {
+                if let Some(desktop) = app.try_state::<Arc<Desktop>>() {
+                    desktop.stop();
+                }
+            }
+            // Its Dock icon was clicked with the window closed.
+            #[cfg(target_os = "macos")]
+            RunEvent::Reopen { .. } => show_window(app),
+            _ => {}
+        });
 }

@@ -49,9 +49,9 @@ sessions; the server enforces both (section 1.5).
 | 2. Android | 28 | 4 |
 | 3. iOS (optional) | 4 | 5 |
 | 4. Web (option A / B) | 1 / 5 | 2 / 0 |
-| 5. macOS and Windows | 7 | 8 |
+| 5. macOS and Windows | 8 | 7 |
 
-In total 90 items are done and 26 are open.
+In total 91 items are done and 25 are open.
 
 ### Left for the first release
 
@@ -73,16 +73,16 @@ code.
 
 ### Left to finish the whole project
 
-All 26 open items, grouped by what each one needs. The first 13 are the first
-release above; the other 13 are the later targets.
+All 25 open items, grouped by what each one needs. The first 13 are the first
+release above; the other 12 are the later targets.
 
 | Target | Open | Code | Hosting or infrastructure | Accounts, stores or signing | Physical devices |
 |---|---|---|---|---|---|
 | First release (Android, server, download page) | 13 | 0 | 6 | 4 | 3 |
 | iOS | 5 | 2 | 0 | 2 | 1 |
 | Full web app | 0 | 0 | 0 | 0 | 0 |
-| macOS and Windows | 8 | 4 | 0 | 4 | 0 |
-| Total | 26 | 6 | 6 | 10 | 4 |
+| macOS and Windows | 7 | 3 | 0 | 4 | 0 |
+| Total | 25 | 5 | 6 | 10 | 4 |
 
 First release (13):
 
@@ -106,10 +106,9 @@ iOS (5):
 
 Full web app (0): built. It goes live with the server, like the download page.
 
-macOS and Windows (8):
+macOS and Windows (7):
 
-- Code (4): drag and drop, tray presence and background receiving; auto-update; macOS
-  local-network permission; Windows firewall handling.
+- Code (3): auto-update; macOS local-network permission; Windows firewall handling.
 - Signing and distribution (4): Apple Developer ID signing and notarization; a DMG or
   Mac App Store build; a Windows code-signing certificate; an MSIX or installer.
 
@@ -599,14 +598,19 @@ been used on a real Mac or PC yet.
 - [x] The same screens as the phone apps: nearby send and receive, inbox, people,
       links, clipboard, notes, folders and account, plus history and settings. Tested in
       Chrome against the real server. Internet transfers are not offered yet.
-- [ ] Drag and drop, tray or menu-bar presence, receiving in the background, and
-      choosing a directory to keep in sync with a folder (the core can, see below).
+- [x] Drag and drop, a tray or menu-bar icon, receiving in the background, and
+      choosing a directory to keep in sync with a folder. Background receiving is off
+      until turned on in Settings and takes files only from own devices and contacts.
+      The logic and screens are tested; the tray icon, notifications and dropping onto
+      the window have not been tried on a real Mac or PC. The app does not start with
+      the computer.
 - [x] Syncing a real folder on disk, which suits desktops better than phones.
       `SharelyClient::sync_directory` (`crates/ffi/src/directory.rs`, over
       `crates/core/src/directory.rs`) brings a directory and a synced folder in line
       both ways, keeps both files when edits clash, and deletes nothing when the
       directory is missing or was replaced (ADR 0012). It is for Rust callers, so it
-      is not in the bindings. The desktop app does not offer it yet.
+      is not in the bindings. In the desktop app: Folders → a folder → On this
+      computer.
 - [ ] Auto-update.
 - [x] CI jobs that build and package both platforms (`desktop.yml`): a `.dmg` and a
       Windows installer, unsigned, after checking that the app starts.

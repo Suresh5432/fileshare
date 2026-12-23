@@ -1,7 +1,7 @@
 // Notes and synced folders. Both follow the account's other devices while shown.
-import { call, pickFile } from "./bridge.js";
+import { call, pickFile, pickFolder } from "./bridge.js";
 import {
-  ask, button, card, danger, fail, field, h, item, note, pause, plain, refresh, revealButton, size, transfer,
+  ask, button, card, danger, fail, field, h, item, note, pause, plain, refresh, revealButton, say, showing, size, transfer,
 } from "./ui.js";
 
 let openNote = null;
@@ -20,6 +20,11 @@ async function sync(wait) {
   const { changed } = await call("sync", { wait });
   if (changed.length && listener) await listener(changed);
 }
+
+/// Edits that came with a directory's sync.
+export const documentsChanged = (ids) => listener?.(ids);
+
+export const folderSynced = (id) => showing() === folders && openFolder?.id === id && refresh();
 
 /// Fetch other devices' edits until the screen is left. `changed` gets their ids.
 async function follow(signal, changed) {
@@ -122,13 +127,66 @@ function place(editor, text) {
   editor.setSelectionRange(moved(selectionStart), moved(selectionEnd));
 }
 
+async function add(id, path) {
+  const file = await transfer(`Uploading ${path.split(/[\\/]/).pop()}…`, "add_folder_file", { id, path });
+  send();
+  return `Added ${file.path}.`;
+}
+
+/// Files dropped on an open folder go into it. False if none is open.
+export async function addDropped(paths) {
+  if (showing() !== folders || !openFolder) return false;
+  const { id } = openFolder;
+  try {
+    let message;
+    for (const path of paths) message = await add(id, path);
+    if (showing() === folders) await refresh();
+    say(paths.length > 1 ? `Added ${paths.length} files.` : message);
+  } catch (error) {
+    fail(error);
+  }
+  return true;
+}
+
+/// Keeping the folder in line with a directory on this computer.
+function directoryCard(id, kept) {
+  const choose = async () => {
+    const directory = await pickFolder();
+    if (directory === null) return undefined;
+    await call("set_directory", { id, directory });
+    // Its outcome is shown on the card, a failure too.
+    await transfer("Syncing…", "sync_directory", { id }).catch(() => {});
+    return "This folder is kept on this computer now.";
+  };
+  if (!kept) {
+    return card("On this computer",
+      note("Keep a folder on this computer in line with this one, both ways: files added, changed or deleted on either side follow on the other."),
+      plain("Choose a folder…", choose));
+  }
+  const { directory, state } = kept;
+  return card("On this computer",
+    h("p", {}, h("code", { id: "directory" }, directory)),
+    state?.error && h("p", { className: "error" }, state.error),
+    state?.conflicts?.length > 0 && note(`Changed on two devices, so both were kept: ${state.conflicts.join(", ")}`),
+    state?.skipped?.map(({ path, reason }) => note(`Left out for now: ${path} (${reason})`)),
+    plain("Sync now", async () => {
+      await transfer("Syncing…", "sync_directory", { id });
+      return "In line.";
+    }),
+    " ",
+    plain("Stop syncing here", async () => {
+      await call("set_directory", { id, directory: null });
+      return "Stopped. The files on this computer stay.";
+    }));
+}
+
 export async function folders(signal) {
   const status = await call("status");
   if (!status.account) return [note(needsAccount)];
   if (online(status)) follow(signal, refresh);
   if (!openFolder) return list("folder", await call("folders"), (each) => { openFolder = each; saved = null; });
   const id = openFolder.id;
-  const files = await call("folder_files", { id });
+  const [files, kept] = await Promise.all([call("folder_files", { id }), call("directory", { id })]);
   return [
     h("p", { className: "row" },
       plain("Back", () => { openFolder = null; return ""; }),
@@ -155,10 +213,10 @@ export async function folders(signal) {
       button("Add a file", async () => {
         const path = await pickFile();
         if (path === null) return undefined;
-        const file = await transfer("Uploading…", "add_folder_file", { id, path });
-        send();
-        return `Added ${file.path}.`;
-      })),
+        return add(id, path);
+      }),
+      note("Or drop files on this window.")),
+    directoryCard(id, kept),
   ];
 }
 folders.title = "Folders";

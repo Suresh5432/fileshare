@@ -58,6 +58,7 @@ export async function show(screen) {
 }
 
 export const refresh = () => show(current);
+export const showing = () => current;
 
 /// A button that does something and then redraws its screen, unless the user has gone
 /// to another. `action` returns what to say; `undefined` changes nothing.
