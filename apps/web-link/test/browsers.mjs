@@ -121,6 +121,7 @@ export async function openChrome({ onNewDocument } = {}) {
       if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
       return result.value;
     },
+    screenshot: async () => Buffer.from((await page("Page.captureScreenshot")).data, "base64"),
     setViewport: ({ width, height, mobile }) =>
       page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile }),
     close: () => stop(child, connection, root),
@@ -234,7 +235,13 @@ export async function openSafari() {
       return command("GET", "/status");
     });
     if (spawnError) throw spawnError;
-    const { sessionId } = await command("POST", "/session", { capabilities: { alwaysMatch: { browserName: "safari" } } });
+    const start = () => command("POST", "/session", { capabilities: { alwaysMatch: { browserName: "safari" } } });
+    // On a machine that has just booted, Safari can take longer to open than the 30
+    // seconds safaridriver gives it. By then it is open, so a second try finds it.
+    const { sessionId } = await start().catch((error) => {
+      if (!error.message.includes("timed out")) throw error;
+      return start();
+    });
     session = `/session/${sessionId}`;
   } catch (error) {
     child.kill("SIGTERM");

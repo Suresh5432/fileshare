@@ -1,0 +1,25 @@
+# Outside the repository's workspace: Tauri needs a system web view (on Linux, its
+# development packages), which nothing else here does.
+[workspace]
+
+[package]
+name = "sharely-desktop-shell"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "Sharely"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+serde_json = "1"
+sharely-desktop = { path = "../../../crates/desktop" }
+tauri = "2"
+tauri-plugin-clipboard-manager = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
