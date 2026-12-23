@@ -2283,8 +2283,26 @@ impl SharelyClient {
         doc.text().map_err(operation_error)
     }
 
-    /// Replace a note's text. The difference is recorded as edits, so concurrent
-    /// edits elsewhere in the text survive.
+    /// Save what the user made of a note in an editor. `base` is the text the editor
+    /// last got from here. Edits from other devices that arrived since are merged in,
+    /// not overwritten. Returns the text as it is now: show it, and use it as the
+    /// next `base`.
+    pub fn save_note_text(
+        &self,
+        doc_id: Vec<u8>,
+        base: String,
+        text: String,
+    ) -> Result<String, SharelyError> {
+        self.edit_document(doc_id, |doc| {
+            doc.save_text(&base, &text)?;
+            doc.text()
+        })
+    }
+
+    /// Replace a note's text with a new one, whatever it is now. The difference is
+    /// recorded as edits, so concurrent edits elsewhere in the text that have not
+    /// arrived yet survive; ones that have are replaced. For an editor, use
+    /// `save_note_text`.
     pub fn set_note_text(&self, doc_id: Vec<u8>, text: String) -> Result<(), SharelyError> {
         self.edit_document(doc_id, |doc| doc.set_text(&text))
     }
