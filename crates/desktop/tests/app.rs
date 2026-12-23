@@ -590,6 +590,8 @@ fn a_nearby_file_arrives_in_the_background() {
 
 #[test]
 fn a_directory_follows_its_folder_and_an_open_note_still_hears_of_edits() {
+    // Its background receive listens on the fixed LAN port, as the nearby tests do.
+    let _alone = nearby();
     let Some((_runtime, url)) = start_server() else {
         return;
     };
