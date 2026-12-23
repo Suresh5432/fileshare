@@ -21,7 +21,7 @@ npx @tauri-apps/cli@2 dev     # run it
 npx @tauri-apps/cli@2 build   # make the .dmg or the installer
 ```
 
-`.github/workflows/desktop.yml` builds both on every push and keeps the results as
+`.github/workflows/desktop.yml` builds both for every pull request and keeps the results as
 artifacts. They are unsigned: macOS and Windows warn before opening them.
 
 An unsigned macOS build is a new program to the Keychain each time it is built, so macOS

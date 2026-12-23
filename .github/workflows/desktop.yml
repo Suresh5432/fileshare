@@ -1,8 +1,16 @@
 name: desktop
 
+# Once per commit: a branch is checked through its pull request, `master` on push.
 on:
   push:
+    branches: [master]
   pull_request:
+
+# A new commit in a pull request stops the run for the old one. On `master` every
+# commit is checked to the end.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # The screens in Chrome, with the real app logic and server behind them.
