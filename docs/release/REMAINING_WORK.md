@@ -37,8 +37,8 @@ sessions; the server enforces both (section 1.5).
 | Android (Play Store) | Compose app with tabs for Nearby, Inbox, People, Links, Clipboard, Notes, Folders, History, Settings and Account; keys sealed by Android Keystore | Feature-complete prototype; store submission and device testing remain open |
 | iOS (optional) | SwiftUI app with the same tabs; keys sealed by the Keychain | Behind Android: no settings, onboarding, share extension, background receives or crash reporting; no App Store work started |
 | Web | Share-link download page at `/l/<link_id>` and a first account dashboard at `/l/dashboard` (`apps/web-link`) | Download page built, tested in Chromium and Firefox; the dashboard starts or joins an account, adds and removes devices, exchanges files with its other devices, manages links, and shows and upgrades the plan |
-| macOS | Nothing; `apps/apple/Sharely.xcodeproj` targets iPhone only | Not started |
-| Windows | `apps/windows/README.md`; the Rust workspace, including `sharely-ffi`, builds and tests on Windows in CI | Not started |
+| macOS | Desktop app (`apps/desktop`) with the phone apps' screens; key sealed by the Keychain | Built and started in CI, never used on a real Mac; unsigned |
+| Windows | The same desktop app; key sealed by DPAPI | Built and started in CI, never used on a real PC; unsigned |
 | Server | Accounts, sign-in, mailbox, links, clipboard, document sync, billing, rate limits, device and session caps, crash reports, account deletion | Not deployed; object storage and push delivery need provider credentials |
 
 ## Where things stand
@@ -49,9 +49,9 @@ sessions; the server enforces both (section 1.5).
 | 2. Android | 26 | 4 |
 | 3. iOS (optional) | 2 | 7 |
 | 4. Web (option A / B) | 1 / 4 | 2 / 1 |
-| 5. macOS and Windows | 3 | 12 |
+| 5. macOS and Windows | 6 | 9 |
 
-In total 81 items are done and 33 are open.
+In total 84 items are done and 30 are open.
 
 ### Left for the first release
 
@@ -75,16 +75,16 @@ the full web app and the desktop apps come later. Almost none of the 13 is code.
 
 ### Left to finish the whole project
 
-All 33 open items, grouped by what each one needs. The first 13 are the first
-release above; the other 20 are the later targets.
+All 30 open items, grouped by what each one needs. The first 13 are the first
+release above; the other 17 are the later targets.
 
 | Target | Open | Code | Hosting or infrastructure | Accounts, stores or signing | Physical devices |
 |---|---|---|---|---|---|
 | First release (Android, server, download page) | 13 | 1 | 6 | 4 | 2 |
 | iOS | 7 | 4 | 0 | 2 | 1 |
 | Full web app | 1 | 1 | 0 | 0 | 0 |
-| macOS and Windows | 12 | 8 | 0 | 4 | 0 |
-| Total | 33 | 14 | 6 | 10 | 3 |
+| macOS and Windows | 9 | 5 | 0 | 4 | 0 |
+| Total | 30 | 11 | 6 | 10 | 3 |
 
 First release (13):
 
@@ -110,11 +110,11 @@ iOS (7):
 Full web app (1, all code): the sign-in, device pairing, upload, inbox, link management
 and plan screens, which include a QR code for the join request and files from contacts.
 
-macOS and Windows (12):
+macOS and Windows (9):
 
-- Code (8): the desktop app project; the same screens as the phones; drag and drop,
-  tray presence and background receiving; syncing a real folder on disk;
-  auto-update; CI packaging for both platforms; macOS local-network entitlements; Windows firewall handling.
+- Code (5): drag and drop, tray presence and background receiving; syncing a real
+  folder on disk; auto-update; macOS local-network permission; Windows firewall
+  handling.
 - Signing and distribution (4): Apple Developer ID signing and notarization; a DMG or
   Mac App Store build; a Windows code-signing certificate; an MSIX or installer.
 
@@ -220,7 +220,7 @@ both apps and the CLI, and tested against the real server and PostgreSQL.
 - [x] Implement `BackgroundUploader` in the apps and call `resume_background_sends`
       at launch: WorkManager on Android, a background `URLSession` on iOS
       (`BackgroundUploads.swift`), which iOS keeps uploading while the app is
-      suspended or closed and relaunches it to report. macOS has no app yet.
+      suspended or closed and relaunches it to report. The desktop app does not report crashes yet.
 - [x] Mailbox as one more source for the receiver-driven LAN transfer, instead of a
       separate path. A share keeps its id and content key on every route
       (`ShareEngine::file_share`, `send_prepared_via_mailbox`; FFI
@@ -576,25 +576,29 @@ mailbox and links only.
 
 ## 5. macOS and Windows
 
-Both need an application built from scratch. Recommended: one shared desktop app
-(Tauri fits, since the core is Rust) instead of two native shells.
+Both share one desktop app, `apps/desktop` (Tauri, since the core is Rust). It has not
+been used on a real Mac or PC yet.
 
 ### Shared desktop work
 
-- [ ] Desktop app project using the Rust core directly.
-- [ ] The same screens as the phone apps: nearby send and receive, inbox, people,
-      links, clipboard, notes, folders and account.
+- [x] Desktop app project using the Rust core directly: a Tauri shell, plain web
+      screens, and the logic in `crates/desktop`, which is tested without a window.
+- [x] The same screens as the phone apps: nearby send and receive, inbox, people,
+      links, clipboard, notes, folders and account, plus history and settings. Tested in
+      Chrome against the real server. Internet transfers are not offered yet.
 - [ ] Drag and drop, tray or menu-bar presence, and receiving in the background.
 - [ ] Syncing a real folder on disk, which suits desktops better than phones.
 - [ ] Auto-update.
-- [ ] CI jobs that build and package both platforms.
+- [x] CI jobs that build and package both platforms (`desktop.yml`): a `.dmg` and a
+      Windows installer, unsigned, after checking that the app starts.
 
 ### macOS
 
 - [x] Keychain keystore adapter (`crates/keystore`): keeps a random key in the login
       keychain and seals the device's key under it, for the desktop app. Its Keychain
       test runs on macOS in CI.
-- [ ] Local-network permission and entitlements.
+- [ ] Local-network permission and entitlements. The app states why it asks
+      (`Info.plist`); left: check on a Mac that macOS asks and discovery then works.
 - [ ] Apple Developer account, Developer ID signing and notarization.
 - [ ] DMG for direct download, or a sandboxed build for the Mac App Store.
 

@@ -4050,6 +4050,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "sharely-desktop"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "keystore",
+ "rand 0.10.5",
+ "serde_json",
+ "sharely-core",
+ "sharely-ffi",
+ "sharely-server",
+ "sqlx",
+ "tokio",
+]
+
+[[package]]
 name = "sharely-ffi"
 version = "0.1.0"
 dependencies = [

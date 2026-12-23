@@ -14,6 +14,17 @@ updates:
       - dependency-name: rand
         versions: [">= 0.10.0"]
 
+  - package-ecosystem: cargo
+    directory: "/apps/desktop/shell"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      desktop-shell:
+        patterns:
+          - "*"
+
   - package-ecosystem: github-actions
     directory: "/"
     schedule:

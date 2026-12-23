@@ -117,6 +117,7 @@ export async function openChrome({ onNewDocument } = {}) {
       if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
       return result.value;
     },
+    screenshot: async () => Buffer.from((await page("Page.captureScreenshot")).data, "base64"),
     setViewport: ({ width, height, mobile }) =>
       page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile }),
     close: () => stop(child, connection, root),
