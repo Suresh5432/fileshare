@@ -35,10 +35,10 @@ sessions; the server enforces both (section 1.5).
 | Target | What exists | State |
 |---|---|---|
 | Android (Play Store) | Compose app with tabs for Nearby, Inbox, People, Links, Clipboard, Notes, Folders, History, Settings and Account; keys sealed by Android Keystore | Feature-complete prototype; store submission and device testing remain open |
-| iOS (optional) | SwiftUI app with the same tabs; keys sealed by the Keychain | Behind Android: no share extension or background receives; no App Store work started |
+| iOS (optional) | SwiftUI app with the same tabs; keys sealed by the Keychain | Behind Android: no background receives; no App Store work started |
 | Web | Share-link download page at `/l/<link_id>` and a first account dashboard at `/l/dashboard` (`apps/web-link`) | Download page built, tested in Chromium, Firefox and WebKitGTK; the dashboard starts or joins an account, adds and removes devices, keeps contacts, exchanges files with them and its other devices, manages links, and shows and upgrades the plan |
-| macOS | Nothing; `apps/apple/Sharely.xcodeproj` targets iPhone only | Not started |
-| Windows | `apps/windows/README.md`; the Rust workspace, including `sharely-ffi`, builds and tests on Windows in CI | Not started |
+| macOS | Desktop app (`apps/desktop`) with the phone apps' screens; key sealed by the Keychain | Built and started in CI, never used on a real Mac; unsigned |
+| Windows | The same desktop app; key sealed by DPAPI | Built and started in CI, never used on a real PC; unsigned |
 | Server | Accounts, sign-in, mailbox, links, clipboard, document sync, billing, rate limits, device and session caps, crash reports, account deletion | Not deployed; object storage and push delivery need provider credentials |
 
 ## Where things stand
@@ -47,11 +47,11 @@ sessions; the server enforces both (section 1.5).
 |---|---|---|
 | 1. Shared work | 45 | 7 |
 | 2. Android | 28 | 4 |
-| 3. iOS (optional) | 3 | 6 |
+| 3. iOS (optional) | 4 | 5 |
 | 4. Web (option A / B) | 1 / 5 | 2 / 0 |
-| 5. macOS and Windows | 4 | 11 |
+| 5. macOS and Windows | 7 | 8 |
 
-In total 86 items are done and 30 are open.
+In total 90 items are done and 26 are open.
 
 ### Left for the first release
 
@@ -73,16 +73,16 @@ code.
 
 ### Left to finish the whole project
 
-All 30 open items, grouped by what each one needs. The first 13 are the first
-release above; the other 17 are the later targets.
+All 26 open items, grouped by what each one needs. The first 13 are the first
+release above; the other 13 are the later targets.
 
 | Target | Open | Code | Hosting or infrastructure | Accounts, stores or signing | Physical devices |
 |---|---|---|---|---|---|
 | First release (Android, server, download page) | 13 | 0 | 6 | 4 | 3 |
-| iOS | 6 | 3 | 0 | 2 | 1 |
+| iOS | 5 | 2 | 0 | 2 | 1 |
 | Full web app | 0 | 0 | 0 | 0 | 0 |
-| macOS and Windows | 11 | 7 | 0 | 4 | 0 |
-| Total | 30 | 10 | 6 | 10 | 4 |
+| macOS and Windows | 8 | 4 | 0 | 4 | 0 |
+| Total | 26 | 6 | 6 | 10 | 4 |
 
 First release (13):
 
@@ -96,9 +96,9 @@ First release (13):
   payment provider sandbox runs (can wait until after launch).
 - Devices (3): a large download in Safari on an iPhone; both apps run on physical phones, and the Android device matrix.
 
-iOS (6):
+iOS (5):
 
-- Code (3): background receives; a share extension; APNs push for background sync.
+- Code (2): background receives; APNs push for background sync.
 - Accounts (2): Apple Developer account, signing, the App Store Connect listing and
   privacy labels; TestFlight, then App Store review.
 - Devices (1): LAN discovery on a real iPhone, which needs Apple's multicast
@@ -106,11 +106,10 @@ iOS (6):
 
 Full web app (0): built. It goes live with the server, like the download page.
 
-macOS and Windows (11):
+macOS and Windows (8):
 
-- Code (7): the desktop app project; the same screens as the phones; drag and drop,
-  tray presence and background receiving; auto-update; CI packaging for both platforms;
-  macOS local-network entitlements; Windows firewall handling.
+- Code (4): drag and drop, tray presence and background receiving; auto-update; macOS
+  local-network permission; Windows firewall handling.
 - Signing and distribution (4): Apple Developer ID signing and notarization; a DMG or
   Mac App Store build; a Windows code-signing certificate; an MSIX or installer.
 
@@ -215,7 +214,7 @@ both apps and the CLI, and tested against the real server and PostgreSQL.
 - [x] Implement `BackgroundUploader` in the apps and call `resume_background_sends`
       at launch: WorkManager on Android, a background `URLSession` on iOS
       (`BackgroundUploads.swift`), which iOS keeps uploading while the app is
-      suspended or closed and relaunches it to report. macOS has no app yet.
+      suspended or closed and relaunches it to report. The desktop app does not report crashes yet.
 - [x] Mailbox as one more source for the receiver-driven LAN transfer, instead of a
       separate path. A share keeps its id and content key on every route
       (`ShareEngine::file_share`, `send_prepared_via_mailbox`; FFI
@@ -515,7 +514,11 @@ The SwiftUI app mirrors the Android tabs and builds for the simulator in CI.
 - [ ] Background receives: mailbox and nearby receives run only while the app is
       open. (Mailbox sends to your devices and contacts upload in the background,
       through a background `URLSession`; group sends do not yet.)
-- [ ] Share extension, so other apps can send to Sharely.
+- [x] Share extension (`apps/apple/ShareExtension`), so other apps can send to Sharely:
+      up to 10 files, photos or videos at a time. It hands them to the app, which offers
+      them on Inbox, Nearby and Links; iOS does not let it open the app itself. It needs
+      the app group `group.dev.sharely.ios` in the signing profile. Built for the
+      simulator only.
 - [x] Retry, settings, onboarding and crash reporting, as on Android, besides original
       file names, transfer history, and receive progress with Cancel. Each background
       upload has a Retry button. Crash reporting is off by default and uses iOS's own
@@ -586,31 +589,35 @@ mailbox and links only.
 
 ## 5. macOS and Windows
 
-Both need an application built from scratch. Recommended: one shared desktop app
-(Tauri fits, since the core is Rust) instead of two native shells.
+Both share one desktop app, `apps/desktop` (Tauri, since the core is Rust). It has not
+been used on a real Mac or PC yet.
 
 ### Shared desktop work
 
-- [ ] Desktop app project using the Rust core directly.
-- [ ] The same screens as the phone apps: nearby send and receive, inbox, people,
-      links, clipboard, notes, folders and account.
-- [ ] Drag and drop, tray or menu-bar presence, and receiving in the background.
+- [x] Desktop app project using the Rust core directly: a Tauri shell, plain web
+      screens, and the logic in `crates/desktop`, which is tested without a window.
+- [x] The same screens as the phone apps: nearby send and receive, inbox, people,
+      links, clipboard, notes, folders and account, plus history and settings. Tested in
+      Chrome against the real server. Internet transfers are not offered yet.
+- [ ] Drag and drop, tray or menu-bar presence, receiving in the background, and
+      choosing a directory to keep in sync with a folder (the core can, see below).
 - [x] Syncing a real folder on disk, which suits desktops better than phones.
       `SharelyClient::sync_directory` (`crates/ffi/src/directory.rs`, over
       `crates/core/src/directory.rs`) brings a directory and a synced folder in line
       both ways, keeps both files when edits clash, and deletes nothing when the
       directory is missing or was replaced (ADR 0012). It is for Rust callers, so it
-      is not in the bindings. The desktop app still has to choose the directory and
-      call it when files change.
+      is not in the bindings. The desktop app does not offer it yet.
 - [ ] Auto-update.
-- [ ] CI jobs that build and package both platforms.
+- [x] CI jobs that build and package both platforms (`desktop.yml`): a `.dmg` and a
+      Windows installer, unsigned, after checking that the app starts.
 
 ### macOS
 
 - [x] Keychain keystore adapter (`crates/keystore`): keeps a random key in the login
       keychain and seals the device's key under it, for the desktop app. Its Keychain
       test runs on macOS in CI.
-- [ ] Local-network permission and entitlements.
+- [ ] Local-network permission and entitlements. The app states why it asks
+      (`Info.plist`); left: check on a Mac that macOS asks and discovery then works.
 - [ ] Apple Developer account, Developer ID signing and notarization.
 - [ ] DMG for direct download, or a sandboxed build for the Mac App Store.
 

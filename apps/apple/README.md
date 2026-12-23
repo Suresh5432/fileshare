@@ -39,6 +39,13 @@ builds the app for the simulator (`xcodebuild -target Sharely -sdk iphonesimulat
 background transfer, StoreKit and signed-launch integration remain external
 execution work.
 
+## Share extension
+
+`ShareExtension` is its own target and program. It copies shared files into the app group
+`group.dev.sharely.ios`, and the app offers them for sending (`SharedFolder.swift`, built
+into both). Both bundle ids, `dev.sharely.ios` and `dev.sharely.ios.share`, need that
+group in their provisioning profiles; Xcode adds it with automatic signing.
+
 ## External iOS launch execution
 
 Before launch, use `docs/release/EXTERNAL_EXECUTION.md` and:
