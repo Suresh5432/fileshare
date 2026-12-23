@@ -46,12 +46,12 @@ sessions; the server enforces both (section 1.5).
 | Area | Done | Open |
 |---|---|---|
 | 1. Shared work | 45 | 7 |
-| 2. Android | 26 | 4 |
+| 2. Android | 28 | 4 |
 | 3. iOS (optional) | 2 | 7 |
 | 4. Web (option A / B) | 1 / 4 | 2 / 1 |
 | 5. macOS and Windows | 3 | 12 |
 
-In total 81 items are done and 33 are open.
+In total 83 items are done and 33 are open.
 
 ### Left for the first release
 
@@ -70,8 +70,7 @@ the full web app and the desktop apps come later. Almost none of the 13 is code.
     production tracks (section 2).
 - Can wait until after a free launch:
   - the payment provider sandbox runs (1.4), since paid plans stay off;
-  - the self-hosted relay (1.2); internet transfers use n0's relays until then, and
-    the app screens do not offer them yet.
+  - the self-hosted relay (1.2); internet transfers use n0's relays until then.
 
 ### Left to finish the whole project
 
@@ -118,10 +117,9 @@ macOS and Windows (12):
 - Signing and distribution (4): Apple Developer ID signing and notarization; a DMG or
   Mac App Store build; a Windows code-signing certificate; an MSIX or installer.
 
-Two gaps have no checkbox of their own, because the items that contain them are
-ticked: the Android app does not handle FCM wake-ups yet (sync waits for the
-15-minute poll), and the app screens do not offer internet transfers, although the
-FFI has them. Both are in step 5 of the suggested order.
+One gap has no checkbox of its own, because the item that contains it is ticked: the
+iOS app does not offer internet transfers, although the FFI has them. It is in step 5
+of the suggested order.
 
 ## Audit findings to fix (2026-12-22)
 
@@ -466,9 +464,17 @@ release version values still need to be chosen.
       free-tier limits.
 - [x] Optional WorkManager background sync for notes and folders, with network
       constraints and a Settings toggle. It polls at the platform's minimum 15-minute
-      interval; FCM wake-up delivery is not yet wired into the app. Clipboard receive
+      interval, and at once when a push says there is something new. Clipboard receive
       still requires the app to be open because Android restricts background clipboard
       access.
+- [x] Push wake-ups (`Push.kt`): a Firebase message that carries no content makes the
+      app sync, or fetch who sent a file and show a notification. Settings → Wake-ups
+      turns it off. It needs a Firebase project: its key on the server and the
+      `SHARELY_FCM_*` settings in the build (RUNBOOK); without them the app builds and
+      works as before. Not yet tried on a device or against Google.
+- [x] Internet transfers in the Inbox tab: send straight to one device of the account
+      or a contact, which gets a notification and accepts it there. Either side can
+      cancel, also while waiting. Not yet tried on a device.
 - [x] Optional Android directory sync for a user-selected SAF tree: WorkManager
       uploads new and changed files to a chosen synced folder. Android polls at its
       minimum 15-minute interval; removing a source file does not delete its synced
@@ -625,8 +631,8 @@ Both need an application built from scratch. Recommended: one shared desktop app
 4. Play Store: Console account and signing, Data Safety and the listing, the internal
    track, then closed testing and production.
 5. After launch, as wanted:
-   - FCM wake-ups in the Android app, so sync does not wait for the 15-minute poll;
-   - internet transfers in the app screens, and a self-hosted relay (1.2);
+   - a Firebase project, to turn on push wake-ups in the Android app;
+   - internet transfers in the iOS app, and a self-hosted relay (1.2);
    - payments: configure the providers and run their sandboxes (1.4);
    - iOS (section 3);
    - the shared desktop app for macOS and Windows (section 5);

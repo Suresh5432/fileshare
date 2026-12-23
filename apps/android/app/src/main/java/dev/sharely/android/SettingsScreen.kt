@@ -81,9 +81,26 @@ fun SettingsScreen(sharely: Sharely) {
                 Text("  Sync when the app is closed")
             }
             Text(
-                "Android checks for document changes periodically when a network is available. Clipboard updates still require Sharely to be open.",
+                (if (state.pushEnabled == true) "Changes arrive soon after they are made, and Android also checks periodically. "
+                else "Android checks for document changes periodically when a network is available. ") +
+                    "Clipboard updates still require Sharely to be open.",
                 style = MaterialTheme.typography.bodySmall,
             )
+        }
+        state.pushEnabled?.let { enabled ->
+            InfoCard {
+                Text("Wake-ups", style = MaterialTheme.typography.titleSmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Switch(checked = enabled, onCheckedChange = settingsViewModel::setPush)
+                    Text("  Tell me when a file is waiting")
+                }
+                Text(
+                    "Uses Google's Firebase Cloud Messaging. Google handles a token for this install and learns when " +
+                        "something is waiting and its random id, never file names, senders or content. With this off, " +
+                        "Sharely finds new files when you open it.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
         }
         InfoCard {
             Text("Crash reporting", style = MaterialTheme.typography.titleSmall)
