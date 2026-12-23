@@ -1,0 +1,270 @@
+// Sending and receiving: Nearby, Inbox, People, Links and Clipboard.
+import { call, pickFile, readClipboard, writeClipboard } from "./bridge.js";
+import {
+  ask, button, card, check, danger, fail, field, h, item, note, plain, qr, refresh, revealButton, row,
+  say, size, transfer,
+} from "./ui.js";
+
+/// The file to send next, kept while the user goes from screen to screen.
+let chosen = null;
+let peers = null;
+/// The last file received, and the last device the app could not vouch for.
+let received = null;
+/// The last link made. Its address holds the key, so only this window ever has it.
+let made = null;
+let stranger = null;
+
+const nameOf = (path) => path.split(/[\\/]/).pop();
+
+const copyButton = (text, label = "Copy") => plain(label, async () => {
+  await writeClipboard(text);
+  say("Copied.");
+});
+
+const fileCard = () => card("File",
+  h("p", {}, chosen ? nameOf(chosen) : "No file chosen."),
+  plain(chosen ? "Choose another file" : "Choose a file", async () => {
+    const path = await pickFile();
+    if (path === null) return undefined;
+    chosen = path;
+    return "";
+  }));
+
+const receivedCard = () => received && card("Received",
+  item(received.fileName, received.path, revealButton(received.path)));
+
+/// Transfers with a device nobody vouched for end by showing its fingerprint.
+const strangerCard = () => stranger && card("Do you know this device?",
+  h("p", {}, "It is not one of your devices or contacts. If this fingerprint matches the one on its screen, you can keep it as a contact:"),
+  h("p", {}, h("code", {}, stranger.fingerprint)),
+  row(
+    button("It matches, save as a contact", async () => {
+      const name = await ask("Save contact", "What should this contact be called?", "Save", "");
+      if (name === null) return undefined;
+      await call("save_peer", { device: stranger.device, name });
+      stranger = null;
+      return `Saved ${name} as a contact.`;
+    }),
+    plain("Dismiss", () => { stranger = null; return ""; }),
+  ));
+
+const finished = (summary, checked) => {
+  stranger = checked || summary.contactName ? null : summary;
+};
+
+export async function nearby() {
+  const { settings, account } = await call("status");
+  const knownOnly = h("input", {
+    type: "checkbox", checked: settings.knownOnly,
+    onchange: () => call("set_known_only", { knownOnly: knownOnly.checked }).catch(fail),
+  });
+  return [
+    note("Files go straight to a device on the same network."),
+    strangerCard(),
+    receivedCard(),
+    card("Receive",
+      check("Only from my devices and contacts", knownOnly),
+      button("Receive a file", async () => {
+        const checked = knownOnly.checked;
+        received = await transfer("Waiting for a sender…", "receive_nearby", {}, { receive: true });
+        finished(received, checked);
+        return `Received ${received.fileName}.`;
+      })),
+    fileCard(),
+    card("Send to",
+      peers?.map((peer) => item(peer.name ?? "Unknown device",
+        peer.own ? "Your device" : peer.contact ? "Contact" : peer.address,
+        button("Send", async () => {
+          const to = peer.own && account ? "own" : peer.contact ? "contact" : "anyone";
+          if (to === "anyone" && !await ask("Send to an unknown device?",
+            "Sharely cannot tell whose device this is. Send only if you know it is the right one.", "Send anyway")) return undefined;
+          const name = nameOf(chosen);
+          const summary = await transfer(`Sending ${name}…`, "send_nearby",
+            { path: chosen, address: peer.address, to, id: peer.contact });
+          finished(summary, to !== "anyone");
+          chosen = null;
+          return `Sent ${name}.`;
+        }, { disabled: !chosen }))),
+      peers?.length === 0 && note("No devices found. On the other device, choose Receive and keep Sharely open."),
+      plain(peers ? "Search again" : "Find devices", async () => {
+        say("Searching the local network…");
+        peers = await call("peers");
+        return "";
+      })),
+  ];
+}
+nearby.title = "Nearby";
+
+export async function inbox() {
+  const { settings, account } = await call("status");
+  if (!settings.serverUrl || !account) {
+    return [note("The inbox keeps files until your devices are online. To use it, create or join an account under Account.")];
+  }
+  const [waiting, contacts, groups] = await Promise.all([call("inbox"), call("contacts"), call("groups")]);
+  const to = h("select", {},
+    h("option", { value: "own" }, "My other devices"),
+    ...contacts.map((contact) => h("option", { value: `contact ${contact.id}` }, contact.name)),
+    ...groups.map((group) => h("option", { value: `group ${group.id}` }, `${group.name} (group)`)));
+  return [
+    note("Files for devices that are not nearby or not online now."),
+    receivedCard(),
+    card("Waiting for you",
+      waiting.map((entry) => item(`From ${entry.from ?? "an unknown device"}`, size(entry.size),
+        button("Receive", async () => {
+          received = await transfer("Receiving…", "receive_mailbox", { share: entry.share }, { receive: true });
+          return `Received ${received.fileName}.`;
+        }))),
+      waiting.length === 0 && note("Nothing is waiting."),
+      plain("Refresh", () => "")),
+    fileCard(),
+    card("Send", field("To", to), button("Send", async () => {
+      const [kind, id] = to.value.split(" ");
+      const name = nameOf(chosen);
+      const { devices } = await transfer(`Sending ${name}…`, "send_mailbox", { path: chosen, to: kind, id });
+      chosen = null;
+      return `Sent ${name} to ${devices} device${devices === 1 ? "" : "s"}.`;
+    }, { disabled: !chosen })),
+  ];
+}
+inbox.title = "Inbox";
+
+const verification = { verified: "Verified", tofu: "Not verified", unverified: "Not verified", changed: "Keys changed: verify again" };
+
+export async function people() {
+  const [{ device, account }, contacts, groups] =
+    await Promise.all([call("status"), call("contacts"), call("groups")]);
+  const code = account ? account.user : device.key;
+  const name = h("input", { maxLength: 100 });
+  const theirs = h("input", { spellcheck: false, autocomplete: "off" });
+  const verified = h("input", { type: "checkbox" });
+  const groupName = h("input", { maxLength: 100 });
+  const members = contacts.map((contact) => ({ id: contact.id, name: contact.name, box: h("input", { type: "checkbox" }) }));
+  return [
+    card(account ? "Your account ID" : "This device's key",
+      note(account ? "Give this to people who want to send to all your devices." : "With an account, people can send to all your devices instead."),
+      await qr(code),
+      h("p", {}, h("code", { id: "my-code" }, code)),
+      copyButton(code)),
+    card("Contacts",
+      contacts.length === 0 && note("No contacts yet."),
+      contacts.map((contact) => item(contact.name,
+        `${contact.isAccount ? "Account" : "Single device"} · ${verification[contact.verification] ?? contact.verification} · ${contact.devices.filter((each) => !each.revoked).length} device(s)`,
+        contact.verification !== "verified" && plain("Verify", async () => {
+          const prints = contact.devices.filter((each) => !each.revoked).map((each) => `${each.name}: ${each.fingerprint}`).join("\n");
+          if (!await ask(`Verify ${contact.name}?`, `Compare with their screen: ${prints}`, "They match")) return undefined;
+          await call("verify_contact", { id: contact.id });
+          return `${contact.name} is verified.`;
+        }),
+        contact.isAccount && plain("Update", async () => {
+          await call("refresh_contact", { id: contact.id });
+          return `${contact.name}'s devices are up to date.`;
+        }),
+        plain("Rename", async () => {
+          const renamed = await ask("Rename contact", "", "Rename", contact.name);
+          if (renamed === null) return undefined;
+          await call("rename_contact", { id: contact.id, name: renamed });
+          return "Renamed.";
+        }),
+        danger("Remove", async () => {
+          if (!await ask(`Remove ${contact.name}?`, "You will no longer be able to send to or receive from their devices until you add them again.", "Remove")) return undefined;
+          await call("remove_contact", { id: contact.id });
+          return "Removed.";
+        })))),
+    card("Add a contact",
+      field("Name", name),
+      field("Their account ID or device key", theirs),
+      check("I got this from them directly, or compared it with their screen", verified),
+      button("Add contact", async () => {
+        const contact = await call("add_contact", { name: name.value, code: theirs.value, verified: verified.checked });
+        return `Added ${contact.name}.`;
+      })),
+    card("Groups",
+      groups.map((group) => item(group.name, `${group.size} member(s)`, danger("Delete", async () => {
+        if (!await ask(`Delete ${group.name}?`, "The contacts in it stay.", "Delete")) return undefined;
+        await call("delete_group", { id: group.id });
+        return "Deleted.";
+      }))),
+      contacts.length === 0 ? note("Add contacts to make a group.") : [
+        field("New group name", groupName),
+        ...members.map((member) => check(member.name, member.box)),
+        button("Create group", async () => {
+          await call("create_group", {
+            name: groupName.value, contacts: members.filter((member) => member.box.checked).map((member) => member.id),
+          });
+          return "Group created.";
+        }),
+      ]),
+  ];
+}
+people.title = "People";
+
+export async function links() {
+  const { settings, account } = await call("status");
+  const url = h("input", { type: "url", placeholder: "https://…", autocomplete: "off" });
+  const open = card("Open a link", field("Link", url), button("Download", async () => {
+    received = await transfer("Downloading…", "open_link", { url: url.value });
+    return `Received ${received.fileName}.`;
+  }));
+  if (!settings.serverUrl || !account) {
+    return [receivedCard(), open, note("To make links, create or join an account under Account.")];
+  }
+  const mine = await call("links");
+  const days = h("input", { type: "number", min: 1, max: 365, value: 7 });
+  const downloads = h("input", { type: "number", min: 1, placeholder: "No limit" });
+  return [
+    note("Anyone with the link can download the file in a browser."),
+    receivedCard(),
+    fileCard(),
+    card("Make a link",
+      field("Expires after (days)", days),
+      field("Downloads allowed", downloads),
+      button("Make link", async () => {
+        const link = await transfer(`Uploading ${nameOf(chosen)}…`, "create_link",
+          { path: chosen, days: Number(days.value) || null, downloads: Number(downloads.value) || null });
+        chosen = null;
+        made = link.url;
+        await writeClipboard(made);
+        return "Link made and copied.";
+      }, { disabled: !chosen }),
+      made && [
+        h("p", {}, h("code", { id: "link" }, made)),
+        note("Keep it now: it holds the key to the file, so Sharely cannot show it again later."),
+        copyButton(made),
+      ]),
+    card("Your links",
+      mine.length === 0 && note("No active links."),
+      mine.map((link) => item(`${size(link.size)} file`,
+        `${link.downloads}${link.maxDownloads ? ` of ${link.maxDownloads}` : ""} downloads · expires ${new Date(link.expires).toLocaleDateString()}`,
+        danger("Delete", async () => {
+          if (!await ask("Delete this link?", "It stops working for everyone who has it.", "Delete")) return undefined;
+          await call("delete_link", { id: link.id });
+          made = null;
+          return "Deleted.";
+        })))),
+    open,
+  ];
+}
+links.title = "Links";
+
+export async function clipboard() {
+  const { settings, account } = await call("status");
+  if (!settings.serverUrl || !account) return [note("To share copied text between your devices, create or join an account under Account.")];
+  const enabled = await call("clipboard");
+  const toggle = h("input", {
+    type: "checkbox", checked: enabled,
+    onchange: () => call("set_clipboard", { enabled: toggle.checked }).then(refresh).then(
+      () => say(toggle.checked ? "On." : "Off."), fail),
+  });
+  return [
+    card(null,
+      check("Share copied text with my other devices", toggle),
+      note("It is encrypted for your devices. Text you send from another device is copied here while Sharely is open. Nothing is sent until you choose to."),
+      enabled && button("Send what I copied", async () => {
+        const text = await readClipboard();
+        if (!text) throw new Error("There is no text on the clipboard.");
+        await call("send_clipboard", { text });
+        return "Sent to your other devices.";
+      })),
+  ];
+}
+clipboard.title = "Clipboard";
