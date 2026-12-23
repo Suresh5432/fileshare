@@ -35,6 +35,9 @@
 		A20000000000000000000001 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000011 /* ShareViewController.swift */; };
 		A20000000000000000000002 /* SharedFolder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000175 /* SharedFolder.swift */; };
 		A20000000000000000000003 /* ShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A20000000000000000000010 /* ShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A10000000000000000000127 /* BackgroundWork.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000177 /* BackgroundWork.swift */; };
+		A10000000000000000000128 /* Push.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000178 /* Push.swift */; };
+		A10000000000000000000129 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000179 /* AppDelegate.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -80,6 +83,9 @@
 		A20000000000000000000011 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		A20000000000000000000012 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A20000000000000000000013 /* ShareExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ShareExtension.entitlements; sourceTree = "<group>"; };
+		A10000000000000000000177 /* BackgroundWork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundWork.swift; sourceTree = "<group>"; };
+		A10000000000000000000178 /* Push.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Push.swift; sourceTree = "<group>"; };
+		A10000000000000000000179 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -160,6 +166,9 @@
 				A10000000000000000000174 /* WelcomeView.swift */,
 				A10000000000000000000175 /* SharedFolder.swift */,
 				A10000000000000000000176 /* SharedFiles.swift */,
+				A10000000000000000000177 /* BackgroundWork.swift */,
+				A10000000000000000000178 /* Push.swift */,
+				A10000000000000000000179 /* AppDelegate.swift */,
 				A10000000000000000000013 /* sharely_ffi.swift */,
 				A10000000000000000000015 /* Info.plist */,
 				A10000000000000000000016 /* Sharely.entitlements */,
@@ -273,6 +282,9 @@
 				A10000000000000000000124 /* WelcomeView.swift in Sources */,
 				A10000000000000000000125 /* SharedFolder.swift in Sources */,
 				A10000000000000000000126 /* SharedFiles.swift in Sources */,
+				A10000000000000000000127 /* BackgroundWork.swift in Sources */,
+				A10000000000000000000128 /* Push.swift in Sources */,
+				A10000000000000000000129 /* AppDelegate.swift in Sources */,
 				A10000000000000000000003 /* sharely_ffi.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
