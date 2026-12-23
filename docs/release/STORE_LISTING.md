@@ -3,51 +3,109 @@
 ## App identity
 
 - Name: Sharely
-- Package/application ID: `dev.sharely.android`
-- Category: Productivity / File Sharing
-- Version: 1.0.0
+- Package/application ID: `dev.sharely.android`. It cannot change after the first
+  upload, so confirm it first.
+- Category: Productivity
+- Version: set by the signed-release workflow
 - Minimum Android: API 26
-- Target Android: API 35
+- Target Android: API 35. Google Play raises the minimum every year: check it before
+  submitting.
 
 ## Short description
 
-Share encrypted files across devices over local networks or supported relay paths.
+Send encrypted files, notes and clipboard between your devices and contacts.
+
+(76 of 80 characters.)
 
 ## Full description
 
-Sharely sends file shares using receiver-driven transfer and application-layer
-encryption. The Android app supports local peer discovery, file selection, receiving,
-resume-aware transfer state, recipient groups and plan/entitlement information.
+```text
+Sharely moves files between your own devices and to people you trust. Files are encrypted on your device, and only the devices you send to can open them.
 
-LAN prototype transfers are intended for trusted networks. The app must keep the
-receiver open until the transfer completes.
+NEARBY
+• Send to a device on the same network, without using the server.
+• By default Sharely accepts files only from your own devices and your contacts.
+• An interrupted transfer continues from where it stopped.
+
+WHEN THEY ARE NOT NEARBY
+• Send to your other devices, a contact or a group. The file waits, encrypted, until they receive it.
+• Make a share link that opens in a browser. The key is in the link itself, so share it only with people who should open the file.
+
+YOUR DEVICES TOGETHER
+• Notes and folders that stay in sync on all your devices.
+• Send your clipboard to your other devices while Sharely is open.
+• Add a device or a contact with a QR code, and remove a device at any time.
+
+PRIVATE BY DESIGN
+• No email address or phone number is needed for an account.
+• Your device keys are protected by Android Keystore.
+• No ads and no analytics. Crash reports are off unless you turn them on.
+• Delete your account in the app at any time.
+
+FREE PLAN
+• Nearby transfers have no size limit set by Sharely.
+• Through the server: files up to 2 GB, 5 GB waiting at a time, up to 10 recipients each, kept for 7 days, and 3 active share links.
+• Up to 5 devices.
+
+GOOD TO KNOW
+• Nearby transfers need both devices on a network that lets them reach each other. Some guest and office networks do not.
+• Everything other than nearby transfers needs a Sharely server connection.
+```
+
+(1535 of 4,000 characters.)
 
 ## Feature claims
 
-Only public-store claims that have completed device validation may be retained:
+Everything in the description exists in the app, but nothing has run on a physical
+phone yet. Before publishing, check each claim in the device matrix
+(`DEVICE_MATRIX.md`) and remove any that fails. The plan limits must match the
+server's free plan.
 
-- peer discovery on a permitted local network;
-- one active LAN transfer at a time;
-- app-private received-file storage;
-- end-to-end encrypted share payloads;
-- saved recipient groups;
-- free and paid server-backed entitlement limits.
-
-Do not claim that every LAN or radio environment is supported. Network administrators
-must permit UDP discovery and direct TCP connections.
+Do not add claims of a security audit or certification: the external cryptographic
+review is still open (`LAUNCH_AUDIT.md`). Do not claim that every network works.
 
 ## Required store data
 
-- final application icon;
-- Android feature graphic;
-- phone screenshots showing send, receive, peer discovery and plan states;
-- support URL;
-- privacy-policy URL;
-- publisher identity;
-- app categorization;
-- content rating answers;
-- export-compliance answer;
-- data safety answers.
+| Item | State |
+|---|---|
+| Icon, 512 × 512 | `store-assets/icon.png` |
+| Feature graphic, 1024 × 500 | `store-assets/feature-graphic.png` |
+| Phone screenshots (2 to 8) | To take on a phone: Nearby, Inbox, Links, Folders, Account |
+| Support URL and email, privacy-policy URL | Needs the published site |
+| Account-deletion URL | `https://<server>/account/delete`, once deployed |
+| Publisher identity | Needs the Play Console account |
+| Content rating | Draft answers below |
+| Data safety | Draft answers below |
+| Export compliance | The app uses standard published encryption; the publisher answers |
+
+The PNGs are drawn from the SVG next to each, in the launcher icon's shapes and colours.
+
+### Content rating (draft)
+
+- App type: utility, productivity, communication or other. Not a game.
+- Violence, sexual content, language, controlled substances, gambling: none in the app.
+- Users can exchange content: yes, files and text with devices and contacts they add.
+  There is no public feed, search or discovery of strangers.
+- Shares the user's location: no.
+- Digital purchases: only if paid plans are turned on.
+
+### Data safety (draft)
+
+The publisher is responsible for these answers. Check them against Google's current
+definitions and the build being released.
+
+| Data | Collected | Why | Notes |
+|---|---|---|---|
+| Files, notes, clipboard | No, if Google's exception for end-to-end encrypted data applies | App functionality | The server holds only ciphertext |
+| User IDs | Yes, required | Account management | Random account id; no name, email or phone number |
+| Device or other IDs | Yes, required | App functionality | Device ids and public keys |
+| Crash logs | Yes, optional | Diagnostics | Off by default, kept 30 days; see below |
+| Purchase history | Only with paid plans | Account management | Verified with Google Play |
+| Contacts | No | | Sharely contacts stay on the device; the phone's address book is not read |
+
+- Data is encrypted in transit: yes.
+- Users can ask for deletion: yes, in the app and at the account-deletion URL.
+- Data shared with third parties: none, apart from service providers.
 
 ## Data safety and crash reporting
 
