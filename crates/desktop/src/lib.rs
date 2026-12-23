@@ -10,7 +10,6 @@ mod args;
 mod background;
 mod commands;
 mod json;
-mod merge;
 mod settings;
 
 use std::collections::{HashMap, HashSet};

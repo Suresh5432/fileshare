@@ -8,6 +8,8 @@ struct NotesView: View {
     @State private var newTitle = ""
     @State private var open: DocumentSummary?
     @State private var text = ""
+    /// The text the editor last got from the client; saving sends it along.
+    @State private var base = ""
     @State private var dirty = false
     @State private var deleting: DocumentSummary?
 
@@ -48,7 +50,13 @@ struct NotesView: View {
                     if !report.changedDocIds.isEmpty {
                         try await reload()
                         if let current = open, !dirty, report.changedDocIds.contains(current.docId) {
-                            text = try await sharely.call { try $0.noteText(docId: current.docId) }
+                            let before = base
+                            let fresh = try await sharely.call { try $0.noteText(docId: current.docId) }
+                            // Unless the user typed, saved or closed the note meanwhile.
+                            if open?.docId == current.docId, !dirty, base == before {
+                                text = fresh
+                                base = fresh
+                            }
                         }
                     }
                 } catch {
@@ -97,6 +105,7 @@ struct NotesView: View {
     private func openNote(_ note: DocumentSummary) {
         state.perform("Opening…") {
             text = try await sharely.call { try $0.noteText(docId: note.docId) }
+            base = text
             dirty = false
             open = note
             return nil
@@ -104,14 +113,24 @@ struct NotesView: View {
     }
 
     private func save(_ note: DocumentSummary) {
-        let current = text
+        let (started, current) = (base, text)
         let hasServer = sharely.serverUrl != nil
         state.perform("Saving…") {
-            try await sharely.call { client in
-                try client.setNoteText(docId: note.docId, text: current)
-                if hasServer { _ = try client.syncDocuments(waitSeconds: 0) }
+            let now = try await sharely.call {
+                try $0.saveNoteText(docId: note.docId, base: started, text: current)
             }
-            dirty = false
+            if open?.docId == note.docId {
+                if text == current {
+                    text = now
+                    base = now
+                    dirty = false
+                } else {
+                    // The user typed on: what they have now is based on what was just saved.
+                    base = current
+                }
+            }
+            // Only now: if this fails, the note is saved all the same.
+            if hasServer { _ = try await sharely.call { try $0.syncDocuments(waitSeconds: 0) } }
             return "Saved."
         }
     }
