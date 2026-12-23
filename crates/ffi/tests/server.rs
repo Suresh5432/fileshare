@@ -1274,6 +1274,76 @@ fn a_folder_file_reaches_the_other_devices_and_can_be_resent() {
 }
 
 #[test]
+fn a_directory_on_disk_follows_its_synced_folder() {
+    let Some((_runtime, url)) = start_server() else {
+        return;
+    };
+    let phone = registered("phone-disk", &url);
+    let laptop = SharelyClient::new(database("laptop-disk")).unwrap();
+    laptop.connect_server(url.clone()).unwrap();
+    pair(&phone, &laptop);
+    let root = std::env::temp_dir().join(format!("sharely-ffi-disk-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let (a, b) = (root.join("a"), root.join("b"));
+    std::fs::create_dir_all(a.join("sub")).unwrap();
+    std::fs::create_dir_all(&b).unwrap();
+    let folder = phone.create_folder("Disk".into()).unwrap();
+    let sync_a = || phone.sync_directory(folder.clone(), &a, &root.join("bodies-a"));
+    let sync_b = || laptop.sync_directory(folder.clone(), &b, &root.join("bodies-b"));
+
+    // More than one chunk, and an empty file.
+    let big: Vec<u8> = (0..2_500_000u32).map(|i| (i % 251) as u8).collect();
+    std::fs::write(a.join("sub/big.bin"), &big).unwrap();
+    std::fs::write(a.join("empty"), b"").unwrap();
+    assert_eq!(sync_a().unwrap().uploaded, ["empty", "sub/big.bin"]);
+    assert_eq!(sync_b().unwrap().downloaded, ["empty", "sub/big.bin"]);
+    assert_eq!(std::fs::read(b.join("sub/big.bin")).unwrap(), big);
+    // Bodies do not pile up beside the directory.
+    for bodies in ["bodies-a", "bodies-b"] {
+        assert_eq!(std::fs::read_dir(root.join(bodies)).unwrap().count(), 0);
+    }
+
+    // Both edit before either hears of the other: truly concurrent document edits.
+    std::fs::write(a.join("empty"), b"edited on a").unwrap();
+    std::fs::write(b.join("empty"), b"edited here on b").unwrap();
+    let mut conflicts = Vec::new();
+    std::thread::scope(|scope| {
+        let (left, right) = (scope.spawn(sync_a), scope.spawn(sync_b));
+        conflicts.extend(left.join().unwrap().unwrap().conflicts);
+        conflicts.extend(right.join().unwrap().unwrap().conflicts);
+    });
+    for _ in 0..2 {
+        conflicts.extend(sync_a().unwrap().conflicts);
+        conflicts.extend(sync_b().unwrap().conflicts);
+    }
+    assert_eq!(conflicts.len(), 1, "{conflicts:?}");
+    for directory in [&a, &b] {
+        let mut kept = [
+            std::fs::read(directory.join("empty")).unwrap(),
+            std::fs::read(directory.join(&conflicts[0])).unwrap(),
+        ];
+        kept.sort();
+        assert_eq!(kept, [&b"edited here on b"[..], &b"edited on a"[..]]);
+    }
+
+    // A deletion travels too, and frees the server's copy.
+    std::fs::remove_file(b.join("sub/big.bin")).unwrap();
+    assert_eq!(sync_b().unwrap().deleted_in_folder, ["sub/big.bin"]);
+    assert_eq!(sync_a().unwrap().deleted_on_disk, ["sub/big.bin"]);
+    assert!(!a.join("sub").exists());
+    // The edit that lost was stored too, and no entry names it any more.
+    phone.prune_kept_files(0).unwrap();
+    assert_eq!(phone.kept_storage().unwrap().files, 2);
+
+    // Deleting the synced folder leaves the files on disk alone.
+    phone.delete_document(folder.clone()).unwrap();
+    phone.sync_documents(0).unwrap();
+    assert!(sync_b().is_err());
+    assert!(b.join("empty").exists());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn a_full_kept_storage_falls_back_to_the_mailbox() {
     let Ok(database_url) = std::env::var("TEST_DATABASE_URL") else {
         return;
