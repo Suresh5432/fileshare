@@ -19,6 +19,8 @@ data class NotesUiState(
     val newTitle: String = "",
     val openNote: DocumentSummary? = null,
     val text: String = "",
+    /** The text the editor last got from the client; saving sends it along. */
+    val base: String = "",
     val dirty: Boolean = false,
     val noteToDelete: DocumentSummary? = null,
     val busy: Boolean = false,
@@ -43,12 +45,11 @@ class NotesRepository(private val sharely: Sharely) {
         }
     }
 
-    suspend fun saveNote(docId: ByteArray, text: String) {
-        io {
-            sharely.client.setNoteText(docId, text)
-            syncNow()
-        }
-    }
+    /** Returns the note's text now, with edits from other devices since [base] merged in. */
+    suspend fun saveNote(docId: ByteArray, base: String, text: String): String =
+        io { sharely.client.saveNoteText(docId, base, text) }
+
+    suspend fun send() { io { syncNow() } }
 
     suspend fun deleteNote(docId: ByteArray) {
         io {
@@ -75,9 +76,14 @@ class NotesViewModel(private val repository: NotesRepository) : ViewModel() {
                 val report = repository.sync(20uL)
                 if (report.changedDocIds.isNotEmpty()) {
                     reload()
-                    val current = state.openNote
-                    if (current != null && !state.dirty && report.changedDocIds.any { it.contentEquals(current.docId) }) {
-                        state = state.copy(text = repository.noteText(current.docId))
+                    val before = state
+                    val current = before.openNote
+                    if (current != null && !before.dirty && report.changedDocIds.any { it.contentEquals(current.docId) }) {
+                        val text = repository.noteText(current.docId)
+                        // Unless the user typed, saved or closed the note meanwhile.
+                        if (state.openNote === current && !state.dirty && state.base == before.base) {
+                            state = state.copy(text = text, base = text)
+                        }
                     }
                 }
             } catch (error: CancellationException) {
@@ -96,7 +102,7 @@ class NotesViewModel(private val repository: NotesRepository) : ViewModel() {
 
     fun openNote(note: DocumentSummary) = perform("Opening…") {
         val text = repository.noteText(note.docId)
-        state = state.copy(openNote = note, text = text, dirty = false, noteToDelete = null)
+        state = state.copy(openNote = note, text = text, base = text, dirty = false, noteToDelete = null)
         null
     }
 
@@ -110,10 +116,17 @@ class NotesViewModel(private val repository: NotesRepository) : ViewModel() {
 
     fun saveNote() {
         val note = state.openNote ?: return
-        val text = state.text
+        val (base, text) = state.base to state.text
         perform("Saving…") {
-            repository.saveNote(note.docId, text)
-            state = state.copy(dirty = false)
+            val now = repository.saveNote(note.docId, base, text)
+            state = when {
+                state.openNote !== note -> state
+                state.text == text -> state.copy(text = now, base = now, dirty = false)
+                // The user typed on: what they have now is based on what was just saved.
+                else -> state.copy(base = text)
+            }
+            // Only now: if this fails, the note is saved all the same.
+            repository.send()
             "Saved."
         }
     }
