@@ -23,6 +23,11 @@ The platform keystore seals the core-generated Ed25519 and X25519 seeds. It expo
   only on the same PC. Other programs run by that user can open it too, since DPAPI
   does not tell programs apart. The CLI uses it on Windows; on Linux and macOS the CLI
   has no key store, and its database holds the seed unsealed.
+- **macOS** (`crates/keystore`, `keychain.rs`): a random 256-bit key in the user's login
+  keychain, used with ChaCha20-Poly1305. macOS asks the user before another program may
+  read the item. It tells programs apart by code signature, so the CLI, which is built
+  unsigned, does not use it. The data-protection keychain of the iOS app was not used,
+  because it needs an entitlement only provisioned apps have.
 - If the key is gone, the device's keys cannot be recovered. This happens, for
   example, when a copied database is opened on another phone. Opening then fails.
   Android shows a screen that can erase the device and start it over as a new one;
