@@ -82,8 +82,8 @@ release above; the other 16 are the later targets.
 | First release (Android, server, download page) | 13 | 1 | 6 | 4 | 2 |
 | iOS | 5 | 2 | 0 | 2 | 1 |
 | Full web app | 0 | 0 | 0 | 0 | 0 |
-| macOS and Windows | 12 | 8 | 0 | 4 | 0 |
-| Total | 30 | 11 | 6 | 10 | 3 |
+| macOS and Windows | 11 | 7 | 0 | 4 | 0 |
+| Total | 29 | 10 | 6 | 10 | 3 |
 
 First release (13):
 
