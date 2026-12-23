@@ -36,7 +36,7 @@ sessions; the server enforces both (section 1.5).
 |---|---|---|
 | Android (Play Store) | Compose app with tabs for Nearby, Inbox, People, Links, Clipboard, Notes, Folders, History, Settings and Account; keys sealed by Android Keystore | Feature-complete prototype; store submission and device testing remain open |
 | iOS (optional) | SwiftUI app with the same tabs; keys sealed by the Keychain | Behind Android: no settings, onboarding, share extension, background receives or crash reporting; no App Store work started |
-| Web | Share-link download page at `/l/<link_id>` and a first account dashboard at `/l/dashboard` (`apps/web-link`) | Download page built, tested in Chromium and Firefox; the dashboard starts or joins an account, adds and removes devices, exchanges files with its other devices, manages links, and shows and upgrades the plan |
+| Web | Share-link download page at `/l/<link_id>` and a first account dashboard at `/l/dashboard` (`apps/web-link`) | Download page built, tested in Chromium, Firefox and WebKitGTK; the dashboard starts or joins an account, adds and removes devices, keeps contacts, exchanges files with them and its other devices, manages links, and shows and upgrades the plan |
 | macOS | Desktop app (`apps/desktop`) with the phone apps' screens; key sealed by the Keychain | Built and started in CI, never used on a real Mac; unsigned |
 | Windows | The same desktop app; key sealed by DPAPI | Built and started in CI, never used on a real PC; unsigned |
 | Server | Accounts, sign-in, mailbox, links, clipboard, document sync, billing, rate limits, device and session caps, crash reports, account deletion | Not deployed; object storage and push delivery need provider credentials |
