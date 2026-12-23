@@ -21,3 +21,6 @@ proto = { path = "../proto" }
 transport = { path = "../transport" }
 zeroize = { workspace = true }
 tokio = { workspace = true, optional = true }
+
+[target.'cfg(windows)'.dependencies]
+keystore = { path = "../keystore" }

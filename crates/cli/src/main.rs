@@ -9,7 +9,6 @@ use sharely_core::{
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use transport::{LanAdvertiser, TcpConnection, TcpTransport, discover_lan_peers};
-use zeroize::Zeroizing;
 
 #[derive(Debug, Parser)]
 #[command(name = "sharely", about = "Cross-device file sharing")]
@@ -1172,10 +1171,22 @@ impl sharely_core::remote::SyncServer for CliSync<'_> {
 
 fn identity(engine: &ShareEngine) -> Result<LocalDevice> {
     let name = std::env::var("HOSTNAME").unwrap_or_else(|_| "sharely-cli".into());
+    open_identity(engine, &name)
+}
+
+/// Windows protects the key for its user.
+#[cfg(windows)]
+fn open_identity(engine: &ShareEngine, name: &str) -> Result<LocalDevice> {
+    engine.load_or_create_sealed_identity(name, keystore::dpapi::seal, keystore::dpapi::unseal)
+}
+
+/// The CLI has no key store here, so its database holds the seed as it is.
+#[cfg(not(windows))]
+fn open_identity(engine: &ShareEngine, name: &str) -> Result<LocalDevice> {
     engine.load_or_create_identity(
-        &name,
+        name,
         |seed| Ok(seed.to_vec()),
-        |sealed| Ok(Zeroizing::new(sealed.to_vec())),
+        |sealed| Ok(zeroize::Zeroizing::new(sealed.to_vec())),
     )
 }
 

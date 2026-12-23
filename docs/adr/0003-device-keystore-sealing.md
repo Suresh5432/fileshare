@@ -18,6 +18,11 @@ The platform keystore seals the core-generated Ed25519 and X25519 seeds. It expo
   with `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, never synchronised, used
   with CryptoKit AES-GCM. The database folder is excluded from backups. The Secure
   Enclave was not used, because it holds only P-256 keys and the simulator has none.
+- **Windows** (`crates/keystore`, `dpapi.rs`): the Data Protection API in the user's
+  scope, with no prompt. The sealed seed opens only for the same Windows user, normally
+  only on the same PC. Other programs run by that user can open it too, since DPAPI
+  does not tell programs apart. The CLI uses it on Windows; on Linux and macOS the CLI
+  has no key store, and its database holds the seed unsealed.
 - If the key is gone, the device's keys cannot be recovered. This happens, for
   example, when a copied database is opened on another phone. Opening then fails.
   Android shows a screen that can erase the device and start it over as a new one;
