@@ -11,7 +11,7 @@ use sharely_ffi::{
 };
 
 use crate::args::{Args, hex, unhex};
-use crate::{Desktop, Failure, Reply, Transfer, json as records, lock, merge, text_path};
+use crate::{Desktop, Failure, Reply, Transfer, json as records, lock, text_path};
 
 /// As in the phone apps.
 const CHUNK_SIZE: u32 = 1024 * 1024;
@@ -229,7 +229,10 @@ pub(crate) fn run(app: &Desktop, command: &str, args: &Value) -> Reply {
         }
         "delete_document" => done(client.delete_document(args.id("id")?)),
         "note_text" => Ok(json!(client.note_text(args.id("id")?)?)),
-        "save_note" => save_note(client, &args),
+        "save_note" => {
+            let (base, text) = (args.text("base")?, args.text("text")?);
+            Ok(json!(client.save_note_text(args.id("id")?, base, text)?))
+        }
         "sync" => {
             let report = client.sync_documents(wait(&args)?)?;
             Ok(json!({
@@ -385,18 +388,6 @@ fn documents(client: &SharelyClient, kind: DocumentKind) -> Reply {
         found,
         |document| json!({ "id": hex(&document.doc_id), "title": document.title }),
     ))
-}
-
-/// Save what the user made of `base`, the text their editor last got, and return the
-/// text as it is now. Edits that arrived meanwhile are kept.
-fn save_note(client: &SharelyClient, args: &Args) -> Reply {
-    let id = args.id("id")?;
-    let now = client.note_text(id.clone())?;
-    if let Some(edit) = merge::rebase(&args.text("base")?, &args.text("text")?, &now) {
-        let (position, delete) = (edit.position as u64, edit.delete as u64);
-        client.splice_note(id.clone(), position, delete, edit.insert)?;
-    }
-    Ok(json!(client.note_text(id)?))
 }
 
 /// Copy a synced folder's file to the downloads folder, under a name that is free.

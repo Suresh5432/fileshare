@@ -9,7 +9,6 @@
 mod args;
 mod commands;
 mod json;
-mod merge;
 mod settings;
 
 use std::collections::HashMap;
