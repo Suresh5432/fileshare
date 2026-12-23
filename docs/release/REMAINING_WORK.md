@@ -49,9 +49,9 @@ sessions; the server enforces both (section 1.5).
 | 2. Android | 28 | 4 |
 | 3. iOS (optional) | 7 | 3 |
 | 4. Web (option A / B) | 1 / 5 | 2 / 0 |
-| 5. macOS and Windows | 3 | 12 |
+| 5. macOS and Windows | 4 | 11 |
 
-In total 89 items are done and 28 are open.
+In total 90 items are done and 27 are open.
 
 ### Left for the first release
 
@@ -74,8 +74,8 @@ and the desktop apps come later. Almost none of the 13 is code.
 
 ### Left to finish the whole project
 
-All 28 open items, grouped by what each one needs. The first 13 are the first
-release above; the other 15 are the later targets.
+All 27 open items, grouped by what each one needs. The first 13 are the first
+release above; the other 14 are the later targets.
 
 | Target | Open | Code | Hosting or infrastructure | Accounts, stores or signing | Physical devices |
 |---|---|---|---|---|---|
@@ -106,11 +106,11 @@ iOS (3):
 
 Full web app (0): built. It goes live with the server, like the download page.
 
-macOS and Windows (12):
+macOS and Windows (11):
 
-- Code (8): the desktop app project; the same screens as the phones; drag and drop,
-  tray presence and background receiving; auto-update; CI packaging for both platforms; the macOS Keychain adapter and
-  local-network entitlements; Windows firewall handling.
+- Code (7): the desktop app project; the same screens as the phones; drag and drop,
+  tray presence and background receiving; auto-update; CI packaging for both platforms;
+  macOS local-network entitlements; Windows firewall handling.
 - Signing and distribution (4): Apple Developer ID signing and notarization; a DMG or
   Mac App Store build; a Windows code-signing certificate; an MSIX or installer.
 
@@ -617,7 +617,9 @@ Both need an application built from scratch. Recommended: one shared desktop app
 
 ### macOS
 
-- [ ] Keychain keystore adapter (the iOS one is a starting point).
+- [x] Keychain keystore adapter (`crates/keystore`): keeps a random key in the login
+      keychain and seals the device's key under it, for the desktop app. Its Keychain
+      test runs on macOS in CI.
 - [ ] Local-network permission and entitlements.
 - [ ] Apple Developer account, Developer ID signing and notarization.
 - [ ] DMG for direct download, or a sandboxed build for the Mac App Store.
