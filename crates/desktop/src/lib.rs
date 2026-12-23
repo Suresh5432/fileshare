@@ -11,7 +11,6 @@ mod background;
 mod commands;
 pub mod firewall;
 mod json;
-mod merge;
 mod settings;
 
 use std::collections::{HashMap, HashSet};
