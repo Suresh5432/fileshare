@@ -39,6 +39,22 @@ builds the app for the simulator (`xcodebuild -target Sharely -sdk iphonesimulat
 background transfer, StoreKit and signed-launch integration remain external
 execution work.
 
+## Share extension
+
+`ShareExtension` is its own target and program. It copies shared files into the app group
+`group.dev.sharely.ios`, and the app offers them for sending (`SharedFolder.swift`, built
+into both). Both bundle ids, `dev.sharely.ios` and `dev.sharely.ios.share`, need that
+group in their provisioning profiles; Xcode adds it with automatic signing.
+
+## Background work and push
+
+`BackgroundWork.swift` runs after a push and in the two `BGTaskScheduler` tasks listed in
+`Info.plist`. Push needs the Push Notifications capability on `dev.sharely.ios` (the
+entitlement is in place) and `SHARELY_APNS_*` on the server, with
+`SHARELY_APNS_SANDBOX=1` for builds run from Xcode. The simulator build in CI is unsigned,
+so none of this runs there. To try a task on a device, pause the app in Xcode's debugger and enter
+`e -l objc -- (void)[[BGTaskScheduler sharedScheduler] _simulateLaunchForTaskWithIdentifier:@"dev.sharely.ios.refresh"]`.
+
 ## External iOS launch execution
 
 Before launch, use `docs/release/EXTERNAL_EXECUTION.md` and:

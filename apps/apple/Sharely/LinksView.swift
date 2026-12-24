@@ -17,6 +17,7 @@ struct LinksView: View {
 
     var body: some View {
         Form {
+            SharedFilesSection(picked: $picked)
             Section("New link") {
                 Button("Choose file") { picking = true }.disabled(state.busy)
                 if let picked { Text(picked.lastPathComponent).font(.footnote) }
@@ -116,6 +117,7 @@ struct LinksView: View {
             }
             created = link.url
             picked = nil
+            SharedFiles.shared.sent(url)
             links = try await sharely.call { try $0.listShareLinks() }
             return "Link ready. Anyone with it can download the file until it expires."
         }

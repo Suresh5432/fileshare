@@ -147,18 +147,3 @@ final class BackgroundUploads: NSObject, BackgroundUploader, URLSessionTaskDeleg
         return (bytes, index)
     }
 }
-
-/// Hands iOS's background-session wake-ups to `BackgroundUploads`.
-final class AppDelegate: NSObject, UIApplicationDelegate {
-    func application(
-        _ application: UIApplication,
-        handleEventsForBackgroundURLSession identifier: String,
-        completionHandler: @escaping () -> Void
-    ) {
-        guard identifier == BackgroundUploads.identifier else {
-            completionHandler()
-            return
-        }
-        BackgroundUploads.shared.handleEvents(completionHandler)
-    }
-}
