@@ -15,6 +15,8 @@ pub(crate) struct Settings {
     pub downloads: PathBuf,
     /// Receive from own devices and contacts without being asked to.
     pub background: bool,
+    /// Keep a report when the app fails, and send it to the account's server.
+    pub crash_reports: bool,
     /// Directories kept in line with synced folders, by folder id.
     pub directories: BTreeMap<String, PathBuf>,
 }
@@ -35,6 +37,7 @@ impl Settings {
                 .as_str()
                 .map_or_else(|| downloads.to_owned(), PathBuf::from),
             background: stored["background"].as_bool().unwrap_or(false),
+            crash_reports: stored["crashReports"].as_bool().unwrap_or(false),
             directories: stored["directories"]
                 .as_object()
                 .into_iter()
@@ -50,6 +53,7 @@ impl Settings {
             "knownOnly": self.known_only,
             "downloads": text_path(&self.downloads),
             "background": self.background,
+            "crashReports": self.crash_reports,
             "directories": self.directories.iter()
                 .map(|(id, path)| (id.clone(), text_path(path).into()))
                 .collect::<serde_json::Map<String, Value>>(),

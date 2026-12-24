@@ -80,6 +80,8 @@ final class BackgroundWork: @unchecked Sendable {
     private func work() throws {
         let sharely = Sharely.shared
         guard sharely.serverUrl != nil, try sharely.callNow({ try $0.ownAccount() }) != nil else { return }
+        // Whether or not this works, there may be files in the mailbox.
+        try? DirectRequests.check(announce: true)
         if AppSettings.backgroundDocumentSync {
             _ = try sharely.callNow { try $0.syncDocuments(waitSeconds: 0) }
         }
@@ -150,6 +152,10 @@ enum Notices {
         content.sound = .default
         // Showing the same id again replaces the earlier notice.
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+    }
+
+    static func remove(id: String) {
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [id])
     }
 
     /// Ask once; later the answer can be changed only in iOS's Settings.

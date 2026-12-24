@@ -175,10 +175,13 @@ final class ActionState: ObservableObject {
     /// The running receive, while it can be cancelled.
     @Published var watch: TransferWatch?
     private var extraTime: ExtraTime?
+    /// What to say if the user cancels, when it is not a receive that can go on later.
+    private var cancelled: String?
 
-    /// A watch for a receive started from this screen: it shows the receive's
-    /// progress here and lets the status line cancel it.
-    func watchReceive(_ verb: String) -> TransferWatch {
+    /// A watch for a transfer started from this screen: it shows a receive's
+    /// progress here and lets the status line cancel the transfer.
+    func watchTransfer(_ verb: String, cancelled: String? = nil) -> TransferWatch {
+        self.cancelled = cancelled
         let watch = TransferWatch(listener: ProgressForwarder(state: self, verb: verb))
         self.watch = watch
         extraTime = ExtraTime { watch.cancel() }
@@ -205,12 +208,13 @@ final class ActionState: ObservableObject {
             } catch {
                 // A cancel the user asked for is not a failure.
                 if let sharelyError = error as? SharelyError, case .Cancelled = sharelyError {
-                    show(describe(error))
+                    show(cancelled ?? describe(error))
                 } else {
                     show(describe(error), error: true)
                 }
             }
             watch = nil
+            cancelled = nil
             extraTime?.end()
             extraTime = nil
             progress = nil
@@ -231,7 +235,7 @@ struct StatusLine: View {
             }
         }
         if state.busy, let watch = state.watch {
-            Button("Cancel receive", role: .cancel) {
+            Button("Cancel transfer", role: .cancel) {
                 watch.cancel()
                 state.show("Cancelling…")
             }
