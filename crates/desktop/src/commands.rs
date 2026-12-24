@@ -18,6 +18,17 @@ const HISTORY: u32 = 500;
 /// How long a search for nearby devices listens for answers.
 const SEARCH_MS: u32 = 1000;
 
+/// Commands that move a file from start to end. Receives are known by their progress.
+pub(crate) const MOVING: &[&str] = &[
+    "send_nearby",
+    "send_mailbox",
+    "create_link",
+    "open_link",
+    "add_folder_file",
+    "save_folder_file",
+    "resend_folder_file",
+];
+
 pub(crate) fn run(app: &Desktop, command: &str, args: &Value) -> Reply {
     let client = &app.client;
     let args = Args(args);

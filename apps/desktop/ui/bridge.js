@@ -19,5 +19,12 @@ export const openNetworkSettings = () => invoke("open_network_settings");
 /// Windows: ask an administrator to let the app through the firewall. True if it is.
 export const allowFirewall = () => invoke("allow_firewall");
 
+/// { version, updates }: `updates` is false in builds that never look for any.
+export const appVersion = () => invoke("app_version");
+/// The newer version there is, or null.
+export const checkUpdate = () => invoke("check_update");
+/// Ends the app if it works, and starts the new one.
+export const installUpdate = () => invoke("install_update");
+
 export const readClipboard = () => invoke("read_clipboard");
 export const writeClipboard = (text) => invoke("write_clipboard", { text });

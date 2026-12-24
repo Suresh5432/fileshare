@@ -296,6 +296,16 @@ test("two computers, from first start to shared files", { skip: !databaseUrl && 
     await waitFor("the settings", async () => (await mac.system("opened")).includes("network settings"));
   });
 
+  await t.test("a newer version is found and installed", async () => {
+    await mac.go("Settings");
+    await mac.click("Check for updates");
+    await mac.sees("This is the newest version.");
+    await mac.system("newer", "0.2.0");
+    await mac.click("Check for updates");
+    await mac.click("Update to 0.2.0");
+    await waitFor("the update", async () => await mac.system("installed") === "0.2.0");
+  });
+
   await t.test("a removed computer is told so", async () => {
     await mac.go("Account");
     await mac.click("Remove", "PC");

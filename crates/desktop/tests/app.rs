@@ -237,6 +237,7 @@ fn the_app_stays_usable_while_it_waits_for_a_sender() {
                 receive.join().unwrap()
             );
         }
+        assert!(!pc.app.busy(), "nothing is lost by quitting now");
         let again = pc.fails("receive_nearby", json!({ "transfer": "wait" }));
         assert!(again.contains("already"));
 

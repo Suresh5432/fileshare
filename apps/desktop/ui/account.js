@@ -1,5 +1,5 @@
 // The account and its devices, past transfers, and the app's settings.
-import { call, openUrl, pickFolder, writeClipboard } from "./bridge.js";
+import { appVersion, call, checkUpdate, installUpdate, openUrl, pickFolder, writeClipboard } from "./bridge.js";
 import {
   ask, button, card, check, danger, date, fail, field, h, item, note, plain, qr, refresh, revealButton, row, say, size,
 } from "./ui.js";
@@ -153,8 +153,22 @@ export async function history() {
 }
 history.title = "History";
 
+/// The newer version found last.
+let newer = null;
+
+const versionCard = ({ version, updates }) => card("Version",
+  h("p", {}, `Sharely ${version}`),
+  newer && [
+    h("p", {}, `Version ${newer} is available. Sharely closes to install it, and opens again.`),
+    button(`Update to ${newer}`, async () => { say("Updating…"); await installUpdate(); }), " ",
+  ],
+  updates && plain("Check for updates", async () => {
+    newer = await checkUpdate();
+    return newer ? "" : "This is the newest version.";
+  }));
+
 export async function settings() {
-  const { settings: now, device, account: mine } = await call("status");
+  const [{ settings: now, device, account: mine }, version] = await Promise.all([call("status"), appVersion()]);
   const knownOnly = h("input", {
     type: "checkbox", checked: now.knownOnly,
     onchange: () => call("set_known_only", { knownOnly: knownOnly.checked }).then(refresh).catch(fail),
@@ -185,6 +199,7 @@ export async function settings() {
       check("Send crash reports", crashReports),
       note("When Sharely fails, it keeps where in its code that happened, its version and the time, and sends them to your account's server later. Nothing from your files, contacts or messages is included. Changing this deletes reports not sent yet.")),
     card("This device", item(device.name, null), h("p", {}, "Fingerprint:"), h("p", {}, h("code", {}, device.fingerprint))),
+    versionCard(version),
   ];
 }
 settings.title = "Settings";
