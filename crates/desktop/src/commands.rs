@@ -51,6 +51,14 @@ pub(crate) fn run(app: &Desktop, command: &str, args: &Value) -> Reply {
             }
             Ok(reply)
         }
+        "set_crash_reports" => {
+            let mut settings = app.settings();
+            settings.crash_reports = args.flag("crashReports")?;
+            settings.save()?;
+            // Either way: what was kept under the old choice is not sent under the new.
+            crate::crash::discard(&app.data);
+            Ok(settings.to_json())
+        }
         "news" => {
             let after = args.0["after"].as_u64();
             let wait = std::time::Duration::from_secs(wait(&args)?);

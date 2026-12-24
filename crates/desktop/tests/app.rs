@@ -117,6 +117,57 @@ fn settings_and_the_device_survive_a_restart() {
     open(&mac.folder, "mac");
 }
 
+/// A failure is kept only if the user asked for reports, says where and not what, and
+/// is sent once there is an account.
+#[test]
+fn a_crash_is_reported_only_when_the_user_wants_it() {
+    let Some((_runtime, url)) = start_server() else {
+        return;
+    };
+    let pc = Computer::new("crash-pc");
+    let data = pc.folder.join("data");
+    sharely_desktop::crash::watch(&data, "1.2.3");
+    let fail = || {
+        let _ = std::panic::catch_unwind(|| panic!("holiday photo.jpg"));
+    };
+    let kept = || {
+        let reports = std::fs::read_dir(data.join("crash-reports"));
+        let reports = reports.into_iter().flatten().flatten();
+        reports.map(|report| report.path()).collect::<Vec<_>>()
+    };
+
+    fail();
+    assert_eq!(kept().len(), 0, "off until turned on");
+    let settings = pc.call("set_crash_reports", json!({ "crashReports": true }));
+    assert_eq!(settings["crashReports"], true);
+    fail();
+    let [report] = &kept()[..] else {
+        panic!("one report, not {:?}", kept());
+    };
+    let report: Value = serde_json::from_slice(&std::fs::read(report).unwrap()).unwrap();
+    assert_eq!(report["version"], "1.2.3");
+    let place = report["message"].as_str().unwrap();
+    assert!(place.starts_with("panic at ") && place.contains("app.rs:"));
+    assert!(!report.to_string().contains("holiday"), "{report}");
+
+    assert_eq!(
+        pc.app.send_crash_reports(),
+        1,
+        "kept until there is an account"
+    );
+    pc.call("set_server", json!({ "url": url }));
+    pc.call("create_account", json!({}));
+    assert_eq!(pc.app.send_crash_reports(), 0);
+    assert_eq!(kept().len(), 0);
+
+    // Changing the switch drops what was not sent.
+    fail();
+    assert_eq!(kept().len(), 1);
+    pc.call("set_crash_reports", json!({ "crashReports": false }));
+    assert_eq!(kept().len(), 0);
+    pc.call("delete_account", json!({}));
+}
+
 #[test]
 fn bad_calls_are_refused_with_a_reason() {
     let pc = Computer::new("bad");

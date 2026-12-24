@@ -67,6 +67,13 @@ at the next launch (MetricKit). The app sends the exception and signal numbers, 
 crashed thread's code positions, the app version and the reporting period's end, and
 leaves out the system's descriptive texts.
 
+In the desktop app, also off by default, a failure inside the app is kept in the app's
+data folder: the position in Sharely's code where it happened, the names of the
+functions that were running, the app version and the time. The failure's own text is
+left out, since it could quote a file name. At most 8 reports are kept; they are sent
+when the app runs with an account and a server, and changing the switch deletes those
+not sent.
+
 Reports go to Sharely's own server at `POST /v1/crash-reports`, authenticated by the
 device's bearer token, never to a third-party crash service. The server associates
 each report with the account and device IDs and the time it was received, keeps it
