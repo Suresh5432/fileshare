@@ -19,13 +19,14 @@ struct NearbyView: View {
     @State private var hasAccount = false
     @State private var contacts: [ContactInfo] = []
     @State private var target: Target = .anyone
-    @State private var knownOnly = true
+    @State private var knownOnly = AppSettings.knownDevicesOnly
     /// A device met in an unchecked transfer, which can be saved as a contact.
     @State private var unknownPeer: ShareSummary?
     @State private var peerName = ""
 
     var body: some View {
         Form {
+            SharedFilesSection(picked: $picked)
             Section("Send to a nearby device") {
                 Button("Choose file") { picking = true }.disabled(state.busy)
                 if let picked { Text(picked.lastPathComponent).font(.footnote) }
@@ -152,6 +153,10 @@ struct NearbyView: View {
                         sourcePath: source.path, chunkSize: chunkSize, shareId: shareId, peerAddress: address
                     )
                 }
+            }
+            if SharedFolder.holds(url) {
+                picked = nil
+                SharedFiles.shared.sent(url)
             }
             return outcome(summary, "Sent", checked: to != .anyone)
         }

@@ -35,7 +35,7 @@ sessions; the server enforces both (section 1.5).
 | Target | What exists | State |
 |---|---|---|
 | Android (Play Store) | Compose app with tabs for Nearby, Inbox, People, Links, Clipboard, Notes, Folders, History, Settings and Account; keys sealed by Android Keystore | Feature-complete prototype; store submission and device testing remain open |
-| iOS (optional) | SwiftUI app with the same tabs; keys sealed by the Keychain | Behind Android: no settings, onboarding, share extension, background receives or crash reporting; no App Store work started |
+| iOS (optional) | SwiftUI app with the same tabs; keys sealed by the Keychain | Never run on a device; no internet transfers; no App Store work started |
 | Web | Share-link download page at `/l/<link_id>` and a first account dashboard at `/l/dashboard` (`apps/web-link`) | Download page built, tested in Chromium, Firefox and WebKitGTK; the dashboard starts or joins an account, adds and removes devices, keeps contacts, exchanges files with them and its other devices, manages links, and shows and upgrades the plan |
 | macOS | Desktop app (`apps/desktop`) with the phone apps' screens; key sealed by the Keychain | Built and started in CI, never used on a real Mac; unsigned |
 | Windows | The same desktop app; key sealed by DPAPI | Built and started in CI, never used on a real PC; unsigned |
@@ -47,25 +47,24 @@ sessions; the server enforces both (section 1.5).
 |---|---|---|
 | 1. Shared work | 45 | 7 |
 | 2. Android | 28 | 4 |
-| 3. iOS (optional) | 2 | 7 |
+| 3. iOS (optional) | 6 | 3 |
 | 4. Web (option A / B) | 1 / 5 | 2 / 0 |
 | 5. macOS and Windows | 9 | 6 |
 
-In total 90 items are done and 26 are open.
+In total 94 items are done and 22 are open.
 
 ### Left for the first release
 
 The first release is Android, free, with the web download page (option A). That
 leaves 13 open items: the open ones in sections 1 (7), 2 (4) and 4 option A (2). iOS
-and the desktop apps come later. Almost none of the 13 is code.
+and the desktop apps come later. None of the 13 is
+code.
 
-- Code:
-  - the download page tried in Safari (section 4, option A): the `safari` CI job has to
-    pass once; Chrome, Firefox and WebKitGTK tests run in CI.
 - Needs accounts, hosting or hardware:
   - domain, deployed server with managed Postgres and object storage, backups and
     monitoring, and the published privacy, support and account-deletion pages (1.6);
-  - the apps run on physical phones, and the device matrix (1.7, section 2);
+  - the apps run on physical phones, the device matrix (1.7, section 2), and a large
+    download in Safari on an iPhone (section 4, option A);
   - Play Console account and signing, the store forms, and the internal, closed and
     production tracks (section 2).
 - Can wait until after a free launch:
@@ -74,20 +73,20 @@ and the desktop apps come later. Almost none of the 13 is code.
 
 ### Left to finish the whole project
 
-All 26 open items, grouped by what each one needs. The first 13 are the first
-release above; the other 13 are the later targets.
+All 22 open items, grouped by what each one needs. The first 13 are the first
+release above; the other 9 are the later targets.
 
 | Target | Open | Code | Hosting or infrastructure | Accounts, stores or signing | Physical devices |
 |---|---|---|---|---|---|
-| First release (Android, server, download page) | 13 | 1 | 6 | 4 | 2 |
-| iOS | 7 | 4 | 0 | 2 | 1 |
+| First release (Android, server, download page) | 13 | 0 | 6 | 4 | 3 |
+| iOS | 3 | 0 | 0 | 2 | 1 |
 | Full web app | 0 | 0 | 0 | 0 | 0 |
 | macOS and Windows | 6 | 1 | 0 | 4 | 1 |
-| Total | 26 | 6 | 6 | 10 | 4 |
+| Total | 22 | 1 | 6 | 10 | 5 |
 
 First release (13):
 
-- Code (1): the download page tried in Safari.
+- Code (0): done.
 - Hosting (6): domain; deployed server with managed Postgres and object storage;
   backups, monitoring and alerts; the published privacy, support and
   account-deletion pages; the download page hosted behind that server; the
@@ -95,12 +94,10 @@ First release (13):
 - Accounts and stores (4): Play Console account, upload key and Play App Signing;
   the store forms and listing; the internal, closed and production tracks; the
   payment provider sandbox runs (can wait until after launch).
-- Devices (2): both apps run on physical phones, and the Android device matrix.
+- Devices (3): a large download in Safari on an iPhone; both apps run on physical phones, and the Android device matrix.
 
-iOS (7):
+iOS (3):
 
-- Code (4): background receives; a share extension; retry, settings, onboarding and
-  crash reporting; APNs push for background sync.
 - Accounts (2): Apple Developer account, signing, the App Store Connect listing and
   privacy labels; TestFlight, then App Store review.
 - Devices (1): LAN discovery on a real iPhone, which needs Apple's multicast
@@ -513,13 +510,27 @@ release version values still need to be chosen.
 
 The SwiftUI app mirrors the Android tabs and builds for the simulator in CI.
 
-- [ ] Background receives: mailbox and nearby receives run only while the app is
-      open. (Mailbox sends to your devices and contacts upload in the background,
-      through a background `URLSession`; group sends do not yet.)
-- [ ] Share extension, so other apps can send to Sharely.
-- [ ] Retry, settings, onboarding and crash reporting. (Original file names,
-      transfer history, and receive progress with Cancel are done, as on Android.)
-- [ ] APNs push for background clipboard, notes and folder sync.
+- [x] Background receives (`BackgroundWork.swift`). While the app is closed it announces
+      files in the mailbox, or receives them if turned on in Settings: after a push, and
+      when iOS grants background time. A receive cut short goes on in the next run. A
+      transfer running when the user leaves the app gets about half a minute more; iOS
+      allows no waiting for nearby senders in the background. (Mailbox sends to your
+      devices and contacts upload in the background, through a background `URLSession`;
+      group sends do not yet.) Not tried on a device.
+- [x] Share extension (`apps/apple/ShareExtension`), so other apps can send to Sharely:
+      up to 10 files, photos or videos at a time. It hands them to the app, which offers
+      them on Inbox, Nearby and Links; iOS does not let it open the app itself. It needs
+      the app group `group.dev.sharely.ios` in the signing profile. Built for the
+      simulator only.
+- [x] Retry, settings, onboarding and crash reporting, as on Android, besides original
+      file names, transfer history, and receive progress with Cancel. Each background
+      upload has a Retry button. Crash reporting is off by default and uses iOS's own
+      records (MetricKit, `CrashReports.swift`), which hold code positions but no
+      function names: keep each release's symbols file. Built for the simulator only.
+- [x] APNs push (`Push.swift`): registers with Apple and the server, and wakes the app
+      for files, notes and folders. Clipboard items are applied only while the app is
+      open, as iOS allows. Not tried: it needs an Apple Developer account, a push key on
+      the server and a real device.
 - [x] The "start over" screen (section 1.3).
 - [x] StoreKit purchases (Account → Plan), sent to the server for verification;
       transactions arriving later are delivered from app start. Not yet run on a
@@ -545,9 +556,10 @@ Decide the scope first.
       engine Safari is built on) download links made by the CLI from the real server
       without `showSaveFilePicker` (`apps/web-link/test/e2e.test.mjs`) and save a file at
       the 2 GB link limit (`large.test.mjs`), and Chrome also covers the save dialog path
-      and phone and desktop sizes (`browser.test.mjs`). Left: a first passing run of the
-      `safari` job, which saves the 2 GB file in Safari on macOS, and a large file on an
-      iPhone, where WebKit holds the whole file in memory.
+      and phone and desktop sizes (`browser.test.mjs`). The
+      `safari` job saves the 2 GB file in Safari on macOS; it first passed on
+      2026-12-23. Left: a large file on an iPhone, where WebKit holds the whole file in
+      memory.
 - [x] Error, expired-link and mobile layouts: an invalid link, a link that expired,
       was removed or used up, and an interrupted download each have their own state,
       and the page adapts below 480 px (`apps/web-link/test/link.test.mjs`).
@@ -644,7 +656,7 @@ been used on a real Mac or PC yet.
 2. Get a domain and deploy the server with managed Postgres and object storage; set
    up backups and monitoring; publish the privacy, support and account-deletion pages;
    host the web download page (1.6, section 4 option A).
-3. Try the download page in Safari.
+3. Try a large download in Safari on an iPhone.
 4. Play Store: Console account and signing, Data Safety and the listing, the internal
    track, then closed testing and production.
 5. After launch, as wanted:
