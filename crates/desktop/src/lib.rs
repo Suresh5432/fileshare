@@ -87,6 +87,9 @@ pub struct Desktop {
     news: Mutex<background::News>,
     news_came: Condvar,
     stopped: AtomicBool,
+    /// The background nearby receive, so `stop` can wait until it has let go of the
+    /// port nearby senders look for.
+    nearby_worker: Mutex<Option<std::thread::JoinHandle<()>>>,
     /// Nearby receives the user asked for. While there are any, the background one waits.
     manual: AtomicU32,
     /// Held by the one nearby receive that listens.
@@ -125,6 +128,7 @@ impl Desktop {
             news: Mutex::default(),
             news_came: Condvar::new(),
             stopped: AtomicBool::new(false),
+            nearby_worker: Mutex::default(),
             manual: AtomicU32::new(0),
             nearby_turn: Mutex::default(),
             directory_turn: Mutex::default(),
