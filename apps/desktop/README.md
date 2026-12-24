@@ -27,6 +27,24 @@ artifacts. They are unsigned: macOS and Windows warn before opening them.
 An unsigned macOS build is a new program to the Keychain each time it is built, so macOS
 asks before a rebuilt app may read the key an earlier build made.
 
+## Release and update
+
+`.github/workflows/desktop-release.yml`, started by hand with a version, builds the app
+that looks for updates. Set up once:
+
+1. `npx @tauri-apps/cli@2 signer generate -w sharely-update.key`. Keep the private key
+   safe and backed up: without it, installed apps can never be updated again.
+2. Repository secrets `TAURI_SIGNING_PRIVATE_KEY` (the file's contents) and
+   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+3. Repository variables `SHARELY_UPDATE_PUBLIC_KEY` (the `.pub` file's contents) and
+   `SHARELY_UPDATE_URL`, the `https` address `latest.json` will have.
+
+The run's artifact holds the installers, the update packages and `latest.json`. Put all of
+them in the folder of that address, `latest.json` last. Installed apps find it within a
+day. An update must carry a signature for exactly the version `latest.json` names, so an
+old release cannot be passed off as a new one. This key is separate from Apple's and
+Microsoft's code signing, which the installers still need.
+
 ## Test the screens
 
 On any system with Chrome and a PostgreSQL (see `CLAUDE.md`):
@@ -43,6 +61,7 @@ Run one at a time: only one program on a computer can wait for nearby senders.
 
 - A transfer keeps its client busy until it ends, and a nearby receive while it waits, so
   `Desktop` opens the database three times: for the screens, transfers and nearby receives.
+- `desktop.yml`'s builds have no update address, so they never look for updates.
 - `Desktop::start` runs the background work (`crates/desktop/src/background.rs`): nearby
   and inbox receives if the user turned them on, and the chosen directories. A nearby
   receive the user starts takes over from the background one. What happened goes out as
