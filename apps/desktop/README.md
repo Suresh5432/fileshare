@@ -67,6 +67,9 @@ Run one at a time: only one program on a computer can wait for nearby senders.
   receive the user starts takes over from the background one. What happened goes out as
   news (`tell`, `wait_news`), which the screens and the shell both follow.
 - While there is background work, closing the window only hides it.
+- With crash reports turned on, a panic is noted in `crash-reports` in the data folder
+  (`crates/desktop/src/crash.rs`) and sent by the background work. The program going down
+  another way, such as a failure in the system's web view, is not noticed.
 - The window may call only the app's own commands. It may show only files Sharely received,
   and open only `https` pages.
 - Notes save against the text the editor started from, so an edit that arrives from another

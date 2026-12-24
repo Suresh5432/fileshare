@@ -177,6 +177,10 @@ export async function settings() {
     type: "checkbox", checked: now.background,
     onchange: () => call("set_background", { background: background.checked }).then(refresh).catch(fail),
   });
+  const crashReports = h("input", {
+    type: "checkbox", checked: now.crashReports,
+    onchange: () => call("set_crash_reports", { crashReports: crashReports.checked }).then(refresh).catch(fail),
+  });
   return [
     card("Receiving",
       check("Nearby: only from my devices and contacts", knownOnly),
@@ -191,6 +195,9 @@ export async function settings() {
         return "Folder changed.";
       })),
     mine && serverCard(now),
+    card("Crash reports",
+      check("Send crash reports", crashReports),
+      note("When Sharely fails, it keeps where in its code that happened, its version and the time, and sends them to your account's server later. Nothing from your files, contacts or messages is included. Changing this deletes reports not sent yet.")),
     card("This device", item(device.name, null), h("p", {}, "Fingerprint:"), h("p", {}, h("code", {}, device.fingerprint))),
     versionCard(version),
   ];

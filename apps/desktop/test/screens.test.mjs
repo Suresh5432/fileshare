@@ -243,6 +243,17 @@ test("two computers, from first start to shared files", { skip: !databaseUrl && 
     await pc.js(`${toggle}.click()`);
   });
 
+  await t.test("crash reports are off until the user turns them on", async () => {
+    await pc.go("Settings");
+    const toggle = `[...document.querySelectorAll("label")].find((each) => each.innerText.includes("Send crash reports")).querySelector("input")`;
+    assert.equal(await pc.js(`${toggle}.checked`), false);
+    await pc.js(`${toggle}.click()`);
+    await pc.go("History");
+    await pc.go("Settings");
+    assert.equal(await pc.js(`${toggle}.checked`), true);
+    await pc.js(`${toggle}.click()`);
+  });
+
   await t.test("copied text reaches the other computer", async () => {
     for (const each of [mac, pc]) {
       await each.go("Clipboard");

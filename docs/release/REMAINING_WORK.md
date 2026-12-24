@@ -209,7 +209,7 @@ both apps and the CLI, and tested against the real server and PostgreSQL.
 - [x] Implement `BackgroundUploader` in the apps and call `resume_background_sends`
       at launch: WorkManager on Android, a background `URLSession` on iOS
       (`BackgroundUploads.swift`), which iOS keeps uploading while the app is
-      suspended or closed and relaunches it to report. The desktop app does not report crashes yet.
+      suspended or closed and relaunches it to report.
 - [x] Mailbox as one more source for the receiver-driven LAN transfer, instead of a
       separate path. A share keeps its id and content key on every route
       (`ShareEngine::file_share`, `send_prepared_via_mailbox`; FFI
@@ -602,6 +602,9 @@ been used on a real Mac or PC yet.
 
 - [x] Desktop app project using the Rust core directly: a Tauri shell, plain web
       screens, and the logic in `crates/desktop`, which is tested without a window.
+      Crash reporting is off by default, with a switch in Settings
+      (`crates/desktop/src/crash.rs`); it reports failures inside the app's own code,
+      not ones where the system ends the program.
 - [x] The same screens as the phone apps: nearby send and receive, inbox, people,
       links, clipboard, notes, folders and account, plus history and settings. Tested in
       Chrome against the real server. Internet transfers are not offered yet.

@@ -195,6 +195,7 @@ fn open(app: &AppHandle) -> Result<Desktop, Box<dyn Error>> {
     let downloads = paths.download_dir()?.join("Sharely");
     let name = sharely_desktop::computer_name();
     let keystore = Arc::new(sharely_desktop::SystemKeyStore);
+    sharely_desktop::crash::watch(&data, &app.package_info().version.to_string());
     Desktop::open(&data, &downloads, &name, keystore).map_err(|failure| failure.message.into())
 }
 
