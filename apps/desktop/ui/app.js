@@ -43,6 +43,7 @@ const news = {
   problem: ({ message }) => say(message, true),
   documents: ({ ids }) => documentsChanged(ids),
   folder: ({ id }) => folderSynced(id),
+  update: ({ version }) => say(`Sharely ${version} is available. You can install it under Settings.`),
   async dropped({ paths }) {
     if (!await addDropped(paths)) await chooseDropped(paths);
   },

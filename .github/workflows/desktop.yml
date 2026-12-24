@@ -64,7 +64,7 @@ jobs:
       - run: cargo test -p sharely-desktop
       - run: cargo build -p sharely-server
       - run: cargo build -p sharely-desktop --example serve
-      - run: node --test apps/desktop/test/screens.test.mjs
+      - run: node --test apps/desktop/test/manifest.test.mjs apps/desktop/test/screens.test.mjs
 
   # The app itself, as an installer nobody has signed yet.
   app:
