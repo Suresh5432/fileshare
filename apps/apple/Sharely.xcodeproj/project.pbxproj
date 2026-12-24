@@ -25,7 +25,30 @@
 		A1000000000000000000010C /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000011C /* HistoryView.swift */; };
 		A1000000000000000000010D /* BackgroundUploads.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000011D /* BackgroundUploads.swift */; };
 		A1000000000000000000010E /* StartupProblemView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000011E /* StartupProblemView.swift */; };
+		A10000000000000000000120 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000170 /* AppSettings.swift */; };
+		A10000000000000000000121 /* CrashStack.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000171 /* CrashStack.swift */; };
+		A10000000000000000000122 /* CrashReports.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000172 /* CrashReports.swift */; };
+		A10000000000000000000123 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000173 /* SettingsView.swift */; };
+		A10000000000000000000124 /* WelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000174 /* WelcomeView.swift */; };
+		A10000000000000000000125 /* SharedFolder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000175 /* SharedFolder.swift */; };
+		A10000000000000000000126 /* SharedFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000176 /* SharedFiles.swift */; };
+		A20000000000000000000001 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000011 /* ShareViewController.swift */; };
+		A20000000000000000000002 /* SharedFolder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000175 /* SharedFolder.swift */; };
+		A20000000000000000000003 /* ShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A20000000000000000000010 /* ShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A10000000000000000000127 /* BackgroundWork.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000177 /* BackgroundWork.swift */; };
+		A10000000000000000000128 /* Push.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000178 /* Push.swift */; };
+		A10000000000000000000129 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000179 /* AppDelegate.swift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A20000000000000000000080 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000000000000000000050 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A20000000000000000000040;
+			remoteInfo = ShareExtension;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		A10000000000000000000010 /* Sharely.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Sharely.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -49,6 +72,20 @@
 		A1000000000000000000011C /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
 		A1000000000000000000011D /* BackgroundUploads.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundUploads.swift; sourceTree = "<group>"; };
 		A1000000000000000000011E /* StartupProblemView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartupProblemView.swift; sourceTree = "<group>"; };
+		A10000000000000000000170 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
+		A10000000000000000000171 /* CrashStack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrashStack.swift; sourceTree = "<group>"; };
+		A10000000000000000000172 /* CrashReports.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrashReports.swift; sourceTree = "<group>"; };
+		A10000000000000000000173 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		A10000000000000000000174 /* WelcomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeView.swift; sourceTree = "<group>"; };
+		A10000000000000000000175 /* SharedFolder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedFolder.swift; sourceTree = "<group>"; };
+		A10000000000000000000176 /* SharedFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedFiles.swift; sourceTree = "<group>"; };
+		A20000000000000000000010 /* ShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20000000000000000000011 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
+		A20000000000000000000012 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A20000000000000000000013 /* ShareExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ShareExtension.entitlements; sourceTree = "<group>"; };
+		A10000000000000000000177 /* BackgroundWork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundWork.swift; sourceTree = "<group>"; };
+		A10000000000000000000178 /* Push.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Push.swift; sourceTree = "<group>"; };
+		A10000000000000000000179 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -57,6 +94,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10000000000000000000004 /* SharelyFFI.xcframework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A20000000000000000000020 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -72,6 +116,17 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A20000000000000000000021 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A20000000000000000000003 /* ShareExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -79,6 +134,7 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000031 /* Sharely */,
+				A20000000000000000000031 /* ShareExtension */,
 				A10000000000000000000032 /* Frameworks */,
 				A10000000000000000000033 /* Products */,
 			);
@@ -103,6 +159,16 @@
 				A1000000000000000000011C /* HistoryView.swift */,
 				A1000000000000000000011D /* BackgroundUploads.swift */,
 				A1000000000000000000011E /* StartupProblemView.swift */,
+				A10000000000000000000170 /* AppSettings.swift */,
+				A10000000000000000000171 /* CrashStack.swift */,
+				A10000000000000000000172 /* CrashReports.swift */,
+				A10000000000000000000173 /* SettingsView.swift */,
+				A10000000000000000000174 /* WelcomeView.swift */,
+				A10000000000000000000175 /* SharedFolder.swift */,
+				A10000000000000000000176 /* SharedFiles.swift */,
+				A10000000000000000000177 /* BackgroundWork.swift */,
+				A10000000000000000000178 /* Push.swift */,
+				A10000000000000000000179 /* AppDelegate.swift */,
 				A10000000000000000000013 /* sharely_ffi.swift */,
 				A10000000000000000000015 /* Info.plist */,
 				A10000000000000000000016 /* Sharely.entitlements */,
@@ -122,8 +188,19 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000010 /* Sharely.app */,
+				A20000000000000000000010 /* ShareExtension.appex */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		A20000000000000000000031 /* ShareExtension */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000011 /* ShareViewController.swift */,
+				A20000000000000000000012 /* Info.plist */,
+				A20000000000000000000013 /* ShareExtension.entitlements */,
+			);
+			path = ShareExtension;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -137,15 +214,33 @@
 				A10000000000000000000020 /* Frameworks */,
 				A10000000000000000000021 /* Embed Frameworks */,
 				A10000000000000000000042 /* Resources */,
+				A20000000000000000000021 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				A20000000000000000000081 /* PBXTargetDependency */,
 			);
 			name = Sharely;
 			productName = Sharely;
 			productReference = A10000000000000000000010 /* Sharely.app */;
 			productType = "com.apple.product-type.application";
+		};
+		A20000000000000000000040 /* ShareExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A20000000000000000000060 /* Build configuration list for PBXNativeTarget "ShareExtension" */;
+			buildPhases = (
+				A20000000000000000000041 /* Sources */,
+				A20000000000000000000020 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ShareExtension;
+			productName = ShareExtension;
+			productReference = A20000000000000000000010 /* ShareExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -180,11 +275,38 @@
 				A1000000000000000000010C /* HistoryView.swift in Sources */,
 				A1000000000000000000010D /* BackgroundUploads.swift in Sources */,
 				A1000000000000000000010E /* StartupProblemView.swift in Sources */,
+				A10000000000000000000120 /* AppSettings.swift in Sources */,
+				A10000000000000000000121 /* CrashStack.swift in Sources */,
+				A10000000000000000000122 /* CrashReports.swift in Sources */,
+				A10000000000000000000123 /* SettingsView.swift in Sources */,
+				A10000000000000000000124 /* WelcomeView.swift in Sources */,
+				A10000000000000000000125 /* SharedFolder.swift in Sources */,
+				A10000000000000000000126 /* SharedFiles.swift in Sources */,
+				A10000000000000000000127 /* BackgroundWork.swift in Sources */,
+				A10000000000000000000128 /* Push.swift in Sources */,
+				A10000000000000000000129 /* AppDelegate.swift in Sources */,
 				A10000000000000000000003 /* sharely_ffi.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A20000000000000000000041 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A20000000000000000000001 /* ShareViewController.swift in Sources */,
+				A20000000000000000000002 /* SharedFolder.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A20000000000000000000081 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A20000000000000000000040 /* ShareExtension */;
+			targetProxy = A20000000000000000000080 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin PBXProject section */
 		A10000000000000000000050 /* Project object */ = {
@@ -195,6 +317,9 @@
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					A10000000000000000000040 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					A20000000000000000000040 = {
 						CreatedOnToolsVersion = 16.0;
 					};
 				};
@@ -213,6 +338,7 @@
 			projectRoot = "";
 			targets = (
 				A10000000000000000000040 /* Sharely */,
+				A20000000000000000000040 /* ShareExtension */,
 			);
 		};
 /* End PBXProject section */
@@ -292,6 +418,46 @@
 			};
 			name = Release;
 		};
+		A20000000000000000000070 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ShareExtension/ShareExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				INFOPLIST_FILE = ShareExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.sharely.ios.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A20000000000000000000071 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ShareExtension/ShareExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				INFOPLIST_FILE = ShareExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.sharely.ios.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -309,6 +475,15 @@
 			buildConfigurations = (
 				A10000000000000000000072 /* Debug */,
 				A10000000000000000000073 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A20000000000000000000060 /* Build configuration list for PBXNativeTarget "ShareExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A20000000000000000000070 /* Debug */,
+				A20000000000000000000071 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

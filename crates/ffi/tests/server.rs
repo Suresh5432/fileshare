@@ -1699,6 +1699,15 @@ fn a_background_send_survives_a_restart_and_reaches_the_contact() {
         .unwrap();
     assert_eq!(std::fs::read(&summary.path).unwrap(), bytes);
 
+    // It is in the history once, with what it was called before the restart.
+    let history = alice.transfer_history(10).unwrap();
+    assert_eq!(history.len(), 1);
+    assert!(history[0].succeeded);
+    assert_eq!(history[0].file_name, "video.mov");
+    assert_eq!(history[0].size_bytes, bytes.len() as u64);
+    assert_eq!(history[0].peer_name.as_deref(), Some("Bob"));
+    assert_eq!(history[0].share_id, sent.share_id);
+
     // A cancelled send is withdrawn from the server and its files deleted; its
     // queued uploads now fail.
     let second = send(&alice).unwrap();
@@ -1789,6 +1798,72 @@ fn a_background_send_reaches_every_other_own_device() {
     }
     // The sender does not get its own copy.
     assert!(phone.mailbox_inbox().unwrap().is_empty());
+}
+
+#[test]
+fn a_background_send_reaches_everyone_in_a_group() {
+    let Some((_runtime, url)) = start_server() else {
+        return;
+    };
+    let alice = registered("group-background-alice", &url);
+    let friends = ["bob", "carol"].map(|name| {
+        let friend = registered(&format!("group-background-{name}"), &url);
+        let contact = add_as_contact(&alice, &friend, name);
+        add_as_contact(&friend, &alice, "Alice");
+        (friend, contact)
+    });
+    let contacts = friends.iter().map(|(_, contact)| contact.clone());
+    let group = alice
+        .create_contact_group("Friends".into(), contacts.collect())
+        .unwrap();
+    let directory = std::env::temp_dir().join(format!(
+        "sharely-ffi-group-background-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&directory);
+    let stage = directory.join("stage");
+    std::fs::create_dir_all(&stage).unwrap();
+    let source = directory.join("invite.txt");
+    std::fs::write(&source, b"party").unwrap();
+    let uploader = std::sync::Arc::new(RecordingUploader::default());
+    alice.set_background_uploader(uploader.clone()).unwrap();
+    let send = |group_id| {
+        alice.send_to_group_in_background(
+            source.to_string_lossy().into_owned(),
+            65_536,
+            group_id,
+            stage.to_string_lossy().into_owned(),
+        )
+    };
+    assert!(send(vec![7; 16]).is_err(), "no such group");
+    assert_eq!(std::fs::read_dir(&stage).unwrap().count(), 0);
+
+    let sent = send(group.group_id).unwrap();
+    assert_eq!((sent.recipient_devices, sent.chunk_count), (2, 1));
+    // Queued is not sent: the history waits for the outcome.
+    assert!(alice.transfer_history(10).unwrap().is_empty());
+    let http = sharely_net::ServerClient::new(&url).unwrap();
+    let jobs = uploader.take();
+    upload(&http, &jobs[0]);
+    let info = alice
+        .background_upload_finished(sent.share_id.clone(), 0, 200)
+        .unwrap();
+    assert_eq!(info.state, "complete");
+    let history = alice.transfer_history(10).unwrap();
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0].peer_name.as_deref(), Some("Friends"));
+    for (friend, _) in &friends {
+        let received = directory.join("in").join(friend.device_info().name);
+        let summary = friend
+            .receive_from_mailbox(
+                sent.share_id.clone(),
+                received.to_string_lossy().into_owned(),
+                None,
+            )
+            .unwrap();
+        assert_eq!(std::fs::read(&summary.path).unwrap(), b"party");
+    }
+    let _ = std::fs::remove_dir_all(&directory);
 }
 
 /// The push registration the server holds for a device, as `(platform, token)`.

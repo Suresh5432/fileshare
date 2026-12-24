@@ -5,6 +5,7 @@
 use std::path::Path;
 
 use sharely_core::TransferEntry;
+use sharely_core::mailbox::BackgroundSend;
 
 use crate::{SharelyClient, SharelyError, operation_error};
 
@@ -138,6 +139,19 @@ impl Draft {
         draft
     }
 
+    /// A mailbox send that went through the background uploader.
+    fn background_send(send: &BackgroundSend) -> Self {
+        let mut draft = Self::new("sent", TransferRoute::Mailbox);
+        draft.0.file_name = send.file_name.clone();
+        // Each chunk's ciphertext is 16 bytes longer than what it holds.
+        draft.0.size_bytes = send
+            .size_bytes
+            .saturating_sub(16 * u64::from(send.header.chunk_count));
+        draft.0.peer_name = send.peer_name.clone();
+        draft.share_id(&send.header.id);
+        draft
+    }
+
     pub(crate) fn receive(route: TransferRoute) -> Self {
         Self::new("received", route)
     }
@@ -196,16 +210,25 @@ impl SharelyClient {
             return result;
         }
         let mut draft = draft;
-        match &result {
-            Ok(value) => {
-                finish(&mut draft, value);
-                draft.0.outcome = "done".into();
-            }
-            Err(error) => {
-                draft.0.outcome = "failed".into();
-                draft.0.error = Some(error.to_string());
-            }
+        if let Ok(value) = &result {
+            finish(&mut draft, value);
         }
+        self.record(draft, result.as_ref().err().map(ToString::to_string));
+        result
+    }
+
+    /// Add a background send to the history once it is over: `error` says why the
+    /// server refused it.
+    pub(crate) fn record_background_send(&self, send: &BackgroundSend, error: Option<String>) {
+        // Queued by a version that did not keep what the history shows.
+        if !send.file_name.is_empty() {
+            self.record(Draft::background_send(send), error);
+        }
+    }
+
+    fn record(&self, mut draft: Draft, error: Option<String>) {
+        draft.0.outcome = if error.is_none() { "done" } else { "failed" }.into();
+        draft.0.error = error;
         draft.0.at = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |elapsed| elapsed.as_secs() as i64);
@@ -213,7 +236,6 @@ impl SharelyClient {
             // A history that cannot be written must not undo a transfer that worked.
             let _ = engine.record_transfer(&draft.0);
         }
-        result
     }
 
     /// A saved contact's name, if `contact_id` is one.

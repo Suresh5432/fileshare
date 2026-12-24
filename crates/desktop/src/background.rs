@@ -33,19 +33,26 @@ pub(crate) struct News {
 impl Desktop {
     /// Start the background work. It goes on until `stop`.
     pub fn start(self: &Arc<Self>) {
-        for work in [Self::receive_nearby_always, Self::look_regularly] {
-            let app = self.clone();
-            std::thread::spawn(move || work(&app));
-        }
+        let app = self.clone();
+        let nearby = std::thread::spawn(move || app.receive_nearby_always());
+        *lock(&self.nearby_worker) = Some(nearby);
+        let app = self.clone();
+        std::thread::spawn(move || app.look_regularly());
     }
 
     /// End the background work and any receive in progress; what arrived is kept.
+    /// Returns once the background nearby receive has let go of its port, which takes
+    /// a moment. A directory being synced is not waited for: that can take long.
     pub fn stop(&self) {
         self.stopped.store(true, Ordering::Release);
         for transfer in lock(&self.transfers).values() {
             transfer.watch.cancel();
         }
         self.news_came.notify_all();
+        let nearby = lock(&self.nearby_worker).take();
+        if let Some(nearby) = nearby {
+            let _ = nearby.join();
+        }
     }
 
     fn stopped(&self) -> bool {
