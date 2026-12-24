@@ -644,6 +644,8 @@ fn a_file_crosses_the_internet_once_the_other_side_says_yes() {
     let Some((_runtime, url)) = start_server() else {
         return;
     };
+    // Receiving by itself also listens on the fixed LAN port, as the nearby tests do.
+    let _alone = nearby();
     let [mac, pc] = joined(&url, ["net-mac", "net-pc"]);
     let bob = Computer::new("net-bob");
     bob.call("set_server", json!({ "url": url }));
