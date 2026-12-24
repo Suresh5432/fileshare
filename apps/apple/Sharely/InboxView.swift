@@ -41,8 +41,11 @@ struct InboxView: View {
                 }
                 ForEach(groups, id: \.groupId) { group in
                     Button("Send to group \(group.name)") {
-                        send(to: group.name) { client, path in
-                            try client.sendToGroupViaMailbox(sourcePath: path, chunkSize: chunkSize, groupId: group.groupId)
+                        sendInBackground(to: group.name) { client, path, staging in
+                            try client.sendToGroupInBackground(
+                                sourcePath: path, chunkSize: chunkSize, groupId: group.groupId,
+                                stagingDirectory: staging
+                            )
                         }
                     }
                     .disabled(state.busy || picked == nil)
@@ -173,20 +176,6 @@ struct InboxView: View {
             BackgroundUploads.shared.cancel(shareId: send.shareId)
             backgroundSends = try await sharely.call { try $0.backgroundSends() }
             return "Upload cancelled."
-        }
-    }
-
-    private func send(to label: String, _ upload: @escaping (SharelyClient, String) throws -> MailboxSendInfo) {
-        guard let url = picked else { return }
-        state.perform("Encrypting and uploading…") {
-            let info = try await sharely.call { client -> MailboxSendInfo in
-                let source = try Sharely.copyPicked(url)
-                defer { try? FileManager.default.removeItem(at: source.deletingLastPathComponent()) }
-                return try upload(client, source.path)
-            }
-            picked = nil
-            SharedFiles.shared.sent(url)
-            return "Sent \(formatBytes(info.sizeBytes)) to \(label) (\(info.recipientDevices) device(s))."
         }
     }
 

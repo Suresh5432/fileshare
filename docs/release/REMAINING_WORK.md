@@ -454,6 +454,7 @@ release version values still need to be chosen.
 - [x] Transfer history: a History tab lists what this device sent and received
       (route, other end, size, when, and why a transfer failed), newest first, kept
       only on the device (last 500); received files can be saved again from it.
+      Background uploads are listed once they finish or the server refuses them.
 - [x] Settings screen for receive trust defaults, notification access and server
       configuration; first-launch onboarding explains the main transfer paths and
       free-tier limits.
@@ -514,9 +515,8 @@ The SwiftUI app mirrors the Android tabs and builds for the simulator in CI.
       files in the mailbox, or receives them if turned on in Settings: after a push, and
       when iOS grants background time. A receive cut short goes on in the next run. A
       transfer running when the user leaves the app gets about half a minute more; iOS
-      allows no waiting for nearby senders in the background. (Mailbox sends to your
-      devices and contacts upload in the background, through a background `URLSession`;
-      group sends do not yet.) Not tried on a device.
+      allows no waiting for nearby senders in the background. (Mailbox sends upload in
+      the background, through a background `URLSession`.) Not tried on a device.
 - [x] Share extension (`apps/apple/ShareExtension`), so other apps can send to Sharely:
       up to 10 files, photos or videos at a time. It hands them to the app, which offers
       them on Inbox, Nearby and Links; iOS does not let it open the app itself. It needs

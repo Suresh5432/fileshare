@@ -1698,6 +1698,12 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func sendToContactViaMailbox(sourcePath: String, chunkSize: UInt32, contactId: Data) throws  -> MailboxSendInfo
     
     /**
+     * Like `send_to_group_via_mailbox`, through the background uploader. See
+     * `send_to_contact_in_background`.
+     */
+    func sendToGroupInBackground(sourcePath: String, chunkSize: UInt32, groupId: Data, stagingDirectory: String) throws  -> BackgroundSendInfo
+    
+    /**
      * Upload a file to the server mailbox for every device in a recipient group
      * that this device still trusts.
      */
@@ -3225,6 +3231,23 @@ open func sendToContactViaMailbox(sourcePath: String, chunkSize: UInt32, contact
         FfiConverterString.lower(sourcePath),
         FfiConverterUInt32.lower(chunkSize),
         FfiConverterData.lower(contactId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Like `send_to_group_via_mailbox`, through the background uploader. See
+     * `send_to_contact_in_background`.
+     */
+open func sendToGroupInBackground(sourcePath: String, chunkSize: UInt32, groupId: Data, stagingDirectory: String)throws  -> BackgroundSendInfo  {
+    return try  FfiConverterTypeBackgroundSendInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_send_to_group_in_background(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sourcePath),
+        FfiConverterUInt32.lower(chunkSize),
+        FfiConverterData.lower(groupId),
+        FfiConverterString.lower(stagingDirectory),uniffiCallStatus
     )
 })
 }
@@ -8491,6 +8514,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_contact_via_mailbox() != 3608) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_group_in_background() != 14532) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_to_group_via_mailbox() != 11881) {
