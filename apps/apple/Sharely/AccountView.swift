@@ -148,6 +148,7 @@ struct AccountView: View {
             Button("Create account") {
                 state.perform("Creating the account…") {
                     account = try await sharely.call { try $0.createAccount() }
+                    await Push.register()
                     return "Account created."
                 }
             }
@@ -182,6 +183,7 @@ struct AccountView: View {
                     state.perform("Joining…") {
                         guard let userId = Data(hex: joinUserId) else { throw AppError("Invalid account ID.") }
                         account = try await sharely.call { try $0.joinAccount(userId: userId) }
+                        await Push.register()
                         self.joinRequest = nil
                         return "This device joined the account."
                     }

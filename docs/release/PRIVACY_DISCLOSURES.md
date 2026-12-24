@@ -63,6 +63,11 @@ reports stay on the device. On a later launch, Sharely sends them only if the de
 has both an account and a server configured; otherwise they stay pending. Changing
 the switch deletes the reports that were not sent.
 
+On iOS, also off by default, the system itself records the crash and gives it to the app
+at the next launch (MetricKit). The app sends the exception and signal numbers, the
+crashed thread's code positions, the app version and the reporting period's end, and
+leaves out the system's descriptive texts.
+
 Reports go to Sharely's own server at `POST /v1/crash-reports`, authenticated by the
 device's bearer token, never to a third-party crash service. The server associates
 each report with the account and device IDs and the time it was received, keeps it
@@ -70,6 +75,13 @@ for 30 days from receipt, and then deletes it. Deleting the account deletes its
 reports as well. Report contents are never written to server logs. Sharely never
 includes file contents, encryption keys, message text, contacts, chunks or other
 user files in a crash report.
+
+## Push wake-ups on iOS
+
+On by default, with a switch in Settings. The app registers a token with Apple's push
+service and gives it to Sharely's server. A push carries only what kind of thing is
+waiting and a random ID or sequence number; the app fetches the rest itself. Turning the
+switch off unregisters the token with both.
 
 ## Account deletion
 

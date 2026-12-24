@@ -16,6 +16,7 @@ struct InboxView: View {
 
     var body: some View {
         Form {
+            SharedFilesSection(picked: $picked)
             Section("Send") {
                 Button("Choose file") { picking = true }.disabled(state.busy)
                 if let picked { Text(picked.lastPathComponent).font(.footnote) }
@@ -40,8 +41,11 @@ struct InboxView: View {
                 }
                 ForEach(groups, id: \.groupId) { group in
                     Button("Send to group \(group.name)") {
-                        send(to: group.name) { client, path in
-                            try client.sendToGroupViaMailbox(sourcePath: path, chunkSize: chunkSize, groupId: group.groupId)
+                        sendInBackground(to: group.name) { client, path, staging in
+                            try client.sendToGroupInBackground(
+                                sourcePath: path, chunkSize: chunkSize, groupId: group.groupId,
+                                stagingDirectory: staging
+                            )
                         }
                     }
                     .disabled(state.busy || picked == nil)
@@ -65,8 +69,13 @@ struct InboxView: View {
                             if let error = send.error {
                                 Text(error).font(.footnote).foregroundStyle(.red)
                             }
-                            Button("Cancel upload", role: .destructive) { canceling = send }
-                                .disabled(state.busy)
+                            HStack(spacing: 24) {
+                                Button("Retry") { retryUpload(send) }
+                                Button("Cancel upload", role: .destructive) { canceling = send }
+                            }
+                            // Otherwise a tap on the row would press both.
+                            .buttonStyle(.borderless)
+                            .disabled(state.busy)
                         }
                     }
                 }
@@ -99,6 +108,7 @@ struct InboxView: View {
             backgroundSends = (try? await sharely.call { try $0.backgroundSends() }) ?? []
             if sharely.serverUrl != nil { refresh() }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .mailboxChanged)) { _ in refresh() }
         // Follow uploads while any are running.
         .task(id: backgroundSends.isEmpty) {
             while !backgroundSends.isEmpty && !Task.isCancelled {
@@ -144,8 +154,18 @@ struct InboxView: View {
                 return try upload(client, source.path, staging.path)
             }
             picked = nil
+            SharedFiles.shared.sent(url)
             backgroundSends = try await sharely.call { try $0.backgroundSends() }
             return "Queued \(formatBytes(info.sizeBytes)) for \(label) (\(info.recipientDevices) device(s)). Upload continues in the background."
+        }
+    }
+
+    /// Only what the server does not have yet is sent again.
+    private func retryUpload(_ send: BackgroundSendInfo) {
+        state.perform("Retrying the upload…") {
+            let retried = try await sharely.call { try $0.retryBackgroundSend(shareId: send.shareId) }
+            backgroundSends = try await sharely.call { try $0.backgroundSends() }
+            return "Queued again: \(retried.uploadedChunks) of \(retried.chunkCount) chunks were already uploaded."
         }
     }
 
@@ -156,19 +176,6 @@ struct InboxView: View {
             BackgroundUploads.shared.cancel(shareId: send.shareId)
             backgroundSends = try await sharely.call { try $0.backgroundSends() }
             return "Upload cancelled."
-        }
-    }
-
-    private func send(to label: String, _ upload: @escaping (SharelyClient, String) throws -> MailboxSendInfo) {
-        guard let url = picked else { return }
-        state.perform("Encrypting and uploading…") {
-            let info = try await sharely.call { client -> MailboxSendInfo in
-                let source = try Sharely.copyPicked(url)
-                defer { try? FileManager.default.removeItem(at: source.deletingLastPathComponent()) }
-                return try upload(client, source.path)
-            }
-            picked = nil
-            return "Sent \(formatBytes(info.sizeBytes)) to \(label) (\(info.recipientDevices) device(s))."
         }
     }
 

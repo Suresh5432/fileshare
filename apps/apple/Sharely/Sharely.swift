@@ -52,6 +52,7 @@ final class Sharely: @unchecked Sendable {
         let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
         try await call { try $0.connectServer(serverUrl: trimmed) }
         UserDefaults.standard.set(trimmed, forKey: Sharely.serverKey)
+        await Push.register()
     }
 
     /// Erase this device's Sharely data and keys so the app starts as a new device.
@@ -68,6 +69,7 @@ final class Sharely: @unchecked Sendable {
                 }
             }
         }
+        if let shared = SharedFolder.url { try? fileManager.removeItem(at: shared) }
         DeviceKeystore.forget()
         if let bundleId = Bundle.main.bundleIdentifier {
             UserDefaults.standard.removePersistentDomain(forName: bundleId)
@@ -172,12 +174,14 @@ final class ActionState: ObservableObject {
     @Published var progress: Double?
     /// The running receive, while it can be cancelled.
     @Published var watch: TransferWatch?
+    private var extraTime: ExtraTime?
 
     /// A watch for a receive started from this screen: it shows the receive's
     /// progress here and lets the status line cancel it.
     func watchReceive(_ verb: String) -> TransferWatch {
         let watch = TransferWatch(listener: ProgressForwarder(state: self, verb: verb))
         self.watch = watch
+        extraTime = ExtraTime { watch.cancel() }
         progress = nil
         return watch
     }
@@ -207,6 +211,8 @@ final class ActionState: ObservableObject {
                 }
             }
             watch = nil
+            extraTime?.end()
+            extraTime = nil
             progress = nil
             busy = false
         }
