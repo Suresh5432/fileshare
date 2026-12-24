@@ -13,6 +13,25 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Which of the macOS jobs this change can affect; there are few macOS machines.
+  # `master` is always checked in full.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      desktop: ${{ steps.affected.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - id: affected
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            # The checkout is the merge commit: compare it with the base branch.
+            git diff --name-only --no-renames HEAD^1 HEAD | scripts/ci/affected.sh >> "$GITHUB_OUTPUT"
+          else
+            echo desktop=true >> "$GITHUB_OUTPUT"
+          fi
+
   # The screens in Chrome, with the real app logic and server behind them.
   screens:
     runs-on: ubuntu-latest
@@ -35,6 +54,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # Pull requests read `master`'s cache and do not fill the space with their own.
+          save-if: ${{ github.ref == 'refs/heads/master' }}
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -45,10 +68,12 @@ jobs:
 
   # The app itself, as an installer nobody has signed yet.
   app:
+    needs: changes
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # Windows always; macOS only when the change can affect the app.
+        os: ${{ fromJSON(needs.changes.outputs.desktop == 'true' && '["macos-latest", "windows-latest"]' || '["windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -57,6 +82,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # Pull requests read `master`'s cache and do not fill the space with their own.
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+          workspaces: |
+            . -> target
+            apps/desktop/shell -> target
       - uses: actions/setup-node@v7
         with:
           node-version: 22

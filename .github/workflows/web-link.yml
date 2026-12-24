@@ -13,6 +13,25 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Which of the macOS jobs this change can affect; there are few macOS machines.
+  # `master` is always checked in full.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      web: ${{ steps.affected.outputs.web }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - id: affected
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            # The checkout is the merge commit: compare it with the base branch.
+            git diff --name-only --no-renames HEAD^1 HEAD | scripts/ci/affected.sh >> "$GITHUB_OUTPUT"
+          else
+            echo web=true >> "$GITHUB_OUTPUT"
+          fi
+
   web-link:
     runs-on: ubuntu-latest
     services:
@@ -34,6 +53,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # Pull requests read `master`'s cache and do not fill the space with their own.
+          save-if: ${{ github.ref == 'refs/heads/master' }}
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -54,12 +77,18 @@ jobs:
           TEST_DATABASE_URL: postgres://sharely:sharely@127.0.0.1:5432/sharely
 
   safari:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # Pull requests read `master`'s cache and do not fill the space with their own.
+          save-if: ${{ github.ref == 'refs/heads/master' }}
       - uses: actions/setup-node@v7
         with:
           node-version: 22
