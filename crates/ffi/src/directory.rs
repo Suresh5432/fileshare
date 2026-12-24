@@ -14,13 +14,23 @@ impl SharelyClient {
     /// document itself with the server. Call it when files change and every so
     /// often; it returns once everything is done. `body_directory` is the app's own,
     /// as for `add_folder_file`; only files on their way through stay there.
+    /// `changed` gets the ids of documents, of any kind, that edits from other
+    /// devices changed on the way: no later `sync_documents` reports them again.
     pub fn sync_directory(
         &self,
         doc_id: Vec<u8>,
         directory: &Path,
         body_directory: &Path,
+        changed: impl Fn(Vec<Vec<u8>>),
     ) -> Result<DirectoryReport, SharelyError> {
-        self.sync_documents(0)?;
+        let sync = || {
+            let report = self.sync_documents(0)?;
+            if !report.changed_doc_ids.is_empty() {
+                changed(report.changed_doc_ids);
+            }
+            Ok::<_, SharelyError>(())
+        };
+        sync()?;
         let mut binding = doc_id.clone();
         binding.extend_from_slice(&self.device.keys.public().device_id());
         let folder = ClientFolder {
@@ -36,7 +46,7 @@ impl SharelyClient {
             }
         });
         // Also after an error: what was done before it should reach the others.
-        let sent = self.sync_documents(0);
+        let sent = sync();
         let report = report?;
         sent?;
         Ok(report)

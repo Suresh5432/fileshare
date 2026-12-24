@@ -1,0 +1,127 @@
+name: desktop
+
+# Once per commit: a branch is checked through its pull request, `master` on push.
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+# A new commit in a pull request stops the run for the old one. On `master` every
+# commit is checked to the end.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Which of the macOS jobs this change can affect; there are few macOS machines.
+  # `master` is always checked in full.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      desktop: ${{ steps.affected.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - id: affected
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            # The checkout is the merge commit: compare it with the base branch.
+            git diff --name-only --no-renames HEAD^1 HEAD | scripts/ci/affected.sh >> "$GITHUB_OUTPUT"
+          else
+            echo desktop=true >> "$GITHUB_OUTPUT"
+          fi
+
+  # The screens in Chrome, with the real app logic and server behind them.
+  screens:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: sharely
+          POSTGRES_PASSWORD: sharely
+          POSTGRES_DB: sharely
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sharely"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://sharely:sharely@127.0.0.1:5432/sharely
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # Pull requests read `master`'s cache and do not fill the space with their own.
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: cargo test -p sharely-desktop
+      - run: cargo build -p sharely-server
+      - run: cargo build -p sharely-desktop --example serve
+      - run: node --test apps/desktop/test/screens.test.mjs
+
+  # The app itself, as an installer nobody has signed yet.
+  app:
+    needs: changes
+    strategy:
+      fail-fast: false
+      matrix:
+        # Windows always; macOS only when the change can affect the app.
+        os: ${{ fromJSON(needs.changes.outputs.desktop == 'true' && '["macos-latest", "windows-latest"]' || '["windows-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/desktop/shell
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # Pull requests read `master`'s cache and do not fill the space with their own.
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+          workspaces: |
+            . -> target
+            apps/desktop/shell -> target
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: cargo fmt -- --check
+      - run: cargo clippy --locked -- -D warnings
+      - name: Windows' firewall rules, on this throwaway machine
+        if: runner.os == 'Windows'
+        run: |
+          cargo test --manifest-path ../../../Cargo.toml -p sharely-desktop --lib -- --ignored
+      - run: npx --yes @tauri-apps/cli@2 build -- --locked
+      - name: Start it, and see that it stays open and made its database
+        run: |
+          case "$RUNNER_OS" in
+            macOS) data="$HOME/Library/Application Support/dev.sharely.desktop" ;;
+            Windows) data="$(cygpath "$LOCALAPPDATA")/dev.sharely.desktop" ;;
+          esac
+          target/release/Sharely &
+          app=$!
+          sleep 15
+          kill -0 "$app"
+          test -s "$data/sharely.sqlite"
+          kill "$app"
+      - name: Let it through the firewall, as the app does when started as administrator
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $run = Start-Process target/release/Sharely.exe -ArgumentList --allow-firewall -Wait -PassThru
+          if ($run.ExitCode -ne 0) { throw "exit $($run.ExitCode)" }
+          Get-NetFirewallRule -DisplayName Sharely
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sharely-${{ matrix.os }}-unsigned
+          path: |
+            apps/desktop/shell/target/release/bundle/dmg/*.dmg
+            apps/desktop/shell/target/release/bundle/nsis/*.exe
+          if-no-files-found: error

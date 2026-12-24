@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sharely</title>
+    <link rel="stylesheet" href="app.css">
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <aside>
+      <p class="brand">Sharely</p>
+      <nav id="nav" aria-label="Screens"></nav>
+    </aside>
+    <div class="page">
+      <main id="main" tabindex="-1"></main>
+      <footer>
+        <div id="transfers"></div>
+        <p id="message" role="status"></p>
+      </footer>
+    </div>
+    <dialog id="ask" aria-labelledby="ask-title">
+      <form method="dialog">
+        <h2 id="ask-title"></h2>
+        <p id="ask-text"></p>
+        <input id="ask-input" aria-labelledby="ask-title">
+        <div class="row end">
+          <button id="ask-no" type="button" class="plain">Cancel</button>
+          <button id="ask-yes" value="yes"></button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>
