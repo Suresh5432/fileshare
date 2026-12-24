@@ -269,6 +269,22 @@ test("two computers, from first start to shared files", { skip: !databaseUrl && 
     await waitFor("the transfer to end", async () => !await mac.js(`document.querySelector("#transfers").innerText`));
   });
 
+  await t.test("what the system blocks is explained", async () => {
+    await mac.system("access", { system: "windows", firewall: "blocked" });
+    await mac.go("Nearby");
+    await mac.sees("Windows Firewall blocks Sharely");
+    await mac.shot("firewall.png");
+    await mac.click("Allow Sharely");
+    await mac.sees("Windows lets nearby devices in now.");
+    assert.equal(await mac.js(`document.body.innerText.includes("Windows may block")`), false);
+    await mac.system("access", { system: "macos", firewall: null });
+    await mac.go("Nearby");
+    await mac.click("Find devices");
+    await mac.sees("No devices found.", 30);
+    await mac.click("Open System Settings");
+    await waitFor("the settings", async () => (await mac.system("opened")).includes("network settings"));
+  });
+
   await t.test("a removed computer is told so", async () => {
     await mac.go("Account");
     await mac.click("Remove", "PC");

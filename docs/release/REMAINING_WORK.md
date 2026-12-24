@@ -49,9 +49,9 @@ sessions; the server enforces both (section 1.5).
 | 2. Android | 28 | 4 |
 | 3. iOS (optional) | 6 | 3 |
 | 4. Web (option A / B) | 1 / 5 | 2 / 0 |
-| 5. macOS and Windows | 8 | 7 |
+| 5. macOS and Windows | 9 | 6 |
 
-In total 93 items are done and 23 are open.
+In total 94 items are done and 22 are open.
 
 ### Left for the first release
 
@@ -73,16 +73,16 @@ code.
 
 ### Left to finish the whole project
 
-All 23 open items, grouped by what each one needs. The first 13 are the first
-release above; the other 10 are the later targets.
+All 22 open items, grouped by what each one needs. The first 13 are the first
+release above; the other 9 are the later targets.
 
 | Target | Open | Code | Hosting or infrastructure | Accounts, stores or signing | Physical devices |
 |---|---|---|---|---|---|
 | First release (Android, server, download page) | 13 | 0 | 6 | 4 | 3 |
 | iOS | 3 | 0 | 0 | 2 | 1 |
 | Full web app | 0 | 0 | 0 | 0 | 0 |
-| macOS and Windows | 7 | 3 | 0 | 4 | 0 |
-| Total | 23 | 3 | 6 | 10 | 4 |
+| macOS and Windows | 6 | 1 | 0 | 4 | 1 |
+| Total | 22 | 1 | 6 | 10 | 5 |
 
 First release (13):
 
@@ -105,9 +105,10 @@ iOS (3):
 
 Full web app (0): built. It goes live with the server, like the download page.
 
-macOS and Windows (7):
+macOS and Windows (6):
 
-- Code (3): auto-update; macOS local-network permission; Windows firewall handling.
+- Code (1): auto-update.
+- Devices (1): the local-network permission, tried on a Mac.
 - Signing and distribution (4): Apple Developer ID signing and notarization; a DMG or
   Mac App Store build; a Windows code-signing certificate; an MSIX or installer.
 
@@ -626,8 +627,10 @@ been used on a real Mac or PC yet.
 - [x] Keychain keystore adapter (`crates/keystore`): keeps a random key in the login
       keychain and seals the device's key under it, for the desktop app. Its Keychain
       test runs on macOS in CI.
-- [ ] Local-network permission and entitlements. The app states why it asks
-      (`Info.plist`); left: check on a Mac that macOS asks and discovery then works.
+- [ ] Local-network permission. The code is done: the app states why it asks
+      (`Info.plist`), and when no device is found the Nearby screen leads to the
+      setting. No entitlement is needed outside the App Store's sandbox. Left: check on
+      a Mac that macOS asks and discovery then works.
 - [ ] Apple Developer account, Developer ID signing and notarization.
 - [ ] DMG for direct download, or a sandboxed build for the Mac App Store.
 
@@ -637,7 +640,12 @@ been used on a real Mac or PC yet.
 - [x] DPAPI keystore adapter (`crates/keystore`): seals the device's key for the
       Windows user. The CLI uses it on Windows, and the desktop app can take it as it
       is. Tested on Windows in CI, including sealing an existing database.
-- [ ] Firewall prompt handling for LAN discovery and transfers.
+- [x] Firewall handling for LAN discovery and transfers. The Nearby screen says when
+      Windows Firewall blocks the app or has no rule for it, and with an administrator's
+      yes replaces the rules by one for devices on the same network
+      (`crates/desktop/src/firewall.rs`). CI tests the rules on Windows; the
+      administrator prompt itself has not been tried on a real PC. Uninstalling leaves
+      the rule behind.
 - [ ] Code-signing certificate.
 - [ ] MSIX or installer, for the Microsoft Store or direct download.
 

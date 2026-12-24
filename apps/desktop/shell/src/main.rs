@@ -68,6 +68,38 @@ async fn open_url(app: AppHandle, url: String) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
+/// Where the user can let the app back onto the local network after refusing it.
+#[tauri::command]
+async fn open_network_settings(app: AppHandle) -> Result<(), String> {
+    if !cfg!(target_os = "macos") {
+        return Err("Only macOS has this setting.".into());
+    }
+    let page = "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork";
+    app.opener()
+        .open_url(page, None::<&str>)
+        .map_err(|error| error.to_string())
+}
+
+/// The argument the app starts itself with as administrator.
+#[cfg(windows)]
+const ALLOW_FIREWALL: &str = "--allow-firewall";
+
+/// Whether the firewall now lets the app receive: the user may refuse.
+#[tauri::command]
+async fn allow_firewall() -> Result<bool, String> {
+    #[cfg(windows)]
+    {
+        use sharely_desktop::firewall::{Access, ask_to_allow};
+        let asked = tauri::async_runtime::spawn_blocking(|| ask_to_allow(ALLOW_FIREWALL));
+        match asked.await.map_err(|error| error.to_string())? {
+            Ok(access) => Ok(access == Some(Access::Allowed)),
+            Err(error) => Err(error.to_string()),
+        }
+    }
+    #[cfg(not(windows))]
+    Err("There is no Windows firewall here.".into())
+}
+
 #[tauri::command]
 async fn read_clipboard(app: AppHandle) -> String {
     // An error here means there is no text on it.
@@ -157,6 +189,11 @@ fn on_window_event(window: &Window, event: &WindowEvent) {
 }
 
 fn main() {
+    // As administrator only this one thing is done: no window, no data opened.
+    #[cfg(windows)]
+    if std::env::args().nth(1).as_deref() == Some(ALLOW_FIREWALL) {
+        std::process::exit(i32::from(sharely_desktop::firewall::allow().is_err()));
+    }
     tauri::Builder::default()
         // First, so a second copy stops before it opens anything.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -194,6 +231,8 @@ fn main() {
             pick_folder,
             reveal,
             open_url,
+            open_network_settings,
+            allow_firewall,
             read_clipboard,
             write_clipboard
         ])
