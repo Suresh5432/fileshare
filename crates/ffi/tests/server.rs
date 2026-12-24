@@ -1288,8 +1288,8 @@ fn a_directory_on_disk_follows_its_synced_folder() {
     std::fs::create_dir_all(a.join("sub")).unwrap();
     std::fs::create_dir_all(&b).unwrap();
     let folder = phone.create_folder("Disk".into()).unwrap();
-    let sync_a = || phone.sync_directory(folder.clone(), &a, &root.join("bodies-a"));
-    let sync_b = || laptop.sync_directory(folder.clone(), &b, &root.join("bodies-b"));
+    let sync_a = || phone.sync_directory(folder.clone(), &a, &root.join("bodies-a"), |_| {});
+    let sync_b = || laptop.sync_directory(folder.clone(), &b, &root.join("bodies-b"), |_| {});
 
     // More than one chunk, and an empty file.
     let big: Vec<u8> = (0..2_500_000u32).map(|i| (i % 251) as u8).collect();

@@ -57,7 +57,11 @@ pub struct Store {
 
 impl Store {
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
-        let connection = Connection::open(path)?;
+        let mut connection = Connection::open(path)?;
+        // Take the write lock when a transaction starts. One that reads first and
+        // writes later fails at once if another connection wrote in between; this way
+        // it waits its turn (the desktop app opens its database more than once).
+        connection.set_transaction_behavior(rusqlite::TransactionBehavior::Immediate);
         connection.execute_batch(
             "PRAGMA journal_mode=WAL;
              PRAGMA foreign_keys=ON;

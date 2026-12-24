@@ -26,8 +26,8 @@ server, and WebAssembly exports for chunk verification/decryption in link shares
 
 CI builds the Rust workspace on Linux, Windows, and macOS. Apple Swift bindings
 are generated under `bindings/swift`; Android Kotlin bindings remain under
-`bindings/kotlin`. Platform app shells live in `apps/apple`, `apps/windows`,
-and `apps/linux`; they depend on the same UniFFI core facade.
+`bindings/kotlin`. The macOS and Windows app is in `apps/desktop`. Other platform
+shells live in `apps/apple` and `apps/linux`; all depend on the same core facade.
 
 The Iroh transport path is opt-in. `IrohTransport` and `AsyncConnection` integrate with
 `ShareEngine`'s async file send/receive methods, and the CLI supports it with `--iroh`.
