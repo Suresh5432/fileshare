@@ -699,19 +699,24 @@ impl Store {
         size_bytes: u64,
         stage_dir: &str,
         recipient_devices: u32,
+        file_name: &str,
+        peer_name: Option<&str>,
     ) -> Result<()> {
         let header_blob = postcard::to_allocvec(header).context("encode header")?;
         self.connection.execute(
             "INSERT INTO background_sends
-             (share_id, header_blob, size_bytes, stage_dir, recipient_devices, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+             (share_id, header_blob, size_bytes, stage_dir, recipient_devices, created_at,
+              file_name, peer_name)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params!(
                 header.id.as_slice(),
                 header_blob,
                 i64::try_from(size_bytes)?,
                 stage_dir,
                 recipient_devices,
-                unix_now()
+                unix_now(),
+                file_name,
+                peer_name
             ),
         )?;
         Ok(())
@@ -720,7 +725,8 @@ impl Store {
     /// Background sends not yet completed, oldest first, with the chunks uploaded.
     pub fn background_sends(&self) -> Result<Vec<BackgroundSend>> {
         let mut statement = self.connection.prepare(
-            "SELECT share_id, header_blob, size_bytes, stage_dir, recipient_devices, created
+            "SELECT share_id, header_blob, size_bytes, stage_dir, recipient_devices, created,
+                    file_name, peer_name
              FROM background_sends ORDER BY created_at, rowid",
         )?;
         let rows = statement.query_map([], |row| {
@@ -731,13 +737,24 @@ impl Store {
                 row.get::<_, String>(3)?,
                 row.get::<_, u32>(4)?,
                 row.get::<_, bool>(5)?,
+                row.get::<_, String>(6)?,
+                row.get::<_, Option<String>>(7)?,
             ))
         })?;
         let sends = rows.collect::<rusqlite::Result<Vec<_>>>()?;
         sends
             .into_iter()
             .map(
-                |(share_id, header, size, stage_dir, recipient_devices, created)| {
+                |(
+                    share_id,
+                    header,
+                    size,
+                    stage_dir,
+                    recipient_devices,
+                    created,
+                    file_name,
+                    peer_name,
+                )| {
                     let mut chunks = self.connection.prepare(
                         "SELECT chunk_index FROM background_send_chunks
                      WHERE share_id=?1 ORDER BY chunk_index",
@@ -746,6 +763,8 @@ impl Store {
                         .query_map(params!(share_id), |row| row.get::<_, u32>(0))?
                         .collect::<rusqlite::Result<Vec<_>>>()?;
                     Ok(BackgroundSend {
+                        file_name,
+                        peer_name,
                         header: postcard::from_bytes(&header).context("decode header")?,
                         size_bytes: u64::try_from(size)?,
                         stage_dir,
@@ -1209,6 +1228,15 @@ fn migrate(connection: &Connection) -> Result<()> {
         )?;
         transaction.commit()?;
     }
+    if version < 6 {
+        let transaction = connection.unchecked_transaction()?;
+        transaction.execute_batch(
+            "ALTER TABLE background_sends ADD COLUMN file_name TEXT NOT NULL DEFAULT '';
+             ALTER TABLE background_sends ADD COLUMN peer_name TEXT;
+             PRAGMA user_version = 6;",
+        )?;
+        transaction.commit()?;
+    }
     Ok(())
 }
 
@@ -1319,6 +1347,9 @@ pub struct StoredShare {
 /// A mailbox send staged for a platform background upload.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BackgroundSend {
+    /// For the transfer history. Empty for a send queued before the names were kept.
+    pub file_name: String,
+    pub peer_name: Option<String>,
     /// The sealed, signed header; `header.id` is the share id.
     pub header: ShareHeader,
     /// Total ciphertext bytes.
@@ -1621,7 +1652,7 @@ mod tests {
             signature: vec![],
         };
         store
-            .save_background_send(&header, 3072 + 48, "/stage/4", 2)
+            .save_background_send(&header, 3072 + 48, "/stage/4", 2, "a.txt", Some("Bob"))
             .unwrap();
         assert!(store.mark_background_chunk_uploaded(&[4; 16], 2).unwrap());
         assert!(store.mark_background_chunk_uploaded(&[4; 16], 0).unwrap());
@@ -1637,6 +1668,8 @@ mod tests {
         assert_eq!(sends[0].header, header);
         assert_eq!(sends[0].uploaded, vec![0, 2]);
         assert!(sends[0].created);
+        assert_eq!(sends[0].file_name, "a.txt");
+        assert_eq!(sends[0].peer_name.as_deref(), Some("Bob"));
         assert_eq!(
             (
                 sends[0].size_bytes,

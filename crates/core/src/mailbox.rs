@@ -113,11 +113,17 @@ impl ShareEngine {
         &self,
         source: &Path,
         chunk_size: u32,
-        share_id: ShareId,
         me: &LocalDevice,
         recipients: &[DevicePublicKeys],
+        peer_name: Option<&str>,
         stage_root: &Path,
     ) -> Result<BackgroundSend> {
+        let mut share_id = ShareId::default();
+        share_id.copy_from_slice(&crypto::random_key()[..16]);
+        let file_name = source
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
         ensure!(
             chunk_size > 0 && chunk_size <= MAX_CHUNK_SIZE,
             "chunk size must be between 1 byte and 16 MiB"
@@ -161,6 +167,8 @@ impl ShareEngine {
                 share.size_bytes,
                 &stage_text,
                 recipients.len() as u32,
+                &file_name,
+                peer_name,
             )?;
             Ok(share)
         }) {
@@ -177,6 +185,8 @@ impl ShareEngine {
             recipient_devices: recipients.len() as u32,
             created: false,
             uploaded: Vec::new(),
+            file_name,
+            peer_name: peer_name.map(str::to_owned),
         })
     }
 
