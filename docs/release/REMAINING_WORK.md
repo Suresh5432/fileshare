@@ -45,24 +45,24 @@ sessions; the server enforces both (section 1.5).
 
 | Area | Done | Open |
 |---|---|---|
-| 1. Shared work | 46 | 6 |
+| 1. Shared work | 47 | 5 |
 | 2. Android | 28 | 4 |
 | 3. iOS (optional) | 7 | 3 |
 | 4. Web (option A / B) | 2 / 5 | 1 / 0 |
 | 5. macOS and Windows | 10 | 5 |
 
-In total 98 items are done and 19 are open.
+In total 99 items are done and 18 are open.
 
 ### Left for the first release
 
 The first release is Android, free, with the web download page (option A). That
-leaves 11 open items: the open ones in sections 1 (6), 2 (4) and 4 option A (1). iOS
-and the desktop apps come later. None of the 11 is
+leaves 10 open items: the open ones in sections 1 (5), 2 (4) and 4 option A (1). iOS
+and the desktop apps come later. None of the 10 is
 code.
 
 - Needs accounts, hosting or hardware:
-  - object storage for the deployed server, backups kept off its machine and
-    monitoring, and the published privacy, support and account-deletion pages (1.6);
+  - the access key that turns on object storage and the bucket copy of backups for
+    the deployed server, and metric-based alerts (1.6);
   - the apps run on physical phones, the device matrix (1.7, section 2), and a large
     download in Safari on an iPhone (section 4, option A);
   - Play Console account and signing, the store forms, and the internal, closed and
@@ -73,23 +73,23 @@ code.
 
 ### Left to finish the whole project
 
-All 19 open items, grouped by what each one needs. The first 11 are the first
+All 18 open items, grouped by what each one needs. The first 10 are the first
 release above; the other 8 are the later targets.
 
 | Target | Open | Code | Hosting or infrastructure | Accounts, stores or signing | Physical devices |
 |---|---|---|---|---|---|
-| First release (Android, server, download page) | 11 | 0 | 4 | 4 | 3 |
+| First release (Android, server, download page) | 10 | 0 | 3 | 4 | 3 |
 | iOS | 3 | 0 | 0 | 2 | 1 |
 | Full web app | 0 | 0 | 0 | 0 | 0 |
 | macOS and Windows | 5 | 0 | 0 | 4 | 1 |
-| Total | 19 | 0 | 4 | 10 | 5 |
+| Total | 18 | 0 | 3 | 10 | 5 |
 
-First release (11):
+First release (10):
 
 - Code (0): done.
-- Hosting (4): object storage for the deployed server; backups kept off its
-  machine, monitoring and alerts; the published privacy, support and
-  account-deletion pages; the self-hosted relay (can wait until after launch).
+- Hosting (3): object storage for the deployed server (the bucket exists; the
+  access key is missing); backups copied to their bucket (waits for the same key)
+  and metric-based alerts; the self-hosted relay (can wait until after launch).
 - Accounts and stores (4): Play Console account, upload key and Play App Signing;
   the store forms and listing; the internal, closed and production tracks; the
   payment provider sandbox runs (can wait until after launch).
@@ -389,15 +389,23 @@ Built and tested against mocked provider APIs; off until configured (`RUNBOOK.md
       setting on iOS); a development build still starts with none.
 - [ ] Deployed server, managed Postgres and object storage. The server runs on one
       1 GB machine with PostgreSQL beside it (`deploy/compose.single-host.yml`).
-      Still open: object storage (chunks are kept in PostgreSQL until then) and a
-      larger machine or a managed database before real load.
+      The bucket `sharely-chunks` exists in the same Oracle account (10 GB free).
+      Still open: an access key for it in `production.env` (chunks are kept in
+      PostgreSQL until then) and a larger machine or a managed database before real
+      load.
 - [ ] Backups, monitoring and alerts wired to `docs/operations/`; publish the backup
       retention period, since backups keep deleted accounts until they expire. The
       host writes a daily dump and keeps 7 days of them, on the same disk as the
-      database. Still open: copying them elsewhere on a schedule, monitoring and
-      alerts.
-- [ ] Published privacy-policy, support and account-deletion URLs (the deletion page is
-      served at `https://<server>/account/delete`).
+      database. The `backup` service copies each dump to a bucket once
+      `SHARELY_BACKUP_S3_BUCKET` and the key are set (`scripts/backup-to-bucket.sh`;
+      the bucket `sharely-backups` exists), and `.github/workflows/uptime.yml`
+      checks the server from outside every 15 minutes, with a failed run as the
+      alert. Still open: the access key, a first copy seen in the bucket, and alerts
+      on the metrics in `ALERTS.md`.
+- [x] Published privacy-policy, support and account-deletion URLs:
+      `https://sharely.shop/privacy`, `/support` and `/account/delete`, served by the
+      server when `SHARELY_SUPPORT_EMAIL` is set. They name `support@sharely.shop`;
+      mail to that address still needs forwarding set up at the domain's registrar.
 
 ### 1.7 External gates
 

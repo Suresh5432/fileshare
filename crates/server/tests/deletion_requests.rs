@@ -207,3 +207,37 @@ async fn a_web_request_is_recorded_and_support_deletes_the_account() {
     assert!(left.contains(&unverified) && left.contains(&still_open));
     assert_eq!(left.len(), 2);
 }
+
+#[tokio::test]
+async fn the_privacy_and_support_pages_need_a_support_address() {
+    let Some(pool) = common::pool().await else {
+        return;
+    };
+    let unpublished = router(AppState::new(pool.clone()).with_web_link_dir(page_dir()));
+    for path in ["/privacy", "/support"] {
+        assert_eq!(get(&unpublished, path).await.0, StatusCode::NOT_FOUND);
+    }
+
+    let site = sharely_server::pages::SiteInfo::new("help@sharely.test", 9).unwrap();
+    let app = router(
+        AppState::new(pool)
+            .with_web_link_dir(page_dir())
+            .with_site_info(site),
+    );
+    let (status, headers, privacy) = get(&app, "/privacy").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(privacy.contains("mailto:help@sharely.test"));
+    assert!(privacy.contains("up to 9 days"));
+    assert!(
+        headers[header::CONTENT_SECURITY_POLICY]
+            .to_str()
+            .unwrap()
+            .contains("default-src 'none'")
+    );
+    let (status, _, support) = get(&app, "/support").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(support.contains("mailto:help@sharely.test"));
+    for page in [privacy, support] {
+        assert!(!page.contains("{{"), "a placeholder was left in the page");
+    }
+}

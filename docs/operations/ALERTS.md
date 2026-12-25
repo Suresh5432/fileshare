@@ -16,6 +16,14 @@ traffic after private beta.
 | Provider webhook | Verification or processing failures | Check provider status and event uniqueness |
 | Billing reconciliation | Entitlement mismatch or retry backlog | Inspect provider events and subscriptions |
 
+`.github/workflows/uptime.yml` covers the first two rows from outside: every 15 minutes
+it requests `/healthz`, `/readyz` and the public pages of the server named by the
+repository variable `SHARELY_DEFAULT_SERVER`, and checks that the certificate has more
+than 14 days left. A failed run is the alert; GitHub emails the repository's owner about
+it. Scheduled runs can start several minutes late, and GitHub turns a schedule off after
+60 days without repository activity. The metric-based rows still need a metrics
+collector reading `/metrics`.
+
 ## Reviews daily
 
 - disk usage and PostgreSQL growth;

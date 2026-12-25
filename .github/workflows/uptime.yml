@@ -1,0 +1,40 @@
+name: uptime
+
+# Checks the deployed server from outside. A failed run is the alert: GitHub
+# notifies the repository's owner about failed scheduled runs (docs/operations/ALERTS.md).
+# Does nothing until the repository variable SHARELY_DEFAULT_SERVER names the server.
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    if: vars.SHARELY_DEFAULT_SERVER != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SERVER: ${{ vars.SHARELY_DEFAULT_SERVER }}
+    steps:
+      - name: Liveness, readiness and the public pages
+        run: |
+          failed=0
+          for path in /healthz /readyz /l/dashboard /account/delete /privacy /support; do
+            # Three tries a minute apart, so one lost request is not an alert.
+            for attempt in 1 2 3; do
+              status=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "$SERVER$path" || true)
+              [ "$status" = 200 ] && break
+              [ "$attempt" = 3 ] || sleep 60
+            done
+            echo "$path $status"
+            [ "$status" = 200 ] || failed=1
+          done
+          exit "$failed"
+      - name: Certificate has more than 14 days left
+        run: |
+          host=${SERVER#https://}
+          echo | openssl s_client -connect "$host:443" -servername "$host" 2>/dev/null \
+            | openssl x509 -noout -checkend $((14 * 86400))
