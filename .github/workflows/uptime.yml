@@ -31,7 +31,7 @@ jobs:
       - name: Liveness, readiness and the public pages
         run: |
           failed=0
-          for path in /healthz /readyz /l/dashboard /account/delete /privacy /support; do
+          for path in /healthz /readyz / /l/dashboard /account/delete /privacy /support; do
             # Three tries a minute apart, so one lost request is not an alert.
             for attempt in 1 2 3; do
               status=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "$SERVER$path" || true)

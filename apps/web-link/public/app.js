@@ -610,10 +610,32 @@ async function createLink(token) {
   const key = crypto.getRandomValues(new Uint8Array(32));
   await uploadChunks(chosen, { path: `/v1/links/${link.link_id}`, id: hexToBytes(link.link_id), key, token });
   const name = toBase64Url(new TextEncoder().encode(chosen.file.name));
-  $("created").textContent = `${location.origin}/l/${link.link_id}#k=${toBase64Url(key)}&n=${name}`;
+  const url = `${location.origin}/l/${link.link_id}#k=${toBase64Url(key)}&n=${name}`;
+  $("created").textContent = url;
   $("created").hidden = false;
+  await offerLink(url, chosen.file.name);
   say("Link ready. Copy it now: it cannot be shown again.");
   await showLinks(token);
+}
+
+/// Ways to get a new link onto another device: a QR code to scan, the clipboard,
+/// and the system's share sheet where the browser has one.
+async function offerLink(url, fileName) {
+  drawQr((await getCrypto()).w, $("created-qr"), url);
+  onClick($("copy-link"), async () => {
+    await navigator.clipboard.writeText(url);
+    say("Link copied.");
+  });
+  $("share-link").hidden = typeof navigator.share !== "function";
+  onClick($("share-link"), async () => {
+    try {
+      await navigator.share({ title: fileName, url });
+    } catch (error) {
+      // Closing the share sheet is not a failure.
+      if (error?.name !== "AbortError") throw error;
+    }
+  });
+  $("created-tools").hidden = false;
 }
 
 async function send(session) {

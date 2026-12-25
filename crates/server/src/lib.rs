@@ -306,6 +306,7 @@ pub fn router(state: AppState) -> Router {
             get(links::public_chunk),
         )
         .route("/account/delete", get(deletion::page))
+        .route("/", get(pages::home))
         .route("/privacy", get(pages::privacy))
         .route("/support", get(pages::support))
         .route("/v1/deletion-requests", post(deletion::create))

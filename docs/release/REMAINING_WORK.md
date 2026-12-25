@@ -407,7 +407,10 @@ Built and tested against mocked provider APIs; off until configured (`RUNBOOK.md
       `https://sharely.shop/privacy`, `/support` and `/account/delete`, served by the
       server when `SHARELY_SUPPORT_EMAIL` is set. They name `support@sharely.shop`,
       which a forwarding service (ImprovMX, free plan) passes on to the owner's
-      inbox; it only receives, so replies come from the owner's own address.
+      inbox; it only receives, so replies come from the owner's own address. The
+      same setting publishes a home page at `/`, which says what Sharely is and
+      leads to the web account, where a new link is offered as a QR code, to copy
+      and to the share sheet.
 
 ### 1.7 External gates
 

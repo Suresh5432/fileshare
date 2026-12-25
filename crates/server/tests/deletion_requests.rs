@@ -214,7 +214,7 @@ async fn the_privacy_and_support_pages_need_a_support_address() {
         return;
     };
     let unpublished = router(AppState::new(pool.clone()).with_web_link_dir(page_dir()));
-    for path in ["/privacy", "/support"] {
+    for path in ["/", "/privacy", "/support"] {
         assert_eq!(get(&unpublished, path).await.0, StatusCode::NOT_FOUND);
     }
 
@@ -237,7 +237,12 @@ async fn the_privacy_and_support_pages_need_a_support_address() {
     let (status, _, support) = get(&app, "/support").await;
     assert_eq!(status, StatusCode::OK);
     assert!(support.contains("mailto:help@sharely.test"));
-    for page in [privacy, support] {
+    let (status, _, home) = get(&app, "/").await;
+    assert_eq!(status, StatusCode::OK);
+    for link in ["/l/dashboard", "/privacy", "/support", "/account/delete"] {
+        assert!(home.contains(&format!("href=\"{link}\"")), "{link}");
+    }
+    for page in [home, privacy, support] {
         assert!(!page.contains("{{"), "a placeholder was left in the page");
     }
 }

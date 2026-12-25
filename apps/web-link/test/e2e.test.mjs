@@ -410,6 +410,11 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       const created = await waitFor("the new link", async () =>
         (await chrome.evaluate(`!document.getElementById("created").hidden`)) && text("created"));
       const output = join(work, "opened");
+      // The link is also offered as a QR code that holds the whole of it, key included.
+      assert.equal(await chrome.evaluate(`(() => {
+        const qr = document.getElementById("created-qr");
+        return !document.getElementById("created-tools").hidden && !qr.hidden && qr.width > 100;
+      })()`), true);
       await cli("link", "open", created, "--output", output);
       const saved = await readFile(join(output, "from-browser.bin"));
       assert.deepEqual(saved, Buffer.from(new Uint8Array(1024 * 1024 + 10).map((_, i) => i * 7)));
