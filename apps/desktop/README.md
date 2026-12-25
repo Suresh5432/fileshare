@@ -38,6 +38,8 @@ that looks for updates. Set up once:
    `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 3. Repository variables `SHARELY_UPDATE_PUBLIC_KEY` (the `.pub` file's contents) and
    `SHARELY_UPDATE_URL`, the `https` address `latest.json` will have.
+4. Repository variable `SHARELY_DEFAULT_SERVER`, the server a fresh install uses, as
+   `https://host`. Without it the app starts with no server and the user types one.
 
 The run's artifact holds the installers, the update packages and `latest.json`. Put all of
 them in the folder of that address, `latest.json` last. Installed apps find it within a

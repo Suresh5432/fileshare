@@ -48,6 +48,8 @@ jobs:
         env:
           SHARELY_ANDROID_VERSION_CODE: ${{ inputs.version_code }}
           SHARELY_ANDROID_VERSION_NAME: ${{ inputs.version_name }}
+          # The server a fresh install uses, as https://host.
+          SHARELY_DEFAULT_SERVER: ${{ vars.SHARELY_DEFAULT_SERVER }}
           # Optional, and not secret: push wake-ups (docs/operations/RUNBOOK.md).
           SHARELY_FCM_PROJECT_ID: ${{ vars.SHARELY_FCM_PROJECT_ID }}
           SHARELY_FCM_APP_ID: ${{ vars.SHARELY_FCM_APP_ID }}

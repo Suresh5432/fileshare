@@ -31,6 +31,8 @@ jobs:
       VERSION: ${{ inputs.version }}
       SHARELY_UPDATE_URL: ${{ vars.SHARELY_UPDATE_URL }}
       SHARELY_UPDATE_PUBLIC_KEY: ${{ vars.SHARELY_UPDATE_PUBLIC_KEY }}
+      # The server a fresh install uses, as https://host.
+      SHARELY_DEFAULT_SERVER: ${{ vars.SHARELY_DEFAULT_SERVER }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable

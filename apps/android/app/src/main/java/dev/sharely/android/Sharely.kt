@@ -57,8 +57,10 @@ class Sharely private constructor(private val context: Context) {
             ?.takeIf { it.isNotBlank() }
             ?: Build.MODEL
 
+    /** The saved server, or the one this build was made for (`SHARELY_DEFAULT_SERVER`). */
     var serverUrl: String?
         get() = preferences.getString("server_url", null)
+            ?: BuildConfig.DEFAULT_SERVER.takeIf { it.isNotEmpty() }
         private set(value) = preferences.edit().putString("server_url", value).apply()
 
     var receiveKnownDevicesOnly: Boolean

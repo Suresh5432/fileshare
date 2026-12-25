@@ -26,6 +26,13 @@ check(fcmSettings.values.all { it.isEmpty() } || fcmSettings.values.none { it.is
     "Set all four SHARELY_FCM_* build settings, or none"
 }
 
+// The server a fresh install uses until the user saves another one. Empty leaves the
+// app without a server, as in a development build.
+val defaultServer = System.getenv("SHARELY_DEFAULT_SERVER")?.trim().orEmpty()
+check(defaultServer.isEmpty() || Regex("https://[A-Za-z0-9.-]+(:[0-9]+)?").matches(defaultServer)) {
+    "SHARELY_DEFAULT_SERVER must look like https://host, got '$defaultServer'"
+}
+
 android {
     namespace = "dev.sharely.android"
     compileSdk = 35
@@ -37,6 +44,7 @@ android {
         versionCode = androidVersionCode
         versionName = androidVersionName
         fcmSettings.forEach { (name, value) -> buildConfigField("String", name, "\"$value\"") }
+        buildConfigField("String", "DEFAULT_SERVER", "\"$defaultServer\"")
     }
 
     sourceSets["main"].java.srcDir(rootProject.file("../../bindings/kotlin"))
