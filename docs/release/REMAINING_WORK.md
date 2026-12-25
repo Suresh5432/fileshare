@@ -35,7 +35,7 @@ sessions; the server enforces both (section 1.5).
 | Target | What exists | State |
 |---|---|---|
 | Android (Play Store) | Compose app with tabs for Nearby, Inbox, People, Links, Clipboard, Notes, Folders, History, Settings and Account; keys sealed by Android Keystore | Feature-complete prototype; store submission and device testing remain open |
-| iOS (optional) | SwiftUI app with the same tabs; keys sealed by the Keychain | Never run on a device; no internet transfers; no App Store work started |
+| iOS (optional) | SwiftUI app with the same tabs; keys sealed by the Keychain | Never run on a device; no App Store work started |
 | Web | Share-link download page at `/l/<link_id>` and a first account dashboard at `/l/dashboard` (`apps/web-link`) | Download page built, tested in Chromium, Firefox and WebKitGTK; the dashboard starts or joins an account, adds and removes devices, keeps contacts, exchanges files with them and its other devices, manages links, and shows and upgrades the plan |
 | macOS | Desktop app (`apps/desktop`) with the phone apps' screens; key sealed by the Keychain | Built and started in CI, never used on a real Mac; unsigned |
 | Windows | The same desktop app; key sealed by DPAPI | Built and started in CI, never used on a real PC; unsigned |
@@ -47,11 +47,11 @@ sessions; the server enforces both (section 1.5).
 |---|---|---|
 | 1. Shared work | 45 | 7 |
 | 2. Android | 28 | 4 |
-| 3. iOS (optional) | 6 | 3 |
+| 3. iOS (optional) | 7 | 3 |
 | 4. Web (option A / B) | 1 / 5 | 2 / 0 |
 | 5. macOS and Windows | 10 | 5 |
 
-In total 95 items are done and 21 are open.
+In total 96 items are done and 21 are open.
 
 ### Left for the first release
 
@@ -111,10 +111,6 @@ macOS and Windows (5):
 - Devices (1): the local-network permission, tried on a Mac.
 - Signing and distribution (4): Apple Developer ID signing and notarization; a DMG or
   Mac App Store build; a Windows code-signing certificate; an MSIX or installer.
-
-One gap has no checkbox of its own, because the item that contains it is ticked: the
-iOS app does not offer internet transfers, although the FFI has them. It is in step 5
-of the suggested order.
 
 ## Audit findings to fix (2026-12-22)
 
@@ -213,7 +209,7 @@ both apps and the CLI, and tested against the real server and PostgreSQL.
 - [x] Implement `BackgroundUploader` in the apps and call `resume_background_sends`
       at launch: WorkManager on Android, a background `URLSession` on iOS
       (`BackgroundUploads.swift`), which iOS keeps uploading while the app is
-      suspended or closed and relaunches it to report. The desktop app does not report crashes yet.
+      suspended or closed and relaunches it to report.
 - [x] Mailbox as one more source for the receiver-driven LAN transfer, instead of a
       separate path. A share keeps its id and content key on every route
       (`ShareEngine::file_share`, `send_prepared_via_mailbox`; FFI
@@ -238,8 +234,8 @@ other device is offline.
       its key; `receive_file_over_internet` publishes this device's presence, accepts
       one share from an own device or contact and withdraws it. Only the addressed
       device is accepted at the far end. `set_internet_mode` picks n0's relays
-      (default) or direct connections only. The Android and iOS screens do not call
-      these yet.
+      (default) or direct connections only. The Android, iOS and desktop apps offer
+      these in the Inbox.
 - [x] Bind the Iroh endpoint key to the Sharely device identity: the endpoint's key
       is the device's Ed25519 signing key (`DeviceKeys::transport_secret`), so its
       endpoint id is the signing public key, and a transfer refuses a peer whose
@@ -363,8 +359,8 @@ Built and tested against mocked provider APIs; off until configured (`RUNBOOK.md
 - [x] Push delivery from the server: FCM HTTP v1 with a service-account key and
       APNs over HTTP/2 with a token-signing key, every 5 seconds, with retries and
       removal of unregistered tokens (`SHARELY_FCM_SERVICE_ACCOUNT_FILE`,
-      `SHARELY_APNS_*` in `docs/operations/RUNBOOK.md`). The apps do not handle
-      pushes yet: see the Android and iOS sections.
+      `SHARELY_APNS_*` in `docs/operations/RUNBOOK.md`). The Android and iOS
+      apps register for and handle pushes: see their sections.
 - [x] Rate limits shared between instances: `SHARELY_RATE_LIMITS=shared` keeps
       the buckets in Postgres (GCRA in `rate_limit_take`, migration 0013), with
       leased tokens so a request rarely costs a write, and per-process limits while
@@ -517,6 +513,10 @@ The SwiftUI app mirrors the Android tabs and builds for the simulator in CI.
       transfer running when the user leaves the app gets about half a minute more; iOS
       allows no waiting for nearby senders in the background. (Mailbox sends upload in
       the background, through a background `URLSession`.) Not tried on a device.
+- [x] Internet transfers in the Inbox tab, as on Android: send straight to one device of
+      the account or a contact, which accepts it there. A push or, while the app is open,
+      a look every ten seconds brings the request. iOS suspends the app soon after the
+      user leaves it, so both sides keep it open. Not tried on a device.
 - [x] Share extension (`apps/apple/ShareExtension`), so other apps can send to Sharely:
       up to 10 files, photos or videos at a time. It hands them to the app, which offers
       them on Inbox, Nearby and Links; iOS does not let it open the app itself. It needs
@@ -602,6 +602,9 @@ been used on a real Mac or PC yet.
 
 - [x] Desktop app project using the Rust core directly: a Tauri shell, plain web
       screens, and the logic in `crates/desktop`, which is tested without a window.
+      Crash reporting is off by default, with a switch in Settings
+      (`crates/desktop/src/crash.rs`); it reports failures inside the app's own code,
+      not ones where the system ends the program.
 - [x] The same screens as the phone apps: nearby send and receive, inbox, people,
       links, clipboard, notes, folders and account, plus history and settings. Tested in
       Chrome against the real server. Internet transfers are in the Inbox: the other side
@@ -668,7 +671,7 @@ been used on a real Mac or PC yet.
    track, then closed testing and production.
 5. After launch, as wanted:
    - a Firebase project, to turn on push wake-ups in the Android app;
-   - internet transfers in the iOS app, and a self-hosted relay (1.2);
+   - a self-hosted relay (1.2);
    - payments: configure the providers and run their sandboxes (1.4);
    - iOS (section 3);
    - the shared desktop app for macOS and Windows (section 5);

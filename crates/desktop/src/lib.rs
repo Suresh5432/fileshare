@@ -9,6 +9,7 @@
 mod args;
 mod background;
 mod commands;
+pub mod crash;
 pub mod firewall;
 mod internet;
 mod json;

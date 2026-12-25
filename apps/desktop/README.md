@@ -70,6 +70,9 @@ Run one at a time: only one program on a computer can wait for nearby senders.
   to send over the internet, and keeps the request until it is answered or five minutes
   old. One internet transfer runs at a time, since a device is found by its key.
 - While there is background work, closing the window only hides it.
+- With crash reports turned on, a panic is noted in `crash-reports` in the data folder
+  (`crates/desktop/src/crash.rs`) and sent by the background work. The program going down
+  another way, such as a failure in the system's web view, is not noticed.
 - The window may call only the app's own commands. It may show only files Sharely received,
   and open only `https` pages.
 - Notes save against the text the editor started from, so an edit that arrives from another

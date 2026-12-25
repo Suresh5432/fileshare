@@ -22,6 +22,7 @@ const TICK: Duration = Duration::from_millis(250);
 const NEARBY_RETRY: Duration = Duration::from_secs(10);
 const INBOX_EVERY: Duration = Duration::from_secs(60);
 const DIRECTORIES_EVERY: Duration = Duration::from_secs(30);
+const CRASH_REPORTS_EVERY: Duration = Duration::from_secs(60 * 60);
 
 /// What happened, numbered, for whoever asks. Old entries are dropped.
 #[derive(Default)]
@@ -159,7 +160,13 @@ impl Desktop {
         let mut directories_due = Instant::now();
         // Not tried again until the app restarts; the Inbox still shows them.
         let mut given_up = HashSet::new();
+        let mut crash_reports_due = Instant::now();
         while !self.stopped() {
+            if Instant::now() >= crash_reports_due {
+                // Kept ones wait for an account and a connection.
+                self.send_crash_reports();
+                crash_reports_due = Instant::now() + CRASH_REPORTS_EVERY;
+            }
             if Instant::now() >= inbox_due && self.settings().background {
                 self.empty_inbox(&mut given_up);
                 inbox_due = Instant::now() + INBOX_EVERY;

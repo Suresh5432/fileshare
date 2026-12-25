@@ -38,6 +38,7 @@
 		A10000000000000000000127 /* BackgroundWork.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000177 /* BackgroundWork.swift */; };
 		A10000000000000000000128 /* Push.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000178 /* Push.swift */; };
 		A10000000000000000000129 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000179 /* AppDelegate.swift */; };
+		A10000000000000000000130 /* DirectRequests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000180 /* DirectRequests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -86,6 +87,7 @@
 		A10000000000000000000177 /* BackgroundWork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundWork.swift; sourceTree = "<group>"; };
 		A10000000000000000000178 /* Push.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Push.swift; sourceTree = "<group>"; };
 		A10000000000000000000179 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		A10000000000000000000180 /* DirectRequests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectRequests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -169,6 +171,7 @@
 				A10000000000000000000177 /* BackgroundWork.swift */,
 				A10000000000000000000178 /* Push.swift */,
 				A10000000000000000000179 /* AppDelegate.swift */,
+				A10000000000000000000180 /* DirectRequests.swift */,
 				A10000000000000000000013 /* sharely_ffi.swift */,
 				A10000000000000000000015 /* Info.plist */,
 				A10000000000000000000016 /* Sharely.entitlements */,
@@ -285,6 +288,7 @@
 				A10000000000000000000127 /* BackgroundWork.swift in Sources */,
 				A10000000000000000000128 /* Push.swift in Sources */,
 				A10000000000000000000129 /* AppDelegate.swift in Sources */,
+				A10000000000000000000130 /* DirectRequests.swift in Sources */,
 				A10000000000000000000003 /* sharely_ffi.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
