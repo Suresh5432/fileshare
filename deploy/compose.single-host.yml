@@ -6,8 +6,9 @@
 #
 # production.env needs POSTGRES_PASSWORD (scripts/generate-production-secrets.sh prints
 # one); its DATABASE_URL is not used. The database is reachable only from the other
-# containers. Backups land in deploy/backups on this same machine, so copy them
-# somewhere else: a lost disk takes the database and these backups together
+# containers. Backups land in deploy/backups on this same machine, and a lost disk
+# takes the database and these backups together: set SHARELY_BACKUP_S3_BUCKET in
+# production.env to have each one copied to a bucket as well
 # (docs/operations/BACKUP_RESTORE.md).
 services:
   postgres:
@@ -40,17 +41,35 @@ services:
       DATABASE_URL: postgres://sharely:${POSTGRES_PASSWORD}@postgres:5432/sharely
       OUT_DIR: /backups
       KEEP_DAYS: ${SHARELY_BACKUP_KEEP_DAYS:-7}
+      # With a bucket named, each dump is also copied there, and removed from it
+      # at the same age.
+      SHARELY_BACKUP_S3_BUCKET: ${SHARELY_BACKUP_S3_BUCKET:-}
+      SHARELY_S3_ENDPOINT: ${SHARELY_S3_ENDPOINT:-}
+      SHARELY_S3_REGION: ${SHARELY_S3_REGION:-}
+      SHARELY_S3_ACCESS_KEY_ID: ${SHARELY_S3_ACCESS_KEY_ID:-}
+      SHARELY_S3_SECRET_ACCESS_KEY: ${SHARELY_S3_SECRET_ACCESS_KEY:-}
     volumes:
       - ./backups:/backups
       - ../scripts/backup-postgres.sh:/usr/local/bin/backup-postgres.sh:ro
+      - ../scripts/backup-to-bucket.sh:/usr/local/bin/backup-to-bucket.sh:ro
       # For a restore by hand (docs/operations/BACKUP_RESTORE.md).
       - ../scripts/restore-postgres.sh:/usr/local/bin/restore-postgres.sh:ro
     entrypoint:
       - sh
       - -c
       - |
+        bucket() { sh /usr/local/bin/backup-to-bucket.sh "$$@"; }
         while :; do
-          if sh /usr/local/bin/backup-postgres.sh; then
+          if dump=$$(sh /usr/local/bin/backup-postgres.sh); then
+            echo "$$dump"
+            if [ -n "$$SHARELY_BACKUP_S3_BUCKET" ]; then
+              command -v curl >/dev/null || apk add --no-cache curl >/dev/null
+              { bucket put "$$dump" && bucket put "$$dump.sha256"; } ||
+                echo "backup was not copied to the bucket" >&2
+              find /backups -name 'sharely-*.dump*' -mtime "+$$KEEP_DAYS" | while read -r old; do
+                bucket delete "$$old" || echo "$$old stays in the bucket" >&2
+              done
+            fi
             find /backups -name 'sharely-*.dump*' -mtime "+$$KEEP_DAYS" -delete
           else
             echo "backup failed" >&2

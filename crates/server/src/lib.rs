@@ -16,6 +16,7 @@ pub mod documents;
 pub mod files;
 pub mod links;
 pub mod mailbox;
+pub mod pages;
 pub mod payments;
 pub mod production;
 pub mod push;
@@ -104,6 +105,8 @@ pub struct AppState {
     metrics_token: Option<Arc<str>>,
     /// Built share-link page (`scripts/build-web-link.sh`), if installed.
     web_link_dir: Option<Arc<std::path::PathBuf>>,
+    /// Contact details for the privacy and support pages, if published.
+    site: Option<Arc<pages::SiteInfo>>,
     /// Wakes clipboard long polls when an item is posted.
     clipboard: Arc<tokio::sync::Notify>,
     /// Wakes `GET /v1/sync/changes` long polls when an op is posted.
@@ -123,6 +126,7 @@ impl AppState {
             url_key: Arc::new(crypto::random_key()),
             metrics_token: None,
             web_link_dir: None,
+            site: None,
             clipboard: Arc::new(tokio::sync::Notify::new()),
             documents: Arc::new(tokio::sync::Notify::new()),
             rate_limiter: None,
@@ -158,6 +162,12 @@ impl AppState {
 
     pub fn with_url_key(mut self, key: [u8; 32]) -> Self {
         self.url_key = Arc::new(key);
+        self
+    }
+
+    /// Publish the privacy and support pages (`/privacy`, `/support`).
+    pub fn with_site_info(mut self, site: pages::SiteInfo) -> Self {
+        self.site = Some(Arc::new(site));
         self
     }
 
@@ -296,6 +306,8 @@ pub fn router(state: AppState) -> Router {
             get(links::public_chunk),
         )
         .route("/account/delete", get(deletion::page))
+        .route("/privacy", get(pages::privacy))
+        .route("/support", get(pages::support))
         .route("/v1/deletion-requests", post(deletion::create))
         .route("/l/{link_id}", get(links::page))
         .route("/l/dashboard", get(links::dashboard))

@@ -198,6 +198,21 @@ async fn main() -> Result<()> {
             "share-link page not found; run scripts/build-web-link.sh or set SHARELY_WEB_LINK_DIR"
         );
     }
+    if let Ok(email) = env::var("SHARELY_SUPPORT_EMAIL") {
+        let days = env::var("SHARELY_BACKUP_RETENTION_DAYS")
+            .ok()
+            .and_then(|days| days.trim().parse().ok())
+            .unwrap_or(7);
+        match sharely_server::pages::SiteInfo::new(&email, days) {
+            Some(site) => {
+                tracing::info!("publishing /privacy and /support");
+                state = state.with_site_info(site);
+            }
+            None => tracing::warn!(
+                "SHARELY_SUPPORT_EMAIL is not a plain address; /privacy and /support stay off"
+            ),
+        }
+    }
     axum::serve(
         listener,
         router(state).into_make_service_with_connect_info::<SocketAddr>(),

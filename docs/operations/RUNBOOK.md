@@ -31,6 +31,8 @@
 | `SHARELY_FCM_SERVICE_ACCOUNT_FILE` | Path to a Google service-account JSON key with the Firebase Cloud Messaging API enabled. Turns on push delivery to Android. Build the Android app for the same Firebase project: set `SHARELY_FCM_PROJECT_ID`, `SHARELY_FCM_APP_ID`, `SHARELY_FCM_API_KEY` and `SHARELY_FCM_SENDER_ID` (in its Android app settings; not secret) as repository variables for the signed-release workflow. |
 | `SHARELY_APNS_KEY_FILE` | Path to the APNs token-signing key (`.p8`). Turns on push delivery to iOS and macOS, with `SHARELY_APNS_KEY_ID`, `SHARELY_APNS_TEAM_ID` and `SHARELY_APNS_TOPIC` (the app's bundle id). `SHARELY_APNS_SANDBOX=1` targets development builds. |
 | `SHARELY_S3_BUCKET` | Keep chunk ciphertext (mailbox, links, kept files) in this S3-compatible bucket instead of Postgres, with `SHARELY_S3_ENDPOINT` (for example `https://s3.eu-central-1.amazonaws.com`), `SHARELY_S3_REGION` (default `us-east-1`), `SHARELY_S3_ACCESS_KEY_ID` and `SHARELY_S3_SECRET_ACCESS_KEY`. `SHARELY_S3_VIRTUAL_HOSTED=1` addresses the bucket as `bucket.host`. The key needs only `GetObject`, `PutObject` and `DeleteObject` on the bucket. Chunks already in Postgres stay readable there; once any chunk is in the bucket, keep the bucket configured or those chunks return `503`. |
+| `SHARELY_SUPPORT_EMAIL` | The address people write to. Publishes the privacy policy at `/privacy` and the support page at `/support`, both naming this address; without it they answer `404`. `SHARELY_BACKUP_RETENTION_DAYS` (default 7) is the backup retention period the policy states, so keep it equal to how long backups really live. |
+| `SHARELY_BACKUP_S3_BUCKET` | Only with `deploy/compose.single-host.yml`: the bucket its `backup` service copies each dump to, using the `SHARELY_S3_ENDPOINT`, `SHARELY_S3_REGION` and key settings above. The key then also needs `PutObject` and `DeleteObject` on this bucket. Use a different bucket from `SHARELY_S3_BUCKET`. |
 | `SHARELY_TRUST_PROXY` | `1` takes the client address from the last `X-Forwarded-For` entry. Set it only when the server is reachable through your proxy alone, or clients can choose their own address. Without it every client behind the proxy shares one limit. |
 
 ## Production configuration
@@ -77,8 +79,10 @@ scripts/check-production-smoke.sh https://<domain>
   containers. `docker compose down -v` deletes it.
 - The `backup` service writes a dump to `deploy/backups` when it starts and then once a
   day, and removes dumps older than `SHARELY_BACKUP_KEEP_DAYS` (default 7). They are on
-  the same disk as the database: copy them to another machine or a bucket, or a lost
-  disk loses both. A deleted account stays in these dumps until they are removed.
+  the same disk as the database, so a lost disk loses both: set
+  `SHARELY_BACKUP_S3_BUCKET` and each dump is also copied to that bucket and removed
+  from it at the same age (`backup was not copied to the bucket` in the service's log
+  means a copy failed). A deleted account stays in these dumps until they are removed.
 - The machine needs ports 80 and 443 open to the internet, about 2 GB of memory to
   build the image, and Docker with the compose plugin. To update: `git pull`, then the
   same `up -d --build`.

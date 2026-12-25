@@ -13,6 +13,12 @@ The page at `/l/<link_id>` downloads and decrypts a share link in the browser.
 - **Hardened page.** Served with a strict Content-Security-Policy (`'self'` only,
   no inline script), `no-referrer`, and `no-store`.
 
+## Privacy and support pages
+
+`public/privacy.html` and `support.html` are served at `/privacy` and `/support` when the
+server has `SHARELY_SUPPORT_EMAIL`; the server fills in `{{SUPPORT_EMAIL}}` and
+`{{BACKUP_DAYS}}`.
+
 ## Account deletion page
 
 `public/delete.html` and `delete.js` are served at `/account/delete`, the account
