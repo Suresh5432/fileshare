@@ -8,6 +8,9 @@ Run:
 DATABASE_URL='postgres://...' OUT_DIR='/protected/backups' scripts/backup-postgres.sh
 ```
 
+With `deploy/compose.single-host.yml` the `backup` service runs this once a day into
+`deploy/backups` (runbook, "Everything on one machine").
+
 The custom-format dump is written with a UTC timestamp. Encrypt and replicate the dump
 outside the application host. Backups must exclude command-line credentials from logs.
 

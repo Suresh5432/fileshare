@@ -12,3 +12,5 @@ fi
 
 echo "SHARELY_URL_SIGNING_KEY=$(openssl rand -hex 32)"
 echo "SHARELY_METRICS_TOKEN=$(openssl rand -hex 32)"
+echo "# Only for deploy/compose.single-host.yml, which runs its own PostgreSQL:"
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"

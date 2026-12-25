@@ -57,6 +57,35 @@ docker compose --env-file deploy/production.env -f deploy/compose.production.yml
   described under Payments.
 - Prometheus scrapes `/metrics` with `Authorization: Bearer $SHARELY_METRICS_TOKEN`.
 
+### Everything on one machine
+
+`deploy/compose.single-host.yml` adds PostgreSQL and a daily backup to the same
+machine, for a small deployment without a managed database:
+
+```sh
+cp deploy/production.env.example deploy/production.env
+scripts/generate-production-secrets.sh    # paste into production.env, with POSTGRES_PASSWORD
+docker compose --env-file deploy/production.env \
+  -f deploy/compose.production.yml -f deploy/compose.single-host.yml up -d --build
+scripts/check-production-smoke.sh https://<domain>
+```
+
+- Set `SHARELY_DOMAIN` and delete the `DATABASE_URL` and `SHARELY_S3_*` lines unless
+  there is a bucket: the compose file sets `DATABASE_URL` itself, and without a bucket
+  chunk ciphertext is kept in PostgreSQL, so the disk is the limit for stored files.
+- The database is in the `postgres-data` volume and is reachable only from the other
+  containers. `docker compose down -v` deletes it.
+- The `backup` service writes a dump to `deploy/backups` when it starts and then once a
+  day, and removes dumps older than `SHARELY_BACKUP_KEEP_DAYS` (default 7). They are on
+  the same disk as the database: copy them to another machine or a bucket, or a lost
+  disk loses both. A deleted account stays in these dumps until they are removed.
+- The machine needs ports 80 and 443 open to the internet, about 2 GB of memory to
+  build the image, and Docker with the compose plugin. To update: `git pull`, then the
+  same `up -d --build`.
+- Restore as in `BACKUP_RESTORE.md`, with the server stopped
+  (`docker compose ... stop server`) and the scripts run in the `backup` container,
+  where `DATABASE_URL` is set and the dumps are under `/backups`.
+
 Another TLS proxy or load balancer works the same way if it replaces
 `X-Forwarded-For` rather than appending a client-supplied one, and the server is not
 reachable around it.

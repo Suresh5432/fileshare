@@ -14,6 +14,7 @@ required_files=(
   scripts/generate-production-secrets.sh
   deploy/Caddyfile
   deploy/compose.production.yml
+  deploy/compose.single-host.yml
   deploy/production.env.example
 )
 
