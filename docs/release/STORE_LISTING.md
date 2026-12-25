@@ -71,7 +71,7 @@ review is still open (`LAUNCH_AUDIT.md`). Do not claim that every network works.
 | Icon, 512 × 512 | `store-assets/icon.png` |
 | Feature graphic, 1024 × 500 | `store-assets/feature-graphic.png` |
 | Phone screenshots (2 to 8) | To take on a phone: Nearby, Inbox, Links, Folders, Account |
-| Support URL and email, privacy-policy URL | Needs the published site |
+| Support URL and email, privacy-policy URL | `https://sharely.shop/support`, `support@sharely.shop` (needs mail forwarding), `https://sharely.shop/privacy` |
 | Account-deletion URL | `https://<server>/account/delete`, once deployed |
 | Publisher identity | Needs the Play Console account |
 | Content rating | Draft answers below |
