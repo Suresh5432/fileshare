@@ -1,0 +1,67 @@
+# One machine for everything: PostgreSQL and a daily backup of it run beside the
+# server, instead of a managed database. Use it on top of the production file:
+#
+#   docker compose --env-file deploy/production.env \
+#     -f deploy/compose.production.yml -f deploy/compose.single-host.yml up -d --build
+#
+# production.env needs POSTGRES_PASSWORD (scripts/generate-production-secrets.sh prints
+# one); its DATABASE_URL is not used. The database is reachable only from the other
+# containers. Backups land in deploy/backups on this same machine, so copy them
+# somewhere else: a lost disk takes the database and these backups together
+# (docs/operations/BACKUP_RESTORE.md).
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: sharely
+      POSTGRES_USER: sharely
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in production.env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sharely -d sharely"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  server:
+    environment:
+      DATABASE_URL: postgres://sharely:${POSTGRES_PASSWORD}@postgres:5432/sharely
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # A dump when it starts and then once a day; dumps older than
+  # SHARELY_BACKUP_KEEP_DAYS (default 7) are removed.
+  backup:
+    image: postgres:16-alpine
+    environment:
+      DATABASE_URL: postgres://sharely:${POSTGRES_PASSWORD}@postgres:5432/sharely
+      OUT_DIR: /backups
+      KEEP_DAYS: ${SHARELY_BACKUP_KEEP_DAYS:-7}
+    volumes:
+      - ./backups:/backups
+      - ../scripts/backup-postgres.sh:/usr/local/bin/backup-postgres.sh:ro
+      # For a restore by hand (docs/operations/BACKUP_RESTORE.md).
+      - ../scripts/restore-postgres.sh:/usr/local/bin/restore-postgres.sh:ro
+    entrypoint:
+      - sh
+      - -c
+      - |
+        while :; do
+          if sh /usr/local/bin/backup-postgres.sh; then
+            find /backups -name 'sharely-*.dump*' -mtime "+$$KEEP_DAYS" -delete
+          else
+            echo "backup failed" >&2
+          fi
+          sleep 86400
+        done
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  # The database itself; keep across deployments.
+  postgres-data:

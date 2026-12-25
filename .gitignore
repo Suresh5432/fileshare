@@ -7,3 +7,4 @@ apps/web-link/dist/
 
 # Production secrets (deploy/production.env.example is the template).
 deploy/production.env
+deploy/backups/
