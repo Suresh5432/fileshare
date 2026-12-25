@@ -402,8 +402,9 @@ Built and tested against mocked provider APIs; off until configured (`RUNBOOK.md
       migrations. Not done: nothing alerts on the metrics in `ALERTS.md` yet.
 - [x] Published privacy-policy, support and account-deletion URLs:
       `https://sharely.shop/privacy`, `/support` and `/account/delete`, served by the
-      server when `SHARELY_SUPPORT_EMAIL` is set. They name `support@sharely.shop`;
-      mail to that address still needs forwarding set up at the domain's registrar.
+      server when `SHARELY_SUPPORT_EMAIL` is set. They name `support@sharely.shop`,
+      which a forwarding service (ImprovMX, free plan) passes on to the owner's
+      inbox; it only receives, so replies come from the owner's own address.
 
 ### 1.7 External gates
 
