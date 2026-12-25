@@ -83,6 +83,9 @@ scripts/check-production-smoke.sh https://<domain>
   `SHARELY_BACKUP_S3_BUCKET` and each dump is also copied to that bucket and removed
   from it at the same age (`backup was not copied to the bucket` in the service's log
   means a copy failed). A deleted account stays in these dumps until they are removed.
+- A newly made key can be refused for several minutes: Oracle Object Storage answered
+  `403 SignatureDoesNotMatch` on and off for about five minutes after its customer
+  secret key was generated. Wait before deciding the key is wrong.
 - The machine needs ports 80 and 443 open to the internet, about 2 GB of memory to
   build the image, and Docker with the compose plugin. To update: `git pull`, then the
   same `up -d --build`.
