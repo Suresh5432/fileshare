@@ -612,8 +612,9 @@ been used on a real Mac or PC yet.
       choosing a directory to keep in sync with a folder. Background receiving is off
       until turned on in Settings and takes files only from own devices and contacts.
       The logic and screens are tested; the tray icon, notifications and dropping onto
-      the window have not been tried on a real Mac or PC. The app does not start with
-      the computer.
+      the window have not been tried on a real Mac or PC. Settings can make the app
+      start when the user signs in, without its window if it has background work; that
+      is not tried on a real Mac or PC either.
 - [x] Syncing a real folder on disk, which suits desktops better than phones.
       `SharelyClient::sync_directory` (`crates/ffi/src/directory.rs`, over
       `crates/core/src/directory.rs`) brings a directory and a synced folder in line

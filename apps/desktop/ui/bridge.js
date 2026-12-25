@@ -19,6 +19,10 @@ export const openNetworkSettings = () => invoke("open_network_settings");
 /// Windows: ask an administrator to let the app through the firewall. True if it is.
 export const allowFirewall = () => invoke("allow_firewall");
 
+/// Whether the system starts the app when the user signs in.
+export const startsAtLogin = () => invoke("starts_at_login");
+export const setStartAtLogin = (on) => invoke("set_start_at_login", { on });
+
 /// { version, updates }: `updates` is false in builds that never look for any.
 export const appVersion = () => invoke("app_version");
 /// The newer version there is, or null.

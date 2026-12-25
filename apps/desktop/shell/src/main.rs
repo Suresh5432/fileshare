@@ -12,6 +12,7 @@ use sharely_desktop::Desktop;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, DragDropEvent, Manager, RunEvent, State, Window, WindowEvent};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_dialog::{DialogExt, FilePath, MessageDialogKind};
 use tauri_plugin_notification::NotificationExt;
@@ -28,6 +29,9 @@ const UPDATES: Option<(&str, &str)> = match (
     _ => None,
 };
 const LOOK_FOR_UPDATES_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// The argument the system starts the app with when the user signs in.
+const AT_LOGIN: &str = "--at-login";
 
 type App<'a> = State<'a, Arc<Desktop>>;
 
@@ -92,6 +96,20 @@ async fn open_network_settings(app: AppHandle) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
+/// Whether the system starts the app when the user signs in.
+#[tauri::command]
+async fn starts_at_login(app: AppHandle) -> Result<bool, String> {
+    app.autolaunch()
+        .is_enabled()
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+async fn set_start_at_login(app: AppHandle, on: bool) -> Result<(), String> {
+    let login = app.autolaunch();
+    if on { login.enable() } else { login.disable() }.map_err(|error| error.to_string())
+}
+
 /// The argument the app starts itself with as administrator.
 #[cfg(windows)]
 const ALLOW_FIREWALL: &str = "--allow-firewall";
@@ -141,6 +159,12 @@ async fn check_update(app: AppHandle) -> Result<Option<String>, String> {
     }
 }
 
+/// Left for the new version: it is started with the old one's arguments, and must show
+/// its window whatever they were.
+fn update_marker(app: &AppHandle) -> Option<PathBuf> {
+    Some(app.path().app_local_data_dir().ok()?.join("updated"))
+}
+
 /// Install the newest version and start it. Returns only if there is none, or it failed.
 #[tauri::command]
 async fn install_update(app: AppHandle, desktop: App<'_>) -> Result<(), String> {
@@ -155,6 +179,9 @@ async fn install_update(app: AppHandle, desktop: App<'_>) -> Result<(), String> 
         .map_err(|error| failed(&error))?;
     if desktop.busy() {
         return Err("A file is on its way. Update when it has arrived.".into());
+    }
+    if let Some(marker) = update_marker(&app) {
+        let _ = std::fs::write(marker, "");
     }
     update.install(package).map_err(|error| failed(&error))?;
     app.restart()
@@ -281,6 +308,10 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             show_window(app)
         }))
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            Some(vec![AT_LOGIN]),
+        ))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
@@ -293,6 +324,14 @@ fn main() {
                     app.manage(desktop.clone());
                     desktop.start();
                     add_tray(app.handle())?;
+                    // At sign-in only the icon by the clock appears, if there is work to
+                    // do without the window.
+                    let at_login = std::env::args().any(|argument| argument == AT_LOGIN);
+                    let updated = update_marker(app.handle())
+                        .is_some_and(|marker| std::fs::remove_file(marker).is_ok());
+                    if updated || !(at_login && desktop.works_unattended()) {
+                        show_window(app.handle());
+                    }
                     let handle = app.handle().clone();
                     if UPDATES.is_some() {
                         let (handle, desktop) = (handle.clone(), desktop.clone());
@@ -320,6 +359,8 @@ fn main() {
             open_url,
             open_network_settings,
             allow_firewall,
+            starts_at_login,
+            set_start_at_login,
             app_version,
             check_update,
             install_update,

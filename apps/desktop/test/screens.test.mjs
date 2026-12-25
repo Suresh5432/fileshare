@@ -296,6 +296,17 @@ test("two computers, from first start to shared files", { skip: !databaseUrl && 
     await waitFor("the settings", async () => (await mac.system("opened")).includes("network settings"));
   });
 
+  await t.test("the app can start with the computer", async () => {
+    const toggle = `[...document.querySelectorAll("label")].find((each) => each.innerText.includes("when I sign in")).querySelector("input")`;
+    await mac.go("Settings");
+    assert.equal(await mac.js(`${toggle}.checked`), false);
+    await mac.js(`${toggle}.click()`);
+    await waitFor("the setting", () => mac.system("atLogin"));
+    await mac.go("Nearby");
+    await mac.go("Settings");
+    assert.equal(await mac.js(`${toggle}.checked`), true);
+  });
+
   await t.test("a newer version is found and installed", async () => {
     await mac.go("Settings");
     await mac.click("Check for updates");

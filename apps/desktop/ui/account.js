@@ -1,5 +1,5 @@
 // The account and its devices, past transfers, and the app's settings.
-import { appVersion, call, checkUpdate, installUpdate, openUrl, pickFolder, writeClipboard } from "./bridge.js";
+import { appVersion, call, checkUpdate, installUpdate, openUrl, pickFolder, setStartAtLogin, startsAtLogin, writeClipboard } from "./bridge.js";
 import {
   ask, button, card, check, danger, date, fail, field, h, item, note, plain, qr, refresh, revealButton, row, say, size,
 } from "./ui.js";
@@ -168,7 +168,8 @@ const versionCard = ({ version, updates }) => card("Version",
   }));
 
 export async function settings() {
-  const [{ settings: now, device, account: mine }, version] = await Promise.all([call("status"), appVersion()]);
+  const [{ settings: now, device, account: mine }, version, atLogin] =
+    await Promise.all([call("status"), appVersion(), startsAtLogin()]);
   const knownOnly = h("input", {
     type: "checkbox", checked: now.knownOnly,
     onchange: () => call("set_known_only", { knownOnly: knownOnly.checked }).then(refresh).catch(fail),
@@ -176,6 +177,10 @@ export async function settings() {
   const background = h("input", {
     type: "checkbox", checked: now.background,
     onchange: () => call("set_background", { background: background.checked }).then(refresh).catch(fail),
+  });
+  const login = h("input", {
+    type: "checkbox", checked: atLogin,
+    onchange: () => setStartAtLogin(login.checked).then(refresh).catch(async (error) => { await refresh(); fail(error); }),
   });
   const crashReports = h("input", {
     type: "checkbox", checked: now.crashReports,
@@ -186,6 +191,8 @@ export async function settings() {
       check("Nearby: only from my devices and contacts", knownOnly),
       check("Receive by itself from my devices and contacts", background),
       note("Files they send, nearby or through the inbox, are saved without asking. With this on, closing the window leaves Sharely running, with an icon by the clock; choose Quit there to stop it."),
+      check("Start Sharely when I sign in to this computer", login),
+      note("If Sharely receives by itself or keeps a folder in sync, it then starts without its window."),
       h("p", {}, "Received files are saved in:"),
       h("p", {}, h("code", {}, now.downloads)),
       plain("Choose another folder", async () => {
