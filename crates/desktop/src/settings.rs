@@ -7,6 +7,16 @@ use serde_json::{Value, json};
 
 use crate::{Failure, text_path};
 
+/// The server a fresh install uses until the user saves another one; set when the
+/// release is built, and absent in a development build.
+const DEFAULT_SERVER: Option<&str> = option_env!("SHARELY_DEFAULT_SERVER");
+
+fn server_or_default(saved: Option<&str>, default: Option<&str>) -> Option<String> {
+    saved
+        .or(default.filter(|url| !url.is_empty()))
+        .map(str::to_owned)
+}
+
 pub(crate) struct Settings {
     file: PathBuf,
     pub server_url: Option<String>,
@@ -31,7 +41,7 @@ impl Settings {
         };
         Ok(Self {
             file: file.to_owned(),
-            server_url: stored["serverUrl"].as_str().map(str::to_owned),
+            server_url: server_or_default(stored["serverUrl"].as_str(), DEFAULT_SERVER),
             known_only: stored["knownOnly"].as_bool().unwrap_or(true),
             downloads: stored["downloads"]
                 .as_str()
@@ -67,5 +77,26 @@ impl Settings {
         std::fs::write(&fresh, self.to_json().to_string())?;
         std::fs::rename(&fresh, &self.file)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::server_or_default;
+
+    #[test]
+    fn a_saved_server_wins_over_the_build_default() {
+        let default = Some("https://sharely.shop");
+        assert_eq!(
+            server_or_default(Some("https://own.example"), default).as_deref(),
+            Some("https://own.example")
+        );
+        assert_eq!(
+            server_or_default(None, default).as_deref(),
+            Some("https://sharely.shop")
+        );
+        // An unset repository variable reaches the build as an empty string.
+        assert_eq!(server_or_default(None, Some("")), None);
+        assert_eq!(server_or_default(None, None), None);
     }
 }

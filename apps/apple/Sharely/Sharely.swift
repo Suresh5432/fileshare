@@ -30,7 +30,7 @@ final class Sharely: @unchecked Sendable {
                 deviceName: UIDevice.current.name,
                 keystore: DeviceKeystore()
             )
-            if let url = UserDefaults.standard.string(forKey: Sharely.serverKey) {
+            if let url = Sharely.savedOrDefaultServer {
                 try? client.connectServer(serverUrl: url)
             }
             // Mailbox sends upload through a background URLSession.
@@ -45,7 +45,15 @@ final class Sharely: @unchecked Sendable {
 
     private static let serverKey = "sharely.server-url"
 
-    var serverUrl: String? { UserDefaults.standard.string(forKey: Sharely.serverKey) }
+    /// The saved server, or the one this build was made for: the
+    /// `SHARELY_DEFAULT_SERVER` build setting, empty in a development build.
+    private static var savedOrDefaultServer: String? {
+        if let saved = UserDefaults.standard.string(forKey: serverKey) { return saved }
+        let built = Bundle.main.object(forInfoDictionaryKey: "SharelyDefaultServer") as? String
+        return built.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    var serverUrl: String? { Sharely.savedOrDefaultServer }
 
     /// Check and save the server address. Plain http works only for localhost.
     func connect(_ url: String) async throws {

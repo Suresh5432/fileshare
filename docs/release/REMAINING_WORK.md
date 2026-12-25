@@ -1,6 +1,6 @@
 # Remaining build work
 
-Updated: 2026-12-21
+Updated: 2026-12-25
 
 This document lists what still has to be built before Sharely can be released on the
 Play Store, the web, macOS and Windows, with the iOS app as an optional extra target.
@@ -39,29 +39,29 @@ sessions; the server enforces both (section 1.5).
 | Web | Share-link download page at `/l/<link_id>` and a first account dashboard at `/l/dashboard` (`apps/web-link`) | Download page built, tested in Chromium, Firefox and WebKitGTK; the dashboard starts or joins an account, adds and removes devices, keeps contacts, exchanges files with them and its other devices, manages links, and shows and upgrades the plan |
 | macOS | Desktop app (`apps/desktop`) with the phone apps' screens; key sealed by the Keychain | Built and started in CI, never used on a real Mac; unsigned |
 | Windows | The same desktop app; key sealed by DPAPI | Built and started in CI, never used on a real PC; unsigned |
-| Server | Accounts, sign-in, mailbox, links, clipboard, document sync, billing, rate limits, device and session caps, crash reports, account deletion | Not deployed; object storage and push delivery need provider credentials |
+| Server | Accounts, sign-in, mailbox, links, clipboard, document sync, billing, rate limits, device and session caps, crash reports, account deletion | Running at `https://sharely.shop` on one small machine with its own PostgreSQL (section 1.6); object storage and push delivery need provider credentials |
 
 ## Where things stand
 
 | Area | Done | Open |
 |---|---|---|
-| 1. Shared work | 45 | 7 |
+| 1. Shared work | 46 | 6 |
 | 2. Android | 28 | 4 |
 | 3. iOS (optional) | 7 | 3 |
-| 4. Web (option A / B) | 1 / 5 | 2 / 0 |
+| 4. Web (option A / B) | 2 / 5 | 1 / 0 |
 | 5. macOS and Windows | 10 | 5 |
 
-In total 96 items are done and 21 are open.
+In total 98 items are done and 19 are open.
 
 ### Left for the first release
 
 The first release is Android, free, with the web download page (option A). That
-leaves 13 open items: the open ones in sections 1 (7), 2 (4) and 4 option A (2). iOS
-and the desktop apps come later. None of the 13 is
+leaves 11 open items: the open ones in sections 1 (6), 2 (4) and 4 option A (1). iOS
+and the desktop apps come later. None of the 11 is
 code.
 
 - Needs accounts, hosting or hardware:
-  - domain, deployed server with managed Postgres and object storage, backups and
+  - object storage for the deployed server, backups kept off its machine and
     monitoring, and the published privacy, support and account-deletion pages (1.6);
   - the apps run on physical phones, the device matrix (1.7, section 2), and a large
     download in Safari on an iPhone (section 4, option A);
@@ -73,24 +73,23 @@ code.
 
 ### Left to finish the whole project
 
-All 21 open items, grouped by what each one needs. The first 13 are the first
+All 19 open items, grouped by what each one needs. The first 11 are the first
 release above; the other 8 are the later targets.
 
 | Target | Open | Code | Hosting or infrastructure | Accounts, stores or signing | Physical devices |
 |---|---|---|---|---|---|
-| First release (Android, server, download page) | 13 | 0 | 6 | 4 | 3 |
+| First release (Android, server, download page) | 11 | 0 | 4 | 4 | 3 |
 | iOS | 3 | 0 | 0 | 2 | 1 |
 | Full web app | 0 | 0 | 0 | 0 | 0 |
 | macOS and Windows | 5 | 0 | 0 | 4 | 1 |
-| Total | 21 | 0 | 6 | 10 | 5 |
+| Total | 19 | 0 | 4 | 10 | 5 |
 
-First release (13):
+First release (11):
 
 - Code (0): done.
-- Hosting (6): domain; deployed server with managed Postgres and object storage;
-  backups, monitoring and alerts; the published privacy, support and
-  account-deletion pages; the download page hosted behind that server; the
-  self-hosted relay (can wait until after launch).
+- Hosting (4): object storage for the deployed server; backups kept off its
+  machine, monitoring and alerts; the published privacy, support and
+  account-deletion pages; the self-hosted relay (can wait until after launch).
 - Accounts and stores (4): Play Console account, upload key and Play App Signing;
   the store forms and listing; the internal, closed and production tracks; the
   payment provider sandbox runs (can wait until after launch).
@@ -381,11 +380,22 @@ Built and tested against mocked provider APIs; off until configured (`RUNBOOK.md
 
 ### 1.6 Production hosting
 
-- [ ] Domain, pointed at the host; Caddy then gets the TLS certificate (runbook,
-      "Production configuration").
-- [ ] Deployed server, managed Postgres and object storage.
+- [x] Domain, pointed at the host; Caddy then gets the TLS certificate (runbook,
+      "Production configuration"). `sharely.shop` points at the host, Caddy holds a
+      Let's Encrypt certificate for it, and `scripts/check-production-smoke.sh
+      https://sharely.shop` passed on 2026-12-25. Release builds of the apps start
+      with that server when the repository variable `SHARELY_DEFAULT_SERVER` is set
+      (Android and desktop release workflows; the `SHARELY_DEFAULT_SERVER` build
+      setting on iOS); a development build still starts with none.
+- [ ] Deployed server, managed Postgres and object storage. The server runs on one
+      1 GB machine with PostgreSQL beside it (`deploy/compose.single-host.yml`).
+      Still open: object storage (chunks are kept in PostgreSQL until then) and a
+      larger machine or a managed database before real load.
 - [ ] Backups, monitoring and alerts wired to `docs/operations/`; publish the backup
-      retention period, since backups keep deleted accounts until they expire.
+      retention period, since backups keep deleted accounts until they expire. The
+      host writes a daily dump and keeps 7 days of them, on the same disk as the
+      database. Still open: copying them elsewhere on a schedule, monitoring and
+      alerts.
 - [ ] Published privacy-policy, support and account-deletion URLs (the deletion page is
       served at `https://<server>/account/delete`).
 
@@ -548,9 +558,9 @@ Decide the scope first.
 
 ### Option A: download page only
 
-- [ ] Host `apps/web-link/dist` behind the production server. The server already
-      serves the page (`/l/<link_id>`, `/l/assets/`); this waits for the deployment
-      in 1.6.
+- [x] Host `apps/web-link/dist` behind the production server. The deployed server
+      serves the page and its assets at `https://sharely.shop/l/` (checked on
+      2026-12-25; no link has been downloaded through it yet).
 - [ ] Browser testing on Chrome, Firefox and Safari, including large files where
       `showSaveFilePicker` is missing. In CI, Chrome, Firefox and WebKitGTK (the
       engine Safari is built on) download links made by the CLI from the real server
@@ -683,7 +693,7 @@ These cannot be done from the repository:
 
 - developer accounts: Google Play Console, Apple Developer (and the multicast
   entitlement request), and a Windows signing certificate;
-- a domain, hosting, a managed database and object storage;
+- object storage, and a larger host or managed database before real load;
 - store forms, screenshots and the privacy policy text;
 - testing on physical phones;
 - the external cryptographic review in `LAUNCH_AUDIT.md`.

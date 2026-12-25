@@ -27,6 +27,8 @@
 	<string>Sharely scans QR codes to add your devices and contacts.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Sharely discovers nearby devices for direct file transfers.</string>
+	<key>SharelyDefaultServer</key>
+	<string>$(SHARELY_DEFAULT_SERVER)</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UIBackgroundModes</key>
