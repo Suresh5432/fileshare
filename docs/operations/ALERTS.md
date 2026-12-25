@@ -16,13 +16,16 @@ traffic after private beta.
 | Provider webhook | Verification or processing failures | Check provider status and event uniqueness |
 | Billing reconciliation | Entitlement mismatch or retry backlog | Inspect provider events and subscriptions |
 
-`.github/workflows/uptime.yml` covers the first two rows from outside: every 15 minutes
-it requests `/healthz`, `/readyz` and the public pages of the server named by the
-repository variable `SHARELY_DEFAULT_SERVER`, and checks that the certificate has more
-than 14 days left. A failed run is the alert; GitHub emails the repository's owner about
-it. Scheduled runs can start several minutes late, and GitHub turns a schedule off after
-60 days without repository activity. The metric-based rows still need a metrics
-collector reading `/metrics`.
+`.github/workflows/uptime.yml` covers the first four rows from outside. Every 15
+minutes it requests `/healthz`, `/readyz` and the public pages of the server named by
+the repository variable `SHARELY_DEFAULT_SERVER`, and checks that the certificate has
+more than 14 days left. With the repository secret `SHARELY_METRICS_TOKEN` (the
+server's metrics token) it also reads `/metrics` and compares it with the run before
+(`scripts/check-server-metrics.py`): it fails if readiness failures went up, or if more
+than 1% of responses, and at least 3, were 5xx. A failed run is the alert; GitHub
+emails the repository's owner about it. Scheduled runs can start several minutes late,
+and GitHub turns a schedule off after 60 days without repository activity. The
+database, webhook and billing rows have no metrics yet.
 
 ## Reviews daily
 

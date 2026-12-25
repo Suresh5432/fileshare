@@ -76,6 +76,7 @@ jobs:
       - run: scripts/check-maintenance-package.sh
       - run: scripts/check-external-evidence-packet.sh
       - run: scripts/check-external-review-package.sh
+      - run: scripts/check-server-metrics-test.sh
 
   server-database:
     runs-on: ubuntu-latest

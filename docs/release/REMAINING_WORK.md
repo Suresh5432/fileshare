@@ -399,7 +399,10 @@ Built and tested against mocked provider APIs; off until configured (`RUNBOOK.md
       every 15 minutes, with a failed run as the alert. The privacy policy states the
       7-day retention. A dump fetched back from the bucket on 2026-12-25 matched its
       checksum and restored into a scratch database with all 30 tables and 18
-      migrations. Not done: nothing alerts on the metrics in `ALERTS.md` yet.
+      migrations. With the repository secret `SHARELY_METRICS_TOKEN` the uptime
+      workflow also alerts on readiness failures and on 5xx responses above 1%
+      (`scripts/check-server-metrics.py`). Not done: the database, webhook and
+      billing alerts in `ALERTS.md` have no metrics behind them yet.
 - [x] Published privacy-policy, support and account-deletion URLs:
       `https://sharely.shop/privacy`, `/support` and `/account/delete`, served by the
       server when `SHARELY_SUPPORT_EMAIL` is set. They name `support@sharely.shop`,
