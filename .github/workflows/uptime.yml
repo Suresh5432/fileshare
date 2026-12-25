@@ -3,13 +3,21 @@ name: uptime
 # Checks the deployed server from outside. A failed run is the alert: GitHub
 # notifies the repository's owner about failed scheduled runs (docs/operations/ALERTS.md).
 # Does nothing until the repository variable SHARELY_DEFAULT_SERVER names the server.
+# With the repository secret SHARELY_METRICS_TOKEN it also reads /metrics and fails
+# when readiness failed or too many responses were 5xx since the run before.
 
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    # Every 15 minutes, off the quarter hours: GitHub delays or drops scheduled
+    # runs that start at its busiest minutes.
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
 
-permissions: {}
+permissions:
+  contents: read
+
+# The metrics step compares with the run before, so runs go one at a time.
+concurrency: uptime
 
 jobs:
   check:
@@ -18,6 +26,7 @@ jobs:
     timeout-minutes: 5
     env:
       SERVER: ${{ vars.SHARELY_DEFAULT_SERVER }}
+      METRICS_TOKEN: ${{ secrets.SHARELY_METRICS_TOKEN }}
     steps:
       - name: Liveness, readiness and the public pages
         run: |
@@ -33,6 +42,33 @@ jobs:
             [ "$status" = 200 ] || failed=1
           done
           exit "$failed"
+      # Needs the repository secret SHARELY_METRICS_TOKEN, the server's own
+      # metrics token; without it only the checks above run.
+      - uses: actions/checkout@v7
+        if: env.METRICS_TOKEN != ''
+        with:
+          sparse-checkout: scripts/check-server-metrics.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/cache/restore@v4
+        if: env.METRICS_TOKEN != ''
+        with:
+          path: metrics
+          key: uptime-metrics-${{ github.run_id }}
+          restore-keys: uptime-metrics-
+      - name: Readiness failures and 5xx responses since the last run
+        if: env.METRICS_TOKEN != ''
+        run: |
+          mkdir -p metrics
+          curl -fsS -m 20 -H "Authorization: Bearer $METRICS_TOKEN" "$SERVER/metrics" > current
+          status=0
+          scripts/check-server-metrics.py metrics/last current || status=$?
+          cp current metrics/last
+          exit "$status"
+      - uses: actions/cache/save@v4
+        if: always() && env.METRICS_TOKEN != '' && hashFiles('metrics/last') != ''
+        with:
+          path: metrics
+          key: uptime-metrics-${{ github.run_id }}
       - name: Certificate has more than 14 days left
         run: |
           host=${SERVER#https://}
