@@ -152,6 +152,22 @@ test("two computers, from first start to shared files", { skip: !databaseUrl && 
     await pc.sees("Received holiday photo.jpg");
   });
 
+  await t.test("a file goes straight to the other computer over the internet", async () => {
+    await pc.go("People");
+    await mac.go("Inbox");
+    await mac.system("file", file);
+    await mac.click("Choose a file");
+    await mac.sees("holiday photo.jpg");
+    await mac.click("Ask to send");
+    await mac.sees("Waiting for My PC to accept");
+    await pc.sees("Your device Mac wants to send you a file.", 30);
+    await pc.go("Inbox");
+    await pc.shot("request.png");
+    await pc.click("Accept");
+    await mac.sees("Sent holiday photo.jpg to My PC.", 30);
+    await pc.sees("Received holiday photo.jpg.");
+  });
+
   await t.test("a link is made, copied and opened", async () => {
     await mac.go("Links");
     await mac.click("Choose a file");

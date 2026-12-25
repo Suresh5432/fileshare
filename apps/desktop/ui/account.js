@@ -190,7 +190,7 @@ export async function settings() {
     card("Receiving",
       check("Nearby: only from my devices and contacts", knownOnly),
       check("Receive by itself from my devices and contacts", background),
-      note("Files they send, nearby or through the inbox, are saved without asking. With this on, closing the window leaves Sharely running, with an icon by the clock; choose Quit there to stop it."),
+      note("Files they send, nearby or through the inbox, are saved without asking, and so are files your own devices send directly over the internet. With this on, closing the window leaves Sharely running, with an icon by the clock; choose Quit there to stop it."),
       check("Start Sharely when I sign in to this computer", login),
       note("If Sharely receives by itself or keeps a folder in sync, it then starts without its window."),
       h("p", {}, "Received files are saved in:"),

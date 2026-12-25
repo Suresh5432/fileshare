@@ -11,6 +11,7 @@ mod background;
 mod commands;
 pub mod crash;
 pub mod firewall;
+mod internet;
 mod json;
 mod settings;
 
@@ -67,8 +68,8 @@ impl From<std::io::Error> for Failure {
 
 type Reply = Result<Value, Failure>;
 
-/// A receive in progress. The screen that started it chose its key, to follow and
-/// cancel it while the call that receives has not returned.
+/// A receive or internet send in progress. The screen that started it chose its key, to
+/// follow and cancel it while the call that moves the file has not returned.
 struct Transfer {
     watch: Arc<TransferWatch>,
     progress: Arc<Mutex<Option<TransferProgress>>>,
@@ -98,6 +99,10 @@ pub struct Desktop {
     manual: AtomicU32,
     /// Held by the one nearby receive that listens.
     nearby_turn: Mutex<()>,
+    /// Held by the one internet transfer there can be.
+    internet_turn: Mutex<()>,
+    /// Devices waiting for a yes to send over the internet.
+    requests: Mutex<Vec<internet::Request>>,
     directory_turn: Mutex<()>,
     /// How each chosen directory's last sync went, by folder id.
     directory_states: Mutex<HashMap<String, Value>>,
@@ -136,6 +141,8 @@ impl Desktop {
             nearby_worker: Mutex::default(),
             manual: AtomicU32::new(0),
             nearby_turn: Mutex::default(),
+            internet_turn: Mutex::default(),
+            requests: Mutex::default(),
             directory_turn: Mutex::default(),
             directory_states: Mutex::default(),
         };

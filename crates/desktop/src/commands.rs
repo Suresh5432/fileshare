@@ -13,7 +13,7 @@ use crate::args::{Args, hex, unhex};
 use crate::{Desktop, Failure, Reply, json as records, lock, text_path};
 
 /// As in the phone apps.
-const CHUNK_SIZE: u32 = 1024 * 1024;
+pub(crate) const CHUNK_SIZE: u32 = 1024 * 1024;
 const HISTORY: u32 = 500;
 /// How long a search for nearby devices listens for answers.
 const SEARCH_MS: u32 = 1000;
@@ -22,6 +22,7 @@ const SEARCH_MS: u32 = 1000;
 pub(crate) const MOVING: &[&str] = &[
     "send_nearby",
     "send_mailbox",
+    "send_internet",
     "create_link",
     "open_link",
     "add_folder_file",
@@ -175,7 +176,7 @@ pub(crate) fn run(app: &Desktop, command: &str, args: &Value) -> Reply {
             let known_only = app.settings().known_only;
             let downloads = app.downloads()?;
             let _paused = app.pause_background()?;
-            app.receive_as(&args.text("transfer")?, |watch| {
+            app.transfer_as(&args.text("transfer")?, |watch| {
                 let _turn = lock(&app.nearby_turn);
                 let (client, device) = (&app.nearby_client, random_id());
                 if known_only {
@@ -193,6 +194,16 @@ pub(crate) fn run(app: &Desktop, command: &str, args: &Value) -> Reply {
         }
         "receive_mailbox" => app.receive_mailbox(args.id("share")?, &args.text("transfer")?),
         "send_mailbox" => send_mailbox(&app.transfer_client, &args),
+        "internet_devices" => app.internet_devices(),
+        "send_internet" => {
+            app.send_over_internet(source(&args)?, args.id("device")?, &args.text("transfer")?)
+        }
+        "requests" => Ok(app.requests()),
+        "accept_request" => app.accept_request(&args.id("device")?, &args.text("transfer")?),
+        "dismiss_request" => {
+            app.dismiss_request(&args.id("device")?);
+            Ok(Value::Null)
+        }
         "transfer" => Ok(app.transfer(&args.text("transfer")?)),
         "cancel_transfer" => {
             if let Some(transfer) = lock(&app.transfers).get(&args.text("transfer")?) {

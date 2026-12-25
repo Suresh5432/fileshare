@@ -14,7 +14,7 @@ use axum::response::{IntoResponse, Response};
 use axum::{Json, Router, routing::post};
 use serde_json::{Value, json};
 use sharely_desktop::Desktop;
-use sharely_ffi::{KeyStore, SharelyError};
+use sharely_ffi::{InternetMode, KeyStore, SharelyError};
 
 /// Hides nothing: the folder is thrown away after the test.
 struct NoKeyStore;
@@ -95,6 +95,10 @@ async fn main() {
         Arc::new(NoKeyStore),
     )
     .unwrap_or_else(|error| panic!("{}", error.message));
+    // Two computers on one machine need no relay, and tests no internet.
+    let bind_address = "127.0.0.1:0".into();
+    app.set_internet_mode(InternetMode::Direct { bind_address })
+        .unwrap();
     let app = Arc::new(app);
     app.start();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

@@ -108,21 +108,21 @@ export async function ask(title, text, yes, value) {
 
 /// Run a transfer with a line at the foot of the window, whatever screen is shown.
 /// Receives have a key (`transfer`): they report how far they are and can be stopped.
-export async function transfer(title, command, args, { receive = false } = {}) {
-  const key = receive ? crypto.randomUUID() : undefined;
+export async function transfer(title, command, args, { cancellable = false } = {}) {
+  const key = cancellable ? crypto.randomUUID() : undefined;
   const text = h("p", {}, title);
   const bar = h("progress", { "aria-label": title });
   const line = h("div", { className: "item" }, h("div", {}, text, bar),
-    receive && plain("Cancel", async () => { await call("cancel_transfer", { transfer: key }); }));
+    cancellable && plain("Cancel", async () => { await call("cancel_transfer", { transfer: key }); }));
   $("transfers").append(line);
-  const timer = receive && setInterval(async () => {
+  const timer = cancellable && setInterval(async () => {
     const progress = await call("transfer", { transfer: key }).catch(() => null);
     if (!progress) return;
     bar.value = progress.fraction;
     text.textContent = `${title} ${size(progress.done)} of ${size(progress.total)}`;
   }, 400);
   try {
-    return await call(command, receive ? { ...args, transfer: key } : args);
+    return await call(command, cancellable ? { ...args, transfer: key } : args);
   } finally {
     clearInterval(timer);
     line.remove();

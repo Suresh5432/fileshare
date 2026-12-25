@@ -689,3 +689,79 @@ fn a_directory_follows_its_folder_and_an_open_note_still_hears_of_edits() {
     assert!(there.join("map.txt").exists());
     mac.call("delete_account", json!({}));
 }
+
+#[test]
+fn a_file_crosses_the_internet_once_the_other_side_says_yes() {
+    let Some((_runtime, url)) = start_server() else {
+        return;
+    };
+    // Receiving by itself also listens on the fixed LAN port, as the nearby tests do.
+    let _alone = nearby();
+    let [mac, pc] = joined(&url, ["net-mac", "net-pc"]);
+    let bob = Computer::new("net-bob");
+    bob.call("set_server", json!({ "url": url }));
+    let bobs = bob.call("create_account", json!({}))["user"].clone();
+    let mine = pc.call("status", json!({}))["account"]["user"].clone();
+    let contact = |name, code| json!({ "name": name, "code": code, "verified": true });
+    pc.call("add_contact", contact("Bob", bobs));
+    bob.call("add_contact", contact("Me", mine));
+    for computer in [&mac, &pc, &bob] {
+        let bind_address = "127.0.0.1:0".into();
+        let mode = sharely_ffi::InternetMode::Direct { bind_address };
+        computer.app.set_internet_mode(mode).unwrap();
+    }
+    let to_pc = |from: &Computer| {
+        let devices = from.call("internet_devices", json!({}));
+        let devices = devices.as_array().unwrap();
+        let pc = devices.iter().find(|each| {
+            let name = each["name"].as_str().unwrap();
+            name == "My net-pc" || name == "Me (net-pc)"
+        });
+        pc.unwrap()["id"].clone()
+    };
+    let send = |from: &Computer| {
+        let path = from.file("plan.txt", b"the plan");
+        let send = json!({ "path": path, "device": to_pc(from), "transfer": "out" });
+        from.app.call("send_internet", &send)
+    };
+    pc.app.start();
+    let mut after = 0;
+
+    std::thread::scope(|scope| {
+        let sent = scope.spawn(|| send(&mac));
+        assert_eq!(
+            news(&pc, &mut after, "request")["from"],
+            "Your device net-mac"
+        );
+        let device = pc.call("requests", json!({}))[0]["device"].clone();
+        // One at a time: a device is found by its key.
+        assert_eq!(send(&mac).unwrap_err().kind, "busy");
+        let accept = json!({ "device": device, "transfer": "in" });
+        assert_eq!(
+            read(&pc.call("accept_request", accept.clone())),
+            b"the plan"
+        );
+        sent.join().unwrap().unwrap();
+        assert!(pc.fails("accept_request", accept).contains("no longer"));
+    });
+
+    // Receiving by itself says yes to own devices only.
+    pc.call("set_background", json!({ "background": true }));
+    std::thread::scope(|scope| {
+        let sent = scope.spawn(|| send(&mac));
+        let file = news(&pc, &mut after, "received")["file"].clone();
+        assert_eq!(read(&file), b"the plan");
+        sent.join().unwrap().unwrap();
+
+        let sent = scope.spawn(|| send(&bob));
+        assert_eq!(news(&pc, &mut after, "request")["from"], "Bob");
+        let device = pc.call("requests", json!({}))[0]["device"].clone();
+        pc.call("dismiss_request", json!({ "device": device }));
+        assert_eq!(pc.call("requests", json!({})), json!([]));
+        bob.call("cancel_transfer", json!({ "transfer": "out" }));
+        assert_eq!(sent.join().unwrap().unwrap_err().kind, "cancelled");
+    });
+    for computer in [&mac, &bob] {
+        computer.call("delete_account", json!({}));
+    }
+}

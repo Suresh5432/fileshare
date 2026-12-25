@@ -607,7 +607,9 @@ been used on a real Mac or PC yet.
       not ones where the system ends the program.
 - [x] The same screens as the phone apps: nearby send and receive, inbox, people,
       links, clipboard, notes, folders and account, plus history and settings. Tested in
-      Chrome against the real server. Internet transfers are not offered yet.
+      Chrome against the real server. Internet transfers are in the Inbox: the other side
+      is asked first, except by own devices when the app receives by itself. Tested
+      between two apps on one computer, not through a relay.
 - [x] Drag and drop, a tray or menu-bar icon, receiving in the background, and
       choosing a directory to keep in sync with a folder. Background receiving is off
       until turned on in Settings and takes files only from own devices and contacts.

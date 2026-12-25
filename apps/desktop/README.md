@@ -66,6 +66,9 @@ Run one at a time: only one program on a computer can wait for nearby senders.
   and inbox receives if the user turned them on, and the chosen directories. A nearby
   receive the user starts takes over from the background one. What happened goes out as
   news (`tell`, `wait_news`), which the screens and the shell both follow.
+- `crates/desktop/src/internet.rs` asks the server every ten seconds whether a device wants
+  to send over the internet, and keeps the request until it is answered or five minutes
+  old. One internet transfer runs at a time, since a device is found by its key.
 - While there is background work, closing the window only hides it.
 - With crash reports turned on, a panic is noted in `crash-reports` in the data folder
   (`crates/desktop/src/crash.rs`) and sent by the background work. The program going down

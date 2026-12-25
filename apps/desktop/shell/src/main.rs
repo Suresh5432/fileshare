@@ -270,12 +270,13 @@ fn notify(app: AppHandle, desktop: Arc<Desktop>) {
             continue;
         }
         for item in news["items"].as_array().into_iter().flatten() {
-            if item["kind"] == "received"
-                && let Some(name) = item["file"]["fileName"].as_str()
-            {
-                let notification = app.notification().builder().title("File received");
-                let _ = notification.body(name).show();
-            }
+            let (title, body) = match item["kind"].as_str() {
+                Some("received") => ("File received", item["file"]["fileName"].as_str()),
+                Some("request") => ("Open Sharely to accept a file from", item["from"].as_str()),
+                _ => continue,
+            };
+            let notification = app.notification().builder().title(title);
+            let _ = notification.body(body.unwrap_or_default()).show();
         }
     }
 }
