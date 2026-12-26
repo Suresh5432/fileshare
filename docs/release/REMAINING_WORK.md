@@ -412,7 +412,8 @@ Built and tested against mocked provider APIs; off until configured (`RUNBOOK.md
       inbox; it only receives, so replies come from the owner's own address. The
       same setting publishes a home page at `/`, which says what Sharely is and
       leads to the web account, where a new link is offered as a QR code, to copy
-      and to the share sheet.
+      and to the share sheet. All web pages share one design, light and dark, and
+      the web account shows a transfer's progress, with pause and cancel.
 
 ### 1.7 External gates
 
