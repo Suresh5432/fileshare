@@ -72,6 +72,15 @@ export default function Privacy() {
         server cannot read the files you send each other.
       </p>
 
+      <h2>Your profile on the web</h2>
+      <p>
+        The server keeps the picture you choose, and for each file you send or receive
+        on the web whether it was sent or received, its size, the time and how long it
+        took, so that your profile can show them. It does not keep file names or who
+        the other person was. You can clear this on your profile. Friends, groups and
+        people near you see your picture.
+      </p>
+
       <h2>Sharing nearby on the web</h2>
       <p>
         While the Nearby page is open, the server lists your browser under a made-up

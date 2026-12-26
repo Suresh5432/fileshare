@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Avatar, ProfileLink } from "../components/Avatar.jsx";
 import { AutoSave } from "../components/AutoSave.jsx";
 import { ActionButton } from "../components/ActionButton.jsx";
 import { Form } from "../components/Form.jsx";
@@ -40,7 +41,7 @@ const Met = ({ met, nearby }) => met.length > 0 && (
     <p className="meta">Friends can send each other files at any time, not only while both are here.</p>
     <Rows still>
       {met.map((one) => (
-        <Row key={one.username} text={<><strong>{one.username}</strong><small>{one.friend === "asked" ? "Friend request sent. They have to accept it."
+        <Row key={one.username} picture={<Avatar number={one.avatar} name={one.username} />} text={<><strong>{one.username}</strong><small>{one.friend === "asked" ? "Friend request sent. They have to accept it."
           : one.friend === "asks" ? "wants to be your friend" : "You just shared a file"}</small></>}>
           {() => (
             <>
@@ -83,7 +84,7 @@ const Offers = ({ offers, nearby }) => offers.length > 0 && (
     <p className="meta">Accept only files you expect.</p>
     <Rows still>
       {offers.map((offer) => (
-        <Row key={offer.id} text={<><strong>{offer.file.name}</strong><small>{formatBytes(offer.file.size)} from {offer.name}{offer.verified ? "" : " · not verified"}</small></>}>
+        <Row key={offer.id} picture={offer.peer.username && <Avatar number={offer.peer.avatar} name={offer.peer.username} />} text={<><strong>{offer.file.name}</strong><small>{formatBytes(offer.file.size)} from {offer.name}{offer.verified ? "" : " · not verified"}</small></>}>
           {() => (
             <>
               <ActionButton className="accept" action={() => nearby.accept(offer)}>Accept</ActionButton>
@@ -116,7 +117,7 @@ function People({ signedIn, state, mode, file, nearby }) {
       )}
       <Rows still id="nearby-list">
         {peers.map((peer) => (
-          <Row key={peer.id} text={<><strong>{peer.name}</strong><small>{peer.sending ? "Waiting for an answer, or sending…" : about(peer)}</small></>}>
+          <Row key={peer.id} picture={peer.username && <Avatar number={peer.avatar} name={peer.username} />} text={<><strong>{peer.name}</strong><small>{peer.sending ? "Waiting for an answer, or sending…" : about(peer)}</small></>}>
             {() => (
               <>
                 <ActionButton className="send-nearby" hidden={Boolean(peer.sending)} action={() => nearby.send(peer, file)}>Send</ActionButton>
@@ -172,7 +173,7 @@ function Finder({ signedIn, state, transfers, nearby }) {
 
 export default function Nearby() {
   const messages = useMessages();
-  const { signedIn, state, transfers, nearby } = useNearby(messages.say);
+  const { signedIn, about, state, transfers, nearby } = useNearby(messages.say);
   return (
     <SayProvider say={messages.say}>
       <header className="topbar">
@@ -180,6 +181,7 @@ export default function Nearby() {
         <h1>Nearby</h1>
         <div className="nav-actions">
           <ThemeToggle />
+          {signedIn && <ProfileLink avatar={about.avatar} name={about.username} />}
           <a className="button ghost" href="/l/dashboard">{signedIn ? "Your account" : "Sign in"}</a>
         </div>
       </header>

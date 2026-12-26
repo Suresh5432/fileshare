@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import * as account from "../lib/account.js";
 import { loadSeed } from "../lib/keys.js";
+import { countTransfer, loadProfile } from "../lib/profile.js";
 import { loadPeople } from "../lib/people.js";
 import { createNearby } from "../lib/nearby.js";
 import { createTransfers } from "../lib/transfers.js";
@@ -12,6 +13,7 @@ const RENEW = 10 * 60 * 1000;
 /// read. The session stays in a ref and never becomes part of what is drawn.
 export function useNearby(say) {
   const [signedIn, setSignedIn] = useState(undefined);
+  const [about, setAbout] = useState(null);
   const session = useRef(null);
   const renewed = useRef(0);
   const getSession = useCallback(async () => {
@@ -22,7 +24,7 @@ export function useNearby(say) {
     }
     return mine;
   }, []);
-  const [transfers] = useState(() => createTransfers());
+  const [transfers] = useState(() => createTransfers({ onDone: (done) => countTransfer(session.current, done) }));
   const [nearby] = useState(() => createNearby({ say, transfers, getSession }));
   const state = useSyncExternalStore(nearby.subscribe, nearby.getState, nearby.getState);
 
@@ -33,7 +35,9 @@ export function useNearby(say) {
       const mine = await account.authenticate(await loadSeed());
       await loadPeople(mine);
       await account.loadInbox(mine);
-      mine.username = (await account.loginOf(mine))?.username;
+      const loaded = await loadProfile(mine);
+      mine.username = loaded.username;
+      setAbout(loaded);
       session.current = mine;
       renewed.current = Date.now();
       return true;
@@ -50,5 +54,5 @@ export function useNearby(say) {
     return () => window.removeEventListener("pagehide", nearby.leave);
   }, [nearby]);
 
-  return { signedIn, state, transfers, nearby };
+  return { signedIn, about, state, transfers, nearby };
 }

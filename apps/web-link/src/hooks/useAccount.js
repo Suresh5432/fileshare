@@ -3,10 +3,11 @@ import * as account from "../lib/account.js";
 import { autosaves, isSaved, keepSaved, markSaved } from "../lib/autosave.js";
 import { forgetSeed, loadSeed } from "../lib/keys.js";
 import { billingReturn, isPaid } from "../lib/plan.js";
+import { countTransfer, loadProfile } from "../lib/profile.js";
 import * as people from "../lib/people.js";
 import { createTransfers } from "../lib/transfers.js";
 
-const CLOSED = { open: false, id: null, devices: [], contacts: [], people: [], groups: [], inbox: [], links: [], plan: null, created: null, login: null };
+const CLOSED = { open: false, id: null, devices: [], contacts: [], people: [], groups: [], avatar: null, inbox: [], links: [], plan: null, created: null, login: null };
 /// Tokens last 15 minutes.
 const RENEW = 10 * 60 * 1000;
 /// How often to look for new files and requests while the page is in view.
@@ -16,7 +17,7 @@ const wait = (time) => new Promise((resolve) => { setTimeout(resolve, time); });
 /// The web account's state and everything that can be done with it. The session, which
 /// holds the device's key, stays in a ref and never becomes part of what is drawn.
 export function useAccount(say) {
-  const [transfers] = useState(() => createTransfers());
+  const [transfers] = useState(() => createTransfers({ onDone: (done) => countTransfer(session.current, done) }));
   // `undefined` until the browser's storage has been read.
   const [stored, setStored] = useState(undefined);
   const [view, setView] = useState(CLOSED);
@@ -121,11 +122,14 @@ export function useAccount(say) {
     const showLogin = async (mine = session.current) =>
       update(mine, { login: await account.loadLogin(mine) });
 
+    const showPicture = async (mine = session.current) =>
+      update(mine, { avatar: (await loadProfile(mine)).avatar });
+
     /// Sign in with this browser's key and show the account.
     const open = async (seed) => {
       say("Signing in…");
       session.current = await account.authenticate(seed);
-      await Promise.all([showPlan(), refresh().then(() => showLogin()), showLinks()]);
+      await Promise.all([showPlan(), refresh().then(() => showLogin()), showLinks(), showPicture()]);
       setGate({});
       change({ open: true, id: { user: session.current.user, device: session.current.device } });
       say("Signed in.");

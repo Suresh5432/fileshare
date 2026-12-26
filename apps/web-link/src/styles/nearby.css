@@ -49,6 +49,6 @@
 #ask-form { margin-bottom: 14px; }
 .members { flex: 1 0 100%; display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--field-border); }
 .member { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; }
-.member span { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.member > span:not(.avatar) { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
 .member small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
 .list li .add-members { justify-self: start; margin: 0; }

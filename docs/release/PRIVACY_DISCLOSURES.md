@@ -68,6 +68,13 @@ The server stores who asked whom to connect and whether they accepted, and each 
 name, owner and members, until they are removed or the account is deleted. The other person
 sees the username, never the email address. It cannot read the files sent (ADR 0015).
 
+## Profile on the web
+
+The server stores the number of the picture an account chose, and for each file sent or
+received in the web pages its direction, size, time and duration: no file name, and nobody
+else involved. The newest 500 are kept, and totals, until the user clears them or deletes
+the account. Friends, group members and people nearby see the picture (ADR 0016).
+
 ## Nearby on the web
 
 While the Nearby page is open, the server lists the browser: a made-up name, or for someone

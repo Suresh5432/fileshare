@@ -1,0 +1,48 @@
+// The profile pictures, drawn from parts. An account stores only a picture's number, so
+// they keep their order and new ones go last (`AVATARS` in `crates/server/src/profile.rs`).
+
+const person = (label, back, skin, hair, style, shirt, ...extras) => ({ label, back, skin, hair, style, shirt, extras });
+const animal = (label, back, fur, light, ears, ...extras) => ({ label, back, fur, light, ears, extras });
+
+export const AVATARS = [
+  person("Person with short dark hair", "#ffd9a8", "#f1c19b", "#2f2430", "short", "#4263ff"),
+  person("Person with long brown hair", "#c9e4ff", "#f7d3b5", "#6b3f24", "long", "#ff7a90"),
+  person("Person with a beard", "#d5f5e3", "#c98c5e", "#241a18", "short", "#0f9f6e", "beard"),
+  person("Person with black curls", "#ffe1ec", "#8d5a3b", "#1f1716", "curly", "#ffb020"),
+  person("Person with glasses", "#e4dcff", "#e8b48c", "#3a2a22", "side", "#754bff", "glasses"),
+  person("Person with a red bun", "#fff0c2", "#fbdcc4", "#c8502f", "bun", "#12a5b8", "freckles"),
+  person("Person in a hijab", "#d9f0ff", "#dba67c", "#3a6ea5", "hijab", "#28507d"),
+  person("Person in a turban", "#ffe6d1", "#b97a4c", "#e07b1f", "turban", "#3b4a8f", "beard"),
+  person("Person with a blond bob", "#d8f7f3", "#fbdcc4", "#e8b84a", "bob", "#d9485f"),
+  person("Person with spiky hair", "#ffd6d6", "#f1c19b", "#4a2f7a", "spiky", "#202a55"),
+  person("Person with grey hair", "#e3e8f5", "#f3cdb0", "#a9b0c0", "side", "#5b6b8c", "glasses", "moustache"),
+  person("Person in a blue cap", "#fdeab8", "#c98c5e", "#2b5fd9", "cap", "#f2643d"),
+  person("Person with headphones", "#dff5d0", "#a86c44", "#241a18", "short", "#7a4de0", "headphones"),
+  person("Person with a pink bob", "#e0e4ff", "#f7d3b5", "#f277a6", "bob", "#26305e"),
+  person("Bald person with a beard", "#ffe0b8", "#8d5a3b", "#2a1d19", "bald", "#e9f0ff", "beard"),
+  person("Person with a black bun", "#f8d9ff", "#e8b48c", "#201a24", "bun", "#ff8a3d", "earrings"),
+  person("Person with long black hair", "#cdf3e6", "#dba67c", "#17141c", "long", "#b83280", "earrings"),
+  person("Person with brown curls", "#cfe0ff", "#fbdcc4", "#7a4a2a", "curly", "#0f9f6e", "glasses"),
+  person("Person in a red cap", "#d9f5ff", "#f7d3b5", "#d63f4f", "cap", "#314086", "freckles"),
+  person("Person with long silver hair", "#ffe3e0", "#f1c19b", "#c3c9d6", "long", "#5a6ff0", "glasses"),
+  person("Person with a moustache", "#f1ecc8", "#c98c5e", "#2b1f1c", "side", "#c2452d", "moustache"),
+  person("Person with blue spiky hair", "#ffe9c7", "#fbdcc4", "#1f9bd1", "spiky", "#454f6e", "headphones"),
+  person("Person in a green hijab", "#ffdfe8", "#f1c19b", "#1f8a70", "hijab", "#146152"),
+  person("Person with red curls", "#d4f0f7", "#8d5a3b", "#a8321f", "curly", "#eef1ff", "earrings"),
+  animal("Cat", "#ffe3c2", "#f39a3d", "#fff1de", "pointed", "whiskers", "stripes"),
+  animal("Dog", "#d4e8ff", "#c58b54", "#fbe9d2", "floppy", "tongue"),
+  animal("Fox", "#d8f4e0", "#ec6a2c", "#ffffff", "pointed", "cheeks"),
+  animal("Panda", "#d7f3d3", "#ffffff", "#ffffff", "darkRound", "patches"),
+  animal("Bear", "#ffe9b5", "#8a5a3a", "#d9b08c", "round"),
+  animal("Rabbit", "#e5dcff", "#e9e4f2", "#ffffff", "long", "teeth"),
+  animal("Koala", "#d3f1f5", "#9aa5b8", "#d7dde8", "bigRound", "bigNose"),
+  animal("Lion", "#fff0bd", "#f2b04a", "#fde6bd", "round", "mane"),
+  animal("Tiger", "#cdeedd", "#f58a2b", "#ffffff", "round", "stripes", "whiskers"),
+  animal("Pig", "#dcebff", "#f8a9b8", "#f58aa0", "pointed", "snout"),
+  animal("Frog", "#fff2c9", "#5dbb55", "#8ad67f", "none", "frog"),
+  animal("Monkey", "#ffe0d2", "#8b5e3c", "#eec39a", "side", "face"),
+  animal("Penguin", "#cfe9ff", "#27304d", "#ffffff", "none", "beak"),
+  animal("Owl", "#e7ddff", "#8a6246", "#ecd3b0", "tufts", "beak", "rings"),
+  animal("Mouse", "#ffe1e7", "#a7aec0", "#e7e9f0", "bigRound", "whiskers"),
+  animal("Unicorn", "#d9f4ff", "#ffffff", "#ffe3ef", "pointed", "horn"),
+];

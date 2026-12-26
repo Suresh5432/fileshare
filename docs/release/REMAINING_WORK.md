@@ -48,10 +48,10 @@ sessions; the server enforces both (section 1.5).
 | 1. Shared work | 49 | 3 |
 | 2. Android | 28 | 4 |
 | 3. iOS (optional) | 7 | 3 |
-| 4. Web (option A / B) | 2 / 8 | 1 / 0 |
+| 4. Web (option A / B) | 2 / 9 | 1 / 0 |
 | 5. macOS and Windows | 10 | 5 |
 
-In total 104 items are done and 16 are open.
+In total 105 items are done and 16 are open.
 
 ### Left for the first release
 
@@ -638,6 +638,10 @@ mailbox and links only.
       people who shared a file nearby can become friends with a press each (`docs/adr/0015-people-and-groups.md`,
       `crates/server/tests/people.rs`, `apps/web-link/test/people.test.mjs`). The apps
       do not have requests or shared groups yet.
+- [x] A profile page: 40 pictures to choose from, the account's age, and totals, times
+      and a history of what was sent and received, without file names
+      (`docs/adr/0016-profile.md`, `crates/server/tests/profile.rs`,
+      `apps/web-link/test/profile.test.mjs`).
 
 ## 5. macOS and Windows
 

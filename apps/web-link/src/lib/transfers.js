@@ -3,7 +3,9 @@
 import { timeLeft } from "./format.js";
 import { formatBytes } from "./sharely-link-core.js";
 
-export function createTransfers(now = () => performance.now()) {
+/// `onDone({ direction, size, time })` hears of each that completes: `time` is in
+/// milliseconds, without pauses.
+export function createTransfers({ now = () => performance.now(), onDone } = {}) {
   let state = { card: null, history: [] };
   const listeners = new Set();
   const set = (change) => {
@@ -71,7 +73,10 @@ export function createTransfers(now = () => performance.now()) {
       end(error) {
         const result = !error ? "done" : error.name === "AbortError" ? "cancelled" : "failed";
         me.setPaused(false);
-        if (result === "done") progress(count);
+        if (result === "done") {
+          progress(count);
+          onDone?.({ direction, size, time: active + now() - since });
+        }
         else show({ detail: result === "cancelled" ? "Cancelled" : "Failed" });
         show({ result });
         set({ history: [{ id: crypto.randomUUID(), name, size, direction, result, at: new Date() }, ...state.history] });

@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { personName } from "../../lib/people.js";
 import { useSay } from "../../hooks/useMessages.jsx";
+import { Avatar } from "../Avatar.jsx";
 import { ActionButton } from "../ActionButton.jsx";
 import { Form } from "../Form.jsx";
 import { HoldButton } from "../HoldButton.jsx";
@@ -26,6 +27,7 @@ function Members({ group, me, friends, actions }) {
     <div className="members">
       {members.map((one) => (
         <div key={one.user_id} className="member" data-member={personName(one)}>
+          <Avatar className="small" number={one.avatar} name={personName(one)} />
           <span>{personName(one)}<small>{[one.user_id === me && "you", one.user_id === owner && "owner", !one.accepted && "has not joined yet"].filter(Boolean).join(" · ")}</small></span>
           {mine && one.user_id !== me && (
             <HoldButton className="ghost remove-member" aria-label={`Remove ${personName(one)} from ${name}`} action={() => actions.leaveGroup(group, one)}

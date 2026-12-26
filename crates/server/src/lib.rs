@@ -23,6 +23,7 @@ pub mod pages;
 pub mod payments;
 pub mod people;
 pub mod production;
+pub mod profile;
 pub mod push;
 pub mod ratelimit;
 pub mod usage;
@@ -344,6 +345,13 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/people", get(people::list).post(people::ask))
         .route("/v1/people/{user_id}", delete(people::remove))
         .route("/v1/people/{user_id}/accept", post(people::accept))
+        .route("/v1/profile", get(profile::show).put(profile::change))
+        .route(
+            "/v1/profile/history",
+            get(profile::history)
+                .post(profile::report)
+                .delete(profile::clear),
+        )
         .route("/v1/groups", post(people::create_group))
         .route("/v1/groups/{group_id}", delete(people::delete_group))
         .route("/v1/groups/{group_id}/accept", post(people::join_group))
@@ -376,6 +384,7 @@ pub fn router(state: AppState) -> Router {
         .route("/l/{link_id}", get(links::page))
         .route("/l/dashboard", get(links::dashboard))
         .route("/l/nearby", get(links::nearby))
+        .route("/l/profile", get(links::profile))
         .route("/l/assets/{file}", get(links::asset))
         .route(
             "/v1/push/registration",

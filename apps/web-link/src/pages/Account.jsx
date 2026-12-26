@@ -10,6 +10,7 @@ import { SignIn } from "../components/account/SignIn.jsx";
 import { Tabs } from "../components/account/Tabs.jsx";
 import { RecentTransfers, TransferCard } from "../components/account/Transfers.jsx";
 import { Welcome } from "../components/account/Welcome.jsx";
+import { ProfileLink } from "../components/Avatar.jsx";
 import { HoldButton } from "../components/HoldButton.jsx";
 import { ThemeToggle } from "../components/Theme.jsx";
 import { Toasts } from "../components/Toasts.jsx";
@@ -46,6 +47,7 @@ export default function Account() {
         <h1>Web account</h1>
         <div className="nav-actions">
           <ThemeToggle />
+          {view.open && <ProfileLink avatar={view.avatar} name={view.login?.username} />}
           <HoldButton id="forget" hidden={!stored} action={actions.forget} onArm={() => messages.say(returns
             ? "Signing out also removes your contacts from this browser."
             : "This removes the account's key from this browser. Without a password or another device in the account, nothing can open it again.")}>

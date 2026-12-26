@@ -198,13 +198,13 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
     if (session && listed.some(({ device_id: device }) => device && !find(device))) {
       await getSession().then(loadPeople).catch(() => {});
     }
-    const peers = listed.map(({ peer_id: id, name, public_key: key, device_id: device, username, friend }) => {
+    const peers = listed.map(({ peer_id: id, name, public_key: key, device_id: device, username, avatar, friend }) => {
       const before = state.peers.find((peer) => peer.id === id);
       const sender = find(device);
       const label = [...name].slice(0, 60).join("");
       const own = sender ? !sender.contact : Boolean(username) && username === session?.username;
       return {
-        id, key: before?.key ?? key, label, username, friend, sender, sending: before?.sending ?? null,
+        id, key: before?.key ?? key, label, username, avatar, friend, sender, sending: before?.sending ?? null,
         name: own ? (username ? `${username} (you)` : sender.name) : sender?.name ?? username ?? label,
         // What it runs on, where the name does not say so.
         device: username || (sender && !own) ? sender?.device.name ?? label : null,
@@ -226,7 +226,7 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
   function meet({ username }) {
     const peer = state.peers.find((one) => one.username === username);
     if (!username || !place?.session?.username || !peer || peer.kind !== "stranger" || peer.friend === "friend") return;
-    set({ met: [...state.met.filter((one) => one.username !== username), { username, friend: peer.friend }] });
+    set({ met: [...state.met.filter((one) => one.username !== username), { username, avatar: peer.avatar, friend: peer.friend }] });
   }
 
   /// Ask someone to be a friend, or accept if they asked first.

@@ -7,7 +7,7 @@ import test from "node:test";
 const dist = new URL("../dist/", import.meta.url);
 const files = await readdir(dist);
 const pages = Object.fromEntries(await Promise.all(
-  ["home", "dashboard", "nearby", "index", "privacy", "support", "delete"].map(async (name) =>
+  ["home", "dashboard", "nearby", "profile", "index", "privacy", "support", "delete"].map(async (name) =>
     // React separates neighbouring pieces of text with empty comments.
     [name, (await readFile(new URL(`${name}.html`, dist), "utf8")).replaceAll("<!-- -->", "")])));
 
@@ -41,11 +41,11 @@ test("the home, privacy and support pages carry what the operator publishes", ()
   }
   assert.ok(pages.privacy.includes("up to {{BACKUP_DAYS}} days"));
   // The server fills in no others.
-  for (const name of ["dashboard", "nearby", "index", "delete"]) assert.ok(!pages[name].includes("{{"), name);
+  for (const name of ["dashboard", "nearby", "profile", "index", "delete"]) assert.ok(!pages[name].includes("{{"), name);
 });
 
 test("the deletion page explains and asks, and the others say they need JavaScript", () => {
   assert.ok(pages.delete.includes("Delete your account"));
   assert.match(pages.delete, /<input(?=[^>]*name="contact")[^>]*\srequired/);
-  for (const name of ["dashboard", "nearby", "index", "delete"]) assert.match(pages[name], /<noscript>/, name);
+  for (const name of ["dashboard", "nearby", "profile", "index", "delete"]) assert.match(pages[name], /<noscript>/, name);
 });

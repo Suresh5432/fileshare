@@ -49,6 +49,8 @@ pub struct Person {
     user_id: String,
     /// Missing for an account without a password.
     username: Option<String>,
+    /// The picture they chose (`profile.rs`).
+    avatar: Option<i16>,
     /// `friend`, `asked` (by this account) or `asks` (this account).
     state: &'static str,
 }
@@ -57,6 +59,7 @@ pub struct Person {
 pub struct Member {
     user_id: String,
     username: Option<String>,
+    avatar: Option<i16>,
     accepted: bool,
 }
 
@@ -80,12 +83,13 @@ pub struct People {
 pub async fn list(auth: AuthDevice, State(state): State<AppState>) -> ApiResult<Json<People>> {
     let me = me(&auth)?;
     let people = sqlx::query(
-        "SELECT o.user_id, l.username, o.kind FROM (
+        "SELECT o.user_id, l.username, a.avatar, o.kind FROM (
              SELECT CASE WHEN asker = $1 THEN asked ELSE asker END AS user_id,
                     CASE WHEN state = 'accepted' THEN 'friend'
                          WHEN asker = $1 THEN 'asked' ELSE 'asks' END AS kind
              FROM connections
              WHERE asker = $1 OR (asked = $1 AND state <> 'declined')) o
+         JOIN accounts a ON a.user_id = o.user_id
          LEFT JOIN logins l ON l.user_id = o.user_id
          ORDER BY l.username, o.user_id",
     )
@@ -97,6 +101,7 @@ pub async fn list(auth: AuthDevice, State(state): State<AppState>) -> ApiResult<
     .map(|row| Person {
         user_id: hex(&row.get::<Vec<u8>, _>("user_id")),
         username: row.get("username"),
+        avatar: row.get("avatar"),
         state: match row.get::<&str, _>("kind") {
             "friend" => "friend",
             "asked" => "asked",
@@ -106,10 +111,11 @@ pub async fn list(auth: AuthDevice, State(state): State<AppState>) -> ApiResult<
     .collect();
     let rows = sqlx::query(
         "SELECT g.group_id, g.name, g.owner, mine.accepted AS mine,
-                m.user_id, m.accepted, l.username
+                m.user_id, m.accepted, l.username, a.avatar
          FROM share_group_members mine
          JOIN share_groups g ON g.group_id = mine.group_id
          JOIN share_group_members m ON m.group_id = g.group_id
+         JOIN accounts a ON a.user_id = m.user_id
          LEFT JOIN logins l ON l.user_id = m.user_id
          WHERE mine.user_id = $1
          ORDER BY g.name, g.group_id, l.username, m.user_id",
@@ -135,6 +141,7 @@ pub async fn list(auth: AuthDevice, State(state): State<AppState>) -> ApiResult<
         groups[place].members.push(Member {
             user_id: hex(&row.get::<Vec<u8>, _>("user_id")),
             username: row.get("username"),
+            avatar: row.get("avatar"),
             accepted: row.get("accepted"),
         });
     }

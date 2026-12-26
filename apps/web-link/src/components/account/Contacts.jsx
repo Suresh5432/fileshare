@@ -3,6 +3,7 @@ import { useSay } from "../../hooks/useMessages.jsx";
 import { contactKey } from "../../lib/account.js";
 import { personName } from "../../lib/people.js";
 import { ActionButton } from "../ActionButton.jsx";
+import { Avatar } from "../Avatar.jsx";
 import { Form } from "../Form.jsx";
 import { HoldButton } from "../HoldButton.jsx";
 import { Heart } from "../Heart.jsx";
@@ -10,12 +11,12 @@ import { Menu } from "../Menu.jsx";
 import { Grip, Row, Rows } from "../Rows.jsx";
 import { Search } from "../Search.jsx";
 
-function Contact({ contact, index, count, sorted, actions, onSendTo }) {
+function Contact({ contact, avatar, index, count, sorted, actions, onSendTo }) {
   const say = useSay();
   const { name } = contact;
   const key = contactKey(contact);
   return (
-    <Row data-contact={key} text={<strong>{name}</strong>} grip={sorted && <Grip name={name} />}>
+    <Row data-contact={key} picture={<Avatar number={avatar} name={name} />} text={<strong>{name}</strong>} grip={sorted && <Grip name={name} />}>
       {(fold) => (
         <>
           <button type="button" className="send-contact" onClick={() => onSendTo(key)}>Send</button>
@@ -40,7 +41,7 @@ function Contact({ contact, index, count, sorted, actions, onSendTo }) {
 const Requests = ({ people, actions }) => (
   <Rows id="requests" still>
     {people.filter(({ state }) => state !== "friend").map((person) => (
-      <Row key={person.user_id} data-person={personName(person)} text={
+      <Row key={person.user_id} data-person={personName(person)} picture={<Avatar number={person.avatar} name={personName(person)} />} text={
         <><strong>{personName(person)}</strong><small>{person.state === "asks" ? "wants to be your friend" : "has not accepted yet"}</small></>}>
         {(fold) => (
           <>
@@ -84,7 +85,7 @@ export function Contacts({ contacts, people, actions, onSendTo }) {
       <Requests people={people} actions={actions} />
       <Rows id="contacts" still onMove={actions.moveContact} data-empty={contacts.length > 0 ? "Nobody by that name." : undefined}>
         {found.map((contact, index) => (
-          <Contact key={contactKey(contact)} contact={contact} index={index} count={found.length} sorted={!sought}
+          <Contact key={contactKey(contact)} contact={contact} avatar={people.find((one) => one.user_id === contact.user)?.avatar} index={index} count={found.length} sorted={!sought}
             actions={actions} onSendTo={onSendTo} />
         ))}
       </Rows>
