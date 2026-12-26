@@ -18,6 +18,7 @@ pub mod links;
 pub mod logins;
 pub mod mail;
 pub mod mailbox;
+pub mod nearby;
 pub mod pages;
 pub mod payments;
 pub mod production;
@@ -113,6 +114,10 @@ pub struct AppState {
     clipboard: Arc<tokio::sync::Notify>,
     /// Wakes `GET /v1/sync/changes` long polls when an op is posted.
     documents: Arc<tokio::sync::Notify>,
+    /// Wakes `POST /v1/nearby/news` when a browser comes, goes or sends a message.
+    nearby: Arc<tokio::sync::Notify>,
+    /// STUN servers browsers may use to connect across networks. None by default.
+    stun_urls: Arc<[String]>,
     /// Per-client request limits; off unless set.
     rate_limiter: Option<ratelimit::RateLimiter>,
     /// Sends sign-in codes, if configured.
@@ -135,6 +140,8 @@ impl AppState {
             site: None,
             clipboard: Arc::new(tokio::sync::Notify::new()),
             documents: Arc::new(tokio::sync::Notify::new()),
+            nearby: Arc::new(tokio::sync::Notify::new()),
+            stun_urls: Arc::new([]),
             rate_limiter: None,
             guest_links: true,
             mail: None,
@@ -151,6 +158,13 @@ impl AppState {
     /// Send codes by email, to confirm addresses and reset passwords.
     pub fn with_mail(mut self, mail: mail::Mail) -> Self {
         self.mail = Some(mail);
+        self
+    }
+
+    /// Let browsers on different networks find a direct way to each other through these
+    /// STUN servers, which then see their addresses.
+    pub fn with_stun_urls(mut self, urls: Vec<String>) -> Self {
+        self.stun_urls = urls.into();
         self
     }
 
@@ -326,6 +340,9 @@ pub fn router(state: AppState) -> Router {
             "/v1/sync/docs/{doc_id}/ops",
             post(documents::post_op).get(documents::list_ops),
         )
+        .route("/v1/nearby", post(nearby::arrive).delete(nearby::leave))
+        .route("/v1/nearby/news", post(nearby::news))
+        .route("/v1/nearby/messages", post(nearby::send))
         .route("/v1/links", post(links::create_link).get(links::list_links))
         .route("/v1/guest/links", post(links::create_guest_link))
         .route("/v1/links/{link_id}", delete(links::delete_link))
@@ -346,6 +363,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/deletion-requests", post(deletion::create))
         .route("/l/{link_id}", get(links::page))
         .route("/l/dashboard", get(links::dashboard))
+        .route("/l/nearby", get(links::nearby))
         .route("/l/assets/{file}", get(links::asset))
         .route(
             "/v1/push/registration",

@@ -8,6 +8,7 @@ export const HomeIcon = () => <Line><path d="M4 11.5 12 5l8 6.5V19a1.5 1.5 0 0 1
 export const SendIcon = (props) => <Line {...props}><path d="M12 16V4m0 0L7 9m5-5 5 5M5 20h14" /></Line>;
 export const ReceiveIcon = (props) => <Line {...props}><path d="M12 4v12m0 0 5-5m-5 5-5-5M5 20h14" /></Line>;
 export const DevicesIcon = () => <Line><rect x="3" y="5" width="12" height="9" rx="2" /><path d="M7 18h4" /><rect x="16" y="9" width="5" height="10" rx="1.5" /></Line>;
+export const NearbyIcon = () => <Line><path d="M12 13.5v7M6.3 16.2a7.5 7.5 0 1 1 11.4 0M9.2 13.8a3.6 3.6 0 1 1 5.6 0" /><circle cx="12" cy="11.4" r="0.6" /></Line>;
 export const SettingsIcon = () => <Line><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></Line>;
 export const LockIcon = () => <Line><rect x="5" y="11" width="14" height="9" rx="2.5" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></Line>;
 export const LinkIcon = () => <Line><path d="M9.5 14.5 14.5 9.5" /><path d="M11 6.5 13 4.6a4.2 4.2 0 0 1 6 6L17 12.5" /><path d="M13 17.5 11 19.4a4.2 4.2 0 0 1-6-6L7 11.5" /></Line>;

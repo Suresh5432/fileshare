@@ -293,6 +293,26 @@ impl RateLimiter {
     }
 }
 
+/// The network a request came from, as limits count it. `None` when a proxy passed it on
+/// that the server was not told to trust: its address would put strangers together.
+pub(crate) fn network(
+    limiter: Option<&RateLimiter>,
+    headers: &axum::http::HeaderMap,
+    connection: Option<IpAddr>,
+) -> Option<IpAddr> {
+    let forwarded = headers.get_all("x-forwarded-for").iter().next_back();
+    let address = match forwarded {
+        Some(value) if limiter.is_some_and(|limiter| limiter.limits.trust_forwarded_for) => value
+            .to_str()
+            .ok()
+            .and_then(|value| value.rsplit(',').next())
+            .and_then(|value| value.trim().parse().ok()),
+        Some(_) => None,
+        None => connection,
+    };
+    address.map(client_key)
+}
+
 /// Take up to `want` tokens from a shared GCRA bucket: the number granted (at
 /// least one), or how long until one is available. Uses the database clock, so
 /// instances need not agree on the time.

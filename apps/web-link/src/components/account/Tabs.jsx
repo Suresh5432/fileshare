@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useGlide } from "../../hooks/useGlide.js";
-import { DevicesIcon, HomeIcon, ReceiveIcon, SendIcon, SettingsIcon } from "../Icons.jsx";
+import { DevicesIcon, HomeIcon, NearbyIcon, ReceiveIcon, SendIcon, SettingsIcon } from "../Icons.jsx";
 
 const TABS = [
   ["home", "Home", HomeIcon],
@@ -39,6 +39,7 @@ export function Tabs({ shown }) {
           <Icon />{label}
         </a>
       ))}
+      <a href="/l/nearby"><NearbyIcon />Nearby</a>
     </nav>
   );
 }

@@ -77,6 +77,10 @@ jobs:
         env:
           PYTHON_BIN: /usr/bin/python3
           TEST_DATABASE_URL: postgres://sharely:sharely@127.0.0.1:5432/sharely
+      - run: xvfb-run -a node --test apps/web-link/test/nearby.test.mjs
+        env:
+          PYTHON_BIN: /usr/bin/python3
+          TEST_DATABASE_URL: postgres://sharely:sharely@127.0.0.1:5432/sharely
 
   safari:
     needs: changes

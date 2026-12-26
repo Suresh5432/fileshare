@@ -64,6 +64,17 @@ export default function Privacy() {
         terms; Sharely never sees card details.
       </p>
 
+      <h2>Sharing nearby on the web</h2>
+      <p>
+        While the Nearby page is open, the server lists your browser under a made-up
+        name, with a coded form of your network address or room code, so that others
+        can find it. If you are signed in, it also uses the list of your contacts'
+        devices to show you to each other. This is gone within minutes of closing the
+        page. Files are encrypted and sent directly to the other browser where
+        possible, which then learns your network address; otherwise they pass through
+        this server, encrypted, and are deleted afterwards.
+      </p>
+
       <h2>Crash reports</h2>
       <p>
         Crash reporting is off unless you turn it on in Settings. A report holds the

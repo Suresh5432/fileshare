@@ -62,6 +62,17 @@ endpoint keys and how much data passes, not the content. The other device also l
 this device's IP address. A direct send has to be accepted first; only the desktop app,
 once told to receive by itself, accepts them from the user's own devices without asking.
 
+## Nearby on the web
+
+While the Nearby page is open, the server lists the browser: a made-up name, the kind
+of browser, a public key, and hashes of its network address or room code under a key
+only the server has. For someone signed in it also holds their account and device id and the
+device ids of their contacts. Rows expire after 45 seconds without contact and are removed
+by the next cleanup, within minutes. Messages between browsers are sealed. Files go
+directly between the browsers, which then learn each other's network address, or by a
+one-download link that is deleted afterwards. If `SHARELY_STUN_URLS` is set, those servers
+see visitors' addresses too (ADR 0014).
+
 ## Crash reporting (optional)
 
 Crash reporting is off by default on Android. The switch in Settings must be turned

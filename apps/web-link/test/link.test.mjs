@@ -19,6 +19,7 @@ import {
 } from "../src/lib/device.js";
 import { billingReturn, limitsText, planText, usageRows } from "../src/lib/plan.js";
 import { contactDevices, readContactCode, withChain } from "../src/lib/contacts.js";
+import { newPair, newRoom, readFile as readOffer, readRoom, seal, sharedKey, unseal } from "../src/lib/nearby.js";
 import { drawQr } from "../src/lib/qr.js";
 import { openSink } from "../src/lib/save.js";
 
@@ -445,4 +446,32 @@ test("a browser names itself after the browser and the system", async () => {
   assert.equal(browserName("Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 Version/19.0 Mobile/15E148 Safari/604.1"), "Safari on iPhone");
   assert.equal(browserName("Mozilla/5.0 (Android 16; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0"), "Firefox on Android");
   assert.equal(browserName("something else"), "Browser");
+});
+
+test("nearby messages open only for the browser they are sealed to", async () => {
+  const [a, b, c] = await Promise.all([newPair(), newPair(), newPair()]);
+  const sealed = await seal(await sharedKey(a, b.open), "a", "b", { t: "offer", name: "répertoire.txt" });
+  assert.ok(!sealed.includes(Buffer.from("offer").toString("hex")));
+  const theirs = await sharedKey(b, a.open);
+  assert.deepEqual(await unseal(theirs, "a", "b", sealed), { t: "offer", name: "répertoire.txt" });
+  await assert.rejects(unseal(theirs, "b", "a", sealed), "sent back to where it came from");
+  await assert.rejects(unseal(await sharedKey(c, a.open), "a", "b", sealed), "read by someone else");
+});
+
+test("nearby offers are checked before they are shown", async () => {
+  const offer = { id: "ab".repeat(16), size: 1024 * 1024 + 1, key: "cd".repeat(32), name: "../../secret" };
+  const file = await readOffer({}, offer);
+  assert.equal(file.count, 2);
+  assert.equal(file.name, sanitizeName("../../secret"));
+  for (const bad of [{ size: 0 }, { size: 1.5 }, { size: "9" }, { id: "../x" }, { key: "cd" }]) {
+    assert.equal(await readOffer({}, { ...offer, ...bad }), null, JSON.stringify(bad));
+  }
+  // A signed offer from someone who is not known proves nothing.
+  assert.equal(await readOffer({ sender: null }, { ...offer, header: "00" }), null);
+});
+
+test("room codes are read as people type them", () => {
+  assert.equal(readRoom(" abc-234 "), "ABC234");
+  for (const bad of ["", "ABC23", "ABC2345", "ABCI23", "ABC120"]) assert.equal(readRoom(bad), null, bad);
+  assert.equal(readRoom(newRoom()).length, 6);
 });

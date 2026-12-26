@@ -83,6 +83,12 @@ removes it. The page talks only to the server it came from.
   go through it even when they are stored in S3, so there is no CORS to configure, and
   the Content-Security-Policy lets the page connect nowhere else.
 
+## Nearby
+
+`/l/nearby` sends files to other browsers (ADR 0014). `src/lib/nearby.js` finds them and
+handles offers, and `src/lib/direct.js` moves a file over WebRTC. Tests:
+`test/nearby.test.mjs`, with the same needs as `test/e2e.test.mjs`.
+
 ## Files
 
 - `*.html`: one small file for each page. The build renders the page's first view into it

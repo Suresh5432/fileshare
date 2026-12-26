@@ -1,6 +1,6 @@
 import { Carousel } from "../components/Carousel.jsx";
 import { Decoded } from "../components/Decoded.jsx";
-import { BrowserIcon, DevicesIcon, LinkIcon, LockIcon, PauseIcon } from "../components/Icons.jsx";
+import { BrowserIcon, DevicesIcon, LinkIcon, LockIcon, NearbyIcon, PauseIcon } from "../components/Icons.jsx";
 import { Magnetic } from "../components/Magnetic.jsx";
 import { Scene } from "../components/Scene.jsx";
 import { ThemeToggle } from "../components/Theme.jsx";
@@ -20,6 +20,10 @@ const FEATURES = [
   {
     title: "Your devices, one account", tone: "cyan", icon: <DevicesIcon />,
     text: "Add a phone or computer by scanning a code. Each device has its own key, and you can remove a lost one at any time.",
+  },
+  {
+    title: "Straight to who is nearby", tone: "green", icon: <NearbyIcon />,
+    text: "Open Nearby on two devices on the same Wi-Fi, or type the same room code on both, and send a file from one browser to the other.",
   },
   {
     title: "Links you control", tone: "violet", icon: <LinkIcon />,
@@ -47,6 +51,7 @@ function Hero() {
         </p>
         <div className="hero-actions">
           <Magnetic className="button" href="/l/dashboard#send-view">Share a file</Magnetic>
+          <Magnetic className="button ghost" href="/l/nearby">Send to a device nearby</Magnetic>
           <Magnetic className="button ghost" href="#how">See how it works</Magnetic>
         </div>
         <ul className="trust">
@@ -68,6 +73,7 @@ export default function Home() {
         <a className="brand" href="/">Sharely</a>
         <div className="nav-actions">
           <ThemeToggle />
+          <a className="button ghost" href="/l/nearby">Nearby</a>
           <a className="button ghost" href="/l/dashboard">Sign in</a>
           <a className="button" href="/l/dashboard#send-view">Send a file</a>
         </div>
