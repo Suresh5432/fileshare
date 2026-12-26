@@ -39,6 +39,25 @@
 | `SHARELY_BACKUP_S3_BUCKET` | Only with `deploy/compose.single-host.yml`: the bucket its `backup` service copies each dump to, using the `SHARELY_S3_ENDPOINT`, `SHARELY_S3_REGION` and key settings above. The key then also needs `PutObject` and `DeleteObject` on this bucket. Use a different bucket from `SHARELY_S3_BUCKET`. |
 | `SHARELY_TRUST_PROXY` | `1` takes the client address from the last `X-Forwarded-For` entry. Set it only when the server is reachable through your proxy alone, or clients can choose their own address. Without it every client behind the proxy shares one limit. |
 
+## Setting up email codes
+
+Any SMTP service works. These steps are for [Resend](https://resend.com), whose free plan
+sends 100 emails a day and 3,000 a month (checked December 2026).
+
+1. In Resend, add the domain. It asks for DNS records on the names `send` and
+   `resend._domainkey`. Add them where the domain's DNS is managed, and leave the records
+   of the domain itself alone: they serve incoming mail. Do not turn on receiving.
+2. When the domain is verified, make an API key with sending access only, for that domain.
+3. In `deploy/production.env`, set `SHARELY_SMTP_URL=smtps://resend:API-KEY@smtp.resend.com`,
+   `SHARELY_MAIL_FROM=Sharely <codes@example.com>` with the domain, and
+   `SHARELY_RECOVERY_KEY` to the output of `openssl rand -hex 32`. Keep a copy of the
+   recovery key in a password manager: it must never change.
+4. `scripts/check-mail.sh you@example.com` sends a test email with these settings.
+5. Start the server again. `/v1/auth/options` then answers `{"email_codes":true}`.
+
+Over the service's limit, codes do not arrive and the server logs `a sign-in code could not
+be sent`. Nobody can then confirm an address or reset a password until the limit renews.
+
 ## Production configuration
 
 `deploy/` runs the server behind Caddy, which terminates TLS:
