@@ -15,6 +15,8 @@ pub mod deletion;
 pub mod documents;
 pub mod files;
 pub mod links;
+pub mod logins;
+pub mod mail;
 pub mod mailbox;
 pub mod pages;
 pub mod payments;
@@ -113,6 +115,10 @@ pub struct AppState {
     documents: Arc<tokio::sync::Notify>,
     /// Per-client request limits; off unless set.
     rate_limiter: Option<ratelimit::RateLimiter>,
+    /// Sends sign-in codes, if configured.
+    mail: Option<mail::Mail>,
+    /// Whether files can be shared without an account.
+    guest_links: bool,
     /// Where chunk ciphertext is kept.
     blobs: blobs::BlobStore,
 }
@@ -130,6 +136,8 @@ impl AppState {
             clipboard: Arc::new(tokio::sync::Notify::new()),
             documents: Arc::new(tokio::sync::Notify::new()),
             rate_limiter: None,
+            guest_links: true,
+            mail: None,
             blobs: blobs::BlobStore::postgres(),
         }
     }
@@ -137,6 +145,18 @@ impl AppState {
     /// Keep chunk ciphertext in this store (Postgres by default).
     pub fn with_blob_store(mut self, blobs: blobs::BlobStore) -> Self {
         self.blobs = blobs;
+        self
+    }
+
+    /// Send codes by email, to confirm addresses and reset passwords.
+    pub fn with_mail(mut self, mail: mail::Mail) -> Self {
+        self.mail = Some(mail);
+        self
+    }
+
+    /// Require an account to share a file.
+    pub fn without_guest_links(mut self) -> Self {
+        self.guest_links = false;
         self
     }
 
@@ -214,6 +234,19 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/v1/auth/challenge", post(accounts::create_challenge))
         .route("/v1/auth/token", post(accounts::issue_token))
+        .route("/v1/auth/options", get(logins::options))
+        .route("/v1/auth/salt", post(logins::salt))
+        .route("/v1/auth/confirm", post(logins::confirm_new))
+        .route("/v1/auth/forgot", post(logins::forgot))
+        .route("/v1/auth/reset", post(logins::reset))
+        .route("/v1/login/confirm", post(logins::confirm_own))
+        .route("/v1/auth/login", post(logins::open))
+        .route(
+            "/v1/login",
+            get(logins::get).put(logins::put).patch(logins::patch),
+        )
+        .route("/v1/login/park", post(logins::park))
+        .route("/v1/login/claim", post(logins::claim))
         .route(
             "/v1/crash-reports",
             post(crash_reports::submit).layer(crash_reports::body_limit()),
@@ -294,6 +327,7 @@ pub fn router(state: AppState) -> Router {
             post(documents::post_op).get(documents::list_ops),
         )
         .route("/v1/links", post(links::create_link).get(links::list_links))
+        .route("/v1/guest/links", post(links::create_guest_link))
         .route("/v1/links/{link_id}", delete(links::delete_link))
         .route(
             "/v1/links/{link_id}/chunks/{chunk_index}",

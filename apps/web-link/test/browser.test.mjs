@@ -15,15 +15,22 @@ const plaintext = Buffer.from(vectors.plaintext_hex, "hex");
 const link = new URL(vectors.url);
 const linkId = link.pathname.split("/").pop();
 
+// The server's own policy: it blocks inline styles and scripts, among other things.
+const policy = /const PAGE_CSP: &str = "([^"]+)"/.exec(
+  await readFile(new URL("../../crates/server/src/links.rs", root), "utf8"))[1].replace(/\\\n\s*/g, "");
+
 // Serves the built files the way the server does, and one link's public API.
 const types = { html: "text/html", js: "text/javascript", css: "text/css", wasm: "application/wasm" };
 const server = createServer(async (req, res) => {
   const { pathname } = new URL(req.url, "http://localhost");
   const file = async (name) => res
-    .writeHead(200, { "content-type": types[name.split(".").pop()] })
+    .writeHead(200, { "content-type": types[name.split(".").pop()], "content-security-policy": policy })
     .end(await readFile(new URL(`dist/${name}`, root)));
   const chunk = new RegExp(`^/v1/public/links/${linkId}/chunks/(\\d+)$`).exec(pathname);
   if (pathname === "/l/dashboard") return file("dashboard.html");
+  if (pathname === "/") return file("home.html");
+  if (pathname === "/privacy" || pathname === "/support") return file(`${pathname.slice(1)}.html`);
+  if (pathname === "/account/delete") return file("delete.html");
   if (/^\/l\/[0-9a-f]{32}$/.test(pathname)) return file("index.html");
   if (/^\/l\/assets\/[\w.-]+$/.test(pathname)) return file(pathname.split("/").pop());
   if (chunk) return res.writeHead(200).end(Buffer.from(vectors.chunks_hex[Number(chunk[1])], "hex"));
@@ -43,7 +50,10 @@ const linkPath = `${link.pathname}${link.hash}`;
 // Each page picks its save path through `?picker`: a stand-in for the save dialog,
 // which headless Chrome cannot show, or no picker, as in Firefox and Safari.
 const chrome = await openChrome({
-  onNewDocument: `if (location.search === "?picker") {
+  onNewDocument: `window.problems = [];
+  addEventListener("securitypolicyviolation", (event) => window.problems.push(event.violatedDirective));
+  addEventListener("error", (event) => window.problems.push(event.message));
+  if (location.search === "?picker") {
     window.saved = [];
     window.showSaveFilePicker = async (options) => {
       window.savedName = options.suggestedName;
@@ -85,7 +95,7 @@ for (const viewport of viewports) {
     await chrome.navigate(`${base}/l/dashboard`);
     await waitFor("the dashboard", () => chrome.evaluate(
       `document.querySelector("h1")?.textContent === "Web account"
-        && document.getElementById("signin").onclick !== null`));
+        && Boolean(document.getElementById("signin-form"))`));
     assert.equal(await chrome.evaluate(`document.getElementById("dashboard").hidden`), true);
     assert.equal(await chrome.evaluate(`document.getElementById("forget").hidden`), true);
     assert.equal(await chrome.evaluate(fits), true);
@@ -120,4 +130,14 @@ test("a removed link says so", async () => {
   await waitFor("the error", () => chrome.evaluate(
     `document.getElementById("name")?.textContent === "Link unavailable"`));
   assert.equal(await chrome.evaluate(`document.getElementById("download").hidden`), true);
+});
+
+test("React takes over every page as built, within the server's policy", async () => {
+  for (const path of ["/", "/privacy", "/support", "/account/delete", "/l/dashboard", linkPath]) {
+    await chrome.navigate("about:blank");
+    await chrome.navigate(base + path);
+    await waitFor(`React on ${path}`, () => chrome.evaluate(`document.documentElement.dataset.ready === "yes"`));
+    // A page that differed from its HTML would be reported here and drawn again.
+    assert.deepEqual(await chrome.evaluate(`window.problems`), [], path);
+  }
 });

@@ -1,0 +1,143 @@
+/* --- The code that folds into a tick ------------------------------------------------------ */
+
+/* Each half is placed by the middle of its rounded inner end, and turns about it. While
+   the halves are joined both of those points are the seam, so the bar bends there.
+   `--thick` is a half's height, `--long` its length, `--apart` half the gap. */
+.fold {
+  --cell: 34px;
+  --thick: 48px;
+  --long: calc(var(--cell) * 4 + 14px);
+  --apart: 11px;
+  position: relative;
+  max-width: 340px;
+  width: 100%;
+  margin: 10px auto 0;
+}
+
+@media (max-width: 480px) { .fold { --cell: 28px; --thick: 44px; } }
+
+/* The real field, over the drawing. */
+.form .fold-input {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  height: 64px;
+  margin: 0;
+  opacity: 0;
+  cursor: text;
+}
+.fold:is([data-phase="typing"], [data-phase="wrong"]):has(:focus-visible) .fold-half { box-shadow: 0 0 0 2px var(--primary); }
+
+.fold-art { position: relative; height: 64px; transition: height 0.5s var(--ease); }
+
+.fold-half {
+  position: absolute;
+  top: calc(50% - var(--thick) / 2);
+  display: flex;
+  align-items: center;
+  width: var(--long);
+  height: var(--thick);
+  padding: 0 7px;
+  border-radius: 99px;
+  overflow: hidden;
+  background: var(--track);
+  transition: all 0.45s var(--ease);
+}
+.fold-half.left { right: calc(50% + var(--apart)); transform-origin: calc(100% - var(--thick) / 2) 50%; }
+.fold-half.right { left: calc(50% + var(--apart)); transform-origin: calc(var(--thick) / 2) 50%; }
+
+/* Ink that spreads from the last character typed, and the green that follows it. */
+.fold-half::before, .fold-half::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.fold-half::before { background: linear-gradient(90deg, var(--primary), var(--secondary)); clip-path: circle(0 at 88% 50%); transition: clip-path 0.4s ease-out; }
+.fold-half::after { background: #22b06f; clip-path: inset(0 100% 0 0 round 99px); }
+/* The colours meet at the seam. */
+.fold-half.left::before { background: linear-gradient(270deg, var(--primary), var(--secondary)); }
+.fold-half.full::before { clip-path: circle(120% at 88% 50%); }
+.fold-half.full { animation: fold-nudge 0.5s var(--ease); }
+
+.fold-cell {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 var(--cell);
+  display: grid;
+  place-items: center;
+  height: 34px;
+  border-radius: 99px;
+  font: 650 20px/1 var(--mono);
+  transition: color 0.25s, transform 0.4s ease-in, opacity 0.3s ease-in 0.1s;
+}
+.fold-cell:empty::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--muted); opacity: 0.6; }
+.fold-cell.active { background: var(--glass-strong); box-shadow: 0 2px 8px rgb(20 28 90 / 18%); }
+.fold-cell.active:empty::before { width: 2px; height: 18px; border-radius: 1px; background: var(--primary); opacity: 1; animation: fold-caret 1s steps(2) infinite; }
+.fold-character { animation: fold-drop 0.28s var(--ease); }
+.fold-half.full .fold-cell { color: var(--on-gradient); }
+
+.fold-seam {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: 50%;
+  width: 10px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--muted);
+  translate: -50% -50%;
+  transition: all 0.35s var(--ease);
+}
+
+.fold-message { min-height: 21px; margin: 6px 0 0; text-align: center; font-size: 14px; color: var(--success); }
+
+/* Joined at the seam, winding up like a spring. */
+.fold:is([data-phase="joined"], [data-phase="folded"], [data-phase="tick"]) { --apart: calc(var(--thick) / -2); }
+.fold:is([data-phase="joined"], [data-phase="folded"]) .fold-seam { width: 6px; height: 6px; border-radius: 50%; background: #fff; }
+/* Room to fold into, and at the seam, so no character is covered there. */
+.fold:is([data-phase="joined"], [data-phase="folded"], [data-phase="tick"]) .fold-art { height: 180px; }
+.fold:is([data-phase="joined"], [data-phase="folded"], [data-phase="tick"]) .fold-half { top: calc(82% - var(--thick) / 2); }
+.fold:is([data-phase="joined"], [data-phase="folded"], [data-phase="tick"]) .fold-seam { top: 82%; }
+.fold:is([data-phase="joined"], [data-phase="folded"]) .fold-half { width: calc(var(--long) + 30px); }
+.fold:is([data-phase="joined"], [data-phase="folded"]) .fold-half.right { padding-left: 37px; }
+[data-phase="joined"] .fold-half.left { animation: fold-wind-left 0.75s ease-in-out both; }
+[data-phase="joined"] .fold-half.right { animation: fold-wind-right 0.75s ease-in-out both; }
+
+/* Folded at the seam. */
+.fold:is([data-phase="folded"], [data-phase="tick"]) .fold-half { animation: none; }
+.fold:is([data-phase="folded"], [data-phase="tick"]) .fold-half.left { transform: rotate(44deg); }
+.fold:is([data-phase="folded"], [data-phase="tick"]) .fold-half.right { transform: rotate(-52deg); }
+
+/* The characters pour into the seam, and the halves become the tick's two strokes. */
+.fold[data-phase="tick"] { --thick: 15px; }
+.fold[data-phase="tick"] .fold-art { height: 130px; }
+[data-phase="tick"] .fold-half { transition-duration: 0.55s; box-shadow: none; }
+.fold[data-phase="tick"] .fold-half.left { width: 52px; }
+.fold[data-phase="tick"] .fold-half.right { width: 108px; }
+[data-phase="tick"] .fold-cell { opacity: 0; }
+[data-phase="tick"] .left .fold-cell { transform: translateX(90px); }
+[data-phase="tick"] .right .fold-cell { transform: translateX(-90px); }
+[data-phase="tick"] .fold-half::after { clip-path: inset(0 0 0 0 round 99px); transition: clip-path 0.3s ease-in 0.35s; }
+[data-phase="tick"] .fold-half.right::after { transition: clip-path 0.4s ease-out 0.65s; }
+.fold[data-phase="tick"] .fold-seam { width: 0; height: 0; }
+
+/* Split open: the ink drains, the code stays readable, and the dash stands up as a "!". */
+[data-phase="wrong"] .fold-half { animation: fold-shake 0.4s var(--ease); }
+[data-phase="wrong"] .fold-half::before { clip-path: circle(0 at 12% 50%); }
+[data-phase="wrong"] .fold-half.right::before { clip-path: circle(0 at 88% 50%); }
+[data-phase="wrong"] .fold-half .fold-cell { color: var(--text); }
+[data-phase="wrong"] .fold-seam { width: 4px; height: 16px; translate: -50% calc(-50% - 4px); background: var(--error); }
+[data-phase="wrong"] .fold-seam::after {
+  content: "";
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--error);
+}
+[data-phase="wrong"] .fold-message { color: var(--error); }
+
+@keyframes fold-drop { from { opacity: 0; transform: translateY(-14px); } }
+@keyframes fold-caret { 50% { opacity: 0; } }
+@keyframes fold-nudge { 40% { transform: rotate(3deg) translateY(-2px); } 70% { transform: rotate(-1.5deg); } }
+@keyframes fold-wind-left { 55% { transform: rotate(-1.5deg); } 100% { transform: rotate(-5deg); } }
+@keyframes fold-wind-right { 55% { transform: rotate(1.5deg); } 100% { transform: rotate(5deg); } }
+@keyframes fold-shake { 25% { translate: -4px 0; } 60% { translate: 3px 0; } }

@@ -1,0 +1,184 @@
+/* --- Small interactions ------------------------------------------------------------------- */
+
+/* A switch. The knob's front edge leaves first, so it stretches on the way. */
+.form .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; cursor: pointer; }
+.toggle-row small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
+.form input.toggle {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 54px;
+  height: 32px;
+  padding: 0;
+  border-radius: 99px;
+  cursor: pointer;
+  background: var(--track);
+  transition: background 0.3s, box-shadow 0.2s;
+}
+.form input.toggle:checked { background: var(--primary); }
+.toggle::before {
+  content: "";
+  position: absolute;
+  inset: 3px 25px 3px 3px;
+  border-radius: 99px;
+  background: radial-gradient(circle at 35% 28%, #fff, #e3e7ff);
+  box-shadow: 0 3px 8px rgb(10 14 60 / 35%);
+  transition: left 0.18s ease-out, right 0.42s var(--ease), top 0.2s, bottom 0.2s;
+}
+.toggle:checked::before { left: 25px; right: 3px; transition: right 0.18s ease-out, left 0.42s var(--ease), top 0.2s, bottom 0.2s; }
+.toggle:active::before { top: 5px; bottom: 5px; }
+
+/* Hold to confirm: it fills while held, and drains right back. */
+.hold { position: relative; overflow: hidden; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.hold::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: #c93a52; clip-path: inset(0 100% 0 0); transition: clip-path 0.3s ease-out; }
+.hold.holding::after { clip-path: inset(0); transition: clip-path 0.9s linear; }
+.hold > span { position: relative; z-index: 1; transition: color 0.3s; }
+/* White once the red is under most of the words. */
+.hold.holding > span { color: #fff; transition: color 0.25s 0.3s; }
+.hold.armed > span { color: var(--error); }
+
+/* Leaning towards the mouse, the label further. */
+.magnetic { translate: var(--lean-x, 0) var(--lean-y, 0); transition: translate 0.35s var(--ease), transform 0.2s var(--ease), box-shadow 0.2s var(--ease); }
+.magnetic > span { translate: calc(var(--lean-x, 0px) * 0.6) calc(var(--lean-y, 0px) * 0.6); transition: translate 0.35s var(--ease); }
+
+/* The pill behind the chosen tab: the front edge moves first, the back catches up. */
+.segmented { position: relative; }
+.segmented > button, .tabs > a { position: relative; z-index: 1; }
+[data-glide]::before {
+  content: "";
+  position: absolute;
+  inset: var(--from-top) var(--from-right) var(--from-bottom) var(--from-left);
+  border-radius: 13px;
+  background: linear-gradient(135deg, #3350e0, #6238f0);
+  box-shadow: 0 6px 18px rgb(66 99 255 / 34%);
+  transition: left 0.45s var(--ease), top 0.45s var(--ease), right 0.2s ease-out, bottom 0.2s ease-out;
+}
+[data-glide][data-way="back"]::before { transition: left 0.2s ease-out, top 0.2s ease-out, right 0.45s var(--ease), bottom 0.45s var(--ease); }
+.segmented[data-glide] button[aria-pressed="true"], .tabs[data-glide] a[aria-current="true"] { background: none; box-shadow: none; }
+
+/* What is still loading shimmers, and hands over to the text in the same place. */
+.handoff { position: relative; transition: color 0.45s; }
+.handoff::after {
+  content: "";
+  position: absolute;
+  inset: 2px 0;
+  max-width: 320px;
+  border-radius: 10px;
+  pointer-events: none;
+  background: linear-gradient(100deg, var(--track) 35%, var(--glass-border) 50%, var(--track) 65%) 0 0 / 300% 100%;
+  animation: shimmer 1.4s linear infinite;
+  transition: opacity 0.45s, clip-path 0.45s;
+  clip-path: inset(0 round 10px);
+}
+.handoff.waiting { color: transparent; }
+.handoff:not(.waiting)::after { animation: none; opacity: 0; clip-path: inset(0 0 0 100% round 10px); }
+.handoff.block { height: 50px; }
+.handoff.block::after { max-width: none; inset: 0; border-radius: var(--radius-m); }
+
+/* The download button becomes its own progress bar, and a button again. */
+.morph { position: relative; display: grid; place-items: center; height: 50px; }
+.morph[hidden] { display: none; }
+.morph > button { width: 100%; height: 50px; padding: 0; overflow: hidden; transition: height 0.4s var(--ease), background 0.3s, color 0.15s, opacity 0.2s, transform 0.2s var(--ease); }
+.morph > .progress { position: absolute; inset: 19px 0; height: 12px; margin: 0; pointer-events: none; transition: opacity 0.2s 0.15s; }
+.morph > button.is-bar { height: 12px; color: transparent; background: var(--track); box-shadow: none; opacity: 1; }
+.morph > button.is-done { opacity: 1; cursor: default; background: var(--success); color: #fff; }
+.morph > .progress.leaving { opacity: 0; }
+
+/* Round buttons with only a picture. */
+button.icon { flex: none; width: 40px; height: 40px; padding: 0; border-radius: 50%; color: var(--muted); background: transparent; box-shadow: none; }
+.list li button.icon { margin: 0; padding: 0; width: 38px; height: 38px; border-radius: 50%; background: transparent; box-shadow: none; }
+button.icon:hover:not(:disabled) { color: var(--text); background: var(--track); box-shadow: none; }
+button.icon svg { width: 20px; height: 20px; }
+
+/* A menu that grows out of its button and shrinks back into it. */
+.menu {
+  position: fixed;
+  z-index: 30;
+  display: grid;
+  min-width: 190px;
+  padding: 6px;
+  border-radius: 18px;
+  visibility: hidden;
+  background: var(--glass-strong);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-lift);
+  -webkit-backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px);
+}
+.menu.placed { visibility: visible; animation: menu-grow 0.32s var(--ease); }
+.menu.closing { opacity: 0; transform: scale(0.1); pointer-events: none; transition: transform 0.17s ease-in, opacity 0.12s ease-in 0.05s; }
+.menu button { justify-content: start; padding: 10px 14px; border-radius: 12px; font-size: 15px; font-weight: 550; color: var(--text); background: transparent; box-shadow: none; transition: background 0.15s, padding 0.2s var(--ease); }
+.menu button:is(:hover, :focus-visible):not(:disabled) { transform: none; padding-left: 18px; background: var(--track); box-shadow: none; outline: 0; }
+.menu button.danger { color: var(--error); }
+.menu button.danger:is(:hover, :focus-visible) { color: #fff; background: #c93a52; }
+.menu button:disabled { opacity: 0.4; cursor: default; }
+
+/* A search button that unrolls into a field. */
+.panel-head:has(.search) { flex-wrap: nowrap; align-items: center; }
+.search { flex: none; position: relative; display: flex; justify-content: flex-end; width: 42px; height: 42px; overflow: hidden; border-radius: 99px; background: var(--track); box-shadow: inset 0 0 0 1px var(--field-border); transition: width 0.45s var(--ease), box-shadow 0.2s; }
+.search[hidden] { display: none; }
+.search.open { width: min(230px, 62%); }
+.search.open:focus-within { box-shadow: inset 0 0 0 2px var(--primary); }
+.search .icon { position: absolute; left: 1px; top: 1px; z-index: 1; }
+.search input { width: 100%; padding: 0 14px 0 44px; border: 0; outline: 0; font: inherit; font-size: 15px; color: var(--text); background: none; opacity: 0; translate: 18px 0; transition: opacity 0.25s, translate 0.45s var(--ease); }
+.search.open input { opacity: 1; translate: 0 0; }
+.search input::-webkit-search-cancel-button { display: none; }
+
+/* A slider whose bubble leans with the speed of the hand. */
+.slider { --knob: 24px; position: relative; padding-top: 42px; }
+.slider-bubble {
+  position: absolute;
+  top: 0;
+  left: calc(var(--knob) / 2 + (100% - var(--knob)) * var(--part, 1));
+  padding: 5px 12px;
+  border-radius: 12px;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(135deg, #3350e0, #6238f0);
+  box-shadow: 0 8px 18px rgb(66 99 255 / 30%);
+  /* Kept within the box at both ends. */
+  translate: calc(-50% - (var(--part, 1) - 0.5) * 18px) 0;
+  rotate: var(--tilt, 0deg);
+  transform-origin: 50% 130%;
+  transition: left 0.18s ease-out, rotate 0.3s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+.form .slider input {
+  appearance: none;
+  display: block;
+  height: 12px;
+  margin: 6px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 99px;
+  cursor: grab;
+  touch-action: pan-y;
+  background:
+    linear-gradient(90deg, var(--primary), var(--secondary)) 0 0 / calc(var(--knob) / 2 + (100% - var(--knob)) * var(--part, 1)) 100% no-repeat,
+    var(--track);
+}
+.slider input:active { cursor: grabbing; }
+.slider input::-webkit-slider-thumb { appearance: none; width: var(--knob); height: var(--knob); border-radius: 50%; background: radial-gradient(circle at 35% 28%, #fff, #dfe4ff); box-shadow: 0 4px 12px rgb(10 14 60 / 40%); }
+.slider input::-moz-range-thumb { width: var(--knob); height: var(--knob); border: 0; border-radius: 50%; background: radial-gradient(circle at 35% 28%, #fff, #dfe4ff); box-shadow: 0 4px 12px rgb(10 14 60 / 40%); }
+.link-options { display: grid; gap: 10px; margin-top: 16px; padding: 14px 16px; border-radius: var(--radius-m); background: var(--field); border: 1px solid var(--field-border); }
+.link-options > strong { font-size: 14px; }
+.form .link-options label { margin-top: 0; }
+
+/* A heart that fills from the bottom, and settles. */
+.heart svg { overflow: visible; }
+.heart-line { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; transition: stroke 0.3s; }
+.heart-liquid { fill: #ef4766; transform: translateY(24px); transition: transform 0.35s ease-in; }
+.heart[aria-pressed="true"] .heart-liquid { transform: translateY(0); animation: heart-fill 1.1s ease-out; }
+.heart[aria-pressed="true"] .heart-line { stroke: #ef4766; }
+.heart[aria-pressed="true"] svg { animation: heart-settle 0.5s var(--ease) 0.75s; }
+
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+@keyframes menu-grow { from { opacity: 0; transform: scale(0.1); } 60% { opacity: 1; } }
+@keyframes heart-fill {
+  0% { transform: translate(-12px, 22px); }
+  40% { transform: translate(0, 11px); }
+  75% { transform: translate(12px, 3px); }
+  100% { transform: translate(0, 0); }
+}
+@keyframes heart-settle { 40% { transform: scale(1.22, 1.12); } 70% { transform: scale(0.94, 1); } }

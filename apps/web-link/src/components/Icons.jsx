@@ -1,0 +1,27 @@
+const Line = ({ width = 2, children, ...rest }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...rest}>
+    {children}
+  </svg>
+);
+
+export const HomeIcon = () => <Line><path d="M4 11.5 12 5l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z" /></Line>;
+export const SendIcon = (props) => <Line {...props}><path d="M12 16V4m0 0L7 9m5-5 5 5M5 20h14" /></Line>;
+export const ReceiveIcon = (props) => <Line {...props}><path d="M12 4v12m0 0 5-5m-5 5-5-5M5 20h14" /></Line>;
+export const DevicesIcon = () => <Line><rect x="3" y="5" width="12" height="9" rx="2" /><path d="M7 18h4" /><rect x="16" y="9" width="5" height="10" rx="1.5" /></Line>;
+export const SettingsIcon = () => <Line><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></Line>;
+export const LockIcon = () => <Line><rect x="5" y="11" width="14" height="9" rx="2.5" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></Line>;
+export const LinkIcon = () => <Line><path d="M9.5 14.5 14.5 9.5" /><path d="M11 6.5 13 4.6a4.2 4.2 0 0 1 6 6L17 12.5" /><path d="M13 17.5 11 19.4a4.2 4.2 0 0 1-6-6L7 11.5" /></Line>;
+export const BrowserIcon = () => <Line><rect x="3" y="5" width="18" height="14" rx="3" /><path d="M3 9.5h18M6.5 7.3h.01" /></Line>;
+export const PauseIcon = () => <Line><circle cx="12" cy="12" r="8.5" /><path d="M10 9v6M14 9v6" /></Line>;
+export const SearchIcon = () => <Line><circle cx="11" cy="11" r="6" /><path d="m15.5 15.5 4 4" /></Line>;
+export const MoreIcon = () => <Line width={3}><path d="M6 12h.01M12 12h.01M18 12h.01" /></Line>;
+export const HubIcon = () => <Line width={2.4}><path d="M7 8h11l-3.5-3.5M17 16H6l3.5 3.5" /></Line>;
+export const ThemeIcon = () => <Line><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" /></Line>;
+
+/// A circle that closes and a tick that draws itself, once it is shown.
+export const Check = () => (
+  <svg className="check" viewBox="0 0 52 52" aria-hidden="true">
+    <circle cx="26" cy="26" r="23" pathLength="1" />
+    <path d="M15 27l8 8 15-17" pathLength="1" />
+  </svg>
+);

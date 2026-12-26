@@ -9,3 +9,5 @@ apps/windows
 apps/web-link/README.md
 apps/web-link/test
 apps/web-link/dist
+apps/web-link/node_modules
+apps/web-link/public

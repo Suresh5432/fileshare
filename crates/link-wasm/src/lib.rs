@@ -16,13 +16,15 @@
 //! verifies the account's device chain. `create_account`, `approve_join` and
 //! `revoke_device` sign new chain entries, and `reseal_op` encrypts a stored document
 //! change again for the devices the account has now. `seal_manifest` and `open_share` are the
-//! mailbox's file names and headers.
+//! mailbox's file names and headers. `login_keys`, `login_seal` and `login_open` are what
+//! signing in with a password needs (ADR 0013).
 //!
 //! Everything here is the same code the apps use (`crates/crypto`,
 //! `crates/envelope`); only the calling convention is new.
 
 use crypto::chain::{entry_hash, genesis, verify_extension};
 use crypto::keys::{DeviceKeys, DevicePublicKeys, SignContext, auth_message};
+use crypto::login;
 use proto::{ChainEntry, CipherId, ShareHeader, ShareKind, SyncOpItem};
 use std::cell::RefCell;
 
@@ -720,6 +722,88 @@ pub unsafe extern "C" fn qr_code(text_ptr: *const u8, text_len: usize) -> i32 {
                 .collect(),
         ),
         Err(_) => ERR_ENCODING,
+    }
+}
+
+/// The keys of a password, UTF-8 and already normalized, for an account's 16-byte salt:
+/// the 32-byte proof for the server, then the 32-byte lock, which stays here. Takes about
+/// a second.
+///
+/// # Safety
+/// Every pointer argument must be valid for reads of the length passed with it.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn login_keys(
+    salt_ptr: *const u8,
+    salt_len: usize,
+    password_ptr: *const u8,
+    password_len: usize,
+) -> i32 {
+    let (salt, password) = unsafe { (take(salt_ptr, salt_len), take(password_ptr, password_len)) };
+    let Ok(salt) = salt.try_into() else {
+        return ERR_ARGUMENT;
+    };
+    match login::login_keys(salt, password) {
+        Some(keys) => put_output([*keys.proof, *keys.lock].concat()),
+        None => ERR_ARGUMENT,
+    }
+}
+
+/// Seal `plain` under a 32-byte key for a purpose, with a random 24-byte nonce.
+///
+/// # Safety
+/// Every pointer argument must be valid for reads of the length passed with it.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn login_seal(
+    key_ptr: *const u8,
+    key_len: usize,
+    purpose_ptr: *const u8,
+    purpose_len: usize,
+    nonce_ptr: *const u8,
+    nonce_len: usize,
+    plain_ptr: *const u8,
+    plain_len: usize,
+) -> i32 {
+    let (key, purpose, nonce, plain) = unsafe {
+        (
+            take(key_ptr, key_len),
+            take(purpose_ptr, purpose_len),
+            take(nonce_ptr, nonce_len),
+            take(plain_ptr, plain_len),
+        )
+    };
+    let (Ok(key), Ok(nonce)) = (key.try_into(), nonce.try_into()) else {
+        return ERR_ARGUMENT;
+    };
+    put_output(login::seal(key, purpose, nonce, plain))
+}
+
+/// Open what `login_seal` made. `ERR_AUTH` means another key or purpose, or damage.
+///
+/// # Safety
+/// Every pointer argument must be valid for reads of the length passed with it.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn login_open(
+    key_ptr: *const u8,
+    key_len: usize,
+    purpose_ptr: *const u8,
+    purpose_len: usize,
+    sealed_ptr: *const u8,
+    sealed_len: usize,
+) -> i32 {
+    let (key, purpose, sealed) = unsafe {
+        (
+            take(key_ptr, key_len),
+            take(purpose_ptr, purpose_len),
+            take(sealed_ptr, sealed_len),
+        )
+    };
+    let Ok(key) = key.try_into() else {
+        return ERR_ARGUMENT;
+    };
+    match login::open(key, purpose, sealed) {
+        Some(plain) => put_output(plain.to_vec()),
+        None => ERR_AUTH,
     }
 }
 

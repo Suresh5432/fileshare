@@ -7,6 +7,7 @@ use zeroize::Zeroizing;
 
 pub mod chain;
 pub mod keys;
+pub mod login;
 pub mod manifest;
 pub mod pairing;
 

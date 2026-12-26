@@ -6,7 +6,8 @@ chain it holds (`PUT /v1/accounts/{user_id}/chain`), so it cannot roll an accoun
 back past a revoke. Chain updates need no token: each new entry is signed by an
 active device.
 
-Devices log in without passwords:
+Devices log in without passwords (a password only helps a browser become a device,
+ADR 0013):
 
 1. `POST /v1/auth/challenge` with the device id returns a random 32-byte nonce,
    valid for two minutes and usable once.

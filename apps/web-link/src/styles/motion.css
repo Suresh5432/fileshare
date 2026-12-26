@@ -1,0 +1,15 @@
+/* --- Motion ------------------------------------------------------------------------------ */
+
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -10px; } }
+@keyframes sway { 0%, 100% { transform: rotateX(16deg) rotateY(-18deg); } 50% { transform: rotateX(12deg) rotateY(-8deg); } }
+@keyframes spin { to { rotate: 360deg; } }
+@keyframes dash { to { stroke-dashoffset: -20; } }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes toast-in { from { opacity: 0; translate: 0 24px; } }
+@keyframes flow { to { background-position: -300% 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  html { scroll-behavior: auto; }
+}

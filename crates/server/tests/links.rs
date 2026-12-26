@@ -20,8 +20,8 @@ async fn html(response: axum::response::Response) -> String {
 #[tokio::test]
 async fn a_link_is_created_uploaded_and_downloaded_without_the_key_reaching_the_server() {
     let Some(pool) = pool().await else { return };
-    // The page's own source files, so a page swapped for another one is noticed.
-    let page_dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../apps/web-link/public");
+    // Stand-ins for the built pages, which apps/web-link tests.
+    let page_dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/web-link");
     let app = router(
         AppState::new(pool.clone())
             .with_web_link_dir(page_dir)
@@ -198,24 +198,7 @@ async fn a_link_is_created_uploaded_and_downloaded_without_the_key_reaching_the_
             .headers()
             .contains_key("access-control-allow-origin")
     );
-    let download_page = html(response).await;
-    assert!(download_page.contains("/l/assets/link.js"));
-    // Every element link.js looks up is on the page it is served with.
-    for id in [
-        "state-icon",
-        "name",
-        "meta",
-        "download",
-        "progress",
-        "bar",
-        "status",
-        "note",
-    ] {
-        assert!(
-            download_page.contains(&format!("id=\"{id}\"")),
-            "#{id} is missing from the download page"
-        );
-    }
+    assert!(html(response).await.contains("The download page"));
     let response = app
         .clone()
         .oneshot(
@@ -232,39 +215,42 @@ async fn a_link_is_created_uploaded_and_downloaded_without_the_key_reaching_the_
             .unwrap()
             .contains("default-src 'none'")
     );
-    assert!(html(response).await.contains("/l/assets/app.js"));
-    for script in [
-        "link.js",
-        "save.js",
-        "app.js",
-        "device.js",
-        "contacts.js",
-        "qr.js",
-        "plan.js",
-        "shell.js",
-        "theme.js",
-        "sharely-link-core.js",
+    assert!(html(response).await.contains("The web account"));
+    for (file, content_type) in [
+        ("page-Ab12_x-9.js", "text/javascript; charset=utf-8"),
+        ("page-Ab12_x-9.css", "text/css; charset=utf-8"),
     ] {
-        assert_eq!(
-            call(
-                &app,
-                Method::GET,
-                &format!("/l/assets/{script}"),
-                None,
-                None
+        let response = app
+            .clone()
+            .oneshot(
+                axum::http::Request::get(format!("/l/assets/{file}"))
+                    .body(axum::body::Body::empty())
+                    .unwrap(),
             )
             .await
-            .0,
-            StatusCode::OK,
-            "{script}"
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK, "{file}");
+        assert_eq!(response.headers()["content-type"], content_type);
+        assert_eq!(response.headers()["x-content-type-options"], "nosniff");
+        let caching: Vec<_> = response.headers().get_all("cache-control").iter().collect();
+        assert_eq!(caching, ["public, max-age=31536000, immutable"]);
+    }
+    // A file that is not there, one that is but is no asset, and one outside the folder.
+    for file in [
+        "missing.js",
+        "notes.txt",
+        "index.html",
+        "..%2Fsecret",
+        "..%2Fweb-link%2Fpage-Ab12_x-9.js",
+    ] {
+        assert_eq!(
+            call(&app, Method::GET, &format!("/l/assets/{file}"), None, None)
+                .await
+                .0,
+            StatusCode::NOT_FOUND,
+            "{file}"
         );
     }
-    assert_eq!(
-        call(&app, Method::GET, "/l/assets/..%2Fsecret", None, None)
-            .await
-            .0,
-        StatusCode::NOT_FOUND
-    );
     assert_eq!(
         call(&app, Method::GET, "/l/not-a-link", None, None).await.0,
         StatusCode::NOT_FOUND
@@ -344,4 +330,165 @@ async fn link_limits_follow_the_plan() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let (status, _) = call(&app, Method::POST, "/v1/links", None, Some(request(10))).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn a_guest_shares_a_file_and_only_its_token_changes_the_link() {
+    let Some(pool) = pool().await else { return };
+    let app = router(AppState::new(pool.clone()).with_blob_store(common::blob_store()));
+    let create = |size: u64, chunks: u32| {
+        let body = json!({ "size_bytes": size, "chunk_size": 1 << 20, "chunk_count": chunks,
+                           "cipher": 1, "expires_days": 30 });
+        let app = app.clone();
+        async move { call(&app, Method::POST, "/v1/guest/links", None, Some(body)).await }
+    };
+    let put = |path: String, token: Option<String>| {
+        let mut request = axum::http::Request::builder().method(Method::PUT).uri(path);
+        if let Some(token) = token {
+            request = request.header("authorization", format!("Bearer {token}"));
+        }
+        let request = request
+            .body(axum::body::Body::from(vec![7u8; 100]))
+            .unwrap();
+        let app = app.clone();
+        async move { app.oneshot(request).await.unwrap().status() }
+    };
+
+    let (status, link) = create(100, 1).await;
+    assert_eq!(status, StatusCode::CREATED, "{link}");
+    let token = link["token"].as_str().unwrap().to_owned();
+    let id = link["link_id"].as_str().unwrap().to_owned();
+    let path = format!("/v1/links/{id}");
+    // However long was asked for, it lasts three days.
+    let days: f64 = sqlx::query_scalar(
+        "SELECT (extract(epoch FROM expires_at - now()) / 86400)::FLOAT8 FROM link_shares WHERE link_id = $1",
+    )
+    .bind(sharely_server::accounts::unhex(&id).unwrap())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!((2.9..=3.0).contains(&days), "{days}");
+
+    let (_, other) = create(100, 1).await;
+    let stranger = other["token"].as_str().unwrap().to_owned();
+    let chunk = format!("{path}/chunks/0");
+    assert_eq!(put(chunk.clone(), None).await, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        put(chunk.clone(), Some("guest-00".into())).await,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        put(chunk.clone(), Some(stranger.clone())).await,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        put(chunk, Some(token.clone())).await,
+        StatusCode::NO_CONTENT
+    );
+    let complete = format!("{path}/complete");
+    assert_eq!(
+        call(&app, Method::POST, &complete, Some(&token), Some(json!({})))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    let public = format!("/v1/public/links/{id}");
+    assert_eq!(
+        call(&app, Method::GET, &public, None, None).await.0,
+        StatusCode::OK
+    );
+
+    // The token opens nothing an account has.
+    assert_eq!(
+        call(&app, Method::GET, "/v1/links", Some(&token), None)
+            .await
+            .0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        call(&app, Method::DELETE, &path, Some(&stranger), None)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&app, Method::DELETE, &path, Some(&token), None)
+            .await
+            .0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        call(&app, Method::GET, &public, None, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+
+    let (status, _) = create(513 << 20, 600).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // An upload given up on does not hold its space for days.
+    let left = sharely_server::accounts::unhex(other["link_id"].as_str().unwrap()).unwrap();
+    sqlx::query(
+        "UPDATE link_shares SET created_at = now() - interval '7 hours' WHERE link_id = $1",
+    )
+    .bind(&left)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sharely_server::workers::run_retention(&pool).await.unwrap();
+    let kept: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM link_shares WHERE link_id = $1")
+        .bind(&left)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(kept, 0);
+
+    let closed = router(AppState::new(pool).without_guest_links());
+    let body = json!({ "size_bytes": 100, "chunk_size": 1 << 20, "chunk_count": 1, "cipher": 1 });
+    let (status, _) = call(&closed, Method::POST, "/v1/guest/links", None, Some(body)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+/// Each client address may share 1 GiB a day.
+#[tokio::test]
+async fn one_guest_cannot_take_all_the_space() {
+    let Some(pool) = pool().await else { return };
+    let limits = sharely_server::ratelimit::RateLimits {
+        trust_forwarded_for: true,
+        ..Default::default()
+    };
+    let app = router(AppState::new(pool).with_rate_limits(limits));
+    let random = crypto::random_key();
+    let address = format!("10.{}.{}.{}", random[0], random[1], random[2]);
+    let mut tokens = Vec::new();
+    for expected in [
+        StatusCode::CREATED,
+        StatusCode::CREATED,
+        StatusCode::TOO_MANY_REQUESTS,
+    ] {
+        let body = json!({ "size_bytes": 512u64 << 20, "chunk_size": 1 << 20, "chunk_count": 513,
+                           "cipher": 1 });
+        let request = axum::http::Request::post("/v1/guest/links")
+            .header("content-type", "application/json")
+            .header("x-forwarded-for", &address)
+            .body(axum::body::Body::from(body.to_string()))
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), expected);
+        if expected == StatusCode::CREATED {
+            let link: serde_json::Value = serde_json::from_str(&html(response).await).unwrap();
+            tokens.push((
+                format!("/v1/links/{}", link["link_id"].as_str().unwrap()),
+                link["token"].as_str().unwrap().to_owned(),
+            ));
+        }
+    }
+    // Give the space back to the other tests.
+    for (path, token) in tokens {
+        let request = axum::http::Request::delete(path)
+            .header("authorization", format!("Bearer {token}"))
+            .body(axum::body::Body::empty())
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    }
 }

@@ -8,23 +8,68 @@
 //! apps use, compiled to WebAssembly (`crates/link-wasm`, ADR 0006).
 
 use axum::{
-    Json,
+    Extension, Json,
     body::{Body, Bytes},
-    extract::{Path, State},
-    http::{HeaderValue, StatusCode, header},
+    extract::{FromRequestParts, Path, State},
+    http::{HeaderValue, StatusCode, header, request::Parts},
     response::Response,
 };
 use serde::{Deserialize, Serialize};
-use sqlx::Row;
+use sqlx::{Postgres, Row, Transaction};
 
-use crate::accounts::{AuthDevice, database_error, error, hex, storage_error, unhex};
+use crate::accounts::{AuthDevice, database_error, error, hex, storage_error, unhex, unhex_array};
 use crate::blobs::Staged;
 use crate::mailbox::MAX_CHUNK_BYTES;
+use crate::ratelimit::Client;
 use crate::{ApiError, AppState, decode_share_id, mailbox_limits_for_owner};
 
 type ApiResult<T> = Result<T, (StatusCode, Json<ApiError>)>;
 
 const MAX_CHUNKS: u32 = 1_000_000;
+
+// Links made without an account. They are open to anyone, so they stay small, short and
+// few enough that strangers cannot fill the storage accounts use.
+const GUEST_LINK_BYTES: u64 = 512 * MIB;
+const GUEST_EXPIRY_DAYS: u32 = 3;
+/// All guest links together, at their declared sizes.
+const GUEST_TOTAL_BYTES: u64 = 5 * 1024 * MIB;
+/// One client address, regained evenly over a day.
+const GUEST_CLIENT_MIB: f64 = 1024.0;
+const MIB: u64 = 1024 * 1024;
+
+/// Who may upload to a link and delete it: the account that made it, or whoever holds
+/// the token a guest link was made with.
+pub struct Uploader {
+    owner: String,
+}
+
+const GUEST_TOKEN: &str = "guest-";
+
+/// The owner stored for a guest link. Account ids are hex, so none can match.
+fn guest_owner(token: &[u8; 32]) -> String {
+    format!("guest:{}", blake3::hash(token).to_hex())
+}
+
+impl FromRequestParts<AppState> for Uploader {
+    type Rejection = (StatusCode, Json<ApiError>);
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> ApiResult<Self> {
+        let guest = parts
+            .headers
+            .get(header::AUTHORIZATION)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.strip_prefix("Bearer "))
+            .and_then(|token| token.strip_prefix(GUEST_TOKEN));
+        let owner = match guest {
+            Some(token) => guest_owner(
+                &unhex_array(token)
+                    .ok_or_else(|| error(StatusCode::UNAUTHORIZED, "malformed token"))?,
+            ),
+            None => AuthDevice::from_request_parts(parts, state).await?.user_id,
+        };
+        Ok(Self { owner })
+    }
+}
 
 fn link_path_id(link_id: &str) -> ApiResult<Vec<u8>> {
     decode_share_id(link_id).ok_or_else(|| error(StatusCode::NOT_FOUND, "link not found"))
@@ -72,12 +117,7 @@ fn link_record(row: &sqlx::postgres::PgRow) -> LinkRecord {
 const RECORD_COLUMNS: &str = "link_id, size_bytes, chunk_count, expires_at::text AS expires_at, \
      completed_at IS NOT NULL AS completed, download_count, max_downloads";
 
-/// `POST /v1/links`: reserve a link id within the plan's link limits.
-pub async fn create_link(
-    auth: AuthDevice,
-    State(state): State<AppState>,
-    Json(request): Json<CreateLinkRequest>,
-) -> ApiResult<(StatusCode, Json<LinkRecord>)> {
+fn check_request(request: &CreateLinkRequest) -> ApiResult<()> {
     if crypto::Cipher::from_id(request.cipher).is_none()
         || request.chunk_size == 0
         || request.chunk_size as usize > MAX_CHUNK_BYTES - 64
@@ -92,6 +132,133 @@ pub async fn create_link(
             "size_bytes exceeds the chunks",
         ));
     }
+    Ok(())
+}
+
+/// Store a new link and give it an id.
+async fn insert_link(
+    transaction: &mut Transaction<'_, Postgres>,
+    request: &CreateLinkRequest,
+    owner: &str,
+    device: &[u8],
+    expires_days: u32,
+) -> ApiResult<LinkRecord> {
+    let row = sqlx::query(&format!(
+        "INSERT INTO link_shares
+         (link_id, owner_id, owner_device, cipher, chunk_size, chunk_count, size_bytes,
+          max_downloads, expires_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() + ($9 * interval '1 day'))
+         RETURNING {RECORD_COLUMNS}"
+    ))
+    .bind(&crypto::random_key()[..16])
+    .bind(owner)
+    .bind(device)
+    .bind(request.cipher as i16)
+    .bind(request.chunk_size as i32)
+    .bind(request.chunk_count as i32)
+    .bind(request.size_bytes as i64)
+    .bind(request.max_downloads.map(|n| n.min(i32::MAX as u32) as i32))
+    .bind(i64::from(expires_days))
+    .fetch_one(&mut **transaction)
+    .await
+    .map_err(database_error)?;
+    Ok(link_record(&row))
+}
+
+#[derive(Debug, Serialize)]
+pub struct GuestLinkRecord {
+    #[serde(flatten)]
+    pub link: LinkRecord,
+    /// Bearer token to upload the chunks with, and to delete the link.
+    pub token: String,
+}
+
+/// `POST /v1/guest/links`: reserve a link id without an account.
+pub async fn create_guest_link(
+    State(state): State<AppState>,
+    client: Option<Extension<Client>>,
+    Json(request): Json<CreateLinkRequest>,
+) -> ApiResult<(StatusCode, Json<GuestLinkRecord>)> {
+    if !state.guest_links {
+        return Err(error(
+            StatusCode::FORBIDDEN,
+            "this server needs an account to share a file",
+        ));
+    }
+    check_request(&request)?;
+    if request.size_bytes > GUEST_LINK_BYTES {
+        return Err(error(
+            StatusCode::BAD_REQUEST,
+            "without an account a file can be up to 500 MB; sign in to share a larger one",
+        ));
+    }
+    let expires_days = request
+        .expires_days
+        .unwrap_or(GUEST_EXPIRY_DAYS)
+        .clamp(1, GUEST_EXPIRY_DAYS);
+    // Refusing rolls back, so a refused link costs the client none of its allowance.
+    let mut transaction = state.pool.begin().await.map_err(database_error)?;
+    if let Some(Extension(Client(address))) = client {
+        let want = request.size_bytes.div_ceil(MIB).max(1) as f64;
+        let granted: f64 =
+            sqlx::query_scalar("SELECT granted FROM rate_limit_take($1, $2, $3, $4)")
+                .bind(format!("guest:{address}"))
+                .bind(want)
+                .bind(GUEST_CLIENT_MIB)
+                .bind(86_400.0 / GUEST_CLIENT_MIB)
+                .fetch_one(&mut *transaction)
+                .await
+                .map_err(database_error)?;
+        if granted < want {
+            return Err(error(
+                StatusCode::TOO_MANY_REQUESTS,
+                "you have shared a lot today; sign in to share more",
+            ));
+        }
+    }
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('links:guest'))")
+        .execute(&mut *transaction)
+        .await
+        .map_err(database_error)?;
+    let held: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(size_bytes), 0)::BIGINT FROM link_shares
+         WHERE owner_id LIKE 'guest:%' AND expires_at > now()",
+    )
+    .fetch_one(&mut *transaction)
+    .await
+    .map_err(database_error)?;
+    if held as u64 + request.size_bytes > GUEST_TOTAL_BYTES {
+        return Err(error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "sharing without an account is full right now; sign in, or try again later",
+        ));
+    }
+    let token = crypto::random_key();
+    let link = insert_link(
+        &mut transaction,
+        &request,
+        &guest_owner(&token),
+        &[0; 16],
+        expires_days,
+    )
+    .await?;
+    transaction.commit().await.map_err(database_error)?;
+    Ok((
+        StatusCode::CREATED,
+        Json(GuestLinkRecord {
+            link,
+            token: format!("{GUEST_TOKEN}{}", hex(&token)),
+        }),
+    ))
+}
+
+/// `POST /v1/links`: reserve a link id within the plan's link limits.
+pub async fn create_link(
+    auth: AuthDevice,
+    State(state): State<AppState>,
+    Json(request): Json<CreateLinkRequest>,
+) -> ApiResult<(StatusCode, Json<LinkRecord>)> {
+    check_request(&request)?;
     let limits = mailbox_limits_for_owner(&state.pool, &auth.user_id)
         .await
         .map_err(database_error)?;
@@ -126,28 +293,17 @@ pub async fn create_link(
             ));
         }
     }
-    let link_id = &crypto::random_key()[..16];
-    let row = sqlx::query(&format!(
-        "INSERT INTO link_shares
-         (link_id, owner_id, owner_device, cipher, chunk_size, chunk_count, size_bytes,
-          max_downloads, expires_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() + ($9 * interval '1 day'))
-         RETURNING {RECORD_COLUMNS}"
-    ))
-    .bind(link_id)
-    .bind(&auth.user_id)
-    .bind(unhex(&auth.device_id).unwrap_or_default())
-    .bind(request.cipher as i16)
-    .bind(request.chunk_size as i32)
-    .bind(request.chunk_count as i32)
-    .bind(request.size_bytes as i64)
-    .bind(request.max_downloads.map(|n| n.min(i32::MAX as u32) as i32))
-    .bind(i64::from(expires_days))
-    .fetch_one(&mut *transaction)
-    .await
-    .map_err(database_error)?;
+    let device = unhex(&auth.device_id).unwrap_or_default();
+    let link = insert_link(
+        &mut transaction,
+        &request,
+        &auth.user_id,
+        &device,
+        expires_days,
+    )
+    .await?;
     transaction.commit().await.map_err(database_error)?;
-    Ok((StatusCode::CREATED, Json(link_record(&row))))
+    Ok((StatusCode::CREATED, Json(link)))
 }
 
 /// `GET /v1/links`: this account's unexpired links.
@@ -168,14 +324,14 @@ pub async fn list_links(
 
 /// `DELETE /v1/links/{link_id}`: revoke a link. The ciphertext goes with it.
 pub async fn delete_link(
-    auth: AuthDevice,
+    uploader: Uploader,
     State(state): State<AppState>,
     Path(link_id): Path<String>,
 ) -> ApiResult<StatusCode> {
     let link_id = link_path_id(&link_id)?;
     let deleted = sqlx::query("DELETE FROM link_shares WHERE link_id = $1 AND owner_id = $2")
         .bind(&link_id)
-        .bind(&auth.user_id)
+        .bind(&uploader.owner)
         .execute(&state.pool)
         .await
         .map_err(database_error)?;
@@ -188,7 +344,7 @@ pub async fn delete_link(
 /// `PUT /v1/links/{link_id}/chunks/{index}`: owner only, before completion, within
 /// the declared size.
 pub async fn upload_chunk(
-    auth: AuthDevice,
+    uploader: Uploader,
     State(state): State<AppState>,
     Path((link_id, index)): Path<(String, u32)>,
     bytes: Bytes,
@@ -202,7 +358,7 @@ pub async fn upload_chunk(
         .stage("links", bytes)
         .await
         .map_err(storage_error)?;
-    let result = record_chunk(&state, &auth, &link_id, index, &staged).await;
+    let result = record_chunk(&state, &uploader, &link_id, index, &staged).await;
     if result.is_err() {
         staged.abandon(&state.pool).await;
     }
@@ -211,7 +367,7 @@ pub async fn upload_chunk(
 
 async fn record_chunk(
     state: &AppState,
-    auth: &AuthDevice,
+    uploader: &Uploader,
     link_id: &[u8],
     index: u32,
     staged: &Staged,
@@ -223,7 +379,7 @@ async fn record_chunk(
          WHERE link_id = $1 AND owner_id = $2 AND expires_at > now() FOR UPDATE",
     )
     .bind(link_id)
-    .bind(&auth.user_id)
+    .bind(&uploader.owner)
     .fetch_optional(&mut *transaction)
     .await
     .map_err(database_error)?
@@ -280,7 +436,7 @@ async fn record_chunk(
 
 /// `POST /v1/links/{link_id}/complete`: every chunk is uploaded; the link goes live.
 pub async fn complete_link(
-    auth: AuthDevice,
+    uploader: Uploader,
     State(state): State<AppState>,
     Path(link_id): Path<String>,
 ) -> ApiResult<Json<LinkRecord>> {
@@ -293,7 +449,7 @@ pub async fn complete_link(
          WHERE l.link_id = $1 AND l.owner_id = $2 AND l.expires_at > now() FOR UPDATE",
     )
     .bind(&link_id)
-    .bind(&auth.user_id)
+    .bind(&uploader.owner)
     .fetch_optional(&mut *transaction)
     .await
     .map_err(database_error)?
@@ -410,22 +566,23 @@ pub async fn public_chunk(
 
 // --- The page ---------------------------------------------------------------------
 
-/// Files of the built page, and their content types. Nothing else is served.
-const ASSETS: &[(&str, &str)] = &[
-    ("link.js", "text/javascript; charset=utf-8"),
-    ("sharely-link-core.js", "text/javascript; charset=utf-8"),
-    ("save.js", "text/javascript; charset=utf-8"),
-    ("app.js", "text/javascript; charset=utf-8"),
-    ("device.js", "text/javascript; charset=utf-8"),
-    ("contacts.js", "text/javascript; charset=utf-8"),
-    ("qr.js", "text/javascript; charset=utf-8"),
-    ("plan.js", "text/javascript; charset=utf-8"),
-    ("shell.js", "text/javascript; charset=utf-8"),
-    ("theme.js", "text/javascript; charset=utf-8"),
-    ("link.css", "text/css; charset=utf-8"),
-    ("delete.js", "text/javascript; charset=utf-8"),
-    ("sharely_link.wasm", "application/wasm"),
-];
+/// The content type of a file the built pages load, by its name. `None` for anything
+/// that is not a plain name with one of these endings, so nothing else in the folder,
+/// or outside it, is served.
+fn asset_type(file: &str) -> Option<&'static str> {
+    let plain = file
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b));
+    if !plain || file.starts_with('.') {
+        return None;
+    }
+    match file.rsplit_once('.')?.1 {
+        "js" => Some("text/javascript; charset=utf-8"),
+        "css" => Some("text/css; charset=utf-8"),
+        "wasm" => Some("application/wasm"),
+        _ => None,
+    }
+}
 
 const PAGE_CSP: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; \
      style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; \
@@ -488,13 +645,52 @@ pub async fn asset(
     State(state): State<AppState>,
     Path(file): Path<String>,
 ) -> Result<Response, (StatusCode, Json<ApiError>)> {
-    let (name, content_type) = ASSETS
-        .iter()
-        .find(|(name, _)| *name == file)
-        .ok_or_else(|| error(StatusCode::NOT_FOUND, "not found"))?;
-    let bytes = read_asset(&state, name).await?;
-    Ok(hardened(Response::builder())
-        .header(header::CONTENT_TYPE, *content_type)
+    let missing = || error(StatusCode::NOT_FOUND, "not found");
+    let content_type = asset_type(&file).ok_or_else(missing)?;
+    let dir = state.web_link_dir.as_ref().ok_or_else(missing)?;
+    let bytes = tokio::fs::read(dir.join(&file))
+        .await
+        .map_err(|_| missing())?;
+    let mut response = hardened(Response::builder())
+        .header(header::CONTENT_TYPE, content_type)
         .body(Body::from(bytes))
-        .expect("static headers are valid"))
+        .expect("static headers are valid");
+    // The build names scripts and styles after their content, so a browser may keep them.
+    // The WebAssembly has the same name in every version.
+    if !file.ends_with(".wasm") {
+        response.headers_mut().insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("public, max-age=31536000, immutable"),
+        );
+    }
+    Ok(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::asset_type;
+
+    #[test]
+    fn only_scripts_styles_and_webassembly_with_plain_names_are_assets() {
+        for good in [
+            "home-CaIxI_wo.js",
+            "mount-D7kp8SAc.css",
+            "sharely_link.wasm",
+        ] {
+            assert!(asset_type(good).is_some(), "{good}");
+        }
+        for bad in [
+            "",
+            "js",
+            ".js",
+            "index.html",
+            "app.js.map",
+            "../secret.js",
+            "a/b.js",
+            "a\\b.js",
+            "..",
+        ] {
+            assert!(asset_type(bad).is_none(), "{bad}");
+        }
+    }
 }

@@ -36,7 +36,7 @@ sessions; the server enforces both (section 1.5).
 |---|---|---|
 | Android (Play Store) | Compose app with tabs for Nearby, Inbox, People, Links, Clipboard, Notes, Folders, History, Settings and Account; keys sealed by Android Keystore | Feature-complete prototype; store submission and device testing remain open |
 | iOS (optional) | SwiftUI app with the same tabs; keys sealed by the Keychain | Never run on a device; no App Store work started |
-| Web | Share-link download page at `/l/<link_id>` and a first account dashboard at `/l/dashboard` (`apps/web-link`) | Download page built, tested in Chromium, Firefox and WebKitGTK; the dashboard starts or joins an account, adds and removes devices, keeps contacts, exchanges files with them and its other devices, manages links, and shows and upgrades the plan |
+| Web | Share-link download page at `/l/<link_id>` and a first account dashboard at `/l/dashboard` (`apps/web-link`, React built with Vite) | Download page built, tested in Chromium, Firefox and WebKitGTK; the dashboard starts or joins an account, adds and removes devices, keeps contacts, exchanges files with them and its other devices, manages links, and shows and upgrades the plan |
 | macOS | Desktop app (`apps/desktop`) with the phone apps' screens; key sealed by the Keychain | Built and started in CI, never used on a real Mac; unsigned |
 | Windows | The same desktop app; key sealed by DPAPI | Built and started in CI, never used on a real PC; unsigned |
 | Server | Accounts, sign-in, mailbox, links, clipboard, document sync, billing, rate limits, device and session caps, crash reports, account deletion | Running at `https://sharely.shop` on one small machine with its own PostgreSQL (section 1.6); object storage and push delivery need provider credentials |
@@ -48,10 +48,10 @@ sessions; the server enforces both (section 1.5).
 | 1. Shared work | 49 | 3 |
 | 2. Android | 28 | 4 |
 | 3. iOS (optional) | 7 | 3 |
-| 4. Web (option A / B) | 2 / 5 | 1 / 0 |
+| 4. Web (option A / B) | 2 / 6 | 1 / 0 |
 | 5. macOS and Windows | 10 | 5 |
 
-In total 101 items are done and 16 are open.
+In total 102 items are done and 16 are open.
 
 ### Left for the first release
 
@@ -588,7 +588,8 @@ Decide the scope first.
       memory.
 - [x] Error, expired-link and mobile layouts: an invalid link, a link that expired,
       was removed or used up, and an interrupted download each have their own state,
-      and the page adapts below 480 px (`apps/web-link/test/link.test.mjs`).
+      and the page adapts below 480 px (`apps/web-link/test/link.test.mjs` and
+      `browser.test.mjs`).
 
 ### Option B: full web app
 
@@ -618,6 +619,13 @@ mailbox and links only.
       with a strict CSP. The page and the API share one origin, and chunks go through
       the server even when they are kept in S3, so no CORS is needed and no other
       site is allowed in.
+- [x] Sign-in to the web account with an email address or username and a password,
+      and sharing a file by link with no account. Emailed codes confirm the
+      address and reset the password, a known browser signs in by itself, and signing
+      out frees the device's place (`docs/adr/0013-password-sign-in.md`,
+      `crates/server/tests/logins.rs`, `apps/web-link/test/e2e.test.mjs`). The apps still
+      join by QR code or join request. Phone numbers are not taken: confirming one needs
+      a paid SMS service. Before a release: set the mail settings on the live server.
 
 ## 5. macOS and Windows
 

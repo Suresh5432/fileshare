@@ -15,7 +15,7 @@ import { once } from "node:events";
 import { join } from "node:path";
 import test from "node:test";
 import { openChrome, openFirefox, openSafari, openWebKit, waitFor } from "./browsers.mjs";
-import { loadCrypto } from "../public/sharely-link-core.js";
+import { loadCrypto } from "../src/lib/sharely-link-core.js";
 
 const CHUNK = 1024 * 1024;
 const TAG = 16;

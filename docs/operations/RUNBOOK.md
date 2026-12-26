@@ -31,9 +31,33 @@
 | `SHARELY_FCM_SERVICE_ACCOUNT_FILE` | Path to a Google service-account JSON key with the Firebase Cloud Messaging API enabled. Turns on push delivery to Android. Build the Android app for the same Firebase project: set `SHARELY_FCM_PROJECT_ID`, `SHARELY_FCM_APP_ID`, `SHARELY_FCM_API_KEY` and `SHARELY_FCM_SENDER_ID` (in its Android app settings; not secret) as repository variables for the signed-release workflow. |
 | `SHARELY_APNS_KEY_FILE` | Path to the APNs token-signing key (`.p8`). Turns on push delivery to iOS and macOS, with `SHARELY_APNS_KEY_ID`, `SHARELY_APNS_TEAM_ID` and `SHARELY_APNS_TOPIC` (the app's bundle id). `SHARELY_APNS_SANDBOX=1` targets development builds. |
 | `SHARELY_S3_BUCKET` | Keep chunk ciphertext (mailbox, links, kept files) in this S3-compatible bucket instead of Postgres, with `SHARELY_S3_ENDPOINT` (for example `https://s3.eu-central-1.amazonaws.com`), `SHARELY_S3_REGION` (default `us-east-1`), `SHARELY_S3_ACCESS_KEY_ID` and `SHARELY_S3_SECRET_ACCESS_KEY`. `SHARELY_S3_VIRTUAL_HOSTED=1` addresses the bucket as `bucket.host`. The key needs only `GetObject`, `PutObject` and `DeleteObject` on the bucket. Chunks already in Postgres stay readable there; once any chunk is in the bucket, keep the bucket configured or those chunks return `503`. |
+| `SHARELY_SMTP_URL` | The mail service that sends sign-in codes, with its account: `smtps://user:password@host` or `smtp://user:password@host:587?tls=required`. Write `@` in the user name as `%40`. Without it addresses are not confirmed and a forgotten web password cannot be reset. Needs the next two. |
+| `SHARELY_MAIL_FROM` | The sender of those emails, such as `Sharely <codes@example.com>`. The service must be allowed to send for the domain (SPF, DKIM). |
+| `SHARELY_MAIL_DOMAIN_CHECK` | `off` sends codes without asking the name servers first whether the address's domain takes email. For tests. |
+| `SHARELY_RECOVERY_KEY` | 64 hex characters. Opens the accounts whose email address was confirmed (ADR 0013), so keep it secret, for the life of the deployment, and apart from the database backups. |
+| `SHARELY_GUEST_LINKS` | `off` requires an account to share a file by link. On by default, with limits on size, time and space (ADR 0013). |
 | `SHARELY_SUPPORT_EMAIL` | The address people write to. Publishes the home page at `/`, the privacy policy at `/privacy` and the support page at `/support`, all naming this address; without it they answer `404`. `SHARELY_BACKUP_RETENTION_DAYS` (default 7) is the backup retention period the policy states, so keep it equal to how long backups really live. |
 | `SHARELY_BACKUP_S3_BUCKET` | Only with `deploy/compose.single-host.yml`: the bucket its `backup` service copies each dump to, using the `SHARELY_S3_ENDPOINT`, `SHARELY_S3_REGION` and key settings above. The key then also needs `PutObject` and `DeleteObject` on this bucket. Use a different bucket from `SHARELY_S3_BUCKET`. |
 | `SHARELY_TRUST_PROXY` | `1` takes the client address from the last `X-Forwarded-For` entry. Set it only when the server is reachable through your proxy alone, or clients can choose their own address. Without it every client behind the proxy shares one limit. |
+
+## Setting up email codes
+
+Any SMTP service works. These steps are for [Resend](https://resend.com), whose free plan
+sends 100 emails a day and 3,000 a month (checked December 2026).
+
+1. In Resend, add the domain. It asks for DNS records on the names `send`, `rsend`,
+   `resend._domainkey` and `_dmarc`. Add them where the domain's DNS is managed, and leave the records
+   of the domain itself alone: they serve incoming mail. Do not turn on receiving.
+2. When the domain is verified, make an API key with sending access only, for that domain.
+3. In `deploy/production.env`, set `SHARELY_SMTP_URL=smtps://resend:API-KEY@smtp.resend.com`,
+   `SHARELY_MAIL_FROM=Sharely <codes@example.com>` with the domain, and
+   `SHARELY_RECOVERY_KEY` to the output of `openssl rand -hex 32`. Keep a copy of the
+   recovery key in a password manager: it must never change.
+4. `scripts/check-mail.sh you@example.com` sends a test email with these settings.
+5. Start the server again. `/v1/auth/options` then answers `{"email_codes":true}`.
+
+Over the service's limit, codes do not arrive and the server logs `a sign-in code could not
+be sent`. Nobody can then confirm an address or reset a password until the limit renews.
 
 ## Production configuration
 
@@ -311,7 +335,8 @@ sharely-server deletion-requests
 1. Verify that the person owns the account before deleting anything. Suitable
    evidence: the user id or a device fingerprint from the Account tab together with a
    store receipt, or a reply from the same address the store purchase was made with.
-   An email address alone is not enough; the server does not store one per account.
+   An email address alone is not enough: the server has one only for some accounts, and
+   never confirmed that it is theirs.
 2. Delete the account and close the request in one step (the same deletion as in the
    app, in one transaction):
 
