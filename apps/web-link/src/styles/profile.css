@@ -10,7 +10,9 @@
 .profile-link { display: block; border-radius: 50%; line-height: 0; transition: transform 0.25s var(--ease); }
 .profile-link:hover { transform: scale(1.06); }
 
-#profile { width: min(1000px, 100%); margin: 0 auto; }
+.own-tabs { grid-column: 1 / -1; justify-self: start; }
+.own-tabs a { padding: 9px 20px; border-radius: 12px; font-size: 14px; font-weight: 600; color: var(--muted); text-decoration: none; }
+.own-tabs a[aria-current="page"] { color: #fff; background: linear-gradient(135deg, #3350e0, #6238f0); box-shadow: 0 6px 16px rgb(66 99 255 / 34%); }
 .profile-head { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 22px; }
 .profile-head > div { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
 .profile-head h2, .profile-head p { margin: 0 0 4px; }
@@ -35,3 +37,14 @@
 .history-buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 .history-buttons:empty { display: none; }
 .facts dd { overflow-wrap: anywhere; min-width: 0; }
+
+/* --- The account's screens ---------------------------------------------------------- */
+
+.screens { display: grid; align-content: start; min-width: 0; }
+.views > .note { grid-column: 1 / -1; }
+.views[hidden] { display: none; }
+.views.always:not(:empty) { margin-bottom: var(--space-5); }
+.scan { display: grid; justify-items: center; gap: 6px; margin: 14px 0; text-align: center; transition: opacity 0.3s; }
+.scan .qr { width: min(240px, 100%); height: auto; }
+.scan[data-on="false"] { opacity: 0.35; }
+.scan p { margin: 0; }

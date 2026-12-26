@@ -1,14 +1,14 @@
 # ADR-0016: The profile page
 
-`/l/profile` shows an account's picture, username, email address and age, and what it sent
-and received in the web pages.
+The account page's profile screen (`/l/dashboard#profile`; `/l/profile` leads there) shows an account's picture, username, email address and age, and what it sent
+and received in the web pages. The settings are next to it.
 
 ## Pictures
 
 There are 40, drawn by the pages from parts (`apps/web-link/src/lib/avatars.js`). The server
 keeps only a number (`accounts.avatar`). Nobody uploads images: that would need moderation,
-and storage for something the server can read. Friends, group members and people on the
-Nearby page see the picture along with the username.
+and storage for something the server can read. Friends, group members and people
+nearby see the picture along with the username.
 
 ## History
 

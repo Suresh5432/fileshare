@@ -13,7 +13,7 @@ export async function api(path, { method = "GET", json, bytes, token, keepalive 
     body: json ? JSON.stringify(json) : bytes,
     cache: "no-store",
     keepalive,
-  });
+  }).catch(() => { throw new Error("Sharely cannot be reached. Check your internet connection."); });
   if (!response.ok) {
     const problem = await response.json().catch(() => null);
     const error = new Error(problem?.error ?? `The server answered ${response.status}.`);

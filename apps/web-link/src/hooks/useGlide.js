@@ -10,6 +10,8 @@ export function useGlide(selector, chosen) {
     const place = () => {
       const element = row.current;
       const choice = element?.querySelector(selector);
+      // Nothing here is chosen, as on a screen that is not in the row.
+      if (element && !choice) delete element.dataset.glide;
       if (!choice?.offsetWidth) return;
       const [x, y] = [choice.offsetLeft, choice.offsetTop];
       if (x !== last.current[0] || y !== last.current[1]) {

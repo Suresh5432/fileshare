@@ -122,7 +122,7 @@ export function Avatar({ number, name, label, className = "" }) {
 }
 
 export const ProfileLink = ({ avatar, name }) => (
-  <a className="profile-link" id="profile-link" href="/l/profile" aria-label="Your profile" title="Your profile">
+  <a className="profile-link" id="profile-link" href="/l/dashboard#profile" aria-label="Your profile and settings" title="Your profile and settings">
     <Avatar number={avatar} name={name} />
   </a>
 );

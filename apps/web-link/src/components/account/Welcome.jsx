@@ -15,8 +15,8 @@ export function Welcome() {
       <Decoded as="h2">What are you moving today?</Decoded>
       <p>Everything is encrypted in this browser before it leaves.</p>
       <div className="actions">
-        <Action href="#send-view" icon={<SendIcon width={2.2} />} title="Send files">To a device, a contact, or anyone with a link</Action>
-        <Action href="#receive" tone="cyan" icon={<ReceiveIcon width={2.2} />} title="Receive files">See what is waiting for this browser</Action>
+        <Action href="#send-view" icon={<SendIcon width={2.2} />} title="Send files">To a friend, a group, or anyone with a link</Action>
+        <Action href="#receive" tone="cyan" icon={<ReceiveIcon width={2.2} />} title="Receive files">Show a code to scan, or see what was sent to you</Action>
       </div>
     </section>
   );

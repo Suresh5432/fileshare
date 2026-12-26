@@ -5,6 +5,7 @@ import { Avatar } from "../Avatar.jsx";
 import { ActionButton } from "../ActionButton.jsx";
 import { Form } from "../Form.jsx";
 import { HoldButton } from "../HoldButton.jsx";
+import { ChatButton } from "./ChatButton.jsx";
 import { Menu } from "../Menu.jsx";
 import { Row, Rows } from "../Rows.jsx";
 
@@ -31,7 +32,7 @@ function Members({ group, me, friends, actions }) {
           <span>{personName(one)}<small>{[one.user_id === me && "you", one.user_id === owner && "owner", !one.accepted && "has not joined yet"].filter(Boolean).join(" · ")}</small></span>
           {mine && one.user_id !== me && (
             <HoldButton className="ghost remove-member" aria-label={`Remove ${personName(one)} from ${name}`} action={() => actions.leaveGroup(group, one)}
-              onArm={() => say(`Press again to remove ${personName(one)} from ${name}.`)}>Remove</HoldButton>
+              onArm={() => say(`Press again to remove ${personName(one)} from ${name}.`, false, "passing")}>Remove</HoldButton>
           )}
         </div>
       ))}
@@ -49,7 +50,7 @@ function Members({ group, me, friends, actions }) {
   );
 }
 
-function Group({ group, me, people, friends, actions, onSendTo }) {
+function Group({ group, chat, isOpen, me, people, friends, actions, onSendTo }) {
   const { group_id: id, name, owner, accepted, members } = group;
   if (!accepted) {
     return (
@@ -72,7 +73,8 @@ function Group({ group, me, people, friends, actions, onSendTo }) {
     <Row data-group={name} text={<><strong>{name}</strong><small>{members.length === 1 ? "Only you" : `${members.length} people`}</small></>}>
       {() => (
         <>
-          <button type="button" className="send-group" disabled={!others.some((one) => one.accepted)} onClick={() => onSendTo(`group:${id}`)}>Send a file</button>
+          {chat && <ChatButton id={`group:${id}`} name={name} chat={chat} isOpen={isOpen} actions={actions} />}
+          <button type="button" className="send-group ghost" disabled={!others.some((one) => one.accepted)} onClick={() => onSendTo(`group:${id}`)}>Send a file</button>
           <Menu label={`More for ${name}`} items={mine ? [
             ...strangers,
             { label: "Delete the group", danger: true, action: () => actions.deleteGroup(group) },
@@ -84,7 +86,7 @@ function Group({ group, me, people, friends, actions, onSendTo }) {
   );
 }
 
-export function Groups({ view: { id, people, groups }, actions, onSendTo }) {
+export function Groups({ view: { id, people, groups, chats, chat }, actions, onSendTo }) {
   const name = useRef(null);
   const [chosen, setChosen] = useState([]);
   const friends = people.filter(({ state }) => state === "friend");
@@ -97,12 +99,12 @@ export function Groups({ view: { id, people, groups }, actions, onSendTo }) {
     setChosen([]);
   };
   return (
-    <section className="panel" id="groups-view">
+    <section className="panel half" id="groups-view">
       <h2>Groups</h2>
-      <p className="meta">Send a file to everyone in a group at once. Each person accepts it for themselves.</p>
+      <p className="meta">Chat with everyone in a group, and send them all a file at once.</p>
       <Rows id="groups" still>
         {groups.map((group) => (
-          <Group key={group.group_id} group={group} me={id?.user} people={people} friends={friends} actions={actions} onSendTo={onSendTo} />
+          <Group key={group.group_id} group={group} chat={chats[`group:${group.group_id}`] ?? { unread: 0 }} isOpen={chat?.key === `group:${group.group_id}`} me={id?.user} people={people} friends={friends} actions={actions} onSendTo={onSendTo} />
         ))}
       </Rows>
       {friends.length === 0 ? <p className="empty">Add a friend first. Once they accept, you can start a group with them.</p> : (

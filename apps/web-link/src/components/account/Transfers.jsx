@@ -49,7 +49,7 @@ export function RecentTransfers({ transfers }) {
       <div className="panel-head">
         <div>
           <h2>Recent transfers</h2>
-          <p className="meta">Since you opened this page. The list is not saved, so no file names are left behind. Totals and times are on <a href="/l/profile">your profile</a>.</p>
+          <p className="meta">Since you opened this page. The list is not saved, so no file names are left behind. Totals and times are on <a href="#profile">your profile</a>.</p>
         </div>
         <Segmented label="Show" choices={FILTERS} value={filter} onChoose={setFilter} />
       </div>

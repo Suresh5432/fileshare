@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { waitFor } from "./browsers.mjs";
+import { visible, waitFor } from "./browsers.mjs";
 
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const bin = join(process.env.CARGO_TARGET_DIR ?? join(repo, "target"), "debug");
@@ -15,8 +15,7 @@ export const fill = (browser, fields, button) => browser.evaluate(`(() => {
   for (const [id, value] of Object.entries(${JSON.stringify(fields)})) document.getElementById(id).value = value;
   document.getElementById("${button}").click();
 })()`);
-export const shown = (browser, id) => waitFor(id, () => browser.evaluate(
-  `Boolean(document.getElementById("${id}")?.getClientRects().length)`), 40);
+export const shown = (browser, id) => waitFor(id, () => visible(browser, `#${id}`), 40);
 
 /// Make an account in this browser, and stay on its page.
 export async function signUp(browser, base, username) {

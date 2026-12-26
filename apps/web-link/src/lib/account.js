@@ -163,7 +163,7 @@ export async function renew(session) {
 
 /// Fetch the account's chain and return its active devices. The chain must be
 /// genuine for the account and extend the one kept from last time.
-async function refreshDevices(user, device) {
+export async function refreshDevices(user, device) {
   const { w: wasm } = await getCrypto();
   const cached = (await loadAccount(device))?.chain ?? [];
   const { chain } = await api(`/v1/accounts/${user}/chain`);
@@ -443,7 +443,7 @@ export async function receive(share, session, { say, transfers }) {
   try {
     for (let index = 0; index < opened.count; index += 1) {
       await transfer.step(index);
-      say(`Downloading and decrypting… ${index + 1} of ${opened.count}`);
+      say(`Downloading and decrypting… ${index + 1} of ${opened.count}`, false, "quiet");
       const isLast = index + 1 === opened.count;
       const sealed = await api(`/v1/mailbox/shares/${share.share_id}/chunks/${index}`, { token: session.token });
       const plain = cipher.decrypt(CIPHER, opened.key, id, index, isLast, sealed);
@@ -583,7 +583,7 @@ async function uploadChunks({ file, count }, { path, id, key, session }, { say, 
   try {
     for (let index = 0; index < count; index += 1) {
       await transfer.step(index);
-      say(`Encrypting and uploading… ${index + 1} of ${count}`);
+      say(`Encrypting and uploading… ${index + 1} of ${count}`, false, "quiet");
       const part = file.slice(index * CHUNK_SIZE, (index + 1) * CHUNK_SIZE);
       const plain = new Uint8Array(await part.arrayBuffer());
       const sealed = cipher.encrypt(CIPHER, key, id, index, index + 1 === count, plain);
@@ -642,11 +642,11 @@ export async function send(session, file, to, show) {
     recipients = contactDevices(wasm, contact);
     receivers = contact.name;
   }
-  await sendTo(session, chosen.file, recipients, show);
-  return receivers;
+  const share = await sendTo(session, chosen.file, recipients, show);
+  return { receivers, shares: [share] };
 }
 
-/// Encrypt a file for these devices and leave it in their mailbox.
+/// Encrypt a file for these devices and leave it in their mailbox. Returns its id there.
 export async function sendTo(session, file, recipients, show) {
   const chosen = chosenFile(file);
   const { w: wasm } = await getCrypto();
@@ -660,6 +660,7 @@ export async function sendTo(session, file, recipients, show) {
   const path = `/v1/mailbox/shares/${toHex(id)}`;
   await api(path, { method: "PUT", token: session.token, json: { header: toHex(header), size_bytes: chosen.size } });
   await uploadChunks(chosen, { path, id, key, session }, show);
+  return toHex(id);
 }
 
 // --- The plan ---------------------------------------------------------------------

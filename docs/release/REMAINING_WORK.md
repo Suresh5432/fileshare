@@ -48,10 +48,10 @@ sessions; the server enforces both (section 1.5).
 | 1. Shared work | 49 | 3 |
 | 2. Android | 28 | 4 |
 | 3. iOS (optional) | 7 | 3 |
-| 4. Web (option A / B) | 2 / 9 | 1 / 0 |
+| 4. Web (option A / B) | 2 / 10 | 1 / 0 |
 | 5. macOS and Windows | 10 | 5 |
 
-In total 105 items are done and 16 are open.
+In total 106 items are done and 16 are open.
 
 ### Left for the first release
 
@@ -642,6 +642,13 @@ mailbox and links only.
       and a history of what was sent and received, without file names
       (`docs/adr/0016-profile.md`, `crates/server/tests/profile.rs`,
       `apps/web-link/test/profile.test.mjs`).
+- [x] Chat between friends and in groups, with files, end-to-end encrypted. Two friends
+      with their chat open are connected directly, and go on without internet. A bell lists
+      what happened, and the system's notifications can be switched on while the page is
+      open. Send and Receive show who is near on a radar, and each menu item has its own
+      screen (`docs/adr/0017-chat.md`, `crates/server/tests/chat.rs`,
+      `apps/web-link/test/people.test.mjs`). Not built: notifications once the page is
+      closed (web push), and chat in the apps.
 
 ## 5. macOS and Windows
 

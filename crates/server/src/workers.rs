@@ -22,6 +22,8 @@ pub struct RetentionReport {
     pub rate_limit_buckets: u64,
     pub deletion_requests: u64,
     pub nearby_peers: u64,
+    pub chat_messages: u64,
+    pub chat_signals: u64,
 }
 
 /// Delete everything past its lifetime. Expired mailbox shares take their chunks
@@ -66,6 +68,10 @@ pub async fn run_retention(pool: &PgPool) -> Result<RetentionReport, sqlx::Error
              WHERE closed_at < now() - interval '30 days'")
         .await?,
         nearby_peers: run("DELETE FROM nearby_peers WHERE expires_at <= now()").await?,
+        chat_signals: run("DELETE FROM chat_signals WHERE expires_at <= now()").await?,
+        chat_messages: run("DELETE FROM chat_messages
+             WHERE sent_at < now() - interval '90 days'")
+        .await?,
     })
 }
 

@@ -88,9 +88,15 @@ removes it. The page talks only to the server it came from.
 `src/lib/people.js` adds people by username or email address and sends to groups (ADR 0015).
 Each person becomes a contact in this browser. Tests: `test/people.test.mjs`.
 
+## Chat
+
+`src/lib/chat.js` seals and opens messages, and `src/lib/chat-direct.js` connects two friends
+who both have their chat open (ADR 0017). `src/lib/notify.js` and `public/sw.js` show the
+system's notifications. Tests: `test/people.test.mjs`.
+
 ## Profile
 
-`/l/profile` (`src/pages/Profile.jsx`, ADR 0016) has the account's picture, totals and
+The profile screen (`src/components/account/Profile.jsx`, ADR 0016) has the account's picture, totals and
 history. Tests: `test/profile.test.mjs`.
 
 ## Nearby

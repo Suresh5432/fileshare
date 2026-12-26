@@ -323,16 +323,35 @@ pub async fn remove(
     .map_err(database_error)?;
     if declined.rows_affected() == 0 {
         // What was declined stays: withdrawing would tell, and would let them ask anew.
-        sqlx::query(
+        let mut transaction = state.pool.begin().await.map_err(database_error)?;
+        let ended = sqlx::query(
             "DELETE FROM connections
              WHERE state <> 'declined'
                AND ((asker = $1 AND asked = $2) OR (asker = $2 AND asked = $1))",
         )
         .bind(me.as_slice())
         .bind(them.as_slice())
-        .execute(&state.pool)
+        .execute(&mut *transaction)
         .await
         .map_err(database_error)?;
+        if ended.rows_affected() > 0 {
+            // Their chat ends with it.
+            for query in [
+                "DELETE FROM chat_messages WHERE group_id IS NULL
+                 AND LEAST(sender, recipient) = LEAST($1::BYTEA, $2)
+                 AND GREATEST(sender, recipient) = GREATEST($1::BYTEA, $2)",
+                "DELETE FROM chat_reads
+                 WHERE (user_id = $1 AND friend = $2) OR (user_id = $2 AND friend = $1)",
+            ] {
+                sqlx::query(query)
+                    .bind(me.as_slice())
+                    .bind(them.as_slice())
+                    .execute(&mut *transaction)
+                    .await
+                    .map_err(database_error)?;
+            }
+        }
+        transaction.commit().await.map_err(database_error)?;
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -490,15 +509,44 @@ pub async fn join_group(
     State(state): State<AppState>,
     Path(group_id): Path<String>,
 ) -> ApiResult<StatusCode> {
+    let (group, me) = (group(&group_id)?, me(&auth)?);
+    let mut transaction = state.pool.begin().await.map_err(database_error)?;
     let joined = sqlx::query(
-        "UPDATE share_group_members SET accepted = TRUE WHERE group_id = $1 AND user_id = $2",
+        "UPDATE share_group_members SET accepted = TRUE
+         WHERE group_id = $1 AND user_id = $2 AND NOT accepted",
     )
-    .bind(group(&group_id)?.as_slice())
-    .bind(me(&auth)?.as_slice())
-    .execute(&state.pool)
+    .bind(group.as_slice())
+    .bind(me.as_slice())
+    .execute(&mut *transaction)
     .await
     .map_err(database_error)?;
-    if joined.rows_affected() == 0 {
+    if joined.rows_affected() > 0 {
+        // Their view of the chat begins here, also for someone who comes back.
+        sqlx::query(
+            "INSERT INTO chat_reads AS r (user_id, group_id, from_id, last_id)
+             SELECT $2, $1, newest, newest
+             FROM (SELECT COALESCE(MAX(id), 0) AS newest FROM chat_messages) m
+             ON CONFLICT (user_id, group_id) WHERE group_id IS NOT NULL
+             DO UPDATE SET from_id = EXCLUDED.from_id, last_id = EXCLUDED.last_id",
+        )
+        .bind(group.as_slice())
+        .bind(me.as_slice())
+        .execute(&mut *transaction)
+        .await
+        .map_err(database_error)?;
+        transaction.commit().await.map_err(database_error)?;
+        return Ok(StatusCode::NO_CONTENT);
+    }
+    drop(transaction);
+    let already: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM share_group_members WHERE group_id = $1 AND user_id = $2)",
+    )
+    .bind(group.as_slice())
+    .bind(me.as_slice())
+    .fetch_one(&state.pool)
+    .await
+    .map_err(database_error)?;
+    if !already {
         return Err(no_group());
     }
     Ok(StatusCode::NO_CONTENT)

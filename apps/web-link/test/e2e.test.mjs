@@ -18,7 +18,7 @@ import { promisify } from "node:util";
 import test from "node:test";
 import { accountDevices, callWasm, newSeed, packChain } from "../src/lib/device.js";
 import { hexToBytes, loadCrypto } from "../src/lib/sharely-link-core.js";
-import { openChrome, openFirefox, openWebKit, waitFor } from "./browsers.mjs";
+import { openChrome, openFirefox, openWebKit, waitFor, visible } from "./browsers.mjs";
 import { openMailbox } from "./mailbox.mjs";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
@@ -35,8 +35,7 @@ const fill = (browser, fields, button) => browser.evaluate(`(() => {
   for (const [id, value] of Object.entries(${JSON.stringify(fields)})) document.getElementById(id).value = value;
   document.getElementById("${button}").click();
 })()`);
-const has = (browser, selector) => browser.evaluate(
-  `Boolean(document.querySelector('${selector}')?.getClientRects().length)`);
+const has = visible;
 /// Press the button that reads `label`.
 const press = (browser, label) => waitFor(label, () => browser.evaluate(`(() => {
   const button = [...document.querySelectorAll("button")].find((one) => one.textContent === "${label}");
@@ -153,8 +152,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       const browser = await open();
       const click = (selector) => browser.evaluate(`document.querySelector('${selector}').click()`);
       const text = (selector) => browser.evaluate(`document.querySelector('${selector}').textContent`);
-      const shown = (selector) => browser.evaluate(
-        `(() => { const found = document.querySelector('${selector}'); return Boolean(found?.getClientRects().length); })()`);
+      const shown = (selector) => visible(browser, selector);
       const status = async (expected) => waitFor(expected, async () => (await text("#status")).includes(expected));
       try {
         await browser.navigate(`${base}/l/dashboard`);
@@ -213,6 +211,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
           files.items.add(new File([new Uint8Array(1024 * 1024 + 10).map((_, i) => i * 3)], "from ${name}.bin"));
           document.getElementById("file").files = files.files;
         })()`);
+        await browser.evaluate(`document.getElementById("send-to").value = ""`);
         await click("#send");
         await status(`Sent from ${name}.bin`);
         const waiting = await cli("mailbox", "inbox");
@@ -285,7 +284,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
     const chrome = await openChrome();
     const click = (selector) => chrome.evaluate(`document.querySelector('${selector}').click()`);
     const text = (id) => chrome.evaluate(`document.getElementById("${id}").textContent`);
-    const shown = (id) => chrome.evaluate(`Boolean(document.getElementById("${id}")?.getClientRects().length)`);
+    const shown = (id) => visible(chrome, `#${id}`);
     const status = (expected) => waitFor(expected, async () => {
       const said = await text("status");
       if (await chrome.evaluate(`document.getElementById("status").classList.contains("error")`)) assert.fail(said);
@@ -382,7 +381,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
     const click = (id) => chrome.evaluate(`document.getElementById("${id}").click()`);
     const status = (expected) => waitFor(expected, () => chrome.evaluate(
       `document.getElementById("status").textContent.includes(${JSON.stringify(expected)})`));
-    const shown = (id) => chrome.evaluate(`Boolean(document.getElementById("${id}")?.getClientRects().length)`);
+    const shown = (id) => visible(chrome, `#${id}`);
     try {
       await chrome.navigate(`${base}/l/dashboard?billing=cancelled`);
       await status("The payment was cancelled.");
@@ -484,6 +483,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
         await waitFor(name, async () => (await names()).split(",")[index] === name
           && await chrome.evaluate(`!document.getElementById("add-contact").disabled`));
       }
+      await visible(chrome, "#contacts");
       const press = (key) => chrome.evaluate(`(() => {
         const grip = Array.from(document.querySelectorAll("#contacts .grip")).at(-1);
         grip.focus();
@@ -495,7 +495,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       assert.equal(await press("ArrowUp"), true, "the moved row keeps the focus");
       assert.equal(await names(), "Ann,Cat,Ben");
       assert.equal(await chrome.evaluate(
-        `Array.from(document.getElementById("send-to").options, ({ label }) => label).filter((label) => label !== "My other devices").join()`),
+        `Array.from(document.getElementById("send-to").options, ({ label }) => label).filter((label) => !["My other devices", "Choose who gets it"].includes(label) && !label.includes("nearby")).join()`),
       "Ann,Cat,Ben");
       await chrome.evaluate(`document.getElementById("refresh").click()`);
       await waitFor("the refresh", () => chrome.evaluate(`!document.getElementById("refresh").disabled`));
@@ -504,7 +504,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       // A favourite comes first among the people to send to, and stays one.
       const click = (selector) => chrome.evaluate(`document.querySelector('${selector}').click()`);
       const people = () => chrome.evaluate(
-        `Array.from(document.getElementById("send-to").options, ({ label }) => label).filter((label) => label !== "My other devices").join()`);
+        `Array.from(document.getElementById("send-to").options, ({ label }) => label).filter((label) => !["My other devices", "Choose who gets it"].includes(label) && !label.includes("nearby")).join()`);
       await click("#contacts li:last-child .heart");
       await waitFor("the favourite", async () => (await people()) === "Ben,Ann,Cat");
       await click("#refresh");
@@ -521,6 +521,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       await search("ca");
       await waitFor("the found contact", async () => (await names()) === "Cat");
       await click("#contacts .send-contact");
+      assert.equal(await waitFor("the Send screen", () => chrome.evaluate(`location.hash`)), "#send-view");
       assert.equal(await chrome.evaluate(`document.getElementById("send-to").selectedOptions[0].label`), "Cat");
       await search("");
       await waitFor("all contacts", async () => (await names()) === "Ann,Cat,Ben");

@@ -16,6 +16,8 @@ export const BrowserIcon = () => <Line><rect x="3" y="5" width="18" height="14" 
 export const PauseIcon = () => <Line><circle cx="12" cy="12" r="8.5" /><path d="M10 9v6M14 9v6" /></Line>;
 export const SearchIcon = () => <Line><circle cx="11" cy="11" r="6" /><path d="m15.5 15.5 4 4" /></Line>;
 export const MoreIcon = () => <Line width={3}><path d="M6 12h.01M12 12h.01M18 12h.01" /></Line>;
+export const BellIcon = () => <Line><path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15zM10 20.500a2.200 2.200 0 0 0 4 0" /></Line>;
+export const AttachIcon = () => <Line><path d="m19 11.500-7.400 7.400a4.600 4.600 0 0 1-6.500-6.500l7.800-7.800a3 3 0 0 1 4.300 4.300l-7.700 7.700a1.500 1.500 0 0 1-2.100-2.100l7-7" /></Line>;
 export const HubIcon = () => <Line width={2.4}><path d="M7 8h11l-3.5-3.5M17 16H6l3.5 3.5" /></Line>;
 export const ThemeIcon = () => <Line><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" /></Line>;
 

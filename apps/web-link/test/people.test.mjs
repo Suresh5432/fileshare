@@ -173,4 +173,173 @@ test("people and groups", { skip }, async (t) => {
     await here(ann, benName, "Friend · Chrome on Linux");
     await waitFor("nothing left to ask", () => ann.evaluate(`!document.getElementById("met")`));
   });
+
+  await t.test("friends chat, and files go along", async () => {
+    await Promise.all([ann, ben, cat].map((browser) => browser.navigate("about:blank")));
+    await Promise.all([ann, ben, cat].map((browser) => browser.navigate(`${base}/l/dashboard#people`)));
+    const said = (browser, text) => waitFor(`${text} in the chat`, () => browser.evaluate(
+      `document.getElementById("messages")?.textContent.includes(${JSON.stringify(text)})`), 40);
+    const write = (browser, text) => browser.evaluate(`(() => {
+      const field = document.getElementById("chat-text");
+      field.value = ${JSON.stringify(text)};
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    })()`);
+    await press(ann, "contacts", benName, ".chat-with");
+    await waitFor("the chat", () => ann.evaluate(`Boolean(document.getElementById("chat-text"))`));
+    await write(ann, "Lunch at <b>noon</b>?");
+    await said(ann, "Lunch at <b>noon</b>?");
+    // Ben hears of it, on the friend's row and under the bell.
+    await waitFor("one unread", () => ben.evaluate(`${row("contacts", annName)}?.querySelector(".count")?.textContent === "1"`), 40);
+    await ben.evaluate(`document.getElementById("notifications-button").click()`);
+    await see(ben, "notification-list", `${annName}: Lunch at`);
+    assert.equal(await ben.evaluate(`document.getElementById("notification-list").textContent.includes("Signed in")`), false);
+    await press(ben, "contacts", annName, ".chat-with");
+    await said(ben, "Lunch at <b>noon</b>?");
+    await waitFor("nothing unread", () => ben.evaluate(`!document.querySelector("#contacts .count, .tabs .count")`), 40);
+    await write(ben, "Yes! 🎉");
+    await said(ann, "Yes! 🎉");
+    // Both have the chat open, so they are connected, and need no server to go on.
+    const way = (browser, words) => waitFor(words, () => browser.evaluate(`document.getElementById("chat-way").textContent.includes("${words}")`), 60);
+    await Promise.all([way(ann, "Connected directly"), way(ben, "Connected directly")]);
+    const offline = (browser) => browser.evaluate(`window.online = window.fetch, window.fetch = () => Promise.reject(new TypeError("offline")), 0`);
+    await Promise.all([offline(ann), offline(ben)]);
+    await write(ann, "No internet here");
+    await said(ben, "No internet here");
+    await write(ben, "Still works");
+    await said(ann, "Still works");
+    await Promise.all([ann, ben].map((browser) => browser.evaluate(`window.fetch = window.online, 0`)));
+    const stored = (browser) => waitFor("the messages to be stored", () => browser.evaluate(
+      `Object.keys(localStorage).every((name) => !name.startsWith("sharely-outbox"))`), 60);
+    await Promise.all([stored(ann), stored(ben)]);
+    const times = (browser, text) => browser.evaluate(`document.getElementById("messages").textContent.split(${JSON.stringify(text)}).length - 1`);
+    await waitFor("one copy each", async () => await times(ann, "No internet here") === 1 && await times(ben, "No internet here") === 1);
+    // A file from inside the chat, accepted there.
+    await ann.evaluate(`(() => {
+      const files = new DataTransfer();
+      files.items.add(new File(["the menu"], "menu.txt"));
+      const input = document.getElementById("chat-file");
+      input.files = files.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`);
+    await waitFor("the file to be sent", () => ann.evaluate(`(() => {
+      const button = document.getElementById("chat-send");
+      if (document.getElementById("messages").textContent.includes("menu.txt")) return true;
+      if (!button.disabled) button.click();
+      return false;
+    })()`), 40);
+    await waitFor("the file in Ben's chat", () => ben.evaluate(`(() => {
+      const button = document.querySelector("#messages .save");
+      button?.click();
+      return Boolean(button);
+    })()`), 40);
+    await saved(ben, "menu.txt", "the menu");
+    // The system's notifications, once they are switched on and the page is not in front.
+    await ben.evaluate(`(() => {
+      document.getElementById("chat-close").click();
+      Notification.requestPermission = async () => "granted";
+      Object.defineProperty(Notification, "permission", { get: () => "granted" });
+      ServiceWorkerRegistration.prototype.showNotification = async (title, { body }) => { window.told = title + ": " + body; };
+      document.hasFocus = () => false;
+      if (!document.getElementById("notifications")) document.getElementById("notifications-button").click();
+    })()`);
+    await waitFor("the switch", () => ben.evaluate(`(() => {
+      const box = document.getElementById("system-notifications");
+      if (box && !box.checked) box.click();
+      return localStorage.getItem("sharely-notify") === "yes";
+    })()`));
+    await way(ann, "Over the internet");
+    await write(ann, "Did you see this?");
+    await waitFor("the notification", () => ben.evaluate(`window.told === ${JSON.stringify(`Sharely: ${annName}: Did you see this?`)}`), 60);
+    // The conversation is there after a reload.
+    await ann.navigate("about:blank");
+    await ann.navigate(`${base}/l/dashboard#people`);
+    await press(ann, "contacts", benName, ".chat-with");
+    await said(ann, "Yes! 🎉");
+    await said(ann, "menu.txt");
+    // A group's chat reaches everyone in it, also those who are not friends.
+    await ann.evaluate(`document.querySelectorAll("#group-form .choice").forEach((chip) => chip.click())`);
+    await fill(ann, { "group-name": "Choir" }, "create-group");
+    await press(ben, "groups", "Choir", ".accept");
+    await press(cat, "groups", "Choir", ".accept");
+    await waitFor("both to have joined", () => ann.evaluate(`${LOOK}, ${row("groups", "Choir")}?.textContent.includes("has not joined yet") === false`), 40);
+    await press(ben, "groups", "Choir", ".chat-with");
+    await press(cat, "groups", "Choir", ".chat-with");
+    await waitFor("Ben's group chat", () => ben.evaluate(`document.querySelector(".chat-head h2")?.textContent === "Choir"`));
+    await write(ben, "Rehearsal at six");
+    await said(cat, "Rehearsal at six");
+    assert.ok((await cat.evaluate(`document.getElementById("messages").textContent`)).includes(benName));
+  });
+
+  await t.test("people near each other see one another on Send and Receive, and everyone is offered a file", async () => {
+    await Promise.all([ann, ben, cat].map((browser) => browser.navigate("about:blank")));
+    await ann.navigate(`${base}/l/dashboard#receive`);
+    await waitFor("the code", () => ann.evaluate(`document.getElementById("receive-qr")?.width > 100 && !document.getElementById("receive-qr").hidden`), 40);
+    await waitFor("Nearby to be on", () => ann.evaluate(`document.getElementById("receive-status").textContent.includes("see you as ${annName}")`), 40);
+    const visible = (id) => ann.evaluate(`Boolean(document.getElementById("${id}")?.getClientRects().length)`);
+    assert.deepEqual([await visible("file"), await visible("links")], [false, false], "nothing about sending");
+    // Someone without an account scans the code.
+    const code = await ann.evaluate(`document.querySelector(".scan").dataset.room`);
+    const guest = await openChrome({ onNewDocument: "delete window.showSaveFilePicker" });
+    try {
+      await guest.navigate(`${base}/l/nearby#${code}`);
+      const listed = (there) => waitFor(`Ann ${there ? "to be" : "not to be"} listed`, () => guest.evaluate(
+        `Boolean(${row("nearby-list", annName)}) === ${there}`), 40);
+      await listed(true);
+      await guest.evaluate(`(() => {
+        const files = new DataTransfer();
+        files.items.add(new File(["scanned"], "scanned.txt"));
+        const input = document.getElementById("file");
+        input.files = files.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      })()`);
+      await press(guest, "nearby-list", annName, ".send-nearby");
+      await see(ann, "offers", "scanned.txt");
+      // An offer outlives a look at another screen.
+      await ann.evaluate(`location.hash = "home"`);
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await press(ann, "offers", "scanned.txt", ".accept");
+      await saved(ann, "scanned.txt", "scanned");
+      await listed(false);
+      await ann.evaluate(`location.hash = "receive"`);
+      await listed(true);
+      await ann.evaluate(`document.getElementById("receive-nearby").click()`);
+      await listed(false);
+      await ann.evaluate(`document.getElementById("receive-nearby").click()`);
+    } finally {
+      await guest.close();
+    }
+
+    // Ben and Cat are on the radar beside Ann's, and one Send reaches both.
+    await Promise.all([ben.navigate(`${base}/l/dashboard#receive`), cat.navigate(`${base}/l/dashboard#receive`)]);
+    await ann.evaluate(`location.hash = "send-view"`);
+    const near = (browser, screen, name) => waitFor(`${name} on the radar`, () => browser.evaluate(
+      `Boolean(document.querySelector('#${screen}-radar [data-peer="${name}"]'))`), 40);
+    await near(ann, "send", benName);
+    await near(ann, "send", catName);
+    await near(ben, "receive", annName);
+    assert.equal(await ann.evaluate(`document.getElementById("send-to").selectedOptions[0].label`), "Everyone nearby");
+    const offer = (name, text) => ann.evaluate(`(() => {
+      const files = new DataTransfer();
+      files.items.add(new File([${JSON.stringify(text)}], ${JSON.stringify(name)}));
+      document.getElementById("file").files = files.files;
+      document.getElementById("send").click();
+    })()`);
+    await offer("for-all.txt", "hello all");
+    await press(ben, "offers", "for-all.txt", ".accept");
+    await press(cat, "offers", "for-all.txt", ".accept");
+    await Promise.all([saved(ben, "for-all.txt", "hello all"), saved(cat, "for-all.txt", "hello all")]);
+    await waitFor("both transfers to end", () => ann.evaluate(`${JSON.stringify([benName, catName])}.every((name) => document.querySelector('#send-radar [data-peer="' + name + '"]:not(.asking)'))`), 40);
+    // Pressing one on the radar sends to them alone.
+    await ann.evaluate(`document.querySelector('#send-radar [data-peer="${benName}"]').click()`);
+    await waitFor("Ben to be chosen", () => ann.evaluate(`document.getElementById("send-to").selectedOptions[0].label === "${benName} (nearby)"`));
+    await offer("for-ben.txt", "only you");
+    await see(ben, "offers", "for-ben.txt");
+    assert.equal(await cat.evaluate(`Boolean(${row("offers", "for-ben.txt")})`), false);
+    await press(ben, "offers", "for-ben.txt", ".accept");
+    await saved(ben, "for-ben.txt", "only you");
+    // Once Ben is gone the file must not go to everyone instead.
+    await ben.evaluate(`location.hash = "home"`);
+    await waitFor("no choice", () => ann.evaluate(`document.getElementById("send-to").selectedOptions[0].label === "Choose who gets it"`), 40);
+  });
 });

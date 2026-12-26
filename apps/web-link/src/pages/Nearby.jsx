@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { AddFriend, Met, Offers } from "../components/Offers.jsx";
 import { Avatar, ProfileLink } from "../components/Avatar.jsx";
 import { AutoSave } from "../components/AutoSave.jsx";
 import { ActionButton } from "../components/ActionButton.jsx";
@@ -9,6 +10,7 @@ import { Row, Rows } from "../components/Rows.jsx";
 import { Segmented } from "../components/Segmented.jsx";
 import { Dropzone, Picked } from "../components/account/SendFile.jsx";
 import { RecentTransfers, TransferCard } from "../components/account/Transfers.jsx";
+import { Notifications } from "../components/Notifications.jsx";
 import { ThemeToggle } from "../components/Theme.jsx";
 import { Toasts } from "../components/Toasts.jsx";
 import { SayProvider, useMessages } from "../hooks/useMessages.jsx";
@@ -29,31 +31,6 @@ function about({ kind, username, friend, device }) {
       : username ? "Not your friend yet" : "Not signed in";
   return device ? `${who} · ${device}` : who;
 }
-
-const AddFriend = ({ person: { username, friend }, nearby, ...rest }) => (
-  <ActionButton {...rest} action={() => nearby.befriend(username)}>{friend === "asks" ? "Accept friend" : "Add friend"}</ActionButton>
-);
-
-/// People a file just went to or came from, to add with one press.
-const Met = ({ met, nearby }) => met.length > 0 && (
-  <section className="panel" id="met" aria-live="polite">
-    <h2>Add as a friend?</h2>
-    <p className="meta">Friends can send each other files at any time, not only while both are here.</p>
-    <Rows still>
-      {met.map((one) => (
-        <Row key={one.username} picture={<Avatar number={one.avatar} name={one.username} />} text={<><strong>{one.username}</strong><small>{one.friend === "asked" ? "Friend request sent. They have to accept it."
-          : one.friend === "asks" ? "wants to be your friend" : "You just shared a file"}</small></>}>
-          {() => (
-            <>
-              {one.friend !== "asked" && <AddFriend className="befriend" person={one} nearby={nearby} />}
-              <button type="button" className="ghost" onClick={() => nearby.forget(one)}>{one.friend === "asked" ? "OK" : "Not now"}</button>
-            </>
-          )}
-        </Row>
-      ))}
-    </Rows>
-  </section>
-);
 
 function Room({ room, onRoom }) {
   const typed = useRef(null);
@@ -77,25 +54,6 @@ function Room({ room, onRoom }) {
     </div>
   );
 }
-
-const Offers = ({ offers, nearby }) => offers.length > 0 && (
-  <section className="panel" id="offers" aria-live="polite">
-    <h2>Someone wants to send you a file</h2>
-    <p className="meta">Accept only files you expect.</p>
-    <Rows still>
-      {offers.map((offer) => (
-        <Row key={offer.id} picture={offer.peer.username && <Avatar number={offer.peer.avatar} name={offer.peer.username} />} text={<><strong>{offer.file.name}</strong><small>{formatBytes(offer.file.size)} from {offer.name}{offer.verified ? "" : " · not verified"}</small></>}>
-          {() => (
-            <>
-              <ActionButton className="accept" action={() => nearby.accept(offer)}>Accept</ActionButton>
-              <ActionButton className="ghost decline" action={() => nearby.decline(offer)}>Decline</ActionButton>
-            </>
-          )}
-        </Row>
-      ))}
-    </Rows>
-  </section>
-);
 
 const STATUS = { off: "Not visible to anyone", joining: "Connecting…", on: "Looking for others…", lost: "The connection was lost. Trying again…" };
 
@@ -180,7 +138,7 @@ export default function Nearby() {
         <a className="brand" href="/">Sharely</a>
         <h1>Nearby</h1>
         <div className="nav-actions">
-          <ThemeToggle />
+          <Notifications messages={messages} transfers={transfers} /><ThemeToggle />
           {signedIn && <ProfileLink avatar={about.avatar} name={about.username} />}
           <a className="button ghost" href="/l/dashboard">{signedIn ? "Your account" : "Sign in"}</a>
         </div>

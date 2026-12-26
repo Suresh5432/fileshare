@@ -4,10 +4,16 @@ import { autosaves, isSaved, keepSaved, markSaved } from "../lib/autosave.js";
 import { forgetSeed, loadSeed } from "../lib/keys.js";
 import { billingReturn, isPaid } from "../lib/plan.js";
 import { countTransfer, loadProfile } from "../lib/profile.js";
+import * as chat from "../lib/chat.js";
+import { createDirect } from "../lib/chat-direct.js";
+import { contactDevices } from "../lib/contacts.js";
+import { getCrypto } from "../lib/api.js";
+import { notifies } from "../lib/notify.js";
 import * as people from "../lib/people.js";
+import { createNearby } from "../lib/nearby.js";
 import { createTransfers } from "../lib/transfers.js";
 
-const CLOSED = { open: false, id: null, devices: [], contacts: [], people: [], groups: [], avatar: null, inbox: [], links: [], plan: null, created: null, login: null };
+const CLOSED = { open: false, id: null, devices: [], contacts: [], people: [], groups: [], avatar: null, inbox: [], links: [], chats: {}, chat: null, direct: null, plan: null, created: null, login: null };
 /// Tokens last 15 minutes.
 const RENEW = 10 * 60 * 1000;
 /// How often to look for new files and requests while the page is in view.
@@ -18,6 +24,7 @@ const wait = (time) => new Promise((resolve) => { setTimeout(resolve, time); });
 /// holds the device's key, stays in a ref and never becomes part of what is drawn.
 export function useAccount(say) {
   const [transfers] = useState(() => createTransfers({ onDone: (done) => countTransfer(session.current, done) }));
+  const [nearby] = useState(() => createNearby({ say, transfers, getSession: async () => session.current }));
   // `undefined` until the browser's storage has been read.
   const [stored, setStored] = useState(undefined);
   const [view, setView] = useState(CLOSED);
@@ -27,6 +34,9 @@ export function useAccount(say) {
   // The link made without an account, with what can delete it.
   const [guestLink, setGuestLink] = useState(null);
   const session = useRef(null);
+  // What is drawn, for work that began before it was.
+  const viewed = useRef(view);
+  useEffect(() => { viewed.current = view; }, [view]);
   // An account whose password was right, until this browser has a place in it.
   const unlocked = useRef(null);
   // Why the payment provider sent the user back here, until it has been dealt with.
@@ -56,7 +66,7 @@ export function useAccount(say) {
     let renewed = Date.now();
     const renew = () => {
       const mine = session.current;
-      if (!mine || (document.hidden && !autosaves()) || Date.now() - renewed < RENEW) return;
+      if (!mine || (document.hidden && !autosaves() && !notifies()) || Date.now() - renewed < RENEW) return;
       renewed = Date.now();
       account.renew(mine).catch(() => { renewed = 0; });
     };
@@ -88,6 +98,78 @@ export function useAccount(say) {
       update(mine, { inbox });
       showPeople(mine);
       return inbox;
+    };
+    // The chat on the screen, whose messages need no notification.
+    let watched = null;
+    const showChats = async (mine = session.current) => {
+      const chats = await chat.loadChats(mine);
+      update(mine, { chats });
+      return chats;
+    };
+    const showMessages = async (mine, key, before) => {
+      const page = await chat.loadMessages(mine, key, before);
+      if (session.current !== mine) return page;
+      setView((view) => (view.chat?.key !== key ? view
+        : { ...view, chat: { key, extra: unstored(mine, key, page), ...chat.mergeMessages(view.chat.messages && view.chat, page, Boolean(before)) } }));
+      return page;
+    };
+    /// Messages of this chat that the server does not have yet, less those of a page of it.
+    const unstored = (mine, key, { messages } = { messages: [] }) => {
+      mine.extra = (mine.extra ?? []).filter((one) => !messages.some(({ messageId }) => messageId === one.message.messageId));
+      return mine.extra.filter((one) => one.key === key).map(({ message }) => message);
+    };
+    const showExtra = (mine, key, message) => {
+      mine.extra = [...(mine.extra ?? []).filter((one) => one.message.messageId !== message.messageId), { key, message }];
+      if (session.current !== mine) return;
+      setView((view) => (view.chat?.key === key ? { ...view, chat: { ...view.chat, extra: unstored(mine, key) } } : view));
+    };
+    const tell = (mine, key, { sender, text }) => {
+      if (watched === key && !document.hidden && document.hasFocus()) return;
+      const who = chat.chatWith(mine, key, mine.user);
+      const from = who?.group && who.members.get(sender);
+      const words = text.length > 120 ? `${text.slice(0, 120).trimEnd()}...` : text;
+      if (who) say(`${from ? `${people.personName(from)} in ${who.name}` : who.name}: ${words}`);
+    };
+    const direct = createDirect({
+      getSession: () => session.current,
+      async devicesOf(key) {
+        const { w: wasm } = await getCrypto();
+        return session.current.contacts.filter(({ user }) => user === key).flatMap((contact) => contactDevices(wasm, contact));
+      },
+      /// A message that came directly. The server's copy takes its place later.
+      async hear(key, envelope, device) {
+        const mine = session.current;
+        const at = Math.floor(Date.now() / 1000);
+        const message = await chat.openMessage(mine, key, { ...envelope, sender: key, sender_device: device.id, sent_at: at });
+        if (!message.text && !message.file) return false;
+        mine.told ??= new Set();
+        if (mine.told.has(message.messageId)) return true;
+        mine.told.add(message.messageId);
+        showExtra(mine, key, message);
+        if (message.text) tell(mine, key, message);
+        return true;
+      },
+      onChange: () => change({ direct: direct.linked() }),
+    });
+    let storing = false;
+    /// Store what only went directly so far, in order, as soon as the server is there.
+    const store = async (mine) => {
+      if (storing) return;
+      storing = true;
+      try {
+        for (let next; session.current === mine && (next = chat.waiting(mine)[0]);) {
+          await chat.postMessage(mine, next.key, next.envelope).catch((error) => {
+            // Refused for good, as when they are no friends any more.
+            if (![400, 404].includes(error.status)) throw error;
+          });
+          chat.setWaiting(mine, chat.waiting(mine).filter((one) => one.envelope.message_id !== next.envelope.message_id));
+          await showMessages(mine, next.key).catch(() => {});
+        }
+      } catch {
+        // The next look at the news tries again.
+      } finally {
+        storing = false;
+      }
     };
     const showLinks = async (mine = session.current) =>
       update(mine, { links: await account.listLinks(mine.token) });
@@ -122,17 +204,21 @@ export function useAccount(say) {
     const showLogin = async (mine = session.current) =>
       update(mine, { login: await account.loadLogin(mine) });
 
-    const showPicture = async (mine = session.current) =>
-      update(mine, { avatar: (await loadProfile(mine)).avatar });
+    const showPicture = async (mine = session.current) => {
+      const { username, avatar } = await loadProfile(mine);
+      // What people nearby see.
+      mine.username = username;
+      update(mine, { avatar });
+    };
 
     /// Sign in with this browser's key and show the account.
     const open = async (seed) => {
-      say("Signing in…");
+      say("Signing in…", false, "quiet");
       session.current = await account.authenticate(seed);
-      await Promise.all([showPlan(), refresh().then(() => showLogin()), showLinks(), showPicture()]);
+      await Promise.all([showPlan(), refresh().then(() => showLogin()), showLinks(), showChats(), showPicture()]);
       setGate({});
       change({ open: true, id: { user: session.current.user, device: session.current.device } });
-      say("Signed in.");
+      say("Signed in.", false, "quiet");
       if (returned.current === "done") {
         returned.current = null;
         // Not awaited: the rest of the page is usable meanwhile.
@@ -156,6 +242,8 @@ export function useAccount(say) {
     };
 
     return {
+      getSession: () => session.current,
+      showPicture: (avatar) => change({ avatar }),
       /// Open the account this browser already belongs to.
       async resume() {
         try {
@@ -247,6 +335,9 @@ export function useAccount(say) {
         setGuestLink(null);
         // Forgetting the device forgets what it moved, too.
         transfers.clear();
+        nearby.reset();
+        if (mine) chat.setWaiting(mine, []);
+        direct.watch(null);
         say(left ? "Signed out." : "This browser forgot the account. If your other devices still list it, remove it there.");
       },
 
@@ -303,11 +394,104 @@ export function useAccount(say) {
 
       async send(file, to) {
         const mine = session.current;
-        const receivers = to.startsWith("group:")
+        const { receivers, shares } = to.startsWith("group:")
           ? await people.sendToGroup(mine, file, to.slice("group:".length), show)
           : await account.send(mine, file, to, show);
         showPeople(mine);
         say(`Sent ${file.name} to ${receivers}.`);
+        if (!chat.hasChat(mine, to)) return;
+        // The file has arrived either way; the chat only tells of it.
+        await chat.sealMessage(mine, to, { file: { name: file.name, size: file.size, shares } })
+          .then((envelope) => chat.postMessage(mine, to, envelope)).catch(() => {});
+        await showMessages(mine, to).catch(() => {});
+      },
+      /// Offer a file to one browser nearby, or to all of them. Each decides for itself.
+      async sendNearby(file, id) {
+        account.chosenFile(file);
+        const to = nearby.getState().peers.filter((peer) => !peer.sending && (!id || peer.id === id));
+        if (to.length === 0) {
+          throw new Error(id ? "They are no longer near you, or already have an offer." : "Nobody is near you yet. Ask them to open Receive in Sharely.");
+        }
+        for (const peer of to) {
+          nearby.send(peer, file).catch((error) => {
+            if (error?.name === "AbortError") say("Cancelled.");
+            else say(error.message, true);
+          });
+        }
+        say(`Waiting for ${to.length === 1 ? to[0].name : `${to.length} people`} to accept ${file.name}…`);
+      },
+
+      openChat(key) {
+        const mine = session.current;
+        setView((view) => (view.chat?.key === key ? view : { ...view, chat: { key, messages: null, extra: unstored(mine, key), more: false } }));
+        // Only friends: a group's messages always go through the server.
+        direct.watch(key.startsWith("group:") ? null : key);
+        return showMessages(mine, key);
+      },
+      closeChat() {
+        direct.watch(null);
+        change({ chat: null });
+      },
+      disconnect: () => direct.watch(null),
+      async earlierMessages(key) {
+        const mine = session.current;
+        await showMessages(mine, key, viewed.current.chat?.messages?.[0]?.id);
+      },
+      async sendMessage(key, text) {
+        const mine = session.current;
+        const linked = direct.linked() === key;
+        const envelope = await chat.sealMessage(mine, key, { text }, linked);
+        if (linked && await direct.deliver(key, envelope)) {
+          const at = Math.floor(Date.now() / 1000);
+          showExtra(mine, key, await chat.openMessage(mine, key, { ...envelope, sender: mine.user, sender_device: mine.device, sent_at: at }));
+          chat.setWaiting(mine, [...chat.waiting(mine), { key, envelope }]);
+          // Not awaited: it has arrived, and there may be no internet.
+          store(mine);
+          return;
+        }
+        await chat.postMessage(mine, key, envelope);
+        await showMessages(mine, key);
+      },
+      /// The chat `key` is on the screen, read up to the message `id`; null when none is.
+      readChat(key, id) {
+        watched = key;
+        const mine = session.current;
+        if (!key || !id || !mine) return;
+        setView((view) => (view.chats[key]?.unread ? { ...view, chats: { ...view.chats, [key]: { ...view.chats[key], unread: 0 } } } : view));
+        chat.markRead(mine, key, id).catch(() => {});
+      },
+      /// Show messages as they come, until `isOver()`.
+      async followChats(isOver) {
+        const mine = session.current;
+        const over = () => isOver() || session.current !== mine;
+        let after = Math.max(0, ...Object.values(viewed.current.chats).map(({ newest }) => newest));
+        while (!over()) {
+          try {
+            const { newest, signals } = await chat.nextNews(mine, after);
+            if (over()) return;
+            store(mine);
+            for (const signal of signals) direct.receive(signal).catch(() => {});
+            if (newest === after) continue;
+            const chats = await showChats(mine);
+            const open = viewed.current.chat?.key;
+            if (open && chats[open]?.newest > after) await showMessages(mine, open);
+            let files = false;
+            for (const [key, one] of Object.entries(chats)) {
+              if (one.newest <= after || one.unread === 0) continue;
+              const { messages } = await showMessages(mine, key);
+              const fresh = messages.filter((message) => message.id > after && !message.mine && !mine.told?.has(message.messageId));
+              files ||= fresh.some(({ file }) => file);
+              const last = fresh.findLast(({ text }) => text);
+              if (last) tell(mine, key, last);
+            }
+            // The file itself is in the inbox, which is otherwise looked at less often.
+            if (files) await this.look();
+            after = newest;
+          } catch {
+            // Offline, or this browser's place ran out while the computer slept.
+            await wait(5000);
+          }
+        }
       },
       async createLink(file, options) {
         const mine = session.current;
@@ -428,13 +612,13 @@ export function useAccount(say) {
         location.assign(await account.billingPage(session.current.token));
       },
     };
-  }, [say, transfers, change, showStored]);
+  }, [say, transfers, nearby, change, showStored]);
 
   useEffect(() => {
     if (!view.open) return undefined;
     let looking = false;
     const look = async () => {
-      if (looking || (document.hidden && !autosaves())) return;
+      if (looking || (document.hidden && !autosaves() && !notifies())) return;
       looking = true;
       // The next look tries again.
       await actions.look().catch(() => {});
@@ -449,5 +633,22 @@ export function useAccount(say) {
     };
   }, [actions, view.open]);
 
-  return { stored, gate, guestLink, view, transfers, actions };
+  useEffect(() => {
+    if (!view.open) return undefined;
+    let over = false;
+    actions.followChats(() => over);
+    window.addEventListener("pagehide", actions.disconnect);
+    return () => {
+      over = true;
+      window.removeEventListener("pagehide", actions.disconnect);
+    };
+  }, [actions, view.open]);
+
+  // Leaving the page makes it disappear for others at once.
+  useEffect(() => {
+    window.addEventListener("pagehide", nearby.leave);
+    return () => window.removeEventListener("pagehide", nearby.leave);
+  }, [nearby]);
+
+  return { stored, gate, guestLink, view, transfers, nearby, actions };
 }

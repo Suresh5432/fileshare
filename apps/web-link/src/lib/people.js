@@ -67,7 +67,8 @@ export const leaveGroup = (session, { group_id: id }, user = session.user) =>
 export const deleteGroup = (session, { group_id: id }) =>
   api(`/v1/groups/${id}`, { method: "DELETE", token: session.token });
 
-/// Send a file to everyone who joined a group, on all their devices. A plan limits the
+/// Send a file to everyone who joined a group, on all their devices. Returns who got it,
+/// and the ids it has in their mailboxes. A plan limits the
 /// devices one upload is for, so a large group takes several.
 export async function sendToGroup(session, file, id, show) {
   await loadPeople(session);
@@ -82,15 +83,16 @@ export async function sendToGroup(session, file, id, show) {
   if (members.length < users.length) throw new Error("Someone's devices could not be verified. Try again.");
   const recipients = members.flatMap((contact) => contactDevices(wasm, contact));
   const { recipients_per_share: most } = await api("/v1/usage", { token: session.token });
+  const shares = [];
   for (let at = 0; at < recipients.length; at += most) {
     try {
-      await sendTo(session, file, recipients.slice(at, at + most), show);
+      shares.push(await sendTo(session, file, recipients.slice(at, at + most), show));
     } catch (error) {
       if (at === 0) throw error;
       throw new Error(`Only part of ${group.name} got the file. ${error.message}`);
     }
   }
-  return group.name;
+  return { receivers: group.name, shares };
 }
 
 /// Read the names of waiting files, once each. A file that cannot be verified has none.

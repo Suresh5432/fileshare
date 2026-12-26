@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { contactKey } from "../../lib/account.js";
 import { badge } from "../../lib/format.js";
 import { formatBytes } from "../../lib/sharely-link-core.js";
 import { useSay } from "../../hooks/useMessages.jsx";
 import { ActionButton } from "../ActionButton.jsx";
 import { SendIcon } from "../Icons.jsx";
+import { Radar } from "../Radar.jsx";
 import { Qr } from "../Qr.jsx";
 import { Slider } from "../Slider.jsx";
 import { Toggle } from "../Toggle.jsx";
@@ -48,35 +49,28 @@ export function Picked({ file }) {
   );
 }
 
-/// The recipients as faces that spread apart, and as a list. Both make the same choice,
-/// which the list holds.
-function Recipients({ select, options, target }) {
-  const [chosen, setChosen] = useState(null);
-  // The list keeps its choice while people come and go; follow it.
-  useEffect(() => setChosen(select.current.value), [select, options]);
-  useEffect(() => {
-    if (!target) return;
-    select.current.value = target.key;
-    setChosen(target.key);
-  }, [select, target]);
-  return (
-    <>
-      <div id="people-stack" className="people" role="group" aria-label="Send to">
-        {options.slice(0, 6).map(({ value, label }, index) => (
-          <button key={value} type="button" className={`face tone-${index % 5}`} title={label}
-            aria-label={`Send to ${label}`} aria-pressed={value === chosen}
-            onClick={() => {
-              select.current.value = value;
-              setChosen(value);
-            }}>{[...label][0]?.toUpperCase() ?? "?"}</button>
-        ))}
-      </div>
-      <select id="send-to" ref={select} onChange={(event) => setChosen(event.target.value)}>
-        {options.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-      </select>
-    </>
-  );
-}
+const NEARBY = "nearby";
+const nearbyKey = (id) => `${NEARBY}:${id}`;
+/// Chosen when whoever was chosen went away, so that the file never goes to someone else.
+const NOBODY = "?";
+
+/// Friends, groups and devices as faces that spread apart, and everyone as a list. Both
+/// make the same choice, which the list holds.
+const Recipients = ({ select, options, chosen, choose }) => (
+  <>
+    <div id="people-stack" className="people" role="group" aria-label="Friends and groups">
+      {options.filter(({ value }) => !value.startsWith(NEARBY)).slice(0, 6).map(({ value, label }, index) => (
+        <button key={value} type="button" className={`face tone-${index % 5}`} title={label}
+          aria-label={`Send to ${label}`} aria-pressed={value === chosen}
+          onClick={() => choose(value)}>{[...label][0]?.toUpperCase() ?? "?"}</button>
+      ))}
+    </div>
+    <select id="send-to" ref={select} defaultValue={NEARBY} onChange={(event) => choose(event.target.value)}>
+      <option value={NOBODY} hidden>Choose who gets it</option>
+      {options.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+    </select>
+  </>
+);
 
 const days = (count) => (count === 1 ? "1 day" : `${count} days`);
 
@@ -117,20 +111,48 @@ export function NewLink({ created }) {
   );
 }
 
-export function SendFile({ view: { id, devices, contacts, groups, plan, created }, target, actions }) {
+export function SendFile({ view: { id, avatar, devices, contacts, groups, plan, created }, radar, target, actions }) {
   const input = useRef(null);
   const select = useRef(null);
   const lasts = useRef(null);
   const once = useRef(null);
   const [file, setFile] = useState(null);
+  const [chosen, setChosen] = useState(NEARBY);
   // Favourites first, each group in the order of the contacts.
   const people = [...contacts].sort((a, b) => Boolean(b.favourite) - Boolean(a.favourite));
   const options = [
+    { value: NEARBY, label: "Everyone nearby" },
+    ...radar.peers.map((peer) => ({ value: nearbyKey(peer.id), label: `${peer.name} (nearby)` })),
     ...(devices.some((device) => device.id !== id?.device) ? [{ value: "", label: "My other devices" }] : []),
     ...people.map((contact) => ({ value: contactKey(contact), label: contact.name })),
     ...groups.filter(({ accepted }) => accepted).map((group) => ({ value: `group:${group.group_id}`, label: `${group.name} (group)` })),
   ];
-  const nobody = options.length === 0;
+  const choose = (value) => {
+    select.current.value = value;
+    setChosen(value);
+  };
+  // The list keeps its choice while people come and go; follow it, unless it went away.
+  const values = options.map(({ value }) => value).join(" ");
+  useLayoutEffect(() => {
+    setChosen((before) => {
+      if (before !== NOBODY && !values.split(" ").includes(before)) select.current.value = NOBODY;
+      return select.current.value;
+    });
+  }, [values]);
+  useEffect(() => {
+    if (!target) return;
+    select.current.value = target.key;
+    setChosen(target.key);
+  }, [target]);
+  const send = async () => {
+    const picked = input.current.files[0];
+    const to = select.current.value;
+    if (to === NOBODY) throw new Error("Choose who gets the file.");
+    if (to === NEARBY) await actions.sendNearby(picked);
+    else if (to.startsWith(`${NEARBY}:`)) await actions.sendNearby(picked, to.slice(NEARBY.length + 1));
+    else await actions.send(picked, to);
+  };
+  const asked = radar.peers.filter(({ sending }) => sending);
   return (
     <section className="panel half" id="send-view">
       <h2>Send a file</h2>
@@ -138,14 +160,19 @@ export function SendFile({ view: { id, devices, contacts, groups, plan, created 
       <div className="form">
         <Dropzone input={input} onPick={setFile} />
         <Picked file={file} />
-        <div className="form" id="send-to-row" hidden={nobody}>
+        <h3>Near you</h3>
+        <Radar id="send" radar={radar} avatar={avatar} isChosen={(peer) => chosen === NEARBY || chosen === nearbyKey(peer)}
+          onChoose={(peer) => choose(chosen === nearbyKey(peer) ? NEARBY : nearbyKey(peer))} />
+        {asked.length > 0 && <button type="button" id="cancel-offers" className="ghost" onClick={() => asked.forEach(({ sending }) => sending())}>Cancel</button>}
+        <div className="form" id="send-to-row">
           <label htmlFor="send-to">Send to</label>
-          <Recipients select={select} options={options} target={target} />
+          <Recipients select={select} options={options} chosen={chosen} choose={choose} />
         </div>
-        <p className="note" id="send-to-nobody" hidden={!nobody}>Create a link to send this to anyone. To send straight to a device or a person, <a href="#people">add a device or a friend</a> first.</p>
+        <p className="note">{chosen === NEARBY ? "Everyone on the radar is offered the file, and each of them accepts it or not. Press one of them to send only to them."
+          : <>To send whenever you like, <a href="#people">add a friend</a> or <a href="#settings">another device</a>.</>}</p>
         <LinkOptions lasts={lasts} once={once} most={plan?.usage.share_expiry_days ?? 7} />
         <div className="send-buttons">
-          <ActionButton id="send" hidden={nobody} action={() => actions.send(input.current.files[0], select.current.value)}>Send</ActionButton>
+          <ActionButton id="send" action={send}>Send</ActionButton>
           <ActionButton id="upload" className="ghost" action={() => actions.createLink(input.current.files[0], {
             days: Number(lasts.current.value), once: once.current.checked,
           })}>Create encrypted link</ActionButton>

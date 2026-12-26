@@ -1,71 +1,46 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import * as account from "../lib/account.js";
-import { loadSeed } from "../lib/keys.js";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import * as profile from "../lib/profile.js";
 
-/// Tokens last 15 minutes.
-const RENEW = 10 * 60 * 1000;
-
-/// The profile page's state. `signedIn` is `undefined` until that is known.
-export function useProfile(say) {
-  const [view, setView] = useState({ signedIn: undefined, mine: null, history: null, filter: "all" });
-  const session = useRef(null);
-  const renewed = useRef(0);
+/// What the profile screen shows, loaded anew each time it opens. `getSession()` is the
+/// signed-in session, and `onPicture` hears of a new picture.
+export function useProfile({ say, open, getSession, onPicture }) {
+  const [view, setView] = useState({ mine: null, history: null, filter: "all" });
   const change = useCallback((values) => setView((now) => ({ ...now, ...values })), []);
 
   const actions = useMemo(() => {
-    const signed = async () => {
-      if (Date.now() - renewed.current > RENEW) {
-        await account.renew(session.current);
-        renewed.current = Date.now();
-      }
-      return session.current;
-    };
     const wanted = (filter) => (filter === "all" ? {} : { direction: filter });
     const load = async (filter = "all") => {
-      const mine = await signed();
+      const mine = getSession();
       const [about, history] = await Promise.all([profile.loadProfile(mine), profile.loadHistory(mine, wanted(filter))]);
-      change({ signedIn: true, mine: about, history, filter });
+      if (getSession() === mine) change({ mine: about, history, filter });
     };
     return {
-      async open() {
-        const stored = await account.storedDevice();
-        if (!stored || stored.waiting) {
-          change({ signedIn: false });
-          return;
-        }
-        session.current = await account.authenticate(await loadSeed());
-        renewed.current = Date.now();
-        await load();
-      },
       load,
       async more(history, filter) {
-        const next = await profile.loadHistory(await signed(), { ...wanted(filter), before: history.transfers.at(-1).id });
+        const next = await profile.loadHistory(getSession(), { ...wanted(filter), before: history.transfers.at(-1).id });
         change({ history: { ...next, transfers: [...history.transfers, ...next.transfers] } });
       },
       async choose(mine, avatar) {
         change({ mine: { ...mine, avatar } });
         try {
-          await profile.chooseAvatar(await signed(), avatar);
+          await profile.chooseAvatar(getSession(), avatar);
         } catch (error) {
           change({ mine });
           throw error;
         }
+        onPicture(avatar);
         say(avatar === null ? "Your picture was removed." : "Your picture was changed.");
       },
       async clear() {
-        await profile.clearHistory(await signed());
+        await profile.clearHistory(getSession());
         await load();
         say("Your history and totals were cleared.");
       },
     };
-  }, [change, say]);
+  }, [change, say, getSession, onPicture]);
 
   useEffect(() => {
-    actions.open().catch((error) => {
-      change({ signedIn: false });
-      say(`Your account could not be opened. ${error.message}`, true);
-    });
-  }, [actions, change, say]);
+    if (open) actions.load().catch((error) => say(`Your profile could not be opened. ${error.message}`, true));
+  }, [actions, open, say]);
   return { view, actions };
 }

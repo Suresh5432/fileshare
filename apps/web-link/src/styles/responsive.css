@@ -27,7 +27,9 @@
   }
   .tabs a { flex-direction: column; gap: 3px; padding: 8px 2px; font-size: 11px; }
   .tabs a:hover { transform: none; }
-  .toasts { bottom: 96px; }
+  .friends, .friends.chatting { grid-template-columns: minmax(0, 1fr); }
+  .friends.chatting .friends-lists { display: none; }
+  .panel.chat { position: static; height: calc(100dvh - 200px); }
   .views > .panel.half { grid-column: span 12; }
 }
 
