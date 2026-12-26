@@ -21,6 +21,7 @@ pub mod mailbox;
 pub mod nearby;
 pub mod pages;
 pub mod payments;
+pub mod people;
 pub mod production;
 pub mod push;
 pub mod ratelimit;
@@ -339,6 +340,17 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/v1/sync/docs/{doc_id}/ops",
             post(documents::post_op).get(documents::list_ops),
+        )
+        .route("/v1/people", get(people::list).post(people::ask))
+        .route("/v1/people/{user_id}", delete(people::remove))
+        .route("/v1/people/{user_id}/accept", post(people::accept))
+        .route("/v1/groups", post(people::create_group))
+        .route("/v1/groups/{group_id}", delete(people::delete_group))
+        .route("/v1/groups/{group_id}/accept", post(people::join_group))
+        .route("/v1/groups/{group_id}/members", post(people::invite_more))
+        .route(
+            "/v1/groups/{group_id}/members/{user_id}",
+            delete(people::remove_member),
         )
         .route("/v1/nearby", post(nearby::arrive).delete(nearby::leave))
         .route("/v1/nearby/news", post(nearby::news))

@@ -1,0 +1,84 @@
+import { useRef, useState } from "react";
+import { personName } from "../../lib/people.js";
+import { ActionButton } from "../ActionButton.jsx";
+import { Form } from "../Form.jsx";
+import { Menu } from "../Menu.jsx";
+import { Row, Rows } from "../Rows.jsx";
+
+/// Who is in a group, in words: those who joined, then those who have not yet.
+function membersText({ members }, me) {
+  const names = (accepted) => members.filter((one) => one.accepted === accepted)
+    .map((one) => (one.user_id === me ? "you" : personName(one))).join(", ");
+  const waiting = names(false);
+  return `${names(true)}${waiting ? ` · invited: ${waiting}` : ""}`;
+}
+
+function Group({ group, me, friends, actions, onSendTo }) {
+  const { group_id: id, name, owner, accepted, members } = group;
+  const text = <><strong>{name}</strong><small>{membersText(group, me)}</small></>;
+  if (!accepted) {
+    return (
+      <Row data-group={name} text={<><strong>{name}</strong><small>{personName(members.find((one) => one.user_id === owner))} invites you · {membersText(group, me)}</small></>}>
+        {() => (
+          <>
+            <ActionButton className="accept" action={() => actions.joinGroup(group)}>Join</ActionButton>
+            <ActionButton className="ghost decline" action={() => actions.leaveGroup(group)}>Decline</ActionButton>
+          </>
+        )}
+      </Row>
+    );
+  }
+  const others = members.filter((one) => one.user_id !== me);
+  const mine = owner === me;
+  return (
+    <Row data-group={name} text={text}>
+      {() => (
+        <>
+          <button type="button" className="send-group" disabled={!others.some((one) => one.accepted)} onClick={() => onSendTo(`group:${id}`)}>Send a file</button>
+          <Menu label={`More for ${name}`} items={mine ? [
+            ...friends.filter((one) => !members.some((member) => member.user_id === one.user_id))
+              .map((one) => ({ label: `Invite ${personName(one)}`, action: () => actions.inviteToGroup(group, one) })),
+            ...others.map((one) => ({ label: `Take out ${personName(one)}`, action: () => actions.leaveGroup(group, one) })),
+            { label: "Delete the group", danger: true, action: () => actions.deleteGroup(group) },
+          ] : [{ label: "Leave the group", danger: true, action: () => actions.leaveGroup(group) }]} />
+        </>
+      )}
+    </Row>
+  );
+}
+
+export function Groups({ view: { id, people, groups }, actions, onSendTo }) {
+  const name = useRef(null);
+  const [chosen, setChosen] = useState([]);
+  const friends = people.filter(({ state }) => state === "friend");
+  const toggle = (user) => setChosen((now) => (now.includes(user) ? now.filter((one) => one !== user) : [...now, user]));
+  const create = async () => {
+    const members = chosen.filter((user) => friends.some((one) => one.user_id === user));
+    if (members.length === 0) throw new Error("Choose at least one person for the group.");
+    await actions.createGroup(name.current.value, members);
+    name.current.value = "";
+    setChosen([]);
+  };
+  return (
+    <section className="panel" id="groups-view">
+      <h2>Groups</h2>
+      <p className="meta">Send a file to everyone in a group at once. Each person accepts it for themselves.</p>
+      <Rows id="groups" still>
+        {groups.map((group) => (
+          <Group key={group.group_id} group={group} me={id?.user} friends={friends} actions={actions} onSendTo={onSendTo} />
+        ))}
+      </Rows>
+      {friends.length === 0 ? <p className="empty">Add a person first. Once they accept, you can start a group with them.</p> : (
+        <Form id="group-form" buttonId="create-group" button="Create group" action={create}>
+          <label htmlFor="group-name">New group</label>
+          <input id="group-name" ref={name} autoComplete="off" maxLength={60} placeholder="Family, Team, Trip…" />
+          <div className="choices" role="group" aria-label="Who is in it">
+            {friends.map((one) => (
+              <button key={one.user_id} type="button" className="choice" aria-pressed={chosen.includes(one.user_id)} onClick={() => toggle(one.user_id)}>{personName(one)}</button>
+            ))}
+          </div>
+        </Form>
+      )}
+    </section>
+  );
+}

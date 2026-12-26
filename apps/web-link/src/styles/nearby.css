@@ -31,3 +31,17 @@
 }
 
 @media (max-width: 860px) { .half-slot { grid-column: span 12; } }
+
+/* People and groups. */
+.list .words strong, .list .words small { display: block; }
+.list .words small { font-size: 13px; color: var(--muted); }
+#contacts-view details { margin-top: 18px; }
+#contacts-view summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--muted); }
+#requests:not(:empty) { margin-bottom: 10px; }
+#requests:empty::after, #groups:empty::after { content: none; }
+#groups:not(:empty) { margin-bottom: 18px; }
+.choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.form .choice { width: auto; margin: 0; padding: 8px 14px; border-radius: 999px; font-size: 14px; color: var(--text); background: var(--track); box-shadow: none; }
+.form .choice[aria-pressed="true"] { color: #fff; background: linear-gradient(135deg, #3350e0, #6238f0); }
+.list li [hidden] { display: none; }
+.list .words:has(strong) { flex: 1 1 170px; }

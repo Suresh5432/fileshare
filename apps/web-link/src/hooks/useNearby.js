@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import * as account from "../lib/account.js";
 import { loadSeed } from "../lib/keys.js";
+import { loadPeople } from "../lib/people.js";
 import { createNearby } from "../lib/nearby.js";
 import { createTransfers } from "../lib/transfers.js";
 
@@ -30,6 +31,7 @@ export function useNearby(say) {
       const stored = await account.storedDevice().catch(() => null);
       if (!stored || stored.waiting) return false;
       const mine = await account.authenticate(await loadSeed());
+      await loadPeople(mine);
       await account.loadInbox(mine);
       session.current = mine;
       renewed.current = Date.now();

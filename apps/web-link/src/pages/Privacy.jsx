@@ -64,6 +64,14 @@ export default function Privacy() {
         terms; Sharely never sees card details.
       </p>
 
+      <h2>People and groups on the web</h2>
+      <p>
+        If you add people or groups on the web, the server keeps who is connected to
+        whom, and the names and members of groups, so that they are there wherever
+        you sign in. People you ask see your username, not your email address. The
+        server cannot read the files you send each other.
+      </p>
+
       <h2>Sharing nearby on the web</h2>
       <p>
         While the Nearby page is open, the server lists your browser under a made-up

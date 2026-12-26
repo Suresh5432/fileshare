@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Contacts } from "../components/account/Contacts.jsx";
 import { Devices } from "../components/account/Devices.jsx";
 import { AccountId, Settings } from "../components/account/Settings.jsx";
+import { Groups } from "../components/account/Groups.jsx";
 import { Inbox } from "../components/account/Inbox.jsx";
 import { Password } from "../components/account/Password.jsx";
 import { SendFile } from "../components/account/SendFile.jsx";
@@ -67,7 +68,8 @@ export default function Account() {
             <Inbox view={view} actions={actions} />
             <RecentTransfers transfers={transfers} />
             <Devices view={view} actions={actions} />
-            <Contacts contacts={view.contacts} actions={actions} onSendTo={sendTo} />
+            <Contacts contacts={view.contacts} people={view.people} actions={actions} onSendTo={sendTo} />
+            <Groups view={view} actions={actions} onSendTo={sendTo} />
             <Password login={view.login} actions={actions} />
             <Settings plan={view.plan} actions={actions} />
             <AccountId id={view.id} />

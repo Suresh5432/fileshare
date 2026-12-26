@@ -2,11 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as account from "../lib/account.js";
 import { forgetSeed, loadSeed } from "../lib/keys.js";
 import { billingReturn, isPaid } from "../lib/plan.js";
+import * as people from "../lib/people.js";
 import { createTransfers } from "../lib/transfers.js";
 
-const CLOSED = { open: false, id: null, devices: [], contacts: [], inbox: [], links: [], plan: null, created: null, login: null };
+const CLOSED = { open: false, id: null, devices: [], contacts: [], people: [], groups: [], inbox: [], links: [], plan: null, created: null, login: null };
 /// Tokens last 15 minutes.
 const RENEW = 10 * 60 * 1000;
+/// How often to look for new files and requests while the page is in view.
+const LOOK = 15 * 1000;
 const wait = (time) => new Promise((resolve) => { setTimeout(resolve, time); });
 
 /// The web account's state and everything that can be done with it. The session, which
@@ -70,12 +73,14 @@ export function useAccount(say) {
       if (session.current === mine) change(values);
     };
     const showPeople = (mine = session.current) =>
-      update(mine, { devices: mine.devices, contacts: mine.contacts });
+      update(mine, { devices: mine.devices, contacts: people.listed(mine.contacts), people: mine.people, groups: mine.groups });
     const refresh = async () => {
       const mine = session.current;
-      const inbox = await account.loadInbox(mine);
+      await people.loadPeople(mine);
+      const inbox = await people.nameInbox(mine, await account.loadInbox(mine));
       update(mine, { inbox });
       showPeople(mine);
+      return inbox;
     };
     const showLinks = async (mine = session.current) =>
       update(mine, { links: await account.listLinks(mine.token) });
@@ -236,6 +241,22 @@ export function useAccount(say) {
       },
 
       refresh,
+      /// Look for what others did meanwhile, and tell the user of it.
+      async look() {
+        const mine = session.current;
+        if (!mine) return;
+        const { seen = new Set() } = mine;
+        const inbox = await refresh();
+        if (session.current !== mine) return;
+        const news = [
+          ...inbox.filter(({ sender }) => sender).map((share) => [share.share_id, `${share.sender.name} sent you ${share.name ?? "a file"}.`]),
+          ...mine.people.filter(({ state }) => state === "asks").map((one) => [one.user_id, `${people.personName(one)} wants to share files with you.`]),
+          ...mine.groups.filter(({ accepted }) => !accepted).map((group) => [group.group_id, `You are invited to the group ${group.name}.`]),
+        ];
+        // What was there when the page opened is on it already.
+        if (mine.seen) for (const [id, text] of news) if (!seen.has(id)) say(text);
+        mine.seen = new Set(news.map(([id]) => id));
+      },
       /// Save a waiting file. Returns whether it still waits for `remove`, as when the
       /// browser cannot tell that the download arrived.
       async receive(share, fold) {
@@ -259,7 +280,9 @@ export function useAccount(say) {
 
       async send(file, to) {
         const mine = session.current;
-        const receivers = await account.send(mine, file, to, show);
+        const receivers = to.startsWith("group:")
+          ? await people.sendToGroup(mine, file, to.slice("group:".length), show)
+          : await account.send(mine, file, to, show);
         showPeople(mine);
         say(`Sent ${file.name} to ${receivers}.`);
       },
@@ -292,8 +315,50 @@ export function useAccount(say) {
         await refresh();
         say(`${added} was added.`);
       },
+      async askPerson(name) {
+        const { username, state } = await people.askPerson(session.current, name);
+        await refresh();
+        say(state === "friend" ? `You and ${username} can now share files.` : `We asked ${username}. You can share files once they accept.`);
+      },
+      async acceptPerson(person) {
+        await people.acceptPerson(session.current, person);
+        await refresh();
+        say(`You and ${people.personName(person)} can now share files.`);
+      },
+      async dropPerson(person, fold) {
+        await people.dropPerson(session.current, person.user_id);
+        await fold();
+        await refresh();
+      },
+      async createGroup(name, members) {
+        await people.createGroup(session.current, name, members);
+        await refresh();
+        say(`${name.trim()} was created. The others are in once they accept.`);
+      },
+      async inviteToGroup(group, member) {
+        await people.inviteToGroup(session.current, group, [member.user_id]);
+        await refresh();
+        say(`${people.personName(member)} was invited to ${group.name}.`);
+      },
+      async joinGroup(group) {
+        await people.joinGroup(session.current, group);
+        await refresh();
+        say(`You joined ${group.name}.`);
+      },
+      /// Leave a group or decline its invitation, or take `member` out of an own one.
+      async leaveGroup(group, member) {
+        await people.leaveGroup(session.current, group, member?.user_id);
+        await refresh();
+      },
+      async deleteGroup(group) {
+        await people.deleteGroup(session.current, group);
+        await refresh();
+        say(`${group.name} was deleted.`);
+      },
       async removeContact(contact, fold) {
-        await account.removeContact(session.current, contact);
+        const mine = session.current;
+        if (mine.people.some((one) => one.user_id === contact.user)) await people.dropPerson(mine, contact.user);
+        await account.removeContact(mine, contact);
         await fold();
         await refresh();
       },
@@ -341,6 +406,25 @@ export function useAccount(say) {
       },
     };
   }, [say, transfers, change, showStored]);
+
+  useEffect(() => {
+    if (!view.open) return undefined;
+    let looking = false;
+    const look = async () => {
+      if (looking || document.hidden) return;
+      looking = true;
+      // The next look tries again.
+      await actions.look().catch(() => {});
+      looking = false;
+    };
+    look();
+    const timer = setInterval(look, LOOK);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, [actions, view.open]);
 
   return { stored, gate, guestLink, view, transfers, actions };
 }

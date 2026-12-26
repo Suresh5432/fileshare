@@ -62,6 +62,12 @@ endpoint keys and how much data passes, not the content. The other device also l
 this device's IP address. A direct send has to be accepted first; only the desktop app,
 once told to receive by itself, accepts them from the user's own devices without asking.
 
+## People and groups on the web
+
+The server stores who asked whom to connect and whether they accepted, and each group's
+name, owner and members, until they are removed or the account is deleted. The other person
+sees the username, never the email address. It cannot read the files sent (ADR 0015).
+
 ## Nearby on the web
 
 While the Nearby page is open, the server lists the browser: a made-up name, the kind

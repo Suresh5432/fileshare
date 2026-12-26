@@ -1,7 +1,9 @@
 import { useRef, useState } from "react";
 import { useSay } from "../../hooks/useMessages.jsx";
 import { contactKey } from "../../lib/account.js";
+import { personName } from "../../lib/people.js";
 import { ActionButton } from "../ActionButton.jsx";
+import { Form } from "../Form.jsx";
 import { Heart } from "../Heart.jsx";
 import { Menu } from "../Menu.jsx";
 import { Grip, Row, Rows } from "../Rows.jsx";
@@ -32,10 +34,32 @@ function Contact({ contact, index, count, sorted, actions, onSendTo }) {
   );
 }
 
-export function Contacts({ contacts, actions, onSendTo }) {
+/// People who have not both agreed yet.
+const Requests = ({ people, actions }) => (
+  <Rows id="requests" still>
+    {people.filter(({ state }) => state !== "friend").map((person) => (
+      <Row key={person.user_id} data-person={personName(person)} text={
+        <><strong>{personName(person)}</strong><small>{person.state === "asks" ? "wants to share files with you" : "has not accepted yet"}</small></>}>
+        {(fold) => (
+          <>
+            {person.state === "asks" && <ActionButton className="accept" action={() => actions.acceptPerson(person)}>Accept</ActionButton>}
+            <ActionButton className="ghost decline" action={() => actions.dropPerson(person, fold)}>{person.state === "asks" ? "Decline" : "Cancel"}</ActionButton>
+          </>
+        )}
+      </Row>
+    ))}
+  </Rows>
+);
+
+export function Contacts({ contacts, people, actions, onSendTo }) {
   const [wanted, setWanted] = useState("");
   const sought = wanted.trim().toLowerCase();
   const found = contacts.filter((contact) => contact.name.toLowerCase().includes(sought));
+  const person = useRef(null);
+  const ask = async () => {
+    await actions.askPerson(person.current.value);
+    person.current.value = "";
+  };
   const name = useRef(null);
   const code = useRef(null);
   const add = async () => {
@@ -44,26 +68,35 @@ export function Contacts({ contacts, actions, onSendTo }) {
     code.current.value = "";
   };
   return (
-    <section className="panel half">
+    <section className="panel half" id="contacts-view">
       <div className="panel-head">
-        <h2>Contacts</h2>
+        <h2>People</h2>
         <Search label="Search contacts" hidden={contacts.length === 0} onSearch={setWanted} />
       </div>
-      <p id="contacts-empty" className="meta" hidden={contacts.length > 0}>Files open only from your own devices and your contacts.</p>
+      <p id="contacts-empty" className="meta" hidden={contacts.length > 0}>Add someone once, then send each other files whenever you like.</p>
+      <Requests people={people} actions={actions} />
       <Rows id="contacts" still onMove={actions.moveContact} data-empty={contacts.length > 0 ? "Nobody by that name." : undefined}>
         {found.map((contact, index) => (
           <Contact key={contactKey(contact)} contact={contact} index={index} count={found.length} sorted={!sought}
             actions={actions} onSendTo={onSendTo} />
         ))}
       </Rows>
+      <Form id="ask-form" buttonId="ask" button="Send request" action={ask}>
+        <label htmlFor="person">Add a person</label>
+        <input id="person" ref={person} autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="Their username or email address" />
+        <p className="note">They have to accept before either of you can send files.</p>
+      </Form>
+      <details>
+      <summary>Add by account ID instead</summary>
       <div className="form">
         <label htmlFor="contact-name">Name</label>
         <input id="contact-name" ref={name} autoComplete="off" maxLength={128} />
         <label htmlFor="contact-code">Account ID or device key</label>
         <input id="contact-code" ref={code} autoComplete="off" spellCheck={false} />
         <ActionButton id="add-contact" action={add}>Add contact</ActionButton>
-        <p className="note">Get the code from the person directly: whoever it belongs to is who you will be exchanging files with.</p>
+        <p className="note">Get the code from the person directly: whoever it belongs to is who you will be exchanging files with. They need to add yours too.</p>
       </div>
+      </details>
     </section>
   );
 }

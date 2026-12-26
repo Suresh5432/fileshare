@@ -248,7 +248,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
         await add(user, "already one of your devices");
         await add(friendUser, "Friend was added.");
         await add(friendUser, "already one of your devices or contacts");
-        assert.match(await text(parcel), /^From Friend /);
+        assert.match(await text(parcel), /From Friend /);
         await click(`${parcel} .save`);
         await status("is in your downloads");
         await waitFor("the friend's file to be saved", async () =>
