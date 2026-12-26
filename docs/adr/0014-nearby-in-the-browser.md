@@ -52,7 +52,12 @@ together the smaller ID stays. Someone out of sight for 20 seconds counts as gon
 time to change rooms or to reload the page. For a reload the tab keeps the ID, its last page id
 and the names of the people and files in `sessionStorage`; the new page draws the connection
 from that at once, and joins again with both, and takes
-the place of the old one. A file whose channel broke is offered again, up to three times. Leaving both screens ends it, once what is under way is
+the place of the old one. A file whose channel broke is offered again, up to three times. Chunks are
+encrypted and decrypted several at a time. When both pages say `fast` while they connect, they
+use AES-256-GCM (cipher 2), which the browser does itself on other threads, and up to 16 chunks
+are under way before the first is saved; a page from before answers nothing and gets
+ChaCha20-Poly1305 and 8, as before. Links made in a browser use cipher 2 as well, and their
+chunks are uploaded and downloaded four at a time, the first download on its own. Leaving both screens ends it, once what is under way is
 done. Send is set to everyone on the radar until someone is chosen; each is offered the
 file and has to accept it. `/l/nearby` remains for the code and for people without an account.
 

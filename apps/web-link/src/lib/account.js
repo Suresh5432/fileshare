@@ -2,6 +2,7 @@
 // links and the plan. A `session` is `{ token, user, device, seed, devices, contacts }`;
 // the functions keep its `devices` and `contacts` up to date. `say` tells the user how a
 // longer job goes, and `transfers` shows a file on its way.
+import { AES, chunkCipher, inOrder } from "./chunks.js";
 import { api, getCrypto } from "./api.js";
 import { contactDevices, readContactCode, withChain } from "./contacts.js";
 import {
@@ -22,6 +23,8 @@ export const CHUNK_SIZE = 1024 * 1024;
 /// Bytes the cipher adds to each chunk; the server counts ciphertext.
 export const TAG_BYTES = 16;
 export const CIPHER = 1;
+/// Chunks on their way to or from the server at the same time.
+const WIDTH = 4;
 /// What the server allows without an account: the size of a file and its days.
 const GUEST_LINK_BYTES = 512 * 1024 * 1024;
 export const GUEST_DAYS = 3;
@@ -441,18 +444,19 @@ export async function receive(share, session, { say, transfers }) {
   let saved = false;
   const transfer = transfers.start({ name, size: share.size_bytes, count: opened.count, direction: "received" });
   try {
-    for (let index = 0; index < opened.count; index += 1) {
-      await transfer.step(index);
+    await transfer.step(0);
+    const chunks = await chunkCipher(cipher, CIPHER, opened.key, id);
+    await inOrder(opened.count, { width: WIDTH }, async (index) => chunks.open(index, index + 1 === opened.count,
+      await api(`/v1/mailbox/shares/${share.share_id}/chunks/${index}`, { token: session.token })), async (plain, index) => {
       say(`Downloading and decrypting… ${index + 1} of ${opened.count}`, false, "quiet");
       const isLast = index + 1 === opened.count;
-      const sealed = await api(`/v1/mailbox/shares/${share.share_id}/chunks/${index}`, { token: session.token });
-      const plain = cipher.decrypt(CIPHER, opened.key, id, index, isLast, sealed);
       const whole = typeof plain !== "number" && plain.length > 0 && plain.length <= opened.chunkSize
         && (isLast || plain.length === opened.chunkSize);
       if (!whole) throw new Error("The file is damaged and was not saved.");
       sink ??= await openReceived(name, share.size_bytes);
       await sink.write(plain);
-    }
+      await transfer.step(index + 1);
+    });
     sink ??= await openReceived(name, share.size_bytes);
     const onDisk = await sink.finish();
     sink = null;
@@ -566,20 +570,22 @@ export function chosenFile(file) {
 
 /// Encrypt and upload every chunk under `path`, then complete it. On failure the
 /// upload is deleted: unfinished, it would count against the plan until it expires.
-async function uploadChunks({ file, count }, { path, id, key, session }, { say, transfers }) {
-  const cipher = await getCrypto();
+async function uploadChunks({ file, count }, { path, id, key, session, kind = CIPHER }, { say, transfers }) {
+  const cipher = await chunkCipher(await getCrypto(), kind, key, id);
   const transfer = transfers.start({ name: file.name, size: file.size, count, direction: "sent" });
   try {
-    for (let index = 0; index < count; index += 1) {
-      await transfer.step(index);
-      say(`Encrypting and uploading… ${index + 1} of ${count}`, false, "quiet");
+    await transfer.step(0);
+    say(`Encrypting and uploading… 1 of ${count}`, false, "quiet");
+    await inOrder(count, { width: WIDTH }, async (index) => {
       const part = file.slice(index * CHUNK_SIZE, (index + 1) * CHUNK_SIZE);
       const plain = new Uint8Array(await part.arrayBuffer());
-      const sealed = cipher.encrypt(CIPHER, key, id, index, index + 1 === count, plain);
+      const sealed = await cipher.seal(index, index + 1 === count, plain);
       if (typeof sealed === "number") throw new Error("The file could not be encrypted.");
       await api(`${path}/chunks/${index}`, { method: "PUT", token: session.token, bytes: sealed });
-    }
-    await transfer.step(count);
+    }, async (_, index) => {
+      await transfer.step(index + 1);
+      if (index + 1 < count) say(`Encrypting and uploading… ${index + 2} of ${count}`, false, "quiet");
+    });
     await api(`${path}/complete`, { method: "POST", token: session.token, json: {} });
     transfer.end();
   } catch (error) {
@@ -595,7 +601,7 @@ export const revokeLink = (token, id) => api(`/v1/links/${id}`, { method: "DELET
 /// Upload a file behind a new link, and return the link, key included. It lasts `days`,
 /// or until its first download when `once`. Without a session the server lends the link its
 /// own token, which is returned with it: whoever holds it can delete the link.
-export async function createLink(session, file, { days, once }, show) {
+export async function createLink(session, file, { days, once, cipher = AES }, show) {
   const chosen = chosenFile(file);
   if (!session && chosen.size > GUEST_LINK_BYTES) {
     throw new Error("Without an account a file can be up to 500 MB. Sign in to share a larger one.");
@@ -604,14 +610,14 @@ export async function createLink(session, file, { days, once }, show) {
     method: "POST",
     token: session?.token,
     json: {
-      size_bytes: chosen.size, chunk_size: CHUNK_SIZE, chunk_count: chosen.count, cipher: CIPHER,
+      size_bytes: chosen.size, chunk_size: CHUNK_SIZE, chunk_count: chosen.count, cipher,
       expires_days: days, ...(once && { max_downloads: 1 }),
     },
   });
   const key = crypto.getRandomValues(new Uint8Array(32));
-  await uploadChunks(chosen, { path: `/v1/links/${link.link_id}`, id: hexToBytes(link.link_id), key, session: session ?? link }, show);
+  await uploadChunks(chosen, { path: `/v1/links/${link.link_id}`, id: hexToBytes(link.link_id), key, session: session ?? link, kind: cipher }, show);
   const name = toBase64Url(new TextEncoder().encode(chosen.file.name));
-  return { id: link.link_id, token: link.token, url: `${location.origin}/l/${link.link_id}#k=${toBase64Url(key)}&n=${name}` };
+  return { id: link.link_id, cipher, token: link.token, url: `${location.origin}/l/${link.link_id}#k=${toBase64Url(key)}&n=${name}` };
 }
 
 /// Send a file to the contact with the key `to`, or to the account's other devices when

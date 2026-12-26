@@ -8,6 +8,7 @@ import {
 import { api, getCrypto } from "./api.js";
 import { contactDevices } from "./contacts.js";
 import { openShare, sealShare, toHex } from "./device.js";
+import { AES, CHACHA } from "./chunks.js";
 import { answer, call, listen, save, sendOver } from "./direct.js";
 import { browserName } from "./login.js";
 import { autosaves } from "./autosave.js";
@@ -773,6 +774,7 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
     let failure = null;
     let transfer = null;
     let direct = null;
+    let fast = false;
     let link = null;
     try {
       await job.tell({ t: "offer", size: file.size, again: options?.again, ...await describeFile(to, { id, key, name: file.name, count }) });
@@ -784,23 +786,26 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
       say(`Connecting to ${peer.name}…`);
       direct = await Promise.race([
         call(ice, async (sdp) => {
-          await job.tell({ t: "rtc", sdp });
-          return (await job.next("rtc")).sdp;
+          // Older pages know nothing of `fast` and do not say it back.
+          await job.tell({ t: "rtc", sdp, fast: true });
+          const theirs = await job.next("rtc");
+          fast = theirs.fast === true;
+          return theirs.sdp;
         }).catch(() => null),
         job.stopped,
       ]);
       if (direct) {
         transfer = followed(toHex(id), count, transfers.start({ name: file.name, size: file.size, count, direction: "sent" }));
-        await sendOver(direct, { file, count, id, key }, transfer, job.stopped);
+        await sendOver(direct, { file, count, id, key, fast }, transfer, job.stopped);
         transfer.end();
         transfer = null;
       } else {
         say("These two browsers cannot reach each other, so the file goes through Sharely, encrypted.");
         const fresh = session && await getSession();
-        link = await createLink(fresh, file, { days: 1, once: true }, { say, transfers });
+        link = await createLink(fresh, file, { days: 1, once: true, cipher: fast ? AES : CHACHA }, { say, transfers });
         const { linkId, key: linkKey } = parseLink(new URL(link.url).pathname, new URL(link.url).hash);
         const about = await describeFile(to, { id: hexToBytes(linkId), key: linkKey, name: file.name, count });
-        await job.tell({ t: "link", link: linkId, ...about });
+        await job.tell({ t: "link", link: linkId, cipher: link.cipher, ...about });
         say(`Waiting for ${peer.name} to download the file…`);
         await job.next("saved");
       }
@@ -834,32 +839,32 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
       await Promise.race([job.tell({ t: "yes" }), job.stopped]);
       say(`Connecting to ${from}…`);
       // The sender decides: data over the direct connection, or else a link.
-      const directly = job.next("rtc").then(async ({ sdp }) => {
+      const directly = job.next("rtc").then(async ({ sdp, fast }) => {
         connection = await answer(ice, sdp);
-        await job.tell({ t: "rtc", sdp: connection.sdp });
+        await job.tell({ t: "rtc", sdp: connection.sdp, fast: fast === true });
         const opened = await connection.opened;
-        const chunks = listen(opened, file);
+        const chunks = listen(opened, { ...file, fast: fast === true });
         await chunks.first;
-        return { opened, chunks };
+        return { opened, chunks, cipher: fast === true ? AES : CHACHA };
       });
       // Without WebRTC here the sender hears nothing and finds the other way.
-      const failed = directly.catch(() => job.tell({ t: "rtc", sdp: "" }).catch(() => {}).then(() => new Promise(() => {})));
+      const failed = directly.catch(() => job.tell({ t: "rtc", sdp: "", fast: true }).catch(() => {}).then(() => new Promise(() => {})));
       const way = await Promise.race([failed, job.next("link"), job.stopped]);
       const begin = () => followed(id, file.count, transfers.start({ name: file.name, size: file.size, count: file.count, direction: "received" }));
       let onDisk;
       if (way.opened) {
-        const { opened, chunks } = way;
+        const { opened, chunks, cipher } = way;
         transfer = begin();
         const stopped = Promise.race([job.stopped, opened.lost]);
         stopped.catch(() => {});
-        onDisk = await save(file, sink, chunks.chunk, { transfer, stopped, saved: (done) => opened.say(String(done)) });
+        onDisk = await save({ ...file, cipher }, sink, chunks.chunk, { transfer, stopped, saved: (done) => opened.say(String(done)) });
         opened.say("finished");
       } else {
         const sent = await readFile({ session, sender: way.header ? peer.sender : null }, { ...way, id: way.link, size: file.size });
         if (!sent) throw new Error("This file could not be verified, so it was not opened.");
         transfer = begin();
         const path = `/v1/public/links/${way.link}/chunks`;
-        onDisk = await save(sent, sink, (index) => api(`${path}/${index}`), { transfer, stopped: job.stopped });
+        onDisk = await save({ ...sent, cipher: way.cipher === AES ? AES : CHACHA }, sink, (index) => api(`${path}/${index}`), { transfer, stopped: job.stopped, first: true });
         await job.tell({ t: "saved" }).catch(() => {});
       }
       sink = null;

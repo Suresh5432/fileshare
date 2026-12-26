@@ -1,5 +1,6 @@
 // Link parsing and chunk decryption for the share-link page. No DOM here, so Node
 // tests use the same code the page does.
+import { chunkCipher, inOrder } from "./chunks.js";
 
 export const ERR_ARGUMENT = -1;
 export const ERR_CIPHER = -2;
@@ -128,25 +129,23 @@ export class ChunkCipher {
   }
 }
 
-/// Download and decrypt every chunk, in order, handing plaintext to `write`.
-/// `fetchChunk(index)` returns the ciphertext bytes.
+/// Chunks fetched at the same time.
+const WIDTH = 4;
+
+/// Download and decrypt every chunk, handing plaintext to `write` in order.
+/// `fetchChunk(index)` returns the ciphertext bytes. The first is fetched on its own: it
+/// is what starts a download for the server, which refuses the others before that.
 export async function decryptLink({ crypto, link, meta, fetchChunk, write, onProgress }) {
-  const shareId = hexToBytes(link.linkId);
-  for (let index = 0; index < meta.chunk_count; index += 1) {
-    const ciphertext = await fetchChunk(index);
-    const plaintext = crypto.decrypt(
-      meta.cipher,
-      link.key,
-      shareId,
-      index,
-      index + 1 === meta.chunk_count,
-      ciphertext,
-    );
-    if (plaintext === ERR_AUTH) {
-      throw new LinkError("The file could not be decrypted. The link may be incomplete, or the file was altered.");
-    }
-    if (typeof plaintext === "number") throw new LinkError("This file uses a format this page does not support.");
-    await write(plaintext);
-    onProgress?.(index + 1, meta.chunk_count);
-  }
+  const count = meta.chunk_count;
+  const cipher = await chunkCipher(crypto, meta.cipher, link.key, hexToBytes(link.linkId));
+  await inOrder(count, { width: WIDTH, first: true },
+    async (index) => cipher.open(index, index + 1 === count, await fetchChunk(index)),
+    async (plaintext, index) => {
+      if (plaintext === ERR_AUTH) {
+        throw new LinkError("The file could not be decrypted. The link may be incomplete, or the file was altered.");
+      }
+      if (typeof plaintext === "number") throw new LinkError("This file uses a format this page does not support.");
+      await write(plaintext);
+      onProgress?.(index + 1, count);
+    });
 }
