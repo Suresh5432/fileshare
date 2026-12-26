@@ -1,45 +1,56 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useGlide } from "../../hooks/useGlide.js";
-import { DevicesIcon, HomeIcon, NearbyIcon, ReceiveIcon, SendIcon, SettingsIcon } from "../Icons.jsx";
+import { DevicesIcon, HomeIcon, ReceiveIcon, SendIcon } from "../Icons.jsx";
 
+/// Each has a screen of its own, named by the address after "#".
 const TABS = [
   ["home", "Home", HomeIcon],
   ["send-view", "Send", SendIcon],
   ["receive", "Receive", ReceiveIcon],
   ["people", "Friends", DevicesIcon],
-  ["settings", "Settings", SettingsIcon],
 ];
+/// These open from the picture at the top.
+const OWN = [["profile", "Profile"], ["settings", "Settings"]];
 
-/// The menu, marking the section in view.
-export function Tabs({ shown }) {
-  const [current, setCurrent] = useState("home");
-  const row = useGlide('[aria-current="true"]', current);
+/// The screen to show, which follows the address: `[screen, go]`.
+export function useScreen() {
+  const [screen, setScreen] = useState("home");
   useEffect(() => {
-    if (!shown || typeof IntersectionObserver !== "function") return undefined;
-    const inView = new Set();
-    const seen = new IntersectionObserver((entries) => {
-      for (const { target, isIntersecting } of entries) {
-        if (isIntersecting) inView.add(target);
-        else inView.delete(target);
-      }
-      // The lowest row in view, so the last section can be reached. Of two side by side,
-      // the one already marked, as when it was just chosen here.
-      const lowest = Math.max(...[...inView].map((section) => section.offsetTop));
-      const row = TABS.map(([id]) => id)
-        .filter((id) => [...inView].some((section) => section.id === id && section.offsetTop === lowest));
-      if (row.length > 0) setCurrent((now) => (row.includes(now) ? now : row[0]));
-    }, { rootMargin: "-20% 0px -65% 0px" });
-    for (const [id] of TABS) seen.observe(document.getElementById(id));
-    return () => seen.disconnect();
-  }, [shown]);
+    const follow = () => {
+      const [found] = [...TABS, ...OWN].find(([id]) => `#${id}` === location.hash) ?? TABS[0];
+      setScreen(found);
+    };
+    follow();
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, []);
+  // In braces: newer browsers return a promise, which React would take for a clean-up.
+  useEffect(() => { window.scrollTo(0, 0); }, [screen]);
+  return [screen, useCallback((id) => { location.hash = id; }, [])];
+}
+
+/// One screen. The others stay as they were left.
+export const Screen = ({ name, screen, children }) => (
+  <div className="views" data-screen={name} hidden={name !== screen}>{children}</div>
+);
+
+/// What leads from the profile to the settings, and back.
+export const OwnTabs = ({ screen }) => (
+  <nav className="segmented own-tabs" aria-label="Your profile">
+    {OWN.map(([id, label]) => <a key={id} href={`#${id}`} aria-current={screen === id ? "page" : undefined}>{label}</a>)}
+  </nav>
+);
+
+/// `unread` messages are counted on Friends.
+export function Tabs({ screen, unread }) {
+  const row = useGlide('[aria-current="page"]', screen);
   return (
     <nav ref={row} className="tabs" aria-label="Account">
       {TABS.map(([id, label, Icon]) => (
-        <a key={id} href={`#${id}`} aria-current={current === id ? "true" : undefined} onClick={() => setCurrent(id)}>
-          <Icon />{label}
+        <a key={id} href={`#${id}`} aria-current={screen === id ? "page" : undefined}>
+          <Icon />{label}{id === "people" && unread > 0 && <span className="count" aria-label={`${unread} unread`}>{unread > 99 ? "99+" : unread}</span>}
         </a>
       ))}
-      <a href="/l/nearby"><NearbyIcon />Nearby</a>
     </nav>
   );
 }

@@ -20,6 +20,13 @@ stops asking for news):
 Someone signed in is visible to their own people in every mode. The server learns the ids of
 a visitor's contacts' devices while the page is open.
 
+The account's Send and Receive screens do both the first and the last while one of them is
+open: the browser can be seen on the same connection, and a radar shows who else can.
+Receive also shows the room as a QR code, so that someone can scan it and send without an
+account. A switch turns this off. Leaving both screens ends it, once what is under way is
+done. Send is set to everyone on the radar until someone is chosen; each is offered the
+file and has to accept it. `/l/nearby` remains for the code and for people without an account.
+
 Whoever is signed in is shown by username, which the server adds, so it cannot be made up;
 others get a random name. After a file went between two people who are signed in, the page
 offers to add the other as a friend. The two still have to agree.

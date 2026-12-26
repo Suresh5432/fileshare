@@ -265,6 +265,8 @@ pub struct SeenPeer {
     device_id: Option<String>,
     /// The username of the account it is signed in to. Unlike `name`, it cannot be made up.
     username: Option<String>,
+    /// The picture that account chose.
+    avatar: Option<i16>,
     /// As in `GET /v1/people`: `friend`, `asked` or `asks`.
     friend: Option<String>,
 }
@@ -315,12 +317,13 @@ pub async fn news(
         notified.as_mut().enable();
         let peers: Vec<SeenPeer> = sqlx::query(&format!(
             "SELECT p.peer_id, p.name, p.public_key,
-                    CASE WHEN {KNOWN} THEN p.device_id END AS device_id, l.username,
+                    CASE WHEN {KNOWN} THEN p.device_id END AS device_id, l.username, a.avatar,
                     CASE WHEN c.state = 'accepted' THEN 'friend'
                          WHEN c.asker = decode(me.user_id, 'hex') THEN 'asked'
                          WHEN c.state = 'asked' THEN 'asks' END AS friend
              FROM nearby_peers me CROSS JOIN nearby_peers p {CONNECTION}
              LEFT JOIN logins l ON l.user_id = decode(p.user_id, 'hex')
+             LEFT JOIN accounts a ON a.user_id = l.user_id
              WHERE me.peer_id = $1 AND {} ORDER BY p.peer_id LIMIT $2",
             visible()
         ))
@@ -336,6 +339,7 @@ pub async fn news(
             public_key: row.get("public_key"),
             device_id: row.get("device_id"),
             username: row.get("username"),
+            avatar: row.get("avatar"),
             friend: row.get("friend"),
         })
         .collect();

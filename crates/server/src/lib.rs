@@ -9,6 +9,7 @@ use axum::{
 };
 pub mod accounts;
 pub mod blobs;
+pub mod chat;
 pub mod clipboard;
 pub mod crash_reports;
 pub mod deletion;
@@ -23,6 +24,7 @@ pub mod pages;
 pub mod payments;
 pub mod people;
 pub mod production;
+pub mod profile;
 pub mod push;
 pub mod ratelimit;
 pub mod usage;
@@ -117,6 +119,8 @@ pub struct AppState {
     documents: Arc<tokio::sync::Notify>,
     /// Wakes `POST /v1/nearby/news` when a browser comes, goes or sends a message.
     nearby: Arc<tokio::sync::Notify>,
+    /// Wakes `GET /v1/chat/news` when a message was sent.
+    chat: Arc<tokio::sync::Notify>,
     /// STUN servers browsers may use to connect across networks. None by default.
     stun_urls: Arc<[String]>,
     /// Per-client request limits; off unless set.
@@ -142,6 +146,7 @@ impl AppState {
             clipboard: Arc::new(tokio::sync::Notify::new()),
             documents: Arc::new(tokio::sync::Notify::new()),
             nearby: Arc::new(tokio::sync::Notify::new()),
+            chat: Arc::new(tokio::sync::Notify::new()),
             stun_urls: Arc::new([]),
             rate_limiter: None,
             guest_links: true,
@@ -344,6 +349,13 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/people", get(people::list).post(people::ask))
         .route("/v1/people/{user_id}", delete(people::remove))
         .route("/v1/people/{user_id}/accept", post(people::accept))
+        .route("/v1/profile", get(profile::show).put(profile::change))
+        .route(
+            "/v1/profile/history",
+            get(profile::history)
+                .post(profile::report)
+                .delete(profile::clear),
+        )
         .route("/v1/groups", post(people::create_group))
         .route("/v1/groups/{group_id}", delete(people::delete_group))
         .route("/v1/groups/{group_id}/accept", post(people::join_group))
@@ -352,6 +364,11 @@ pub fn router(state: AppState) -> Router {
             "/v1/groups/{group_id}/members/{user_id}",
             delete(people::remove_member),
         )
+        .route("/v1/chat", get(chat::list))
+        .route("/v1/chat/messages", get(chat::messages).post(chat::send))
+        .route("/v1/chat/read", post(chat::read))
+        .route("/v1/chat/signals", post(chat::signal))
+        .route("/v1/chat/news", get(chat::news))
         .route("/v1/nearby", post(nearby::arrive).delete(nearby::leave))
         .route("/v1/nearby/news", post(nearby::news))
         .route("/v1/nearby/messages", post(nearby::send))
@@ -376,6 +393,8 @@ pub fn router(state: AppState) -> Router {
         .route("/l/{link_id}", get(links::page))
         .route("/l/dashboard", get(links::dashboard))
         .route("/l/nearby", get(links::nearby))
+        .route("/l/profile", get(links::profile))
+        .route("/l/sw.js", get(links::service_worker))
         .route("/l/assets/{file}", get(links::asset))
         .route(
             "/v1/push/registration",

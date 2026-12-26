@@ -72,9 +72,29 @@ export default function Privacy() {
         server cannot read the files you send each other.
       </p>
 
+      <h2>Chat on the web</h2>
+      <p>
+        Messages to friends and groups are encrypted for the devices of the people in
+        the chat, so the server cannot read them. It keeps who wrote to whom or in
+        which group, when, and how far you have read, and deletes messages after 90
+        days, or when the friendship or group ends. While you and a friend both have
+        your chat open, your browsers connect directly and learn each other&apos;s
+        network address. If you turn on notifications outside the browser, your device
+        may show messages on its locked screen.
+      </p>
+
+      <h2>Your profile on the web</h2>
+      <p>
+        The server keeps the picture you choose, and for each file you send or receive
+        on the web whether it was sent or received, its size, the time and how long it
+        took, so that your profile can show them. It does not keep file names or who
+        the other person was. You can clear this on your profile. Friends, groups and
+        people near you see your picture.
+      </p>
+
       <h2>Sharing nearby on the web</h2>
       <p>
-        While the Nearby page is open, the server lists your browser under a made-up
+        While the Nearby page, or the Send or Receive screen of your account, is open, the server lists your browser under a made-up
         name, or your username if you are signed in, with a coded form of your network address or room code, so that others
         can find it. People on the same network can then see that name. If you are signed in, it also uses the list of your contacts'
         devices to show you to each other. This is gone within minutes of closing the

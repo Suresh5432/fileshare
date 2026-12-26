@@ -1,6 +1,7 @@
 /* --- Web account: the app ------------------------------------------------------------ */
 
-body.app { display: block; place-items: normal; padding: 0 0 96px; }
+/* What slides in from the side makes no phone page wider. */
+body.app { overflow-x: clip; display: block; place-items: normal; padding: 0 0 96px; }
 
 .topbar {
   position: sticky;
@@ -64,18 +65,17 @@ button.link:hover:not(:disabled) { transform: none; box-shadow: none; text-decor
 body.app #status { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); box-shadow: none; }
 .toasts {
   position: fixed;
-  left: 50%;
-  bottom: 20px;
+  right: max(16px, calc((100vw - 1240px) / 2));
+  top: 78px;
   z-index: 20;
-  width: min(440px, 100% - 32px);
+  width: min(380px, 100% - 32px);
   height: 64px;
-  transform: translateX(-50%);
 }
 .toasts:empty { display: none; }
 .toasts:hover, .toasts:focus-within { height: var(--spread); }
 .toast {
   position: absolute;
-  inset: auto 0 0;
+  inset: 0 0 auto;
   z-index: calc(10 - var(--index, 0));
   display: flex;
   align-items: center;
@@ -89,11 +89,11 @@ body.app #status { position: absolute; width: 1px; height: 1px; min-height: 0; m
   box-shadow: var(--shadow-lift);
   -webkit-backdrop-filter: blur(22px);
   backdrop-filter: blur(22px);
-  transform: translateY(calc(var(--index, 0) * -12px)) scale(calc(1 - var(--index, 0) * 0.06));
+  transform: translateY(calc(var(--index, 0) * 12px)) scale(calc(1 - var(--index, 0) * 0.06));
   transition: transform 0.4s var(--ease), opacity 0.25s;
   animation: toast-in 0.45s var(--ease);
 }
-.toasts:hover .toast, .toasts:focus-within .toast { transform: translateY(calc(var(--above, 0px) * -1)); }
+.toasts:hover .toast, .toasts:focus-within .toast { transform: translateY(var(--above, 0px)); }
 .toast p { flex: 1; margin: 0; overflow-wrap: anywhere; }
 .toast button { flex: none; width: 32px; height: 32px; padding: 0; border-radius: 10px; font-size: 18px; color: var(--muted); background: var(--track); box-shadow: none; }
 .toast.error { color: var(--error); border-color: var(--error); }
@@ -130,7 +130,7 @@ body.app #status { position: absolute; width: 1px; height: 1px; min-height: 0; m
 }
 .tabs a svg { width: 20px; height: 20px; flex: none; }
 .tabs a:hover { color: var(--text); background: var(--track); transform: translateX(2px); }
-.tabs a[aria-current="true"] { color: #fff; background: linear-gradient(135deg, #3350e0, #6238f0); box-shadow: 0 8px 20px rgb(66 99 255 / 34%); }
+.tabs a[aria-current="page"] { color: #fff; background: linear-gradient(135deg, #3350e0, #6238f0); box-shadow: 0 8px 20px rgb(66 99 255 / 34%); }
 
 .views { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--space-5); }
 .views > .panel { grid-column: span 12; animation: rise 0.5s var(--ease) both; }

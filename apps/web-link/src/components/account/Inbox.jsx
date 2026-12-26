@@ -29,9 +29,9 @@ const SharedLink = ({ link, actions }) => (
   </Row>
 );
 
-export function Inbox({ view: { inbox, links }, actions }) {
+export function Inbox({ view: { inbox }, actions }) {
   return (
-    <section className="panel half" id="receive">
+    <section className="panel half" id="waiting">
       <h2>Inbox</h2>
       <p className="meta">Files people sent you. Nothing is downloaded until you accept it.</p>
       <AutoSave onTurnOn={() => actions.look().catch(() => {})} />
@@ -40,7 +40,14 @@ export function Inbox({ view: { inbox, links }, actions }) {
         {inbox.map((share) => <WaitingFile key={share.share_id} share={share} actions={actions} />)}
       </Rows>
       <div className="form"><ActionButton id="refresh" action={actions.refresh}>Check now</ActionButton></div>
-      <h3>Links you have shared</h3>
+    </section>
+  );
+}
+
+export function SharedLinks({ view: { links }, actions }) {
+  return (
+    <section className="panel half" id="shared-links">
+      <h2>Links you have shared</h2>
       <Rows id="links" data-empty="No links yet.">
         {links.map((link) => <SharedLink key={link.link_id} link={link} actions={actions} />)}
       </Rows>

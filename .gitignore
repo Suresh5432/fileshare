@@ -6,7 +6,7 @@ apps/android/app/src/main/jniLibs/
 apps/web-link/dist/
 apps/web-link/node_modules/
 # Copied in by scripts/build-web-link.sh.
-apps/web-link/public/
+apps/web-link/public/sharely_link.wasm
 
 # Production secrets (deploy/production.env.example is the template).
 deploy/production.env

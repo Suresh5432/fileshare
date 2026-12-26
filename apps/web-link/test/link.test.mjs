@@ -20,6 +20,8 @@ import {
 import { billingReturn, limitsText, planText, usageRows } from "../src/lib/plan.js";
 import { contactDevices, readContactCode, withChain } from "../src/lib/contacts.js";
 import { newPair, newRoom, readFile as readOffer, readRoom, seal, sharedKey, unseal } from "../src/lib/nearby.js";
+import { AVATARS } from "../src/lib/avatars.js";
+import { duration, speed } from "../src/lib/profile.js";
 import { listed, mergePeople } from "../src/lib/people.js";
 import { drawQr } from "../src/lib/qr.js";
 import { openSink } from "../src/lib/save.js";
@@ -352,7 +354,8 @@ const waits = async (promise) => (await Promise.race([promise.then(() => "done")
 
 test("a transfer shows its progress, pauses, and can be cancelled", async () => {
   let clock = 0;
-  const transfers = createTransfers(() => clock);
+  const done = [];
+  const transfers = createTransfers({ now: () => clock, onDone: (one) => done.push(one) });
   const transfer = transfers.start({ name: "a.bin", size: 4000, count: 4, direction: "sent" });
   assert.equal(transfers.getState().card.percent, 0);
   clock = 1000;
@@ -491,4 +494,14 @@ test("contacts follow the server's people and groups, and those added by hand st
   assert.deepEqual(contacts.map(({ user, from }) => [user, from]), [["h", undefined], ["c", "group"]]);
   assert.deepEqual(listed(contacts).map(({ user }) => user), ["h"]);
   assert.deepEqual(missing.map(({ user_id, from }) => [user_id, from]), [["b", "friend"]]);
+});
+
+test("a profile's times and speeds read well, and its pictures are the server's", async () => {
+  assert.deepEqual([0, 400, 1000, 59_400, 61_000, 3_660_000].map(duration),
+    ["0 s", "under 1 s", "1 s", "59 s", "1 min 1 s", "1 h 1 min"]);
+  assert.equal(speed(0, 0), "–");
+  assert.match(speed(2_000_000, 1000), /^2\.0 MB\/s$/);
+  const server = await readFile(new URL("../../../crates/server/src/profile.rs", import.meta.url), "utf8");
+  assert.equal(Number(/AVATARS: i16 = (\d+)/.exec(server)[1]), AVATARS.length);
+  assert.equal(new Set(AVATARS.map(({ label }) => label)).size, AVATARS.length);
 });

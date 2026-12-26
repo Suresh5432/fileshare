@@ -639,6 +639,22 @@ pub async fn nearby(
     html_page(&state, "nearby.html").await
 }
 
+/// `GET /l/profile`: a screen of the account's page.
+pub async fn profile() -> axum::response::Redirect {
+    axum::response::Redirect::to("/l/dashboard#profile")
+}
+
+/// `GET /l/sw.js`: shows notifications. It must lie above the pages it serves.
+pub async fn service_worker(
+    State(state): State<AppState>,
+) -> Result<Response, (StatusCode, Json<ApiError>)> {
+    let script = read_asset(&state, "sw.js").await?;
+    Ok(hardened(Response::builder())
+        .header(header::CONTENT_TYPE, "text/javascript; charset=utf-8")
+        .body(Body::from(script))
+        .expect("static headers are valid"))
+}
+
 async fn html_page(state: &AppState, file: &str) -> ApiResult<Response> {
     let html = read_asset(state, file).await?;
     Ok(hardened(Response::builder())

@@ -266,3 +266,14 @@ export async function openSafari() {
     },
   };
 }
+
+/// Whether an element can be seen, once the account's screen that holds it is open.
+export async function visible(browser, selector) {
+  const turned = await browser.evaluate(`(() => {
+    const screen = document.querySelector(${JSON.stringify(selector)})?.closest(".views[hidden]");
+    if (screen) location.hash = screen.dataset.screen;
+    return Boolean(screen);
+  })()`);
+  if (turned) await new Promise((resolve) => setTimeout(resolve, 150));
+  return browser.evaluate(`Boolean(document.querySelector(${JSON.stringify(selector)})?.getClientRects().length)`);
+}

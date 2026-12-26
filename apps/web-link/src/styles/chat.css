@@ -1,0 +1,101 @@
+/* --- Chat with friends and groups ---------------------------------------------------- */
+
+.count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: 6px; padding: 0 6px; border-radius: 999px; font-size: 12px; font-weight: 700; line-height: 1; color: #fff; background: #c93a52; }
+.tabs .count { margin-left: auto; }
+
+.friends { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5); align-items: start; }
+.friends-lists { display: contents; }
+.friends.chatting { grid-template-columns: minmax(270px, 340px) minmax(0, 1fr); }
+.friends.chatting .friends-lists { display: grid; gap: var(--space-5); min-width: 0; }
+/* Beside a chat the lists are for choosing another one. */
+.friends.chatting :is(.send-contact, .send-group, .remove, .members, .heart, .grip) { display: none; }
+.friends.chatting li:has(.chat-with[aria-current]) { border-color: var(--primary); }
+
+.panel.chat { position: sticky; top: 84px; display: flex; flex-direction: column; height: calc(100dvh - 110px); min-height: 380px; padding: 0; overflow: hidden; }
+.chat-head { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--field-border); }
+.chat-head h2 { margin: 0; font-size: 18px; }
+.chat-head div { min-width: 0; }
+.chat-head .meta { margin: 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-head button { flex: none; width: 38px; height: 38px; padding: 0; font-size: 18px; }
+.chat-head .direct { color: var(--success); font-weight: 600; }
+.messages { flex: 1; display: flex; flex-direction: column; gap: 3px; margin: 0; padding: 16px 18px; list-style: none; overflow-y: auto; overscroll-behavior: contain; }
+.message { display: grid; justify-items: start; max-width: min(78%, 520px); }
+.message.first { margin-top: 10px; }
+.message.mine { align-self: flex-end; justify-items: end; }
+.message-from { margin: 0 0 3px 12px; font-size: 12px; font-weight: 650; color: var(--muted); }
+.bubble { padding: 9px 14px; border-radius: 18px 18px 18px 6px; font-size: 15px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--track); }
+.mine .bubble { border-radius: 18px 18px 6px 18px; color: #fff; background: linear-gradient(135deg, #3350e0, #6238f0); }
+.bubble em { font-size: 14px; opacity: 0.8; }
+.message time { margin: 2px 10px 0; font-size: 11px; color: var(--muted); }
+.chat-file { display: flex; align-items: center; gap: 12px; white-space: normal; }
+.chat-file strong, .chat-file small { display: block; }
+.chat-file small { font-size: 12px; opacity: 0.8; }
+.chat-file .badge, .note-card .badge { flex: none; display: grid; place-items: center; width: 36px; height: 42px; border-radius: 7px 12px 7px 7px; font-size: 9px; font-weight: 800; color: #fff; background: linear-gradient(135deg, #3350e0, #6238f0); }
+.mine .chat-file .badge { background: rgb(255 255 255 / 22%); }
+.chat-file-buttons { display: flex; gap: 8px; margin: 10px 0 2px; }
+.chat-file-buttons button { padding: 7px 14px; font-size: 14px; border-radius: 12px; }
+.chat-day { align-self: center; margin: 12px 0 2px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.chat-day button { padding: 7px 14px; font-size: 13px; }
+.chat-empty { margin: auto; max-width: 30em; text-align: center; color: var(--muted); }
+.composer { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--field-border); }
+.composer .picked { grid-column: 1 / -1; margin: 0; }
+.composer .picked div { flex: 1; min-width: 0; }
+.composer .picked button { width: 34px; height: 34px; padding: 0; }
+.composer textarea { width: 100%; min-height: 44px; margin: 0; padding: 10px 14px; border-radius: 20px; font: inherit; font-size: 16px; line-height: 1.4; resize: none; color: var(--text); background: var(--field); border: 1px solid var(--field-border); }
+.composer .attach, .composer #chat-send { position: relative; display: grid; place-items: center; width: 44px; height: 44px; margin: 0; padding: 0; border-radius: 50%; cursor: pointer; }
+.composer .attach { color: var(--muted); background: var(--track); }
+.composer .attach:focus-within { outline: 3px solid var(--primary); }
+.composer .attach input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.composer svg { width: 21px; height: 21px; }
+
+/* A finished transfer is told under the bell; here it would only be in the way. */
+.screens:is([data-screen="people"], [data-screen="profile"], [data-screen="settings"]) #transfer:is(.done, .failed) { display: none; }
+
+/* --- Who is near ---------------------------------------------------------------------- */
+
+.radar-field { position: relative; width: min(330px, 100%); aspect-ratio: 1; margin: 4px auto; border-radius: 50%; overflow: visible; background: radial-gradient(circle, var(--track), transparent 70%); transition: opacity 0.3s; }
+.radar-field[data-on="false"] { opacity: 0.4; }
+.radar-field i { position: absolute; inset: 0; border-radius: 50%; border: 1px solid var(--field-border); }
+.radar-field i:nth-child(2) { inset: 17%; }
+.radar-field i:nth-child(3) { inset: 34%; }
+.radar-field .sweep { overflow: hidden; }
+.radar-field[data-on="true"] .sweep::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 0deg, transparent 75%, color-mix(in srgb, var(--primary) 34%, transparent)); animation: sweep 4s linear infinite; }
+@keyframes sweep { to { rotate: 1turn; } }
+.radar-me { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); line-height: 0; border-radius: 50%; box-shadow: 0 0 0 4px var(--glass-strong), 0 0 0 6px var(--primary); }
+.blip, .form .blip { position: absolute; display: grid; justify-items: center; gap: 3px; width: 84px; margin: 0; padding: 0; transform: translate(-50%, -24px); font-weight: 600; color: var(--text); background: none; box-shadow: none; animation: blip 0.45s var(--ease) both; }
+.blip:hover:not(:disabled) { transform: translate(-50%, -26px); box-shadow: none; }
+.blip .avatar { width: 46px; height: 46px; border: 3px solid var(--glass-strong); box-shadow: var(--shadow); }
+.blip[aria-pressed="true"] .avatar { box-shadow: 0 0 0 3px var(--primary); }
+.blip[aria-pressed="false"] { opacity: 0.6; }
+.blip small { max-width: 100%; padding: 1px 7px; border-radius: 999px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--glass-strong); }
+.blip.asking .avatar { animation: radar 1.6s ease-out infinite; }
+@keyframes blip { from { opacity: 0; scale: 0.4; } }
+.radar-count { margin: 6px 0 12px; text-align: center; font-size: 14px; }
+@media (prefers-reduced-motion: reduce) { .radar-field .sweep::before, .blip, .blip.asking .avatar { animation: none !important; } }
+
+/* --- The bell and its panel ------------------------------------------------------------ */
+
+.notifications { position: relative; }
+.bell { position: relative; overflow: visible; }
+.bell .count { position: absolute; top: -5px; right: -5px; margin: 0; }
+.bell .ring { position: absolute; inset: -3px; width: calc(100% + 6px); height: calc(100% + 6px); fill: none; stroke: var(--primary); stroke-width: 3; stroke-linecap: round; transform: rotate(-90deg); }
+.notification-panel { position: fixed; top: 72px; right: max(16px, calc((100vw - 1240px) / 2)); z-index: 30; width: 370px; max-height: calc(100dvh - 110px); padding: 14px; overflow-y: auto; border-radius: var(--radius-l); background: var(--bg); border: 1px solid var(--field-border); box-shadow: var(--shadow-lift); animation: notes-in 0.3s var(--ease); }
+@keyframes notes-in { from { opacity: 0; translate: 30px 0; } }
+.notification-panel header { display: flex; align-items: center; justify-content: space-between; min-height: 34px; }
+.notification-panel h2 { margin: 0 4px; font-size: 17px; }
+.notification-panel h3 { margin: 12px 4px 6px; font-size: 12px; font-weight: 650; color: var(--muted); }
+.notification-panel header button { padding: 6px 12px; font-size: 13px; }
+.notification-panel .form { padding: 4px 4px 8px; }
+.notes { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.note-card { display: flex; align-items: center; gap: 12px; padding: 11px 13px; border-radius: var(--radius-m); font-size: 14px; background: var(--field); border: 1px solid var(--field-border); overflow-wrap: anywhere; }
+.note-card div { flex: 1; min-width: 0; }
+.note-card strong, .note-card small { display: block; }
+.note-card small, .note-card time { font-size: 12px; color: var(--muted); }
+.note-card time { flex: none; align-self: start; }
+.note-card.failed { border-color: var(--error); }
+.note-card progress { display: block; width: 100%; height: 6px; margin: 6px 0; accent-color: var(--primary); }
+.note-card button { padding: 7px 12px; font-size: 13px; }
+/* What is not listed lies behind the last card, like a pile. */
+.note-stack { width: 100%; margin-top: 8px; padding: 10px; font-size: 13px; color: var(--muted); background: var(--field); border: 1px solid var(--field-border); box-shadow: 0 7px 0 -4px var(--field), 0 7px 0 -3px var(--field-border), 0 13px 0 -8px var(--field), 0 13px 0 -7px var(--field-border); }
+.note-stack { margin-bottom: 14px; }
+@media (max-width: 560px) { .notification-panel { position: fixed; top: 70px; right: 12px; left: 12px; width: auto; } }

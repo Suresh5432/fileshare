@@ -54,7 +54,7 @@
   transition: left 0.45s var(--ease), top 0.45s var(--ease), right 0.2s ease-out, bottom 0.2s ease-out;
 }
 [data-glide][data-way="back"]::before { transition: left 0.2s ease-out, top 0.2s ease-out, right 0.45s var(--ease), bottom 0.45s var(--ease); }
-.segmented[data-glide] button[aria-pressed="true"], .tabs[data-glide] a[aria-current="true"] { background: none; box-shadow: none; }
+.segmented[data-glide] button[aria-pressed="true"], .tabs[data-glide] a[aria-current="page"] { background: none; box-shadow: none; }
 
 /* What is still loading shimmers, and hands over to the text in the same place. */
 .handoff { position: relative; transition: color 0.45s; }

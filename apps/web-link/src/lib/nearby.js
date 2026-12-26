@@ -110,6 +110,8 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
     for (const listener of listeners) listener();
   };
 
+  /// Set while only what is under way keeps this page here.
+  let leaving = false;
   // This page's place on the server; replaced each time it arrives.
   let place = null;
   let keys = new Map();
@@ -155,7 +157,10 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
         }
       },
       tell: (message) => post(peer, { ...message, id }),
-      end: () => jobs.delete(id),
+      end() {
+        jobs.delete(id);
+        settle();
+      },
     };
     jobs.set(id, job);
     return job;
@@ -198,13 +203,13 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
     if (session && listed.some(({ device_id: device }) => device && !find(device))) {
       await getSession().then(loadPeople).catch(() => {});
     }
-    const peers = listed.map(({ peer_id: id, name, public_key: key, device_id: device, username, friend }) => {
+    const peers = listed.map(({ peer_id: id, name, public_key: key, device_id: device, username, avatar, friend }) => {
       const before = state.peers.find((peer) => peer.id === id);
       const sender = find(device);
       const label = [...name].slice(0, 60).join("");
       const own = sender ? !sender.contact : Boolean(username) && username === session?.username;
       return {
-        id, key: before?.key ?? key, label, username, friend, sender, sending: before?.sending ?? null,
+        id, key: before?.key ?? key, label, username, avatar, friend, sender, sending: before?.sending ?? null,
         name: own ? (username ? `${username} (you)` : sender.name) : sender?.name ?? username ?? label,
         // What it runs on, where the name does not say so.
         device: username || (sender && !own) ? sender?.device.name ?? label : null,
@@ -226,7 +231,7 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
   function meet({ username }) {
     const peer = state.peers.find((one) => one.username === username);
     if (!username || !place?.session?.username || !peer || peer.kind !== "stranger" || peer.friend === "friend") return;
-    set({ met: [...state.met.filter((one) => one.username !== username), { username, friend: peer.friend }] });
+    set({ met: [...state.met.filter((one) => one.username !== username), { username, avatar: peer.avatar, friend: peer.friend }] });
   }
 
   /// Ask someone to be a friend, or accept if they asked first.
@@ -249,7 +254,7 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
         name: `${session?.username ? "" : `${label} · `}${browserName(navigator.userAgent)}`,
         public_key: pair.open,
         network: mode === "anyone",
-        ...(mode === "room" && { room }),
+        ...(room && { room }),
         known: session ? session.contacts.flatMap((contact) => contactDevices(wasm, contact)).map((one) => one.id) : [],
       },
     });
@@ -312,11 +317,16 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
   }
 
   function leave() {
+    leaving = false;
     search = null;
     if (place) gone(place);
     place = null;
     for (const { stop } of jobs.values()) stop(new Error("You left Nearby."));
-    set(start);
+    // Whom to add as a friend can still be answered.
+    set({ ...start, met: state.met });
+  }
+  function settle() {
+    if (leaving && jobs.size === 0) leave();
   }
 
   const mark = (id, sending) => set({ peers: state.peers.map((peer) => (peer.id === id ? { ...peer, sending } : peer)) });
@@ -443,7 +453,8 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    /// Look for others: `mode` is "anyone", "known" or "room", with its code.
+    /// Look for others: `mode` is "anyone", "known" or "room". With a `room`, whoever
+    /// has its code finds this page too.
     join(options) {
       leave();
       const mine = {};
@@ -452,6 +463,22 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
       return run(mine, options);
     },
     leave,
+    /// Come back to where `depart` left, or arrive with these options.
+    visit(options) {
+      if (!leaving) return this.join(options);
+      leaving = false;
+      return undefined;
+    },
+    /// Leave once nothing is offered or on its way any more.
+    depart() {
+      leaving = true;
+      settle();
+    },
+    /// Leave for good, as when signing out.
+    reset() {
+      leave();
+      set(start);
+    },
     send,
     accept,
     befriend,

@@ -1,0 +1,50 @@
+/* --- Pictures and the profile page ------------------------------------------------- */
+
+.avatar { flex: none; display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; overflow: hidden; color: #fff; background: var(--gradient); }
+.avatar svg { display: block; width: 100%; height: 100%; }
+.avatar .initial { font-size: 17px; font-weight: 700; line-height: 1; }
+.avatar.large { width: 104px; height: 104px; box-shadow: var(--shadow-lift); }
+.avatar.large .initial { font-size: 44px; }
+.avatar.small { width: 32px; height: 32px; }
+.list li.pictured::before { content: none; }
+.profile-link { display: block; border-radius: 50%; line-height: 0; transition: transform 0.25s var(--ease); }
+.profile-link:hover { transform: scale(1.06); }
+
+.own-tabs { grid-column: 1 / -1; justify-self: start; }
+.own-tabs a { padding: 9px 20px; border-radius: 12px; font-size: 14px; font-weight: 600; color: var(--muted); text-decoration: none; }
+.own-tabs a[aria-current="page"] { color: #fff; background: linear-gradient(135deg, #3350e0, #6238f0); box-shadow: 0 6px 16px rgb(66 99 255 / 34%); }
+.profile-head { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 22px; }
+.profile-head > div { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+.profile-head h2, .profile-head p { margin: 0 0 4px; }
+#pictures { margin-top: 22px; }
+.picture-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 12px; }
+.picture-grid button { width: 100%; padding: 3px; border-radius: 50%; background: none; box-shadow: none; line-height: 0; }
+.picture-grid button[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--primary); }
+.picture-grid .avatar { width: 100%; height: auto; aspect-ratio: 1; }
+
+.totals h2 { display: flex; align-items: center; gap: 10px; }
+.totals h2 svg { width: 22px; height: 22px; color: var(--link); }
+.totals .total { margin: 0 0 12px; color: var(--muted); }
+.totals .total strong { font-size: 40px; line-height: 1.1; color: var(--text); }
+.totals dl, .facts { margin: 0; }
+.totals dl div, .facts div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--field-border); }
+.totals dt, .facts dt { color: var(--muted); }
+.totals dd, .facts dd { margin: 0; font-weight: 600; text-align: right; }
+
+#profile-history .took { text-align: right; font-weight: 600; }
+#profile-history small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
+#profile-history li.received::before { background: linear-gradient(135deg, #48dfb0, #0f9f6e); }
+.history-buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.history-buttons:empty { display: none; }
+.facts dd { overflow-wrap: anywhere; min-width: 0; }
+
+/* --- The account's screens ---------------------------------------------------------- */
+
+.screens { display: grid; align-content: start; min-width: 0; }
+.views > .note { grid-column: 1 / -1; }
+.views[hidden] { display: none; }
+.views.always:not(:empty) { margin-bottom: var(--space-5); }
+.scan { display: grid; justify-items: center; gap: 6px; margin: 14px 0; text-align: center; transition: opacity 0.3s; }
+.scan .qr { width: min(240px, 100%); height: auto; }
+.scan[data-on="false"] { opacity: 0.35; }
+.scan p { margin: 0; }

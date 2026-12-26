@@ -17,14 +17,15 @@ export function Rows({ onMove, still, children, ...rest }) {
   return <ul ref={list} className="list" {...rest}>{children}</ul>;
 }
 
-/// A row: its text, then its buttons. `children(fold)` can fold the row away before the
+/// A row: its picture if it has one (an `Avatar`), its text, then its buttons. `children(fold)` can fold the row away before the
 /// change that removes it.
-export function Row({ text, grip, children, ...rest }) {
+export function Row({ text, grip, picture, children, ...rest }) {
   const row = useRef(null);
   const fold = useCallback(() => collapse(row.current), []);
   return (
-    <li ref={row} {...rest}>
+    <li ref={row} className={picture ? "pictured" : undefined} {...rest}>
       {grip}
+      {picture}
       <span className="words">{text}</span>
       {children?.(fold)}
     </li>

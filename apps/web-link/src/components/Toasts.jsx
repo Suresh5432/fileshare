@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-const SHOWN = 8000;
+const SHOWN = 5000;
 
 function Toast({ toast, onDismiss, pile }) {
   const [leaving, setLeaving] = useState(false);
@@ -30,7 +30,7 @@ function Toast({ toast, onDismiss, pile }) {
   );
 }
 
-/// Messages as a pile: the newest in front, all of them spread out while the pointer or
+/// Messages as a pile under the bell: the newest in front, all of them spread out while the pointer or
 /// focus is on it. `#status` holds the latest and is what screen readers announce.
 export function Toasts({ messages: { latest, toasts, dismiss } }) {
   const pile = useRef(null);

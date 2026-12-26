@@ -57,8 +57,14 @@ export function Password({ login, actions }) {
     <section className="panel half" id="sign-in-details">
       <h2>Sign-in</h2>
       {login
-        ? <p id="login-name">You sign in as <strong>{login.username}</strong> or <strong>{login.contact}</strong>.</p>
+        ? (
+          <dl id="login-name" className="facts">
+            <div><dt>Username</dt><dd>{login.username}</dd></div>
+            <div><dt>Email</dt><dd>{login.contact}</dd></div>
+          </dl>
+        )
         : <p className="meta">Add an email address, a username and a password to open this account in any browser.</p>}
+      {login && <p className="note">You can sign in with either one. Others only ever see your username.</p>}
       {login && !login.recoverable && (
         <p className="note">A forgotten password cannot be reset yet: that needs a confirmed email address.</p>
       )}

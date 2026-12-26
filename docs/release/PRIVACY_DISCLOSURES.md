@@ -68,9 +68,26 @@ The server stores who asked whom to connect and whether they accepted, and each 
 name, owner and members, until they are removed or the account is deleted. The other person
 sees the username, never the email address. It cannot read the files sent (ADR 0015).
 
+## Chat on the web
+
+The server stores each message encrypted, with its sender, the friend or group it is for,
+the time, and how far each person has read. It cannot read messages. They are deleted after
+90 days, when the friendship or group ends, or with the account. Two friends who both have
+their chat open connect directly and learn each other's network address; the sealed signals
+for that are gone after a minute. If `SHARELY_STUN_URLS` is set, those servers see their
+addresses too. Notifications of the system are off until switched on, and are made by the
+browser itself: no push service is involved (ADR 0017).
+
+## Profile on the web
+
+The server stores the number of the picture an account chose, and for each file sent or
+received in the web pages its direction, size, time and duration: no file name, and nobody
+else involved. The newest 500 are kept, and totals, until the user clears them or deletes
+the account. Friends, group members and people nearby see the picture (ADR 0016).
+
 ## Nearby on the web
 
-While the Nearby page is open, the server lists the browser: a made-up name, or for someone
+While the Nearby page or the account's Send or Receive screen is open, the server lists the browser: a made-up name, or for someone
 signed in their username, which others on the same network can see, the kind
 of browser, a public key, and hashes of its network address or room code under a key
 only the server has. For someone signed in it also holds their account and device id and the
