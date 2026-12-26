@@ -95,7 +95,7 @@ pub fn unhex(text: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
-pub(crate) fn unhex_array<const N: usize>(text: &str) -> Option<[u8; N]> {
+pub fn unhex_array<const N: usize>(text: &str) -> Option<[u8; N]> {
     unhex(text)?.try_into().ok()
 }
 
@@ -306,7 +306,7 @@ pub async fn create_account(
                 "an account with a login starts with one device",
             ));
         };
-        logins::store(&mut transaction, &set.user_id, device, login).await?;
+        logins::store(&state, &mut transaction, &set.user_id, device, login).await?;
     }
     transaction.commit().await.map_err(database_error)?;
     Ok((

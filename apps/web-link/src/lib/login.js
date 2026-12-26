@@ -1,7 +1,6 @@
 // Signing in with a username, email address or phone number and a password (ADR 0013): what of it needs no server. The
-// password and the recovery code each open the vault key, and the vault key opens the
-// seed of a device in the account, which lets this browser in. The server stores the
-// three sealed boxes and can open none.
+// password opens the vault key, and the vault key opens the seed of a device in the
+// account, which lets this browser in.
 import { callWasm, toHex } from "./device.js";
 import { hexToBytes } from "./sharely-link-core.js";
 
@@ -65,34 +64,22 @@ export function readNewPassword(typed, names) {
   return password;
 }
 
-// Digits and letters that cannot be taken for one another.
-const CODE_LETTERS = "0123456789abcdefghjkmnpqrstvwxyz";
-const CODE_LENGTH = 32;
-
-/// A recovery code: 160 random bits, in groups of four.
-export const newRecoveryCode = () =>
-  [...random(CODE_LENGTH)].map((byte) => CODE_LETTERS[byte % 32]).join("").match(/..../g).join("-");
-
-export function readRecoveryCode(typed) {
-  const code = typed.toLowerCase().replace(/[\s-]/g, "").replace(/o/g, "0").replace(/[il]/g, "1");
-  if (code.length !== CODE_LENGTH || [...code].some((letter) => !CODE_LETTERS.includes(letter))) {
-    throw new Error("That is not a recovery code: it has 32 letters and digits.");
-  }
+/// The six digits of an emailed code.
+export function readCode(typed) {
+  const code = typed.replace(/[\s-]/g, "");
+  if (!/^\d{6}$/.test(code)) throw new Error("Type the 6 digits from the email.");
   return code;
 }
 
-/// What an account's password and code are stretched with, in hex.
+/// What an account's password is stretched with, in hex.
 export const newSalt = () => toHex(random(16));
 
-/// The proof to send, and the lock to keep, for a password or (`recovery`) a code.
-function secretKeys(wasm, salt, secret, recovery) {
-  const keys = callWasm(wasm, "login_keys", hexToBytes(salt), utf8(secret), recovery ? 1 : 0);
+/// The proof to send, and the lock to keep, for a password.
+export function passwordKeys(wasm, salt, typed) {
+  const keys = callWasm(wasm, "login_keys", hexToBytes(salt), utf8(plainPassword(typed)));
   if (!keys) throw new Error("This browser could not prepare the password.");
   return { proof: toHex(keys.subarray(0, 32)), lock: keys.slice(32) };
 }
-
-export const passwordKeys = (wasm, salt, typed) => secretKeys(wasm, salt, plainPassword(typed), false);
-export const recoveryKeys = (wasm, salt, typed) => secretKeys(wasm, salt, readRecoveryCode(typed), true);
 
 const seal = (wasm, key, purpose, plain) => toHex(callWasm(wasm, "login_seal", key, utf8(purpose), random(24), plain));
 const unseal = (wasm, key, purpose, sealed) => callWasm(wasm, "login_open", key, utf8(purpose), hexToBytes(sealed));
@@ -100,7 +87,7 @@ const unseal = (wasm, key, purpose, sealed) => callWasm(wasm, "login_open", key,
 /// A new vault: `{ id, key }`. The id tells the server's copies of one vault from another's.
 export const newVault = () => ({ id: toHex(random(16)), key: random(32) });
 
-/// The vault key locked with a secret's keys, as the server stores it.
+/// The vault key locked with a password's keys, as the server stores it.
 export const lockVault = (wasm, vault, { proof, lock }) =>
   ({ proof, sealed: seal(wasm, lock, "vault", vault.key) });
 

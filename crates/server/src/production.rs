@@ -53,6 +53,22 @@ pub fn check(get: impl Fn(&str) -> Option<String>) -> (Environment, Findings) {
                 .into(),
         ),
     }
+    if let Some(url) = value("SHARELY_SMTP_URL") {
+        if value("SHARELY_MAIL_FROM").is_none()
+            || !value("SHARELY_RECOVERY_KEY").is_some_and(|key| is_hex_key(&key))
+        {
+            findings.errors.push(
+                "SHARELY_SMTP_URL needs SHARELY_MAIL_FROM and a SHARELY_RECOVERY_KEY of 64 hex \
+                 characters"
+                    .into(),
+            );
+        }
+        if !url.starts_with("smtps://") && !url.contains("tls=required") {
+            unsafe_settings.push(
+                "SHARELY_SMTP_URL does not require TLS: use smtps:// or ?tls=required".into(),
+            );
+        }
+    }
     if value("SHARELY_APPSTORE_ALLOW_SANDBOX").as_deref() == Some("1") {
         unsafe_settings.push(
             "SHARELY_APPSTORE_ALLOW_SANDBOX=1: App Store sandbox and TestFlight purchases \
@@ -163,6 +179,9 @@ mod tests {
             ("SHARELY_APPSTORE_ALLOW_SANDBOX", "1"),
             ("SHARELY_STRIPE_SECRET_KEY", "sk_test_abc"),
             ("SHARELY_RATE_LIMITS", "off"),
+            ("SHARELY_SMTP_URL", "smtp://mail.example.com"),
+            ("SHARELY_MAIL_FROM", "codes@example.com"),
+            ("SHARELY_RECOVERY_KEY", KEY),
         ]);
         let errors = findings.errors.join("\n");
         for name in [
@@ -170,6 +189,7 @@ mod tests {
             "SHARELY_APPSTORE_ALLOW_SANDBOX",
             "SHARELY_STRIPE_SECRET_KEY",
             "SHARELY_RATE_LIMITS",
+            "SHARELY_SMTP_URL",
             "SHARELY_METRICS_TOKEN",
         ] {
             assert!(errors.contains(name), "{errors}");
@@ -182,8 +202,10 @@ mod tests {
         let (_, findings) = run(&[
             ("SHARELY_URL_SIGNING_KEY", "not-hex"),
             ("SHARELY_METRICS_TOKEN", "short"),
+            ("SHARELY_SMTP_URL", "smtps://mail.example.com"),
+            ("SHARELY_MAIL_FROM", "codes@example.com"),
         ]);
-        assert_eq!(findings.errors.len(), 2, "{findings:?}");
+        assert_eq!(findings.errors.len(), 3, "{findings:?}");
         let (_, findings) = run(&[("SHARELY_ENV", "prod")]);
         assert!(findings.errors[0].contains("SHARELY_ENV"));
     }

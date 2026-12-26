@@ -41,10 +41,11 @@ removes it. The page talks only to the server it came from.
 - **Sharing without an account.** `#send-view` opens the page on it. The link can be deleted
   while the page stays open (ADR 0013).
 - **Signing in.** With an email address, phone number or username. The password unlocks, in the browser, a sealed key with which the browser
-  adds itself to the account under a name it picks itself ("Chrome on Windows"); the server
-  can open none of it (ADR 0013). Once in, the browser opens the account by itself.
-  Signing out takes it off the account's devices. A recovery code, shown once, sets a new
-  password. When the plan's device limit is reached, the visitor picks one to remove.
+  adds itself to the account under a name it picks itself ("Chrome on Windows") (ADR 0013). Once in, the browser opens the account by itself.
+  Signing out takes it off the account's devices. A forgotten password is
+  replaced with a code sent by email. To try that locally, run `node test/mailbox.mjs` and
+  start the server with `SHARELY_SMTP_URL=smtp://127.0.0.1:18025`, `SHARELY_MAIL_FROM` and
+  `SHARELY_RECOVERY_KEY`; the emails show at http://127.0.0.1:18026. When the plan's device limit is reached, the visitor picks one to remove.
 - **Joining from an app.** For an account made in an app, which has no password. The browser makes its own key and a join request, to scan as a QR code or
   paste on a device already in the account, which shows the same fingerprint before it
   approves.
@@ -90,7 +91,7 @@ removes it. The page talks only to the server it came from.
 - `src/components/`: what they are made of; `account/` holds the web account's sections.
 - `src/hooks/useAccount.js`: the web account's state and actions. The device's key stays
   in a ref here, never in what React draws; a typed password is read from its field once.
-- `src/lib/login.js`: what a password and recovery code lock and unlock.
+- `src/lib/login.js`: what a password locks and unlocks.
 - `src/lib/`: everything that works without React, which is what `test/link.test.mjs`
   runs in Node. `sharely-link-core.js` parses links and decrypts, `device.js` and
   `contacts.js` do what a device does, `account.js` talks to the server, `keys.js` stores

@@ -16,6 +16,7 @@ pub struct RetentionReport {
     pub clipboard_items: u64,
     pub auth_challenges: u64,
     pub auth_tokens: u64,
+    pub login_codes: u64,
     pub push_notifications: u64,
     pub crash_reports: u64,
     pub rate_limit_buckets: u64,
@@ -44,6 +45,7 @@ pub async fn run_retention(pool: &PgPool) -> Result<RetentionReport, sqlx::Error
         clipboard_items: run("DELETE FROM clipboard_items WHERE expires_at <= now()").await?,
         auth_challenges: run("DELETE FROM auth_challenges WHERE expires_at <= now()").await?,
         auth_tokens: run("DELETE FROM auth_tokens WHERE expires_at <= now()").await?,
+        login_codes: run("DELETE FROM login_codes WHERE expires_at <= now()").await?,
         push_notifications: run("DELETE FROM push_notifications
              WHERE (delivered_at IS NOT NULL OR abandoned_at IS NOT NULL
                     OR created_at < now() - interval '7 days')

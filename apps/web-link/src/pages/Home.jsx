@@ -93,7 +93,7 @@ export default function Home() {
         <section className="wrap section">
           <p className="eyebrow">Why Sharely</p>
           <h2>Private by design, simple by default</h2>
-          <p className="lead">One place for the files moving between your devices, and nobody in the middle able to read them.</p>
+          <p className="lead">One place for the files moving between your devices, encrypted from the moment they leave the one they are on.</p>
           <Carousel cards={FEATURES} />
         </section>
 

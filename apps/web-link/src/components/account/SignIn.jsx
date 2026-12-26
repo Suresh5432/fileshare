@@ -2,14 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { PASSWORD_LENGTH } from "../../lib/login.js";
 import { ActionButton } from "../ActionButton.jsx";
 import { Decoded } from "../Decoded.jsx";
-import { ContactField, Form, NameField, PasswordField, UsernameField } from "../Form.jsx";
+import { CodeForm, ContactField, Form, NameField, PasswordField, UsernameField } from "../Form.jsx";
 import { HoldButton } from "../HoldButton.jsx";
 import { Qr } from "../Qr.jsx";
 import { Row, Rows } from "../Rows.jsx";
 import { Scene } from "../Scene.jsx";
 import { Segmented } from "../Segmented.jsx";
 import { GuestShare } from "./GuestShare.jsx";
-import { RecoveryCode } from "./RecoveryCode.jsx";
 
 const MODES = { share: "Share", signin: "Sign in", create: "Create account" };
 
@@ -24,7 +23,7 @@ function PasswordSignIn({ actions, onMode }) {
         <PasswordField ref={password} />
       </Form>
       <p className="link-row">
-        <button type="button" className="link" onClick={() => onMode("recover")}>Forgot your password?</button>
+        <button type="button" className="link" onClick={() => onMode("reset")}>Forgot your password?</button>
         <button type="button" className="link" onClick={() => onMode("app")}>Use an account from the app</button>
       </p>
     </>
@@ -35,33 +34,34 @@ function CreateAccount({ actions }) {
   const contact = useRef(null);
   const username = useRef(null);
   const password = useRef(null);
+  const typed = () => ({
+    contact: contact.current.value, username: username.current.value, password: password.current.value,
+  });
   return (
-    <Form id="create-form" buttonId="create" button="Create account"
-      action={() => actions.create({
-        contact: contact.current.value, username: username.current.value, password: password.current.value,
-      })}>
-      <ContactField ref={contact} />
+    <CodeForm id="create-form" buttonId="create" button="Create account"
+      send={() => actions.sendCode(typed())} action={(code) => actions.create({ ...typed(), code })}>
+      <ContactField ref={contact} aria-describedby="contact-note" />
+      <p id="contact-note" className="note">Codes go by email only. With a phone number, a forgotten password cannot be reset.</p>
       <UsernameField ref={username} />
       <PasswordField ref={password} isNew aria-describedby="password-note" />
-      <p id="password-note" className="note">At least {PASSWORD_LENGTH} characters. It locks your files' key, so only you can open them.</p>
-    </Form>
+      <p id="password-note" className="note">At least {PASSWORD_LENGTH} characters.</p>
+    </CodeForm>
   );
 }
 
-function Recover({ actions, onMode }) {
+function Reset({ actions, onMode }) {
   const name = useRef(null);
-  const code = useRef(null);
   const password = useRef(null);
   return (
     <>
-      <Form id="recover-form" buttonId="recover" button="Set password and sign in"
-        action={() => actions.recover(name.current.value, code.current.value, password.current.value)}>
+      <p className="meta">We email a 6-digit code to your account's address. With it you choose a new password.</p>
+      <CodeForm id="reset-form" buttonId="reset" button="Set password and sign in" first="Send code"
+        send={() => actions.sendReset(name.current.value)}
+        action={(code) => actions.reset(name.current.value, code, password.current.value)}
+        then={<PasswordField ref={password} label="New password" isNew />}>
         <NameField ref={name} />
-        <label htmlFor="old-code">Recovery code</label>
-        <input id="old-code" ref={code} autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="Shown when you made the account" />
-        <PasswordField ref={password} label="New password" isNew />
-      </Form>
-      <p className="note">No code? In a browser that is still signed in, you can set a new password under “Sign-in”.</p>
+      </CodeForm>
+      <p className="note">No email address on the account? In a browser that is still signed in, set a new password under “Sign-in”.</p>
       <Back onMode={onMode} />
     </>
   );
@@ -128,16 +128,13 @@ function Resume({ problem, actions }) {
 }
 
 const TITLES = {
-  share: "Share a file", signin: "Welcome back", create: "Create your account", recover: "Set a new password", app: "Use an account from the app",
+  share: "Share a file", signin: "Welcome back", create: "Create your account", reset: "Forgot your password?", app: "Use an account from the app",
 };
 
 /// Whatever stands between the visitor and the account.
 function Gate({ stored, gate, guest, actions }) {
   // The links to this page say whether someone came to send a file or to sign in.
   const [mode, setMode] = useState(() => (location.hash === "#send-view" ? "share" : "signin"));
-  if (gate.code) {
-    return <><h2>Welcome to Sharely</h2><RecoveryCode code={gate.code} done="I saved it, continue" onDone={actions.passGate} /></>;
-  }
   if (gate.full) return <><h2>Too many devices</h2><Full devices={gate.full} actions={actions} /></>;
   if (stored?.waiting) return <><h2>Approve this browser</h2><Waiting waiting={stored.waiting} actions={actions} /></>;
   if (stored) return <><h2>Welcome back</h2><Resume problem={gate.problem} actions={actions} /></>;
@@ -148,7 +145,7 @@ function Gate({ stored, gate, guest, actions }) {
       {mode === "share" && <GuestShare {...guest} actions={actions} />}
       {mode === "signin" && <PasswordSignIn actions={actions} onMode={setMode} />}
       {mode === "create" && <CreateAccount actions={actions} />}
-      {mode === "recover" && <Recover actions={actions} onMode={setMode} />}
+      {mode === "reset" && <Reset actions={actions} onMode={setMode} />}
       {mode === "app" && <JoinFromApp actions={actions} onMode={setMode} />}
     </>
   );

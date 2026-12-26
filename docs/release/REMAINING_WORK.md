@@ -620,11 +620,12 @@ mailbox and links only.
       the server even when they are kept in S3, so no CORS is needed and no other
       site is allowed in.
 - [x] Sign-in to the web account with an email address, phone number or username and a
-      password, and sharing a file by link with no account. With a recovery code, automatic
-      sign-in in a known browser and sign-out that frees the device's place. The server
-      cannot open what it stores (`docs/adr/0013-password-sign-in.md`,
+      password, and sharing a file by link with no account. Emailed codes confirm the
+      address and reset the password, a known browser signs in by itself, and signing
+      out frees the device's place (`docs/adr/0013-password-sign-in.md`,
       `crates/server/tests/logins.rs`, `apps/web-link/test/e2e.test.mjs`). The apps still
-      join by QR code or join request.
+      join by QR code or join request. Before a release: a mail service for
+      `SHARELY_SMTP_URL`; codes by SMS need a paid one and are not built.
 
 ## 5. macOS and Windows
 

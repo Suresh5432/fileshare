@@ -45,7 +45,7 @@ export default function Account() {
         <h1>Web account</h1>
         <div className="nav-actions">
           <ThemeToggle />
-          <HoldButton id="forget" hidden={!stored || Boolean(gate.code)} action={actions.forget} onArm={() => messages.say(returns
+          <HoldButton id="forget" hidden={!stored} action={actions.forget} onArm={() => messages.say(returns
             ? "Signing out also removes your contacts from this browser."
             : "This removes the account's key from this browser. Without a password or another device in the account, nothing can open it again.")}>
             {returns ? "Sign out" : "Forget this device"}

@@ -14,7 +14,8 @@ export default function Privacy() {
       <p>
         Files, notes, clipboard items and synced folders are encrypted on your device
         before they leave it. The server stores and passes on only the encrypted form
-        and has no key to read it. Transfers between nearby devices go directly from
+        and has no key to read it, with one exception for web accounts that is described
+        below. Transfers between nearby devices go directly from
         one device to the other and never reach the server.
       </p>
 
@@ -23,13 +24,20 @@ export default function Privacy() {
         An account made on the web has an email address or phone number, a username and a
         password. The server holds the address or number and the username, which you sign
         in with, a value to check the password against and a locked copy of an account
-        key. It sends nothing to the address or number. The password and the recovery
-        code themselves are not sent to the server. An account made in an app has none
+        key. The password itself is not sent to the server. An account made in an app has none
         of these unless you add them. For each account the server also
         holds its devices' public keys and the names you gave the devices, sign-in
         tokens, the encrypted items waiting for your devices or for a share link, with
         their sizes and times, and the account's plan. While a device waits for a
         direct transfer, the server also holds its network addresses.
+      </p>
+      <p>
+        We email codes to confirm your address and to let you set a new password, and
+        nothing else. So that a code can bring your account back, the server also holds
+        a copy of the account key locked with a key of our own. We use it only when the
+        right code is typed, but it means that, for an account with a confirmed email
+        address, we could technically open what the account can open. Files shared by
+        link are not affected: their key is in the link, which we never receive.
       </p>
       <p>
         You can share a file by link without an account. The server then holds the
@@ -49,7 +57,8 @@ export default function Privacy() {
         A direct transfer over the internet may pass through relay servers run by n0,
         the makers of Iroh. They see both devices' network addresses and how much data
         passes, not the content. If wake-ups are on, Google (Android) or Apple (iOS)
-        delivers a push message that says only what kind of item is waiting. On
+        delivers a push message that says only what kind of item is waiting. Codes are
+        delivered by an email service, which sees your address and the code. On
         Android, QR codes are scanned by Google Play services. Paid plans, where
         offered, are sold by Google Play, the App Store or Stripe under their own
         terms; Sharely never sees card details.

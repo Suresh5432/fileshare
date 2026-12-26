@@ -16,8 +16,8 @@ export function useAccount(say) {
   // `undefined` until the browser's storage has been read.
   const [stored, setStored] = useState(undefined);
   const [view, setView] = useState(CLOSED);
-  // What stands between the visitor and the account: why opening it failed, a recovery
-  // code to write down, or the devices to choose from when there are too many.
+  // What stands between the visitor and the account: why opening it failed, or the
+  // devices to choose from when there are too many.
   const [gate, setGate] = useState({});
   // The link made without an account, with what can delete it.
   const [guestLink, setGuestLink] = useState(null);
@@ -157,8 +157,7 @@ export function useAccount(say) {
       },
       async create(typed) {
         say("Creating your account…");
-        const code = await account.createAccount(typed);
-        setGate({ code });
+        await account.createAccount(typed);
         await showStored();
         say("Account created.");
       },
@@ -167,12 +166,20 @@ export function useAccount(say) {
         unlocked.current = await account.unlock(name, password);
         await enter();
       },
-      async recover(name, code, password) {
-        say("Checking your recovery code…");
-        const opened = await account.unlock(name, code, { recovery: true });
-        const login = await account.loginOf(opened.keeper);
-        await account.changePassword(opened.keeper, { ...login, vault: opened.vault }, password);
-        unlocked.current = opened;
+      /// Send a code to a new address. Returns the address, or `null` if none is needed.
+      async sendCode(typed) {
+        const sentTo = await account.sendCode(typed, session.current);
+        if (sentTo) say(`We sent a code to ${sentTo}.`);
+        return sentTo;
+      },
+      async sendReset(name) {
+        await account.sendReset(name);
+        say("If that account has a confirmed email address, a code is on its way to it.");
+        return "your email address";
+      },
+      async reset(name, code, password) {
+        say("Checking the code…");
+        unlocked.current = await account.reset(name, code, password);
         await enter();
       },
       /// Remove a device from a full account, then sign in.
@@ -183,29 +190,26 @@ export function useAccount(say) {
         await account.finishDeviceChange(keeper, devices, "", say);
         await enter();
       },
-      /// Put the recovery code, or the choice of devices, away.
+      /// Put the choice of devices away.
       passGate() {
         unlocked.current = null;
         setGate({});
       },
       async setLogin(typed) {
-        const code = await account.setLogin(session.current, typed);
+        await account.setLogin(session.current, typed);
         await showLogin();
         say("You can now sign in with your password in any browser.");
-        return code;
       },
       async changePassword(login, password) {
-        const code = await account.changePassword(session.current, login, password);
+        await account.changePassword(session.current, login, password);
         await showLogin();
         say("Your password was changed.");
-        return code;
       },
-      async changeContact(login, typed) {
-        await account.changeContact(session.current, login, typed);
+      async changeContact(login, typed, code) {
+        await account.changeContact(session.current, login, typed, code);
         await showLogin();
         say("Saved. Sign in with it from now on.");
       },
-      replaceRecoveryCode: (login) => account.replaceRecoveryCode(session.current, login),
 
       async join(user) {
         await account.askToJoin(user);

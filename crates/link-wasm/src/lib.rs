@@ -24,7 +24,7 @@
 
 use crypto::chain::{entry_hash, genesis, verify_extension};
 use crypto::keys::{DeviceKeys, DevicePublicKeys, SignContext, auth_message};
-use crypto::login::{self, Secret};
+use crypto::login;
 use proto::{ChainEntry, CipherId, ShareHeader, ShareKind, SyncOpItem};
 use std::cell::RefCell;
 
@@ -725,9 +725,9 @@ pub unsafe extern "C" fn qr_code(text_ptr: *const u8, text_len: usize) -> i32 {
     }
 }
 
-/// The keys of a password (`recovery` 0) or recovery code (1), UTF-8 and already
-/// normalized, for an account's 16-byte salt: the 32-byte proof for the server, then
-/// the 32-byte lock, which stays here. Takes about a second for a password.
+/// The keys of a password, UTF-8 and already normalized, for an account's 16-byte salt:
+/// the 32-byte proof for the server, then the 32-byte lock, which stays here. Takes about
+/// a second.
 ///
 /// # Safety
 /// Every pointer argument must be valid for reads of the length passed with it.
@@ -735,19 +735,14 @@ pub unsafe extern "C" fn qr_code(text_ptr: *const u8, text_len: usize) -> i32 {
 pub unsafe extern "C" fn login_keys(
     salt_ptr: *const u8,
     salt_len: usize,
-    secret_ptr: *const u8,
-    secret_len: usize,
-    recovery: u32,
+    password_ptr: *const u8,
+    password_len: usize,
 ) -> i32 {
-    let (salt, secret) = unsafe { (take(salt_ptr, salt_len), take(secret_ptr, secret_len)) };
+    let (salt, password) = unsafe { (take(salt_ptr, salt_len), take(password_ptr, password_len)) };
     let Ok(salt) = salt.try_into() else {
         return ERR_ARGUMENT;
     };
-    let kind = match recovery {
-        0 => Secret::Password,
-        _ => Secret::RecoveryCode,
-    };
-    match login::login_keys(salt, kind, secret) {
+    match login::login_keys(salt, password) {
         Some(keys) => put_output([*keys.proof, *keys.lock].concat()),
         None => ERR_ARGUMENT,
     }

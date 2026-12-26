@@ -143,8 +143,8 @@ async fn fill(pool: &PgPool, user: &[u8; 32], device: &[u8; 16], other_device: &
          VALUES ($1, $2, ARRAY[$2], '\\x00', now() + interval '1 hour')",
         "INSERT INTO sync_ops (user_id, doc_id, sender_device, op) VALUES ($1, $2, $2, '\\x00')",
         "INSERT INTO logins (user_id, username, vault_id, password_proof, password_lock,
-                             recovery_proof, recovery_lock, sealed_key, key_device, contact, salt)
-         VALUES ($1, left(encode($2, 'hex'), 30), $2, sha256('a'), 'x', sha256('b'), 'x', 'x', $2,
+                             recovery_key, sealed_key, key_device, contact, salt)
+         VALUES ($1, left(encode($2, 'hex'), 30), $2, sha256('a'), 'x', 'x', 'x', $2,
                  encode($2, 'hex') || '@example.com', $2)",
     ] {
         sqlx::query(statement)

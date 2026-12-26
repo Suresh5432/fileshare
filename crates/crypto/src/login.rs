@@ -2,9 +2,8 @@
 //!
 //! The password never leaves the device. It is stretched into two unrelated keys: a
 //! proof, which the server checks, and a lock, which seals what the account needs to
-//! let a new device in. A recovery code gives a second pair. The server holds the
-//! sealed form only, so it cannot use the account; guessing the password against a
-//! stolen copy costs one Argon2id run per guess.
+//! let a new device in. Guessing the password against a stolen copy costs one Argon2id
+//! run per guess.
 
 use argon2::{Algorithm, Argon2, Params, Version};
 use chacha20poly1305::{
@@ -21,16 +20,7 @@ const PASSES: u32 = 3;
 pub const NONCE_LEN: usize = 24;
 pub const SALT_LEN: usize = 16;
 
-/// What a person proves who they are with.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Secret {
-    /// Chosen by the person, so stretched.
-    Password,
-    /// Random and at least 128 bits, so only hashed.
-    RecoveryCode,
-}
-
-/// The two keys of a secret.
+/// The two keys of a password.
 pub struct LoginKeys {
     /// Sent to the server, which keeps only its hash.
     pub proof: Zeroizing<[u8; 32]>,
@@ -38,33 +28,18 @@ pub struct LoginKeys {
     pub lock: Zeroizing<[u8; 32]>,
 }
 
-/// The keys of `secret`, as the caller normalized it, for the account with this random
-/// salt. `None` only if the secret is too long for Argon2 or memory runs out.
-pub fn login_keys(salt: &[u8; SALT_LEN], kind: Secret, secret: &[u8]) -> Option<LoginKeys> {
+/// The keys of `password`, as the caller normalized it, for the account with this random
+/// salt. `None` only if the password is too long for Argon2 or memory runs out.
+pub fn login_keys(salt: &[u8; SALT_LEN], password: &[u8]) -> Option<LoginKeys> {
     let mut master = Zeroizing::new([0u8; 32]);
-    let (proof, lock) = match kind {
-        Secret::Password => {
-            let params = Params::new(MEMORY_KIB, PASSES, 1, Some(32)).ok()?;
-            Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
-                .hash_password_into(secret, salt, &mut *master)
-                .ok()?;
-            (
-                "sharely 2026 login password proof v1",
-                "sharely 2026 login password lock v1",
-            )
-        }
-        Secret::RecoveryCode => {
-            let key = blake3::derive_key("sharely 2026 login recovery salt v1", salt);
-            *master = *blake3::keyed_hash(&key, secret).as_bytes();
-            (
-                "sharely 2026 login recovery proof v1",
-                "sharely 2026 login recovery lock v1",
-            )
-        }
-    };
+    let params = Params::new(MEMORY_KIB, PASSES, 1, Some(32)).ok()?;
+    Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
+        .hash_password_into(password, salt, &mut *master)
+        .ok()?;
+    let key = |context| Zeroizing::new(blake3::derive_key(context, &*master));
     Some(LoginKeys {
-        proof: Zeroizing::new(blake3::derive_key(proof, &*master)),
-        lock: Zeroizing::new(blake3::derive_key(lock, &*master)),
+        proof: key("sharely 2026 login password proof v1"),
+        lock: key("sharely 2026 login password lock v1"),
     })
 }
 
@@ -103,30 +78,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn keys_depend_on_the_salt_the_secret_and_its_kind() {
-        let keys = |salt: u8, kind, secret: &[u8]| {
-            let keys = login_keys(&[salt; SALT_LEN], kind, secret).unwrap();
-            (*keys.proof, *keys.lock)
+    fn keys_depend_on_the_salt_and_the_password() {
+        let keys = |salt: u8, password: &[u8]| {
+            let keys = login_keys(&[salt; SALT_LEN], password).unwrap();
+            [*keys.proof, *keys.lock]
         };
-        let ann = keys(1, Secret::Password, b"correct horse");
-        assert_eq!(ann, keys(1, Secret::Password, b"correct horse"));
-        let others = [
-            keys(2, Secret::Password, b"correct horse"),
-            keys(1, Secret::Password, b"correct horsf"),
-            keys(1, Secret::RecoveryCode, b"correct horse"),
-            keys(2, Secret::RecoveryCode, b"correct horse"),
-        ];
-        assert_ne!(ann.0, ann.1, "the server must not learn the lock");
-        for other in others {
-            assert!(![other.0, other.1].contains(&ann.0));
-            assert!(![other.0, other.1].contains(&ann.1));
+        let ann = keys(1, b"correct horse");
+        assert_eq!(ann, keys(1, b"correct horse"));
+        assert_ne!(ann[0], ann[1], "the server must not learn the lock");
+        for other in [keys(2, b"correct horse"), keys(1, b"correct horsf")] {
+            assert!(other.iter().all(|key| !ann.contains(key)));
         }
     }
 
     /// Accounts depend on these never changing.
     #[test]
     fn the_password_proof_is_fixed() {
-        let keys = login_keys(&[1; SALT_LEN], Secret::Password, b"correct horse").unwrap();
+        let keys = login_keys(&[1; SALT_LEN], b"correct horse").unwrap();
         let hex: String = keys.proof.iter().map(|b| format!("{b:02x}")).collect();
         assert_eq!(
             hex,

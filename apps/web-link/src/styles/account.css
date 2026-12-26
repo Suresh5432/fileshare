@@ -47,8 +47,7 @@ body.app { display: block; place-items: normal; padding: 0 0 96px; }
 .auth .segmented button { padding-inline: 8px; white-space: nowrap; }
 #guest-share { display: grid; gap: 14px; }
 #guest-share > * { min-width: 0; margin: 0; }
-#recovery h3 { margin: 0; }
-#recovery-code { display: block; margin-top: 10px; padding: 16px; border-radius: var(--radius-m); text-align: center; font-size: 17px; line-height: 1.7; overflow-wrap: anywhere; background: var(--field); border: 1px dashed var(--field-border); user-select: all; }
+.form input.code { text-align: center; font-size: 24px; letter-spacing: 0.3em; }
 
 /* A password with its "Show" button inside the field. */
 .password { position: relative; }

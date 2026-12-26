@@ -177,6 +177,20 @@ async fn main() -> Result<()> {
     {
         state = state.with_metrics_token(token);
     }
+    // The configuration check has seen that the other two are there with it.
+    if let Some(url) = env::var("SHARELY_SMTP_URL")
+        .ok()
+        .filter(|url| !url.is_empty())
+    {
+        let from = env::var("SHARELY_MAIL_FROM").unwrap_or_default();
+        let key = env::var("SHARELY_RECOVERY_KEY")
+            .ok()
+            .and_then(|key| sharely_server::accounts::unhex_array(&key))
+            .context("SHARELY_RECOVERY_KEY must be 64 hex characters")?;
+        let mail = sharely_server::mail::Mail::new(&url, &from, key).map_err(anyhow::Error::msg)?;
+        tracing::info!("sending sign-in codes by email");
+        state = state.with_mail(mail);
+    }
     if env::var("SHARELY_GUEST_LINKS").is_ok_and(|value| value == "off") {
         tracing::info!("sharing a file needs an account");
         state = state.without_guest_links();

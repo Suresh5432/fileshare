@@ -12,8 +12,8 @@ import {
   forgetSeed, loadAccount, loadContacts, loadSeed, loadVault, saveAccount, saveContacts, saveSeed, saveVault,
 } from "./keys.js";
 import {
-  browserName, lockVault, newRecoveryCode, newSalt, newVault, openKey, passwordKeys, readContact, readName,
-  readNewPassword, readUsername, recoveryKeys, sealKey, unlockVault,
+  browserName, lockVault, newSalt, newVault, openKey, passwordKeys, readCode, readContact, readName,
+  readNewPassword, readUsername, sealKey, unlockVault,
 } from "./login.js";
 import { openSink } from "./save.js";
 import { hexToBytes, sanitizeName } from "./sharely-link-core.js";
@@ -47,39 +47,62 @@ export async function storedDevice() {
   };
 }
 
-/// Everything the server stores for a login, around the device with this seed. `typed` is
-/// `{ contact, username, password }`.
-async function newLogin(typed, { seed, user }) {
+/// Whether the server can send codes by email.
+const sendsCodes = async () => (await api("/v1/auth/options")).email_codes;
+const isEmail = (contact) => contact.includes("@");
+
+/// Check what was typed for a login: `{ contact, username, password }`.
+function readLogin(typed) {
   const contact = readContact(typed.contact);
   const username = readUsername(typed.username);
-  const password = readNewPassword(typed.password, [username, contact]);
+  return { contact, username, password: readNewPassword(typed.password, [username, contact]) };
+}
+
+/// Send a code to the address in `typed`, for a new account or, with a session, for that
+/// account. Returns the address, or `null` where no code is needed: for a phone number,
+/// or when the server sends none.
+export async function sendCode(typed, session) {
+  const { contact, username } = "password" in typed ? readLogin(typed) : { contact: readContact(typed.contact) };
+  if (!isEmail(contact) || !(await sendsCodes())) return null;
+  await api(session ? "/v1/login/confirm" : "/v1/auth/confirm", {
+    method: "POST", token: session?.token, json: { contact, username },
+  });
+  return contact;
+}
+
+/// What a contact is stored with. The vault key is given only where a code can bring it
+/// back: the server keeps it for that, so it could then open the vault itself.
+const confirmed = async (contact, vault, code) => (isEmail(contact) && (await sendsCodes())
+  ? { contact, vault_key: toHex(vault.key), ...(code && { code: readCode(code) }) }
+  : { contact });
+
+/// Everything the server stores for a login, around the device with this seed. `typed` is
+/// `{ contact, username, password, code }`.
+async function newLogin(typed, { seed, user }) {
+  const { contact, username, password } = readLogin(typed);
   const { w: wasm } = await getCrypto();
   const salt = newSalt();
   const vault = newVault();
-  const code = newRecoveryCode();
   return {
     vault,
-    code,
     login: {
       username,
-      contact,
+      ...(await confirmed(contact, vault, typed.code)),
       salt,
       vault_id: vault.id,
       password: lockVault(wasm, vault, passwordKeys(wasm, salt, password)),
-      recovery: lockVault(wasm, vault, recoveryKeys(wasm, salt, code)),
       sealed_key: sealKey(wasm, vault, seed, user),
     },
   };
 }
 
-/// Start an account with this browser as its first device. Returns the recovery code, to
-/// show once.
+/// Start an account with this browser as its first device.
 export async function createAccount(typed) {
   const { w: wasm } = await getCrypto();
   const name = browserName(navigator.userAgent);
   const seed = newSeed();
   const { user, entry } = newAccount(wasm, seed, name);
-  const { login, vault, code } = await newLogin(typed, { seed, user });
+  const { login, vault } = await newLogin(typed, { seed, user });
   // Stored first: an account whose only key was lost could never be used.
   await saveSeed(seed);
   await saveVault(vault);
@@ -90,7 +113,6 @@ export async function createAccount(typed) {
     await forgetSeed();
     throw error;
   }
-  return code;
 }
 
 /// Make this browser a device that waits to be let into an account.
@@ -158,16 +180,37 @@ async function keeperOf(vault, sealed) {
   return keeper;
 }
 
-/// Prove the password, or with `recovery` the recovery code. Returns who can let this
-/// browser in: `{ vault, keeper }`.
-export async function unlock(typedName, secret, { recovery = false } = {}) {
+/// Prove the password. Returns who can let this browser in: `{ vault, keeper }`.
+export async function unlock(typedName, password) {
   const name = readName(typedName);
   const { w: wasm } = await getCrypto();
   const { salt } = await api("/v1/auth/salt", { method: "POST", json: { name } });
-  const keys = (recovery ? recoveryKeys : passwordKeys)(wasm, salt, secret);
-  const opened = await api("/v1/auth/login", { method: "POST", json: { name, proof: keys.proof, recovery } });
+  const keys = passwordKeys(wasm, salt, password);
+  const opened = await api("/v1/auth/login", { method: "POST", json: { name, proof: keys.proof } });
   const vault = unlockVault(wasm, opened.vault_id, opened.lock, keys);
   return { vault, keeper: await keeperOf(vault, opened.sealed_key) };
+}
+
+/// Send a code to the email address of the account with this name, if there is one.
+export async function sendReset(typedName) {
+  const name = readName(typedName);
+  if (!(await sendsCodes())) {
+    throw new Error("Codes cannot be sent right now. In a browser that is still signed in, set a new password under “Sign-in”.");
+  }
+  await api("/v1/auth/forgot", { method: "POST", json: { name } });
+}
+
+/// Set a new password with an emailed code. Returns what `unlock` does.
+export async function reset(typedName, code, password) {
+  // Checked before the code is used up.
+  readNewPassword(password, [readName(typedName)]);
+  const opened = await api("/v1/auth/reset", { method: "POST", json: { name: readName(typedName), code: readCode(code) } });
+  const vault = { id: opened.vault_id, key: hexToBytes(opened.vault_key) };
+  const keeper = await keeperOf(vault, opened.sealed_key);
+  const { w: wasm } = await getCrypto();
+  const { salt } = await loginOf(keeper);
+  await changeLogin(keeper, vault, { password: lockVault(wasm, vault, passwordKeys(wasm, salt, password)) });
+  return { vault, keeper };
 }
 
 /// Make this browser a device of the unlocked account. An error with `full` means the plan allows
@@ -210,7 +253,7 @@ export async function loadLogin(session) {
   const lost = mine && !session.devices.some(({ id }) => id === login.key_device);
   if (lost) await holdKey(session, mine);
   return {
-    username: login.username, contact: login.contact, salt: login.salt, vault: mine, sealed: login.sealed_key,
+    username: login.username, contact: login.contact, salt: login.salt, recoverable: login.recoverable, vault: mine, sealed: login.sealed_key,
     keyDevice: lost ? session.device : login.key_device,
   };
 }
@@ -223,35 +266,26 @@ async function holdKey(session, vault) {
 const changeLogin = (session, vault, change) =>
   api("/v1/login", { method: "PATCH", token: session.token, json: { vault_id: vault.id, ...change } });
 
-/// Give the account a password and names to sign in with, or new ones. Returns the
-/// recovery code.
+/// Give the account a password and names to sign in with, or new ones.
 export async function setLogin(session, typed) {
-  const { login, vault, code } = await newLogin(typed, session);
+  const { login, vault } = await newLogin(typed, session);
   await api("/v1/login", { method: "PUT", token: session.token, json: login });
   await saveVault(vault);
-  return code;
 }
 
-/// Change the password. Returns a new recovery code if the old one had to go, which is
-/// when this browser does not hold the vault.
 export async function changePassword(session, { username, contact, salt, vault }, password) {
-  if (!vault) return setLogin(session, { username, contact, password });
+  if (!vault) {
+    await setLogin(session, { username, contact, password });
+    return;
+  }
   const { w: wasm } = await getCrypto();
   const keys = passwordKeys(wasm, salt, readNewPassword(password, [username, contact]));
   await changeLogin(session, vault, { password: lockVault(wasm, vault, keys) });
-  return null;
 }
 
 /// Sign in with another email address or phone number from now on.
-export const changeContact = (session, { vault }, typed) =>
-  changeLogin(session, vault, { contact: readContact(typed) });
-
-export async function replaceRecoveryCode(session, { salt, vault }) {
-  const { w: wasm } = await getCrypto();
-  const code = newRecoveryCode();
-  await changeLogin(session, vault, { recovery: lockVault(wasm, vault, recoveryKeys(wasm, salt, code)) });
-  return code;
-}
+export const changeContact = async (session, { vault }, typed, code) =>
+  changeLogin(session, vault, await confirmed(readContact(typed), vault, code));
 
 /// Leave the account so that its password can bring this browser back, and forget its
 /// key here. Returns whether the account no longer counts this browser.

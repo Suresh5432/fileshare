@@ -396,32 +396,28 @@ test("a transfer that takes over the card lets a paused one carry on", async () 
   assert.deepEqual(transfers.getState().history.map(({ name }) => name), ["b.txt", "a.txt"]);
 });
 
-test("a password or a recovery code opens the vault, and nothing else does", async () => {
+test("a password opens the vault, and nothing else does", async () => {
   const login = await import("../src/lib/login.js");
   const { w } = crypto;
   const user = "ab".repeat(32);
   const seed = newSeed();
   const vault = login.newVault();
-  const code = login.newRecoveryCode();
   const salt = login.newSalt();
   const keys = login.passwordKeys(w, salt, "correct horse");
   const byPassword = login.lockVault(w, vault, keys);
-  const byCode = login.lockVault(w, vault, login.recoveryKeys(w, salt, code));
   const sealed = login.sealKey(w, vault, seed, user);
 
   assert.deepEqual(login.unlockVault(w, vault.id, byPassword.sealed, keys), vault);
   assert.equal(byPassword.proof, login.passwordKeys(w, salt, "correct horse").proof);
   assert.notEqual(Buffer.from(keys.lock).toString("hex"), keys.proof, "the server is not given the lock");
-  const typed = ` ${code.toUpperCase().replaceAll("0", "O").replaceAll("1", "l").replaceAll("-", " ")} `;
-  assert.deepEqual(login.unlockVault(w, vault.id, byCode.sealed, login.recoveryKeys(w, salt, typed)), vault);
-  assert.throws(() => login.unlockVault(w, vault.id, byCode.sealed, keys), /damaged/);
+  assert.throws(() => login.unlockVault(w, vault.id, byPassword.sealed, login.passwordKeys(w, login.newSalt(), "correct horse")), /damaged/);
   assert.deepEqual(login.openKey(w, vault, sealed), { seed, user });
   assert.throws(() => login.openKey(w, login.newVault(), sealed), /damaged/);
   assert.throws(() => login.openKey(w, vault, byPassword.sealed), /damaged/, "a box for another purpose");
 });
 
-test("names, passwords and recovery codes are checked before use", async () => {
-  const { newRecoveryCode, readContact, readName, readNewPassword, readRecoveryCode, readUsername } = await import("../src/lib/login.js");
+test("names, passwords and emailed codes are checked before use", async () => {
+  const { readCode, readContact, readName, readNewPassword, readUsername } = await import("../src/lib/login.js");
   assert.equal(readUsername(" Ann.Lee-2 "), "ann.lee-2");
   for (const bad of ["", "ab", "-ann", "ann@example.com", "12345", "a".repeat(31)]) assert.throws(() => readUsername(bad), /3 to 30/);
   assert.equal(readContact(" Ann@Example.com "), "ann@example.com");
@@ -432,8 +428,8 @@ test("names, passwords and recovery codes are checked before use", async () => {
   assert.equal(readNewPassword("correct horse", ["ann", "+919876543210"]), "correct horse");
   assert.throws(() => readNewPassword("short", ["ann"]), /at least 10/);
   for (const weak of ["my-ANN-password", "aaaaaaaaaaaa", "x919876543210"]) assert.throws(() => readNewPassword(weak, ["ann", "+919876543210"]), /too easy/);
-  assert.match(newRecoveryCode(), /^([0-9a-hjkmnp-tv-z]{4}-){7}[0-9a-hjkmnp-tv-z]{4}$/);
-  assert.throws(() => readRecoveryCode("abcd-efgh"), /not a recovery code/);
+  assert.equal(readCode(" 012 345 "), "012345");
+  for (const bad of ["", "12345", "1234567", "12a456"]) assert.throws(() => readCode(bad), /6 digits/);
 });
 
 test("a browser names itself after the browser and the system", async () => {

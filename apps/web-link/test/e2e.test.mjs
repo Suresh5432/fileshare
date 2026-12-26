@@ -19,6 +19,7 @@ import test from "node:test";
 import { accountDevices, callWasm, newSeed, packChain } from "../src/lib/device.js";
 import { hexToBytes, loadCrypto } from "../src/lib/sharely-link-core.js";
 import { openChrome, openFirefox, openWebKit, waitFor } from "./browsers.mjs";
+import { openMailbox } from "./mailbox.mjs";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
@@ -43,16 +44,25 @@ const press = (browser, label) => waitFor(label, () => browser.evaluate(`(() => 
   return Boolean(button);
 })()`));
 
-/// Make an account on the open account page. Returns its recovery code.
+let mailbox;
+/// Type the newest code emailed to this address, once it is not `last`. Returns it.
+async function enterCode(browser, form, button, to, rest = {}, last = null) {
+  const code = await waitFor("the code", () => {
+    const newest = mailbox.mails.findLast((mail) => mail.to === to)?.subject.slice(0, 6);
+    return newest !== last && newest;
+  });
+  await waitFor("the code field", () => has(browser, `#${form}-code`));
+  await fill(browser, { [`${form}-code`]: code, ...rest }, button);
+  return code;
+}
+
+/// Make an account on the open account page.
 async function createAccount(browser, username) {
   await press(browser, "Create account");
   await waitFor("the form", () => has(browser, "#create-form"));
   await fill(browser, { contact: emailOf(username), username, password: PASSWORD }, "create");
-  await waitFor("the recovery code", () => has(browser, "#recovery-code"));
-  const code = await browser.evaluate(`document.getElementById("recovery-code").textContent`);
-  await browser.evaluate(`document.getElementById("recovery-saved").click()`);
+  await enterCode(browser, "create-form", "create", emailOf(username));
   await waitFor("the account", () => has(browser, "#dashboard"));
-  return code;
 }
 
 async function freePort() {
@@ -66,6 +76,7 @@ async function freePort() {
 test("links between the CLI, the server and browsers", { skip: !databaseUrl && "TEST_DATABASE_URL is not set" }, async (t) => {
   const work = await mkdtemp(join(tmpdir(), "sharely-e2e-"));
   const base = `http://127.0.0.1:${await freePort()}`;
+  mailbox = await openMailbox();
   const server = spawn(join(bin, "sharely-server"), [], {
     cwd: repo,
     stdio: "ignore",
@@ -75,10 +86,14 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       LISTEN_ADDR: base.slice("http://".length),
       SHARELY_WEB_LINK_DIR: join(repo, "apps/web-link/dist"),
       SHARELY_RATE_LIMITS: "off",
+      SHARELY_SMTP_URL: `smtp://127.0.0.1:${mailbox.port}`,
+      SHARELY_MAIL_FROM: "Sharely <codes@example.com>",
+      SHARELY_RECOVERY_KEY: "5a".repeat(32),
     },
   });
   t.after(async () => {
     server.kill("SIGTERM");
+    mailbox.close();
     await rm(work, { recursive: true, force: true });
   });
   await waitFor("the server", async () => (await fetch(`${base}/l/dashboard`)).ok, 60);
@@ -163,9 +178,9 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
 
         // An account from an app can be given a password.
         if (name === "Chrome") {
-          await fill(browser, { "login-contact": `${newUsername()}@example.com`, "login-username": newUsername(), "login-password": PASSWORD }, "save-login");
-          await waitFor("the recovery code", () => shown("#recovery-code"));
-          await click("#recovery-saved");
+          const username = newUsername();
+          await fill(browser, { "login-contact": emailOf(username), "login-username": username, "login-password": PASSWORD }, "save-login");
+          await enterCode(browser, "login-form", "save-login", emailOf(username));
           await waitFor("the username", () => shown("#login-name"));
         }
 
@@ -631,7 +646,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
     };
     try {
       const first = await open();
-      const code = await createAccount(first, username);
+      await createAccount(first, username);
       const second = await open();
       await signIn(second, PASSWORD);
       assert.equal(await names(second), "Chrome on Linux,Chrome on Linux 2 (this browser)");
@@ -661,12 +676,14 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       await waitFor("the account", () => has(late, "#dashboard"));
       assert.equal((await names(late)).split(",").length, 5);
 
-      // A forgotten password: the code sets another.
+      // A forgotten password: an emailed code sets another.
       await confirm(late, "#forget");
       await says(late, "Signed out.");
       await press(late, "Forgot your password?");
-      await waitFor("the recovery form", () => has(late, "#recover-form"));
-      await fill(late, { name: emailOf(username), "old-code": code.toUpperCase(), password: "another fine password" }, "recover");
+      await waitFor("the form", () => has(late, "#reset-form"));
+      const last = mailbox.mails.findLast((mail) => mail.to === emailOf(username)).subject.slice(0, 6);
+      await fill(late, { name: username }, "reset");
+      await enterCode(late, "reset-form", "reset", emailOf(username), { password: "another fine password" }, last);
       await waitFor("the account", () => has(late, "#dashboard"));
       await confirm(late, "#forget");
       await says(late, "Signed out.");
@@ -679,12 +696,20 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       await waitFor("the form", () => has(late, "#login-form"));
       await fill(late, { "login-password": "a third good password" }, "save-login");
       await says(late, "Your password was changed.");
+      // To a new email address, which has to be confirmed, and then to a phone number.
+      const moved = `new-${emailOf(username)}`;
+      await waitFor("the buttons", () => has(late, "#change-contact"));
+      await late.evaluate(`document.getElementById("change-contact").click()`);
+      await waitFor("the form", () => has(late, "#contact-form"));
+      await fill(late, { "login-contact": moved }, "save-contact");
+      await enterCode(late, "contact-form", "save-contact", moved);
+      await waitFor("the new address", () => late.evaluate(`document.getElementById("login-name").textContent.includes("${moved}")`));
       const phone = `+91 98${String(randomInt(1e8)).padStart(8, "0")}`;
       await waitFor("the buttons", () => has(late, "#change-contact"));
       await late.evaluate(`document.getElementById("change-contact").click()`);
       await waitFor("the form", () => has(late, "#contact-form"));
       await fill(late, { "login-contact": phone }, "save-contact");
-      await says(late, "Sign in with it from now on.");
+      await waitFor("the number", () => late.evaluate(`document.getElementById("login-name").textContent.includes("+91")`));
       await confirm(late, "#forget");
       await says(late, "Signed out.");
       await signIn(late, "a third good password", phone.replace(" ", "-"));

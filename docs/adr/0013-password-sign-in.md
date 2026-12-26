@@ -3,22 +3,22 @@
 Accounts are device chains (ADR 0005), and only a device already in one can add another.
 That is safe, but it made the web account ask people for account IDs, device names and
 seeds. The web account now takes an email address or phone number, a username and a
-password, and signs in with any of the three names and the password. They do not replace device
-keys: they unlock a sealed device key, which lets a new browser add itself to the chain.
+password, and signs in with any of the three names and the password. They do not
+replace device keys: they unlock a sealed device key, which lets a new browser add itself to the chain.
 
 ## What is stored
 
 | | Where | Opened by |
 |---|---|---|
-| vault key, 32 random bytes | server, sealed twice | the password; the recovery code |
+| vault key, 32 random bytes | server, sealed | the password |
+| the same vault key, if the email address was confirmed | server, sealed | `SHARELY_RECOVERY_KEY`, after an emailed code |
 | seed of one of the account's devices, with the account id | server, sealed | the vault key |
 | vault key | each browser that signed in, sealed like its own seed | that browser |
 
 The server checks a *proof* and stores its BLAKE3 hash. From a password, Argon2id (64 MiB,
 three passes, with a random salt per account) gives a master key; BLAKE3 key derivation turns
-it into the proof, which is sent, and the *lock*, which never leaves the device. A
-recovery code is 160 random bits, so it is only hashed. Boxes are XChaCha20-Poly1305 with a
-random nonce, bound to their purpose. The code is `crypto::login`.
+it into the proof, which is sent, and the *lock*, which never leaves the device. Boxes are
+XChaCha20-Poly1305 with a random nonce, bound to their purpose. The code is `crypto::login`.
 
 ## Signing in
 
@@ -35,22 +35,41 @@ the browser *is* the sealed device it cannot remove itself, so it is *parked*, a
 sign-in takes its place, waiting files included. When the sealed device is removed, a
 browser holding the vault key seals its own seed instead.
 
+## Codes by email
+
+With `SHARELY_SMTP_URL`, `SHARELY_MAIL_FROM` and `SHARELY_RECOVERY_KEY` set, an email
+address has to be confirmed with a 6-digit code before an account can use it, and a code
+sent there later sets a forgotten password. A code works once, for ten minutes and five
+tries; one address gets five at once and then one in half an hour. The server stores only a
+keyed hash of it.
+
+A code can only let someone back in if the server can hand over what the password would have
+opened. So the browser gives it the vault key, which it stores sealed under
+`SHARELY_RECOVERY_KEY`, and `POST /v1/auth/reset` returns it for a right code. **For these
+accounts the operator can open the vault, and with it the account.** An earlier version
+gave people a recovery code to keep instead, which avoided this; it was dropped because
+people lose such codes and expect an email. The privacy policy says so. A copy of the
+database alone still opens nothing: the key is not in it.
+
+Codes are not sent to phone numbers, which needs a paid SMS service. Such an account is
+stored without the vault key, and only a browser that is still signed in can change its
+password.
+
 ## Consequences
 
 - A strong password now matters. Someone with a copy of the database can guess at it, at
-  one Argon2id run a guess, and success opens the account. The same is true of the
-  operator. Accounts without a login are unaffected, and the apps do not set one.
+  one Argon2id run a guess, and success opens the account. Accounts without
+  a login are unaffected, and the apps do not set one.
 - Signing in does not reveal whether a name has an account. Creating an account does.
-- Nothing confirms that an email address or phone number is the person's own: that needs a
-  service that sends messages. It is a name to sign in with, and no more: it proves
-  nothing, resets nothing, and the server writes to nobody. Someone can therefore claim an
-  address that is not theirs, which keeps its owner from using it here.
+- Whoever can read the person's email can take the account over, as with most services.
+- Without mail configured, and for phone numbers, nothing confirms that a contact is the
+  person's own. It is then only a name to sign in with.
 - Guessing online is limited per client address and, always, per account: 20 attempts,
   then one a minute. Someone can use this to delay a person's sign-in, but not the
   browsers already signed in.
-- Nobody can reset a password for someone, and a code sent by email could not either: the
-  password locks a key that the server cannot open. The recovery code or any signed-in browser can set a new
-  one; without either, and without another device, the account is lost.
+- `SHARELY_RECOVERY_KEY` must be kept for the life of the deployment, apart from the
+  database backups. Without it no password can be reset until its owner saves their address
+  again under "Sign-in".
 - Any device of the account can replace the login, as it can already add devices.
 - If an app removes the sealed device, password sign-in stops until a signed-in browser is
   opened, which repairs it.

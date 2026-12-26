@@ -344,7 +344,7 @@ fn client_key(address: IpAddr) -> IpAddr {
 fn class_of(request: &Request<Body>) -> Class {
     let path = request.uri().path();
     let sign_in = (path == "/v1/accounts" && request.method() == axum::http::Method::POST)
-        || path.starts_with("/v1/auth/")
+        || (path.starts_with("/v1/auth/") && path != "/v1/auth/options")
         // Unauthenticated and stored for a person to read: as strict as sign-in.
         || path == "/v1/deletion-requests"
         // Unauthenticated and reserves storage.

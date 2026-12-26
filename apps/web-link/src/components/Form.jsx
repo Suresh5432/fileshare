@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useAction } from "../hooks/useAction.js";
 
 /// A form whose button, or the Enter key, runs `action`. A real form, so password
@@ -20,6 +20,51 @@ export const UsernameField = ({ id = "username", ...rest }) => (
     <input id={id} name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={30} {...rest} />
   </>
 );
+
+/// A form that may need a code sent by email first. `send` sends it and returns where to, or
+/// `null` when none is needed; `action` then gets the typed code. `children` are asked for
+/// before, and keep what was typed; `then` is asked for with the code. `first` is what
+/// the button reads before.
+export function CodeForm({ id, buttonId, button, first = button, send, action, then, children }) {
+  const code = useRef(null);
+  const [sentTo, setSentTo] = useState(null);
+  const submit = async () => {
+    if (sentTo) {
+      await action(code.current.value);
+      return;
+    }
+    const to = await send();
+    if (to) setSentTo(to);
+    else await action();
+  };
+  return (
+    <>
+      <Form id={id} buttonId={buttonId} button={sentTo ? button : first} action={submit}>
+        <div className="form" hidden={Boolean(sentTo)}>{children}</div>
+        {sentTo && (
+          <>
+            <label htmlFor={`${id}-code`}>Code from the email</label>
+            <input id={`${id}-code`} ref={code} className="code" inputMode="numeric" autoComplete="one-time-code" maxLength={9}
+              placeholder="123456" autoFocus />
+            <p className="note">We sent 6 digits to {sentTo}. They work for 10 minutes. Look in the spam folder too.</p>
+            {then}
+          </>
+        )}
+      </Form>
+      {sentTo && (
+        <p className="link-row">
+          <LinkButton action={send}>Send a new code</LinkButton>
+          <button type="button" className="link" onClick={() => setSentTo(null)}>Change what you typed</button>
+        </p>
+      )}
+    </>
+  );
+}
+
+function LinkButton({ action, children }) {
+  const [run, busy] = useAction(action);
+  return <button type="button" className="link" disabled={busy} onClick={() => run()}>{children}</button>;
+}
 
 /// The email address or phone number an account is made with.
 export const ContactField = ({ id = "contact", ...rest }) => (

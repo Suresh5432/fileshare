@@ -77,14 +77,14 @@ button:disabled { opacity: 0.6; cursor: progress; }
 
 /* Quieter actions. */
 .ghost, a.button.ghost,
-#forget, #refresh, #retry, #change-password, #new-code, #recovery button:not(#recovery-saved), #full > button, #check, #manage, #share-link,
+#forget, #refresh, #retry, #change-password, #full > button, #check, #manage, #share-link,
 #devices button, #links button, #inbox .done {
   color: var(--text);
   background: var(--track);
   box-shadow: inset 0 0 0 1px var(--field-border);
 }
 .ghost:hover:not(:disabled), a.button.ghost:hover,
-#forget:hover, #refresh:hover:not(:disabled), #retry:hover:not(:disabled), #change-password:hover:not(:disabled), #new-code:hover:not(:disabled), #recovery button:not(#recovery-saved):hover:not(:disabled), #full > button:hover:not(:disabled), #check:hover:not(:disabled),
+#forget:hover, #refresh:hover:not(:disabled), #retry:hover:not(:disabled), #change-password:hover:not(:disabled), #full > button:hover:not(:disabled), #check:hover:not(:disabled),
 #manage:hover:not(:disabled), #share-link:hover:not(:disabled),
 #devices button:hover:not(:disabled),
 #links button:hover:not(:disabled), #inbox .done:hover:not(:disabled) {
