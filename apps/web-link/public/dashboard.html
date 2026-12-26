@@ -7,6 +7,7 @@
   <title>Sharely · Web account</title>
   <link rel="stylesheet" href="/l/assets/link.css">
   <script type="module" src="/l/assets/theme.js"></script>
+  <script type="module" src="/l/assets/motion.js"></script>
   <script type="module" src="/l/assets/shell.js"></script>
   <script type="module" src="/l/assets/app.js"></script>
 </head>
@@ -24,7 +25,7 @@
     <div class="auth">
       <div class="auth-art">
         <p class="eyebrow">Send. Receive. Anywhere.</p>
-        <h2>Share anything. <span class="gradient-text">Anywhere.</span></h2>
+        <h2>Share anything. <span class="gradient-text" data-decode>Anywhere.</span></h2>
         <p class="lead">Your files, seamlessly connected across every device.</p>
         <div class="scene" aria-hidden="true">
           <div class="stage">
@@ -82,6 +83,7 @@
     </div>
 
     <p id="status" class="status" role="status"></p>
+    <div id="toasts" class="toasts"></div>
 
     <section id="dashboard" hidden>
       <nav class="tabs" aria-label="Account">
@@ -95,7 +97,7 @@
       <div class="views">
         <section class="panel welcome" id="home">
           <p class="eyebrow">Send. Receive. Anywhere.</p>
-          <h2>What are you moving today?</h2>
+          <h2 data-decode>What are you moving today?</h2>
           <p>Everything is encrypted in this browser before it leaves.</p>
           <div class="actions">
             <a class="action" href="#send-view">
@@ -117,6 +119,7 @@
               <span id="transfer-detail"></span>
             </div>
             <strong id="transfer-percent" class="transfer-percent"></strong>
+            <svg class="check" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="23" pathLength="1"/><path d="M15 27l8 8 15-17" pathLength="1"/></svg>
           </div>
           <div class="progress" id="transfer-progress" role="progressbar" aria-label="Transfer" aria-valuemin="0" aria-valuemax="100"><div id="transfer-bar" class="bar"></div></div>
           <div class="transfer-buttons" id="transfer-buttons">
@@ -141,6 +144,7 @@
             </div>
             <div class="form" id="send-to-row">
               <label for="send-to">Send to</label>
+              <div id="people-stack" class="people" role="group" aria-label="Send to"></div>
               <select id="send-to"></select>
             </div>
             <p class="note" id="send-to-nobody" hidden>Create a link to send this to anyone. To send straight to a device or a person, <a href="#people">add a device or a contact</a> first.</p>

@@ -241,6 +241,7 @@ async fn a_link_is_created_uploaded_and_downloaded_without_the_key_reaching_the_
         "contacts.js",
         "qr.js",
         "plan.js",
+        "motion.js",
         "shell.js",
         "theme.js",
         "sharely-link-core.js",

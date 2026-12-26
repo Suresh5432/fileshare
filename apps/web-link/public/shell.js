@@ -1,6 +1,7 @@
 // How the web account looks and moves: the menu, dropping a file, the chosen file's
 // card, a transfer's progress and the list of recent ones. It holds no keys and talks
 // to no server; app.js does the work.
+import { reorderable, roll, swipeable } from "./motion.js";
 import { formatBytes } from "./sharely-link-core.js";
 
 const $ = (id) => document.getElementById(id);
@@ -121,7 +122,7 @@ export function startTransfer({ name, size, count, direction }) {
     const speed = done > 0 && seconds > 0 ? moved / seconds : 0;
     $("transfer-bar").style.width = `${percent}%`;
     $("transfer-progress").setAttribute("aria-valuenow", String(percent));
-    $("transfer-percent").textContent = `${percent}%`;
+    roll($("transfer-percent"), `${percent}%`);
     $("transfer-detail").textContent = [
       `${formatBytes(moved)} of ${formatBytes(size)}`,
       ...(speed > 0 && done < count ? [`${formatBytes(Math.round(speed))}/s`, timeLeft((size - moved) / speed)] : []),
@@ -184,16 +185,89 @@ function setUpTabs() {
   for (const tab of tabs) seen.observe(document.querySelector(tab.hash));
 }
 
-/// Take a message off the screen after a while. Its text stays, and an error stays
-/// in view until something else is said.
+/// Show what `#status` says as a pile of messages: the newest in front, all of them
+/// spread out while the pointer or focus is on the pile. `#status` itself keeps the
+/// latest text and is what screen readers announce.
 function setUpMessages() {
   const status = $("status");
-  let timer;
+  const pile = $("toasts");
+  const arrange = () => {
+    let above = 0;
+    [...pile.children].filter((one) => !one.classList.contains("leaving")).forEach((toast, index) => {
+      toast.style.setProperty("--index", String(index));
+      toast.style.setProperty("--above", `${above}px`);
+      above += toast.offsetHeight + 10;
+    });
+    pile.style.setProperty("--spread", `${above}px`);
+  };
+  const dismiss = (toast) => {
+    if (toast.classList.contains("leaving")) return;
+    toast.classList.add("leaving");
+    arrange();
+    setTimeout(() => toast.remove(), 260);
+  };
+  const expire = (toast) => {
+    clearTimeout(toast.timer);
+    // An error stays until it is dismissed.
+    if (toast.classList.contains("error")) return;
+    toast.timer = setTimeout(() => {
+      if (pile.matches(":hover, :focus-within")) expire(toast);
+      else dismiss(toast);
+    }, 8000);
+  };
   new MutationObserver(() => {
-    clearTimeout(timer);
-    status.classList.remove("seen");
-    if (!status.classList.contains("error")) timer = setTimeout(() => status.classList.add("seen"), 8000);
+    const message = status.textContent;
+    const front = pile.querySelector(".toast:not(.leaving)");
+    // Progress ("… 2 of 7") gives way to whatever is said next.
+    const replaces = front?.dataset.progress === "yes";
+    if (!message) {
+      if (replaces) dismiss(front);
+      return;
+    }
+    let toast = front;
+    if (!replaces) {
+      toast = document.createElement("div");
+      const words = document.createElement("p");
+      const close = document.createElement("button");
+      close.type = "button";
+      close.textContent = "×";
+      close.setAttribute("aria-label", "Dismiss");
+      close.addEventListener("click", () => dismiss(toast));
+      toast.append(words, close);
+      pile.prepend(toast);
+      for (const old of [...pile.children].slice(5)) old.remove();
+    }
+    toast.className = "toast";
+    toast.classList.toggle("error", status.classList.contains("error"));
+    toast.dataset.progress = /\d+ of \d+$/.test(message) ? "yes" : "no";
+    toast.querySelector("p").textContent = message;
+    expire(toast);
+    arrange();
   }).observe(status, { childList: true, characterData: true, subtree: true });
+}
+
+/// Faces for the people and devices a file can go to, standing for the choices in
+/// `#send-to`: a stack that spreads apart, where picking one picks that choice.
+export function showPeople() {
+  const select = $("send-to");
+  const faces = [...select.options].slice(0, 6).map((option, index) => {
+    const face = document.createElement("button");
+    face.type = "button";
+    face.className = `face tone-${index % 5}`;
+    face.textContent = [...option.label][0]?.toUpperCase() ?? "?";
+    face.title = option.label;
+    face.setAttribute("aria-label", `Send to ${option.label}`);
+    face.addEventListener("click", () => {
+      select.selectedIndex = index;
+      mark();
+    });
+    return face;
+  });
+  const mark = () => faces.forEach((face, index) =>
+    face.setAttribute("aria-pressed", String(index === select.selectedIndex)));
+  select.onchange = mark;
+  $("people-stack").replaceChildren(...faces);
+  mark();
 }
 
 /// Once the account is shown, swap the welcome for it and go to the section the
@@ -222,5 +296,7 @@ if (typeof document !== "undefined" && document.getElementById("dashboard")) {
   setUpTabs();
   setUpHistory();
   setUpMessages();
+  for (const id of ["inbox", "links", "devices", "contacts"]) swipeable($(id));
+  reorderable($("contacts"));
   followSignIn();
 }

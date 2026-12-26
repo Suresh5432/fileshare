@@ -45,7 +45,7 @@ removes it. The page talks only to the server it came from.
 - **Trust.** The account's device chain must match the account ID and extend the chain
   the browser verified last time. Files are accepted only from, and sent only to,
   devices on it or on a contact's.
-- **Contacts.** Added by account ID or device key, the codes the apps show, and kept in
+- **Contacts.** In the order the user drags them to. Added by account ID or device key, the codes the apps show, and kept in
   this browser only. An account contact's chain is verified and extended like the
   account's own. A file from anyone else is listed but cannot be opened.
 - **New links.** A new link is shown once, as text and as a QR code holding the whole
@@ -73,6 +73,9 @@ removes it. The page talks only to the server it came from.
   tokens, then components. Light and dark follow the system unless `theme.js` has a
   choice stored. The Content-Security-Policy allows no inline styles and no outside
   fonts or images, so the 3D illustration is plain elements and CSS.
+- `public/motion.js`: the shared movement: rolling digits, decoding headlines, rows that
+  fold away, swipe open or lift to be reordered, and the home page's carousel. It is
+  off for visitors who ask for reduced motion, and no action depends on a gesture.
 - `public/shell.js`: how the dashboard looks and moves (menu, dropping a file, transfer
   card, recent transfers). It holds no keys and calls no server; `app.js` does.
 - `public/link.js`: page logic (DOM and fetching); `save.js` saves the file.

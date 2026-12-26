@@ -432,6 +432,35 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
         return outcome + " " + document.getElementById("transfer-name").textContent;
       })()`), "carried on b.txt");
 
+      // Rolling digits leave the plain text, and the arrow keys reorder a list.
+      assert.deepEqual(await chrome.evaluate(`(async () => {
+        const { collapse, reorderable, roll } = await import("/l/assets/motion.js");
+        const number = document.createElement("strong");
+        const list = document.createElement("ul");
+        document.body.append(number, list);
+        for (const text of ["9%", "10%", "100%", "7%"]) roll(number, text);
+        for (const name of ["a", "b", "c"]) {
+          const row = document.createElement("li");
+          const grip = document.createElement("span");
+          grip.className = "grip";
+          grip.tabIndex = 0;
+          row.append(grip, name);
+          list.append(row);
+        }
+        let told = 0;
+        list.onorder = () => { told += 1; };
+        reorderable(list);
+        const press = (key) => list.lastChild.firstChild.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+        press("ArrowDown");
+        press("ArrowUp");
+        const order = list.textContent;
+        await collapse(list.firstChild);
+        const result = [number.textContent, order, told, list.textContent];
+        number.remove();
+        list.remove();
+        return result;
+      })()`), ["7%", "acb", 1, "cb"]);
+
       // Two chunks from the browser, opened by the CLI.
       await chrome.evaluate(`(() => {
         const bytes = new Uint8Array(1024 * 1024 + 10).map((_, i) => i * 7);

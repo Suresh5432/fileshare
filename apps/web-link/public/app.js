@@ -9,7 +9,8 @@ import {
 import { billingReturn, isPaid, limitsText, planText, usageRows } from "./plan.js";
 import { contactDevices, readContactCode, withChain } from "./contacts.js";
 import { drawQr } from "./qr.js";
-import { startTransfer } from "./shell.js";
+import { collapse } from "./motion.js";
+import { showPeople, startTransfer } from "./shell.js";
 import { openSink } from "./save.js";
 import { formatBytes, hexToBytes, loadCrypto, sanitizeName } from "./sharely-link-core.js";
 
@@ -202,6 +203,7 @@ function onClick(button, action) {
 function item(text) {
   const li = document.createElement("li");
   const words = document.createElement("span");
+  words.className = "words";
   words.textContent = text;
   li.append(words);
   return li;
@@ -214,7 +216,7 @@ function linkItem(link, token) {
   revoke.textContent = "Revoke";
   onClick(revoke, async () => {
     await api(`/v1/links/${link.link_id}`, { method: "DELETE", token });
-    li.remove();
+    await collapse(li);
   });
   li.append(revoke);
   return li;
@@ -283,7 +285,8 @@ async function receive(share, session, li) {
 
 async function finishShare(share, session, li) {
   await api(`/v1/mailbox/shares/${share.share_id}/downloaded`, { method: "POST", token: session.token });
-  li.remove();
+  await collapse(li);
+  $("inbox-empty").hidden = $("inbox").children.length > 0;
 }
 
 function inboxItem(share, session, sender) {
@@ -329,6 +332,18 @@ async function showInbox(session) {
 function showContacts(session) {
   $("contacts").replaceChildren(...session.contacts.map((contact) => contactItem(contact, session)));
   $("contacts-empty").hidden = session.contacts.length > 0;
+  $("contacts").onorder = () => {
+    const order = [...$("contacts").children].map((li) => li.dataset.contact);
+    const place = (contact) => order.indexOf(contactKey(contact));
+    session.contacts.sort((a, b) => place(a) - place(b));
+    showRecipients(session);
+    saveContacts(session.user, session.contacts).catch(() => say("The new order could not be saved.", true));
+  };
+  showRecipients(session);
+}
+
+/// The devices and contacts a file can be sent to.
+function showRecipients(session) {
   const chosen = $("send-to").value;
   const option = (label, value) => new Option(label, value, false, value === chosen);
   $("send-to").replaceChildren(
@@ -339,6 +354,7 @@ function showContacts(session) {
   $("send").hidden = nobody;
   $("send-to-row").hidden = nobody;
   $("send-to-nobody").hidden = !nobody;
+  showPeople();
 }
 
 /// What tells contacts apart, whatever their names.
@@ -347,12 +363,19 @@ const contactKey = ({ user, keys }) => user ?? keys;
 function contactItem(contact, session) {
   const li = item(`${contact.name} `);
   li.dataset.contact = contactKey(contact);
+  const grip = document.createElement("span");
+  grip.className = "grip";
+  grip.tabIndex = 0;
+  grip.setAttribute("role", "button");
+  grip.setAttribute("aria-label", `Move ${contact.name}: drag, or press the up and down arrows`);
+  li.prepend(grip);
   const remove = document.createElement("button");
   remove.type = "button";
   remove.textContent = "Remove";
   onClick(remove, async () => {
     const contacts = await loadContacts(session.user);
     await saveContacts(session.user, contacts.filter((one) => contactKey(one) !== contactKey(contact)));
+    await collapse(li);
     await showInbox(session);
   });
   li.append(remove);
@@ -467,6 +490,7 @@ function deviceItem({ id, name }, session) {
     const { w: wasm } = await getCrypto();
     const devices = await extendChain(session, "That device is no longer in the account.",
       (chain) => revokeDevice(wasm, session.seed, chain, hexToBytes(id)));
+    await collapse(li);
     await finishDeviceChange(session, devices, `${name} was removed.`);
   });
   li.append(remove);

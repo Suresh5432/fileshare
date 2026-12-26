@@ -82,6 +82,7 @@ export async function initLinkPage({ doc = document, win = globalThis.window, fe
       });
       await (await target()).finish();
       $id("bar").style.width = "100%";
+      doc.querySelector(".card").classList.add("is-done");
       $id("status").textContent = "Done. The file was decrypted on this device.";
     } catch (error) {
       await sink?.abort?.();

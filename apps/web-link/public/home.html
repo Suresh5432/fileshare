@@ -8,6 +8,7 @@
   <title>Sharely · Send. Receive. Anywhere.</title>
   <link rel="stylesheet" href="/l/assets/link.css">
   <script type="module" src="/l/assets/theme.js"></script>
+  <script type="module" src="/l/assets/motion.js"></script>
 </head>
 <body class="site">
   <header class="site-nav">
@@ -23,7 +24,7 @@
     <section class="wrap hero">
       <div>
         <p class="eyebrow">Send. Receive. Anywhere.</p>
-        <h1>Share anything. <span class="gradient-text">Anywhere.</span></h1>
+        <h1>Share anything. <span class="gradient-text" data-decode>Anywhere.</span></h1>
         <p class="lead">
           Your files, seamlessly connected across every device. Each one is encrypted
           before it leaves yours, and only the people you choose can open it.
@@ -88,6 +89,7 @@
       <p class="eyebrow">Why Sharely</p>
       <h2>Private by design, simple by default</h2>
       <p class="lead">One place for the files moving between your devices, and nobody in the middle able to read them.</p>
+      <div data-carousel>
       <div class="features">
         <article class="panel feature">
           <div class="orb" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div>
@@ -104,12 +106,28 @@
           <h3>Links you control</h3>
           <p>Share a link with anyone. It expires on its own, and you can revoke it from your account whenever you like.</p>
         </article>
+        <article class="panel feature">
+          <div class="orb green" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 9.5h18M6.5 7.3h.01"/></svg></div>
+          <h3>Nothing to install</h3>
+          <p>A link opens in the browser that is already there. The file is decrypted on the device that opens it.</p>
+        </article>
+        <article class="panel feature">
+          <div class="orb" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M10 9v6M14 9v6"/></svg></div>
+          <h3>Transfers that listen</h3>
+          <p>Watch the speed and the time left. Pause a transfer and pick it up again, or cancel it and nothing is left behind.</p>
+        </article>
+      </div>
+        <div class="carousel-bar" hidden>
+          <button class="icon-button previous" type="button" aria-label="Previous">‹</button>
+          <div class="dots"></div>
+          <button class="icon-button next" type="button" aria-label="Next">›</button>
+        </div>
       </div>
     </section>
 
     <section class="wrap section">
       <div class="cta">
-        <h2>Send your first file now</h2>
+        <h2 data-decode>Send your first file now</h2>
         <p>Starting an account takes a name for this browser and nothing else. Anyone with a whole link can open its file, so share it only with the people it is for.</p>
         <a class="button" href="/l/dashboard#send-view">Open Sharely</a>
       </div>
