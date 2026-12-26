@@ -12,6 +12,18 @@ export function day(timestamp) {
   return Number.isNaN(date.getTime()) ? timestamp : date.toLocaleDateString();
 }
 
+/// How much longer something lasts, by a server's timestamp.
+export function validFor(timestamp, now = Date.now()) {
+  const left = new Date(timestamp.replace(" ", "T").replace(/([+-]\d\d)$/, "$1:00")).getTime() - now;
+  if (Number.isNaN(left)) return `until ${timestamp}`;
+  const hours = Math.floor(left / 3_600_000);
+  if (hours < 1) return "less than an hour left";
+  if (hours < 24) return hours === 1 ? "1 hour left" : `${hours} hours left`;
+  // A link for seven days still has them a moment later.
+  const days = Math.round(hours / 24);
+  return days === 1 ? "1 day left" : `${days} days left`;
+}
+
 /// Time left, in words short enough to sit beside a speed.
 export function timeLeft(seconds) {
   if (!Number.isFinite(seconds)) return "";

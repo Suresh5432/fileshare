@@ -18,7 +18,7 @@ test("every page has its text and loads only files the server serves", () => {
     assert.ok(loaded.length >= 2, name);
     for (const file of loaded) {
       // The names the server accepts, and keeps for a year: their hash changes with them.
-      assert.match(file, /^[\w-]+-[\w-]{8}\.(js|css)$/);
+      assert.match(file, /^[\w-]+-[\w-]{8}\.(js|css|svg)$/);
       assert.ok(files.includes(file), `${name} loads ${file}`);
     }
   }
@@ -32,9 +32,10 @@ test("no page needs what the Content-Security-Policy blocks", () => {
 });
 
 test("the home, privacy and support pages carry what the operator publishes", () => {
-  for (const link of ["/l/dashboard", "/l/nearby", "/privacy", "/support", "/account/delete"]) {
+  for (const link of ["/l/dashboard", "/privacy", "/support", "/account/delete"]) {
     assert.ok(pages.home.includes(`href="${link}"`), link);
   }
+  assert.ok(!pages.home.includes("/l/nearby"));
   for (const name of ["home", "privacy", "support"]) {
     assert.ok(pages[name].includes('href="mailto:{{SUPPORT_EMAIL}}"'), name);
     assert.ok(pages[name].includes('<meta name="support-email" content="{{SUPPORT_EMAIL}}">'), name);

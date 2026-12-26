@@ -197,6 +197,21 @@ async fn main() -> Result<()> {
         tracing::info!("sending sign-in codes by email");
         state = state.with_mail(mail);
     }
+    let setting = |name| env::var(name).ok().filter(|value| !value.is_empty());
+    match (
+        setting("SHARELY_GOOGLE_CLIENT_ID"),
+        setting("SHARELY_GOOGLE_CLIENT_SECRET"),
+    ) {
+        (Some(id), Some(secret)) => {
+            let google = sharely_server::google_contacts::GoogleContacts::new(&id, &secret)?;
+            tracing::info!("finding friends among Google contacts is on");
+            state = state.with_google_contacts(google);
+        }
+        (None, None) => {}
+        _ => anyhow::bail!(
+            "SHARELY_GOOGLE_CLIENT_ID and SHARELY_GOOGLE_CLIENT_SECRET need each other"
+        ),
+    }
     if env::var("SHARELY_GUEST_LINKS").is_ok_and(|value| value == "off") {
         tracing::info!("sharing a file needs an account");
         state = state.without_guest_links();

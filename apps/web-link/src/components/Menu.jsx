@@ -51,18 +51,23 @@ function Items({ button, items, closing, onChoose, onClose }) {
     } else return;
     event.preventDefault();
   };
+  const item = ({ label, name, quick, pressed, checked, note, danger, disabled, action }) => (
+    <button key={label} type="button" role={quick ? "menuitemradio" : checked !== undefined ? "menuitemcheckbox" : "menuitem"} aria-checked={quick ? Boolean(pressed) : checked} aria-label={name} tabIndex={-1}
+      className={danger ? "danger" : undefined} disabled={disabled} onClick={() => onChoose(action)}>{checked === undefined ? label : <><span className="menu-switch"><span>{label}</span><i aria-hidden="true" /></span><small>{note}</small></>}</button>
+  );
+  const quick = items.filter((one) => one.quick);
   return createPortal(
     <div ref={list} role="menu" className={`menu${place ? " placed" : ""}${closing ? " closing" : ""}`} style={place ?? undefined} onKeyDown={key}>
-      {items.map(({ label, danger, disabled, action }) => (
-        <button key={label} type="button" role="menuitem" tabIndex={-1} className={danger ? "danger" : undefined}
-          disabled={disabled} onClick={() => onChoose(action)}>{label}</button>
-      ))}
+      {quick.length > 0 && <div className="quick" role="group">{quick.map(item)}</div>}
+      {items.filter((one) => !one.quick).map(item)}
     </div>,
     document.body,
   );
 }
 
-/// A "⋯" button and its menu. `items` are `{ label, action, danger, disabled }`.
+/// A "⋯" button and its menu. `items` are `{ label, action, danger, disabled }`. Those
+/// with `checked`, true or false, are switches with a `note` below. Those
+/// that are `quick`, as an emoji, stand side by side at the top; `name` says what they do.
 export function Menu({ label, items }) {
   const button = useRef(null);
   // "open", "closing" while it shrinks back into the button, or null.

@@ -18,7 +18,7 @@ export function Settings({ plan, actions }) {
   // A server without a card provider sells nothing here.
   const sold = Boolean(plan?.sold);
   return (
-    <section className="panel half" id="settings">
+    <section className="panel half" id="plan-and-storage">
       <h2>Plan and storage</h2>
       <p className="meta">What this account uses.</p>
       <p id="plan">{plan && planText(plan.entitlement)}</p>

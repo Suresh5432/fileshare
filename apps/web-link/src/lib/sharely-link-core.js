@@ -20,6 +20,17 @@ export function hexToBytes(hex) {
 }
 
 /// `/l/<32 hex>` and `#k=<base64url 32 bytes>&n=<base64url UTF-8 name>`.
+/// The link in what someone pasted or scanned, with whatever is around it. It has to be
+/// one of `origin`'s, where this page can fetch the file.
+export function linkIn(text, origin) {
+  const [found] = /https?:\/\/[^\s<>"']+/i.exec(text) ?? [];
+  if (!found) throw new LinkError("Paste the whole link. It starts with http.");
+  const url = new URL(found);
+  if (!/^\/l\/[0-9a-f]{32}\/?$/.test(url.pathname)) throw new LinkError("This is not a link to a shared file.");
+  if (url.origin !== origin) throw new LinkError(`This link belongs to ${url.host}. Open it in a new tab instead.`);
+  return parseLink(url.pathname, url.hash);
+}
+
 export function parseLink(pathname, hash) {
   const match = /^\/l\/([0-9a-f]{32})\/?$/.exec(pathname);
   if (!match) throw new LinkError("This is not a share link.");

@@ -1,3 +1,4 @@
+import { OwnSticker } from "./OwnSticker.jsx";
 import { stickerOf } from "../lib/stickers.js";
 
 // Pip, Sharely's mascot: the rounded square of the logo, come to life.
@@ -61,8 +62,9 @@ const PICTURES = {
   zzz: <><Pip left="front" right="front" tilt={-6}><Line d="M44 55q5 5 11 0M65 55q5 5 11 0" color="#fff" /><ellipse cx="60" cy="68" rx="4" ry="3" fill={INK} /><Cheeks /><path d="M31 41q6-24 36-21l24-8-6 22q3 4 3 7-28-9-57 0z" fill="#4aa8ff" /><Dot x={92} y={12} r={5} fill="#fff" /></Pip><Line d="M98 44h9l-9 10h9" color={LIGHT} /><Line d="M110 26h6l-6 7h6" color={LIGHT} width={2.4} /></>,
 };
 
-/// One sticker, with its words below the picture.
+/// One sticker by its id, with its words below the picture, or one that someone made.
 export function Sticker({ id }) {
+  if (typeof id === "object") return <OwnSticker sticker={id} />;
   const known = stickerOf(id);
   if (!known) return <em>A sticker from a newer Sharely. Reload the page to see it.</em>;
   return (

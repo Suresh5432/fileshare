@@ -375,3 +375,100 @@ async fn friends_see_who_is_online_and_when_they_last_were() {
         assert!(look().await.0);
     }
 }
+
+#[tokio::test]
+async fn messages_are_edited_deleted_and_reacted_to() {
+    let Some(app) = app().await else { return };
+    let (ann, ben, eve) = (
+        someone(&app, "ann").await,
+        someone(&app, "ben").await,
+        someone(&app, "eve").await,
+    );
+    befriend(&app, &ann, &ben).await;
+    let (to_ann, to_ben) = (("friend", ann.user.as_str()), ("friend", ben.user.as_str()));
+    let page = async |who: &Someone, place: (&str, &str)| {
+        let path = format!("/v1/chat/messages?{}={}", place.0, place.1);
+        get(&app, who, &path).await.1["messages"].clone()
+    };
+    let seal = |text: &str| json!({ "message_id": hex(&crypto::random_key()[..16]), "header": "01", "body": hex(text.as_bytes()) });
+    let ask = async |who: &Someone, method: Method, path: &str, body: Option<Value>| {
+        call(&app, method, path, Some(&who.token), body).await.0
+    };
+    let mark = async |who: &Someone| {
+        let news = get(&app, who, "/v1/chat/news?after=0&mark=x").await.1;
+        news["mark"].as_str().unwrap().to_owned()
+    };
+    for text in ["helo", "second"] {
+        write(&app, &ann, to_ben, text).await;
+    }
+    let first = page(&ben, to_ann).await[0].clone();
+    let path = format!(
+        "/v1/chat/messages/{}",
+        first["message_id"].as_str().unwrap()
+    );
+    assert_eq!(first["seal_id"], Value::Null);
+
+    // Only who wrote it edits it, and the other's page hears of it.
+    let before = mark(&ben).await;
+    let refused = ask(&ben, Method::PUT, &path, Some(seal("no"))).await;
+    assert_eq!(refused, StatusCode::FORBIDDEN);
+    let stranger = ask(&eve, Method::PUT, &path, Some(seal("no"))).await;
+    assert_eq!(stranger, StatusCode::NOT_FOUND);
+    let edit = seal("hello");
+    let edited = ask(&ann, Method::PUT, &path, Some(edit.clone())).await;
+    assert_eq!(edited, StatusCode::NO_CONTENT);
+    assert_eq!(read(&app, &ben, to_ann).await, ["hello", "second"]);
+    let now = page(&ben, to_ann).await[0].clone();
+    assert_eq!(now["seal_id"], edit["message_id"]);
+    assert_eq!(now["message_id"], first["message_id"]);
+    assert_ne!(mark(&ben).await, before);
+
+    // One reaction each.
+    let reaction = format!("{path}/reaction");
+    for emoji in ["a", "b"] {
+        let reacted = ask(&ben, Method::PUT, &reaction, Some(seal(emoji))).await;
+        assert_eq!(reacted, StatusCode::NO_CONTENT);
+    }
+    let stranger = ask(&eve, Method::PUT, &reaction, Some(seal("c"))).await;
+    assert_eq!(stranger, StatusCode::NOT_FOUND);
+    let reactions = page(&ann, to_ben).await[0]["reactions"].clone();
+    assert_eq!(reactions.as_array().unwrap().len(), 1);
+    assert_eq!(reactions[0]["sender"], ben.user);
+    assert_eq!(reactions[0]["body"], hex(b"b"));
+    ask(&ben, Method::DELETE, &reaction, None).await;
+    assert_eq!(page(&ann, to_ben).await[0]["reactions"], json!([]));
+    ask(&ben, Method::PUT, &reaction, Some(seal("a"))).await;
+
+    // Deleted by the reader, it is gone for them only; by the writer, for everyone.
+    let everyone = format!("{path}?everyone=true");
+    assert_eq!(
+        ask(&ben, Method::DELETE, &everyone, None).await,
+        StatusCode::FORBIDDEN
+    );
+    let second = page(&ben, to_ann).await[1]["message_id"].clone();
+    let second = format!("/v1/chat/messages/{}", second.as_str().unwrap());
+    assert_eq!(unread(&app, &ben).await, 2);
+    ask(&ben, Method::DELETE, &second, None).await;
+    assert_eq!(unread(&app, &ben).await, 1);
+    assert_eq!(read(&app, &ben, to_ann).await, ["hello"]);
+    assert_eq!(read(&app, &ann, to_ben).await, ["hello", "second"]);
+    let deleted = ask(&ann, Method::DELETE, &everyone, None).await;
+    assert_eq!(deleted, StatusCode::NO_CONTENT);
+    let left = page(&ben, to_ann).await[0].clone();
+    assert_eq!(left["deleted"], true);
+    assert_eq!(left["body"], "");
+    assert_eq!(left["reactions"], json!([]));
+    assert_eq!(unread(&app, &ben).await, 0);
+    for (method, path) in [(Method::PUT, &path), (Method::PUT, &reaction)] {
+        let late = ask(&ann, method, path, Some(seal("late"))).await;
+        assert_eq!(late, StatusCode::NOT_FOUND);
+    }
+
+    // A cleared chat is empty for who cleared it, until something new comes.
+    let cleared = post(&app, &ann, "/v1/chat/clear", json!({ "friend": ben.user })).await;
+    assert_eq!(cleared.0, StatusCode::NO_CONTENT);
+    assert!(read(&app, &ann, to_ben).await.is_empty());
+    assert_eq!(page(&ben, to_ann).await.as_array().unwrap().len(), 1);
+    write(&app, &ben, to_ann, "new").await;
+    assert_eq!(read(&app, &ann, to_ben).await, ["new"]);
+}

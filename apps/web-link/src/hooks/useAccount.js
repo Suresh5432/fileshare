@@ -5,16 +5,23 @@ import { forgetSeed, loadSeed } from "../lib/keys.js";
 import { billingReturn, isPaid } from "../lib/plan.js";
 import { countTransfer, loadProfile } from "../lib/profile.js";
 import * as chat from "../lib/chat.js";
+import { chatPrefs, chime, isMuted, setChatPrefs } from "../lib/chat-prefs.js";
 import { createDirect } from "../lib/chat-direct.js";
 import { contactDevices } from "../lib/contacts.js";
 import { getCrypto } from "../lib/api.js";
 import { notifies } from "../lib/notify.js";
+import { forgetLinks, keepLink, nameLinks } from "../lib/shared-links.js";
+import { forgetLinked, keepLinked, loadLinked } from "../lib/linked-files.js";
+import { describeLink, downloadLink, failureText } from "../lib/download.js";
+import { openReceived } from "../lib/save.js";
+import { linkIn } from "../lib/sharely-link-core.js";
 import { forgetNotes } from "../lib/notes.js";
+import * as stickers from "../lib/own-stickers.js";
 import * as people from "../lib/people.js";
 import { createNearby } from "../lib/nearby.js";
 import { createTransfers } from "../lib/transfers.js";
 
-const CLOSED = { open: false, id: null, devices: [], contacts: [], people: [], groups: [], avatar: null, inbox: [], links: [], chats: {}, shown: { seen: true, online: true }, chat: null, direct: null, plan: null, created: null, login: null };
+const CLOSED = { open: false, id: null, devices: [], contacts: [], people: [], groups: [], avatar: null, inbox: [], linked: [], links: [], chats: {}, shown: { seen: true, online: true }, chat: null, direct: null, plan: null, created: null, login: null };
 /// Tokens last 15 minutes.
 const RENEW = 10 * 60 * 1000;
 /// How often to look for new files and requests while the page is in view.
@@ -89,7 +96,7 @@ export function useAccount(say) {
       if (session.current === mine) change(values);
     };
     const showPeople = (mine = session.current) =>
-      update(mine, { devices: mine.devices, contacts: people.listed(mine.contacts), people: mine.people, groups: mine.groups });
+      update(mine, { devices: mine.devices, contacts: people.listed(mine.contacts), people: mine.people, groups: mine.groups, findable: mine.findable, blocked: mine.blocked });
     const refresh = async () => {
       const mine = session.current;
       await people.loadPeople(mine);
@@ -114,6 +121,23 @@ export function useAccount(say) {
         : { ...view, chat: { key, extra: unstored(mine, key, page), ...chat.mergeMessages(view.chat.messages && view.chat, page, Boolean(before)) } }));
       return page;
     };
+    /// Load everything that is shown of a chat again, as when something in it was changed.
+    const showAgain = async (mine, key) => {
+      const first = viewed.current.chat?.key === key ? viewed.current.chat.messages?.[0]?.id ?? Infinity : Infinity;
+      let page = await chat.loadMessages(mine, key);
+      while (page.more && page.messages[0].id > first) {
+        const older = await chat.loadMessages(mine, key, page.messages[0].id);
+        page = { messages: [...older.messages, ...page.messages], more: older.more };
+      }
+      if (session.current !== mine) return;
+      setView((view) => (view.chat?.key !== key ? view : { ...view, chat: { key, extra: unstored(mine, key, page), ...page } }));
+    };
+    /// Change something in a chat, and show it.
+    const changeChat = async (key, action) => {
+      const mine = session.current;
+      await action(mine);
+      await Promise.all([showAgain(mine, key), showChats(mine)]);
+    };
     /// Messages of this chat that the server does not have yet, less those of a page of it.
     const unstored = (mine, key, { messages } = { messages: [] }) => {
       mine.extra = (mine.extra ?? []).filter((one) => !messages.some(({ messageId }) => messageId === one.message.messageId));
@@ -132,10 +156,12 @@ export function useAccount(say) {
     const tell = (mine, key, message) => {
       const { sender } = message;
       const text = chat.wordsOf(message);
-      if (watched === key && !document.hidden && document.hasFocus()) return;
+      if (isMuted(key) || (watched === key && !document.hidden && document.hasFocus())) return;
       const who = chat.chatWith(mine, key, mine.user);
       const from = who?.group && who.members.get(sender);
-      const words = text.length > 120 ? `${text.slice(0, 120).trimEnd()}...` : text;
+      const prefs = chatPrefs();
+      if (prefs.sound) chime();
+      const words = !prefs.words ? "New message" : text.length > 120 ? `${text.slice(0, 120).trimEnd()}...` : text;
       const by = from && people.personName(from);
       if (who) {
         say(`${by ? `${by} in ${who.name}` : who.name}: ${words}`, false, undefined,
@@ -151,6 +177,7 @@ export function useAccount(say) {
       /// A message that came directly. The server's copy takes its place later.
       async hear(key, envelope, device) {
         const mine = session.current;
+        if (people.isBlocked(mine, key)) return false;
         const at = Math.floor(Date.now() / 1000);
         const message = await chat.openMessage(mine, key, { ...envelope, sender: key, sender_device: device.id, sent_at: at });
         if (!chat.wordsOf(message) && !message.file) return false;
@@ -172,7 +199,7 @@ export function useAccount(say) {
         for (let next; session.current === mine && (next = chat.waiting(mine)[0]);) {
           await chat.postMessage(mine, next.key, next.envelope).catch((error) => {
             // Refused for good, as when they are no friends any more.
-            if (![400, 404].includes(error.status)) throw error;
+            if (![400, 403, 404].includes(error.status)) throw error;
           });
           chat.setWaiting(mine, chat.waiting(mine).filter((one) => one.envelope.message_id !== next.envelope.message_id));
           await showMessages(mine, next.key).catch(() => {});
@@ -184,12 +211,20 @@ export function useAccount(say) {
       }
     };
     const showLinks = async (mine = session.current) =>
-      update(mine, { links: await account.listLinks(mine.token) });
+      update(mine, { links: await nameLinks(mine, await account.listLinks(mine.token)) });
     const showPlan = async (mine = session.current) => {
       const plan = await account.loadPlan(mine.token);
       update(mine, { plan });
       return isPaid(plan.entitlement);
     };
+    // Files behind links that were opened, newest first.
+    let linked = [];
+    const setLinked = (list) => {
+      linked = list;
+      change({ linked });
+      if (session.current) keepLinked(session.current, linked).catch(() => {});
+    };
+    const changeLinked = (id, values) => setLinked(linked.map((one) => (one.id === id ? { ...one, ...values } : one)));
     const dropShare = async (share, fold) => {
       await fold();
       setView((view) => ({ ...view, inbox: view.inbox.filter((one) => one.share_id !== share.share_id) }));
@@ -353,6 +388,10 @@ export function useAccount(say) {
         if (mine) {
           chat.setWaiting(mine, []);
           forgetNotes(mine);
+          forgetLinks(mine);
+          forgetLinked(mine);
+          setChatPrefs({ muted: [] });
+          stickers.forgetStickers(mine);
         }
         direct.watch(null);
         say(left ? "Signed out." : "This browser forgot the account. If your other devices still list it, remove it there.");
@@ -381,7 +420,7 @@ export function useAccount(say) {
         // One after another, and each tried once: what fails or is cancelled waits for a click.
         for (const share of inbox) {
           if (!autosaves() || session.current !== mine) return;
-          if (!share.sender || share.saved || tried.has(share.share_id)) continue;
+          if (!people.isTrusted(share.sender) || share.saved || tried.has(share.share_id)) continue;
           await this.receive(share, async () => {}).catch((error) => say(error.message, true));
         }
       },
@@ -400,13 +439,76 @@ export function useAccount(say) {
         if (!result.onDisk) {
           markSaved(id);
           setView((view) => ({ ...view, inbox: view.inbox.map((one) => (one.share_id === id ? { ...one, saved: true } : one)) }));
-          say(`${result.name} is in your downloads. Remove it from the inbox once you have it.`, false, undefined,
-            { kind: "received", title: result.name, label: "in your downloads", detail: "Remove it from the inbox once you have it.", figure: "100%", to: "receive" });
+          say(`${result.name} is in your downloads. Delete it from the inbox once you have it.`, false, undefined,
+            { kind: "received", title: result.name, label: "in your downloads", detail: "Delete it from the inbox once you have it.", figure: "100%", to: "receive" });
           return true;
         }
         await dropShare(share, fold);
         say(`Saved ${result.name}.`, false, undefined, { kind: "received", title: result.name, label: "saved", figure: "100%", to: "home" });
         return false;
+      },
+      /// Put back the files behind links that were opened earlier.
+      async showLinked() {
+        const mine = session.current;
+        const files = await loadLinked(mine);
+        if (session.current !== mine) return;
+        linked = files;
+        change({ linked });
+      },
+      /// Put the file behind a link in the inbox, and return it.
+      async openLink(text) {
+        const link = linkIn(text, location.origin);
+        const meta = await describeLink(link).catch(() => { throw new Error("Sharely cannot be reached. Check your internet connection."); });
+        if (!meta) throw new Error("This link has expired, was switched off, or has reached its download limit.");
+        const [url] = /https?:\/\/[^\s<>"']+/i.exec(text);
+        const file = { id: link.linkId, url, name: link.name, size: meta.size_bytes, expires: meta.expires_at, saved: false };
+        setLinked([file, ...linked.filter(({ id }) => id !== file.id)]);
+        say(`${file.name} is in your inbox.`, false, "passing");
+        return file;
+      },
+      async saveLinked({ id, url }) {
+        if (saving.has(id)) throw new Error("That file is already being saved.");
+        saving.add(id);
+        const mine = session.current;
+        const showProgress = (progress) => {
+          if (session.current !== mine) return;
+          linked = linked.map((one) => (one.id === id ? { ...one, progress } : one));
+          change({ linked });
+        };
+        try {
+          const link = linkIn(url, location.origin);
+          const meta = await describeLink(link).catch(() => { throw new Error("Sharely cannot be reached. Check your internet connection."); });
+          if (!meta) throw new Error(`The link to ${link.name} has expired, was switched off, or has reached its download limit.`);
+          showProgress(0);
+          const onDisk = await downloadLink({
+            link, meta, open: (name) => openReceived(name, meta.size_bytes),
+            onProgress: (done, total) => showProgress(Math.round((done / total) * 100)),
+          }).catch((error) => { throw error?.name === "AbortError" ? error : new Error(failureText(error)); });
+          if (session.current !== mine) return;
+          changeLinked(id, { saved: true });
+          say(`${onDisk ? "Saved" : "Downloaded"} ${link.name}.`, false, undefined, { kind: "received", title: link.name, label: "saved from a link", figure: "100%", to: "receive" });
+        } finally {
+          saving.delete(id);
+          showProgress(undefined);
+        }
+      },
+      /// Only from this inbox: the link itself belongs to whoever made it.
+      async removeLinked({ id }, fold) {
+        await fold();
+        setLinked(linked.filter((one) => one.id !== id));
+      },
+      /// Save what is not saved yet, one after another. What fails is said and skipped.
+      async saveAll() {
+        const works = [
+          ...linked.filter(({ saved }) => !saved).map((file) => () => this.saveLinked(file)),
+          ...viewed.current.inbox.filter(({ saved, sender }) => !saved && sender).map((share) => () => this.receive(share, async () => {})),
+        ];
+        for (const work of works) await work().catch((error) => { if (error?.name !== "AbortError") say(error.message, true); });
+      },
+      async deleteAll() {
+        setLinked([]);
+        for (const share of viewed.current.inbox) await this.removeShare(share, async () => {});
+        say("The inbox is empty.", false, "passing");
       },
       async removeShare(share, fold) {
         await account.finishShare(share, session.current);
@@ -447,7 +549,7 @@ export function useAccount(say) {
         const mine = session.current;
         setView((view) => (view.chat?.key === key ? view : { ...view, chat: { key, messages: null, extra: unstored(mine, key), more: false } }));
         // Only friends: a group's messages always go through the server.
-        direct.watch(key.startsWith("group:") ? null : key);
+        direct.watch(key.startsWith("group:") || people.isBlocked(mine, key) ? null : key);
         return showMessages(mine, key);
       },
       closeChat() {
@@ -489,6 +591,13 @@ export function useAccount(say) {
         // It is there; the news shows it too, should this fail.
         await showMessages(mine, key).catch(() => {});
       },
+      editMessage: (key, message, text) => changeChat(key, (mine) => chat.editMessage(mine, key, message, text)),
+      deleteMessage: (key, message, everyone) => changeChat(key, (mine) => chat.deleteMessage(mine, message, everyone)),
+      react: (key, message, emoji) => changeChat(key, (mine) => chat.react(mine, key, message, emoji)),
+      clearChat: (key) => changeChat(key, (mine) => chat.clearChat(mine, key)),
+      ownStickers: () => stickers.ownStickers(session.current),
+      addSticker: (sticker) => stickers.addSticker(session.current, sticker),
+      removeSticker: (picture) => stickers.removeSticker(session.current, picture),
       /// The chat `key` is on the screen, read up to the message `id`; null when none is.
       readChat(key, id) {
         watched = key;
@@ -522,9 +631,12 @@ export function useAccount(say) {
             for (const signal of signals) direct.receive(signal).catch(() => {});
             if (newest === after && news.mark === mark) continue;
             const chats = await showChats(mine);
+            // Something was edited, deleted or reacted to.
+            const changed = news.mark.split("-").at(-1) !== mark.split("-").at(-1);
             mark = news.mark;
             const open = viewed.current.chat?.key;
-            if (open && chats[open]?.newest > after) await showMessages(mine, open);
+            if (open && changed) await showAgain(mine, open);
+            else if (open && chats[open]?.newest > after) await showMessages(mine, open);
             let files = false;
             for (const [key, one] of Object.entries(chats)) {
               if (one.newest <= after || one.unread === 0) continue;
@@ -548,9 +660,10 @@ export function useAccount(say) {
       },
       async createLink(file, options) {
         const mine = session.current;
-        const { url } = await account.createLink(mine, file, options, show);
-        update(mine, { created: { url, name: file.name } });
-        say("Link ready. Copy it now: it cannot be shown again.");
+        const { id, url } = await account.createLink(mine, file, options, show);
+        const kept = await keepLink(mine, { id, url, name: file.name });
+        update(mine, { created: { id, url, name: file.name } });
+        say(kept ? "Link ready. It is under the links you have shared." : "Link ready. Copy it now: this browser cannot keep it.");
         await showLinks(mine);
       },
       /// Share a file without an account. Its link can be deleted here while this page is open.
@@ -564,6 +677,7 @@ export function useAccount(say) {
         setGuestLink(null);
         say("The link was deleted.");
       },
+      showLinks: () => showLinks(),
       async revokeLink(id, fold) {
         await account.revokeLink(session.current.token, id);
         await fold();
@@ -592,12 +706,34 @@ export function useAccount(say) {
         await fold();
         await refresh();
       },
-      async createGroup(name, members) {
-        const { group_id: id } = await people.createGroup(session.current, name, members);
+      async createGroup(name, members, settings) {
+        const { group_id: id } = await people.createGroup(session.current, name, members, settings);
         await refresh();
-        say(`${name.trim()} was created. The others are in once they accept.`, false, undefined,
-          { kind: "group", title: name.trim(), label: "new group", detail: "The others are in once they accept.", to: `people/group:${id}` });
+        const detail = members.length > 0 ? "The others are in once they accept." : "Your friends can find and join it.";
+        say(`${name.trim()} was created. ${detail}`, false, undefined,
+          { kind: "group", title: name.trim(), label: "new group", detail, to: `people/group:${id}` });
         return id;
+      },
+      googleId: people.googleId,
+      googleContacts: (answer) => people.googleContacts(session.current, answer),
+      findContacts: (contacts) => people.findContacts(session.current, contacts),
+      async setBlocked(person, on) {
+        const { user_id: user } = person;
+        await people.setBlocked(session.current, user, on);
+        await refresh();
+        // The direct connection ends with it.
+        if (viewed.current.chat?.key === user) direct.watch(on ? null : user);
+        await showChats();
+        say(on ? `You blocked ${people.personName(person)}.` : `You unblocked ${people.personName(person)}.`, false, "passing");
+      },
+      async setFindable(on) {
+        await people.setFindable(session.current, on);
+        await refresh();
+      },
+      findGroups: (name) => people.findGroups(session.current, name),
+      async changeGroup(group, settings) {
+        await people.changeGroup(session.current, group, { public: group.public, admin_only: group.admin_only, ...settings });
+        await refresh();
       },
       async inviteToGroup(group, member) {
         await people.inviteToGroup(session.current, group, [member.user_id]);
@@ -700,8 +836,8 @@ export function useAccount(say) {
 
   // Leaving the page makes it disappear for others at once.
   useEffect(() => {
-    window.addEventListener("pagehide", nearby.leave);
-    return () => window.removeEventListener("pagehide", nearby.leave);
+    window.addEventListener("pagehide", nearby.unload);
+    return () => window.removeEventListener("pagehide", nearby.unload);
   }, [nearby]);
 
   return { stored, gate, guestLink, view, transfers, nearby, actions };

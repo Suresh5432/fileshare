@@ -2,6 +2,7 @@
 // vectors. Build first: scripts/build-web-link.sh, then
 //   node --test apps/web-link/test/
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
@@ -9,23 +10,28 @@ import {
   LinkError,
   decryptLink,
   hexToBytes,
+  linkIn,
   loadCrypto,
   parseLink,
   sanitizeName,
 } from "../src/lib/sharely-link-core.js";
+import { validFor } from "../src/lib/format.js";
 import {
   accountDevices, approveJoin, callWasm, deviceIdentity, joinRequest, newAccount, newSeed, openShare, packChain,
   readJoinRequest, resealOp, revokeDevice, sealShare,
 } from "../src/lib/device.js";
 import { billingReturn, limitsText, planText, usageRows } from "../src/lib/plan.js";
 import { contactDevices, readContactCode, withChain } from "../src/lib/contacts.js";
-import { newPair, newRoom, readFile as readOffer, readRoom, seal, sharedKey, unseal } from "../src/lib/nearby.js";
+import { askGoogle, readAnswer } from "../src/lib/google.js";
+import { codeIn, newPair, newRoom, readFile as readOffer, readRoom, seal, sharedKey, spaced, toldOf, unseal } from "../src/lib/nearby.js";
 import { AVATARS } from "../src/lib/avatars.js";
 import { duration, speed } from "../src/lib/profile.js";
-import { listed, mergePeople } from "../src/lib/people.js";
+import { isTrusted, listed, mergePeople } from "../src/lib/people.js";
 import { drawQr } from "../src/lib/qr.js";
 import { openSink } from "../src/lib/save.js";
-import { readContent } from "../src/lib/chat.js";
+import { REACTIONS, readContent, readReaction } from "../src/lib/chat.js";
+import { inviteLink, lookupsOf, phoneOf, readAddressBook, sortOut } from "../src/lib/address-book.js";
+import { USUAL, readPrefs } from "../src/lib/chat-prefs.js";
 import { EMOJI, onlyEmoji } from "../src/lib/emoji.js";
 import { STICKERS, isSticker, stickerText } from "../src/lib/stickers.js";
 
@@ -479,6 +485,13 @@ test("nearby offers are checked before they are shown", async () => {
 
 test("room codes are read as people type them", () => {
   assert.equal(readRoom(" abc-234 "), "ABC234");
+  assert.equal(readRoom(spaced("ABC234")), "ABC234");
+  assert.equal(codeIn("https://example.com/l/nearby#ABC234"), "ABC234");
+  for (const other of ["ABC234", "https://example.com/#menu", ""]) assert.equal(codeIn(other), null, other);
+  const contacts = [{ name: "typed in" }, ...["friend", "group", "public"].map((from) => ({ from }))];
+  assert.equal(toldOf(contacts, "anyone").length, 4);
+  assert.deepEqual(toldOf(contacts, "contacts"), contacts.slice(0, 2));
+  assert.deepEqual(toldOf(contacts, "friends"), []);
   for (const bad of ["", "ABC23", "ABC2345", "ABCI23", "ABC120"]) assert.equal(readRoom(bad), null, bad);
   assert.equal(readRoom(newRoom()).length, 6);
 });
@@ -497,6 +510,16 @@ test("contacts follow the server's people and groups, and those added by hand st
   assert.deepEqual(contacts.map(({ user, from }) => [user, from]), [["h", undefined], ["c", "group"]]);
   assert.deepEqual(listed(contacts).map(({ user }) => user), ["h"]);
   assert.deepEqual(missing.map(({ user_id, from }) => [user_id, from]), [["b", "friend"]]);
+  // Someone who is only in the same public group is not trusted to have files saved.
+  const joined = (id, accepted = true) => ({ user_id: id, accepted });
+  const mixed = [
+    { accepted: true, public: false, members: [joined("d")] },
+    { accepted: true, public: true, members: [joined("d"), joined("e"), joined("me")] },
+  ];
+  const known = mergePeople([], { people: [], groups: mixed }, "me").missing;
+  assert.deepEqual(Object.fromEntries(known.map((one) => [one.user_id, one.from])), { d: "group", e: "public" });
+  assert.deepEqual(["friend", "group", "public", undefined].map((from) => isTrusted({ contact: { from } })), [true, true, false, true]);
+  assert.deepEqual([isTrusted({ device: {} }), isTrusted(null)], [true, false]);
 });
 
 test("a profile's times and speeds read well, and its pictures are the server's", async () => {
@@ -520,6 +543,14 @@ test("a message says a text, a sticker or a file, for the chat it was written fo
   assert.equal(read({ sticker: "<svg>" }), null);
   assert.equal(read({ sticker: "haha" }, "group:choir"), null);
   assert.ok(STICKERS.every(([id]) => isSticker(id)));
+  // One that someone made has its picture with it: a small WebP or JPEG, nothing else.
+  const webp = Buffer.from("RIFF0000WEBPVP8 ").toString("base64");
+  assert.deepEqual(read({ sticker: { picture: webp, words: "x".repeat(40), more: 1 } }), { sticker: { picture: webp, words: "x".repeat(24) } });
+  assert.equal(stickerText({ picture: webp, words: "Oh no" }), "Sticker: Oh no");
+  assert.equal(stickerText({ picture: webp }), "Sticker");
+  for (const picture of [Buffer.from("<svg onload=x>").toString("base64"), `UklG${"A".repeat(16000)}`, "UklG<b>", 5, undefined]) {
+    assert.equal(read({ sticker: { picture } }), null);
+  }
 });
 
 test("a few emoji alone are shown large", () => {
@@ -529,4 +560,69 @@ test("a few emoji alone are shown large", () => {
   }
   for (const text of ["🎉🎉🎉", "❤️ 🇮🇳", "👨‍👩‍👧 👍🏽"]) assert.ok(onlyEmoji(text), text);
   for (const text of ["🎉🎉🎉🎉", "Yes 🎉", "123", "#", ""]) assert.ok(!onlyEmoji(text), text);
+});
+
+test("an edit and a reaction only count for the message they name", () => {
+  const seal = (content) => new TextEncoder().encode(JSON.stringify({ to: "me", ...content }));
+  const where = { key: "ann", me: "me", sender: "ann" };
+  assert.deepEqual(readContent(seal({ text: "hello", edits: "a1" }), { ...where, edits: "a1" }), { text: "hello" });
+  for (const edits of ["b2", undefined]) assert.equal(readContent(seal({ text: "hello", edits: "a1" }), { ...where, edits }), null);
+  assert.equal(readContent(seal({ text: "hello" }), { ...where, edits: "a1" }), null, "an original is no edit");
+  for (const emoji of REACTIONS) assert.equal(readReaction(seal({ on: "a1", emoji }), { ...where, on: "a1" }), emoji);
+  assert.equal(readReaction(seal({ on: "a1", emoji: "👍" }), { ...where, on: "b2" }), null);
+  assert.equal(readReaction(seal({ on: "a1", emoji: "👍", to: "eve" }), { ...where, on: "a1" }), null);
+  for (const emoji of ["<b>", "", 5, "👍".repeat(20)]) assert.equal(readReaction(seal({ on: "a1", emoji }), { ...where, on: "a1" }), null);
+});
+
+test("chat settings survive what was stored wrongly", () => {
+  for (const stored of [null, "{", "5", '{"size":"huge","enter":"no","look":"toString","muted":"all"}']) assert.deepEqual(readPrefs(stored), USUAL);
+  assert.deepEqual(readPrefs('{"size":"large","enter":false,"muted":["a",1]}'), { ...USUAL, size: "large", enter: false, muted: ["a"] });
+});
+
+test("contacts are read from the files phones and mail services save", () => {
+  const cards = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Ann\\, B\r\nitem1.EMAIL;TYPE=INTERNET:Ann@Exam\r\n ple.com\r\nTEL;TYPE=CELL:+91 98765-43210\r\nEND:VCARD\r\n"
+    + "BEGIN:VCARD\nVERSION:2.1\nN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:M=C3=BCller;J=\n=C3=B6rg\nTEL;CELL:098765 43210\nEND:VCARD\nBEGIN:VCARD\nFN:Empty\nEND:VCARD\n";
+  const read = readAddressBook(cards);
+  assert.deepEqual(read, [
+    { name: "Ann, B", emails: ["ann@example.com"], phones: ["+91 98765-43210"] },
+    { name: "Jörg Müller", emails: [], phones: ["098765 43210"] },
+  ]);
+  const google = 'First Name,Last Name,E-mail 1 - Label,E-mail 1 - Value,Phone 1 - Label,Phone 1 - Value\r\n"Ben ""B""",Lee,Home,ben@example.com,Mobile,+49 151 12345678 ::: 030 123456\r\n,,,,,\r\n';
+  assert.deepEqual(readAddressBook(google), [{ name: 'Ben "B" Lee', emails: ["ben@example.com"], phones: ["+49 151 12345678", "030 123456"] }]);
+  assert.deepEqual(readAddressBook("nothing here"), []);
+  // A number without its country code could be anyone's.
+  assert.deepEqual(["+91 98765-43210", "0091 98765 43210", "098765 43210"].map(phoneOf), ["+919876543210", "+919876543210", null]);
+  assert.deepEqual(lookupsOf(read), ["ann@example.com", "+919876543210"]);
+  const { known, others } = sortOut(read, [{ contact: "ann@example.com", user_id: "a", username: "ann" }]);
+  assert.deepEqual(known.map(({ name, username }) => [name, username]), [["Ann, B", "ann"]]);
+  assert.deepEqual(others.map(({ name }) => name), ["Jörg Müller"]);
+  assert.match(inviteLink(others[0], "https://x.example", "me"), /^sms:09876543210\?&body=Join%20me/);
+});
+
+test("Google is asked with a challenge, and only its answer to this tab counts", async () => {
+  const site = "https://example.com";
+  const { url, kept } = await askGoogle("the-id", site);
+  const asked = new URL(url).searchParams;
+  const { state, verifier } = JSON.parse(kept);
+  assert.equal(new URL(url).origin, "https://accounts.google.com");
+  assert.equal(asked.get("redirect_uri"), `${site}/l/dashboard`);
+  assert.equal(asked.get("scope"), "https://www.googleapis.com/auth/contacts.readonly");
+  assert.equal(asked.get("code_challenge"), createHash("sha256").update(verifier).digest("base64url"));
+  assert.ok(!url.includes(verifier));
+  assert.deepEqual(readAnswer(`?state=${state}&code=4%2Fabc`, kept, site), { code: "4/abc", verifier, redirect_uri: `${site}/l/dashboard` });
+  assert.deepEqual(readAnswer(`?state=${state}&error=access_denied`, kept, site), { refused: true });
+  assert.equal(readAnswer("?state=other&code=abc", kept, site), null);
+  assert.equal(readAnswer(`?state=${state}&code=abc`, null, site), null);
+});
+
+test("a link is found in what was pasted, and only this site's is opened", () => {
+  const site = "https://example.com";
+  const link = `${site}/l/${"ab".repeat(16)}#k=${"A".repeat(43)}&n=${Buffer.from("a.txt").toString("base64url")}`;
+  assert.equal(linkIn(`Look: ${link}\n thanks`, site).name, "a.txt");
+  assert.throws(() => linkIn(link, "https://other.example"), /belongs to example\.com/);
+  assert.throws(() => linkIn(`${site}/l/nearby#ABC234`, site), /not a link to a shared file/);
+  assert.throws(() => linkIn("hello", site), /whole link/);
+  const at = Date.parse("2030-01-01T00:00:00Z");
+  assert.equal(validFor("2030-01-08 00:00:00+00", at + 60_000), "7 days left");
+  assert.equal(validFor("2030-01-01 05:30:00+00", at), "5 hours left");
 });

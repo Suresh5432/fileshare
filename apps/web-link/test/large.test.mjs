@@ -35,7 +35,7 @@ const chunk = (index) => {
   return noise;
 };
 
-const types = { html: "text/html", js: "text/javascript", css: "text/css", wasm: "application/wasm" };
+const types = { html: "text/html", js: "text/javascript", css: "text/css", wasm: "application/wasm", svg: "image/svg+xml" };
 const server = createServer(async (req, res) => {
   const { pathname } = new URL(req.url, "http://localhost");
   const file = async (name) => res

@@ -20,6 +20,7 @@ const sameAddresses = {
     });
   },
   transformIndexHtml: (html) => html
+    .replace("<!--start-->", `<script src="${BASE}src/start/start.js"></script>`)
     .replaceAll("{{SUPPORT_EMAIL}}", "support@example.com").replaceAll("{{BACKUP_DAYS}}", "7"),
 };
 

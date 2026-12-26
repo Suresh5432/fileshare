@@ -105,6 +105,7 @@ test("browsers nearby", { skip: !databaseUrl && "TEST_DATABASE_URL is not set" }
     const theirs = await me(a);
     const mine = await me(blocked);
     await waitFor("one another", async () => (await rows(blocked)).some((row) => row.includes(theirs)));
+    await waitFor("the other", async () => (await rows(a)).some((row) => row.includes(mine)));
     // On the same network, but not in the room.
     assert.equal((await rows(a)).length, 1);
     const size = 2 * 1024 * 1024 + 99;

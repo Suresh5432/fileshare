@@ -2,9 +2,10 @@ import { useRef } from "react";
 import { ActionButton } from "../ActionButton.jsx";
 import { Form } from "../Form.jsx";
 import { BackIcon } from "../Icons.jsx";
+import { FindContacts } from "./FindContacts.jsx";
 
 /// Asks someone to be a friend, in place of the list of chats.
-export function AddFriend({ hidden, actions, onClose }) {
+export function AddFriend({ hidden, open, people, me, actions, onClose }) {
   const person = useRef(null);
   const name = useRef(null);
   const code = useRef(null);
@@ -30,6 +31,7 @@ export function AddFriend({ hidden, actions, onClose }) {
           <input id="person" ref={person} autoComplete="off" autoCapitalize="none" spellCheck={false} />
           <p className="note">They get a request. Once they accept, you can chat and send files.</p>
         </Form>
+        <FindContacts open={open} people={people} me={me} actions={actions} />
         <details>
           <summary>Add by account ID instead</summary>
           <div className="form">

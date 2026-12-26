@@ -5,6 +5,9 @@ import { Avatar } from "../Avatar.jsx";
 import { BackIcon, ForwardIcon, Tick } from "../Icons.jsx";
 import { Search } from "../Search.jsx";
 import { GroupPicture } from "./ChatList.jsx";
+import { GroupSettings } from "./GroupSettings.jsx";
+
+const PRIVATE = { public: false, admin_only: false };
 
 /// A new group, in place of the list of chats: first who is in it, then its name.
 export function NewGroup({ people, hidden, actions, onClose, onOpen, onAddFriend }) {
@@ -12,6 +15,7 @@ export function NewGroup({ people, hidden, actions, onClose, onOpen, onAddFriend
   const [chosen, setChosen] = useState([]);
   const [naming, setNaming] = useState(false);
   const [wanted, setWanted] = useState("");
+  const [settings, setSettings] = useState(PRIVATE);
   const friends = people.filter(({ state }) => state === "friend");
   const members = friends.filter((one) => chosen.includes(one.user_id));
   const toggle = (user) => setChosen((now) => (now.includes(user) ? now.filter((one) => one !== user) : [...now, user]));
@@ -19,11 +23,12 @@ export function NewGroup({ people, hidden, actions, onClose, onOpen, onAddFriend
   const close = () => {
     setChosen([]);
     setNaming(false);
+    setSettings(PRIVATE);
     name.current.value = "";
     onClose();
   };
   const [create, busy] = useAction(async () => {
-    const id = await actions.createGroup(name.current.value, members.map((one) => one.user_id));
+    const id = await actions.createGroup(name.current.value, members.map((one) => one.user_id), settings);
     close();
     onOpen(`group:${id}`);
   });
@@ -51,7 +56,7 @@ export function NewGroup({ people, hidden, actions, onClose, onOpen, onAddFriend
       )}
       <div className="pane-body" hidden={naming}>
         {friends.length === 0 ? (
-          <div className="pane-empty"><p className="meta">Add a friend first. Once they accept, you can start a group with them.</p><button type="button" onClick={onAddFriend}>Add a friend</button></div>
+          <div className="pane-empty"><p className="meta">Add a friend first, and start a group with them once they accept. A public group you can start alone.</p><button type="button" onClick={onAddFriend}>Add a friend</button></div>
         ) : (
           <>
             <Search label="Search friends" onSearch={setWanted} />
@@ -67,13 +72,14 @@ export function NewGroup({ people, hidden, actions, onClose, onOpen, onAddFriend
           </>
         )}
       </div>
-      {!naming && members.length > 0 && <button type="button" id="group-next" className="round" aria-label="Next: name the group" onClick={next}><ForwardIcon /></button>}
+      {!naming && <button type="button" id="group-next" className="round" aria-label="Next: name the group" onClick={next}><ForwardIcon /></button>}
       <form id="group-form" className="pane-body padded form" hidden={!naming} noValidate onSubmit={(event) => { event.preventDefault(); create(); }}>
         <GroupPicture className="large" />
         <label htmlFor="group-name">Group name</label>
         <input id="group-name" ref={name} autoComplete="off" maxLength={60} placeholder="Family, Team, Trip…" />
-        <p className="note">Everyone you chose gets an invitation, and is in once they accept.</p>
-        <button id="create-group" type="submit" disabled={busy || members.length === 0}>Create group</button>
+        <GroupSettings id="new-group" settings={settings} busy={busy} onChange={(change) => setSettings((now) => ({ ...now, ...change }))} />
+        <p className="note">You are the group&apos;s admin. {members.length > 0 ? "Everyone you chose gets an invitation, and is in once they accept." : !settings.public && "Go back and choose who is in it, or make it public."}</p>
+        <button id="create-group" type="submit" disabled={busy || (members.length === 0 && !settings.public)}>Create group</button>
       </form>
     </div>
   );

@@ -580,6 +580,7 @@ fn asset_type(file: &str) -> Option<&'static str> {
         "js" => Some("text/javascript; charset=utf-8"),
         "css" => Some("text/css; charset=utf-8"),
         "wasm" => Some("application/wasm"),
+        "svg" => Some("image/svg+xml"),
         _ => None,
     }
 }
@@ -699,6 +700,7 @@ mod tests {
             "home-CaIxI_wo.js",
             "mount-D7kp8SAc.css",
             "sharely_link.wasm",
+            "logo-B1x9_a-Z.svg",
         ] {
             assert!(asset_type(good).is_some(), "{good}");
         }

@@ -21,7 +21,6 @@ export function GuestShare({ link, transfers, actions }) {
         })}>Create encrypted link</ActionButton>
       </div>
       <TransferCard transfers={transfers} />
-      <p id="created" hidden={!link}>{link?.url}</p>
       <NewLink created={link} />
       {link && <ActionButton id="delete-link" className="ghost" action={() => actions.deleteGuestLink(link)}>Delete this link</ActionButton>}
       <p className="note">Is the other person with you? <a href="/l/nearby">Send it to a device nearby</a>, of any size.</p>

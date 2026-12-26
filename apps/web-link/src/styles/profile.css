@@ -10,13 +10,14 @@
 .profile-link { display: block; border-radius: 50%; line-height: 0; transition: transform 0.25s var(--ease); }
 .profile-link:hover { transform: scale(1.06); }
 
-.own-tabs { grid-column: 1 / -1; justify-self: start; }
-.own-tabs a { padding: 9px 20px; border-radius: 12px; font-size: 14px; font-weight: 600; color: var(--muted); text-decoration: none; }
-.own-tabs a[aria-current="page"] { color: #fff; background: linear-gradient(135deg, #3350e0, #6238f0); box-shadow: 0 6px 16px rgb(66 99 255 / 34%); }
+.screen-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; }
+.screen-head h2 { margin: 0; font-size: 24px; letter-spacing: -0.02em; }
+.screen-head a { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--text); }
+.screen-head a:hover { background: var(--track); }
+.screen-head svg { width: 24px; height: 24px; }
 .profile-head { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 22px; }
 .profile-head > div { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
 .profile-head h2, .profile-head p { margin: 0 0 4px; }
-#pictures { margin-top: 22px; }
 .picture-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 12px; }
 .picture-grid button { width: 100%; padding: 3px; border-radius: 50%; background: none; box-shadow: none; line-height: 0; }
 .picture-grid button[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--primary); }

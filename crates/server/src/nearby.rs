@@ -49,6 +49,7 @@ const CONNECTION: &str = "LEFT JOIN connections c
 fn visible() -> String {
     format!(
         "p.peer_id <> me.peer_id AND p.expires_at > now()
+         AND NOT is_blocked(decode(me.user_id, 'hex'), decode(p.user_id, 'hex'))
          AND (COALESCE(p.network = me.network, FALSE) OR COALESCE(p.room = me.room, FALSE)
               OR {KNOWN})"
     )
@@ -135,6 +136,33 @@ fn device_id(id: &str) -> bool {
     id.len() == 32 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+/// So many arrivals and changes of room, so that codes cannot be tried out.
+async fn limit(state: &AppState, client: Option<&Extension<Client>>) -> ApiResult<()> {
+    if let Some(Extension(Client(address))) = client {
+        let granted: f64 = sqlx::query_scalar("SELECT granted FROM rate_limit_take($1, 1, $2, $3)")
+            .bind(format!("nearby:{address}"))
+            .bind(ARRIVALS)
+            .bind(ARRIVAL_SECONDS)
+            .fetch_one(&state.pool)
+            .await
+            .map_err(database_error)?;
+        if granted < 1.0 {
+            return Err(error(
+                StatusCode::TOO_MANY_REQUESTS,
+                "too many requests; try again later",
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Hashed with a key only the server has, so the table names no address or code.
+fn group(state: &AppState, kind: &str, value: &str) -> Vec<u8> {
+    blake3::keyed_hash(&state.url_key, format!("nearby:{kind}:{value}").as_bytes())
+        .as_bytes()
+        .to_vec()
+}
+
 /// `POST /v1/nearby`: appear to others, for as long as `news` is asked for.
 pub async fn arrive(
     State(state): State<AppState>,
@@ -164,27 +192,7 @@ pub async fn arrive(
     if request.known.len() > MAX_KNOWN || !request.known.iter().all(|id| device_id(id)) {
         return Err(bad("invalid known devices"));
     }
-    if let Some(Extension(Client(address))) = &client {
-        let granted: f64 = sqlx::query_scalar("SELECT granted FROM rate_limit_take($1, 1, $2, $3)")
-            .bind(format!("nearby:{address}"))
-            .bind(ARRIVALS)
-            .bind(ARRIVAL_SECONDS)
-            .fetch_one(&state.pool)
-            .await
-            .map_err(database_error)?;
-        if granted < 1.0 {
-            return Err(error(
-                StatusCode::TOO_MANY_REQUESTS,
-                "too many requests; try again later",
-            ));
-        }
-    }
-    // Hashed with a key only the server has, so the table names no address or code.
-    let group = |kind: &str, value: &str| {
-        blake3::keyed_hash(&state.url_key, format!("nearby:{kind}:{value}").as_bytes())
-            .as_bytes()
-            .to_vec()
-    };
+    limit(&state, client.as_ref()).await?;
     let network = request
         .network
         .then(|| {
@@ -195,8 +203,11 @@ pub async fn arrive(
             )
         })
         .flatten()
-        .map(|address| group("network", &address.to_string()));
-    let room = request.room.as_deref().map(|code| group("room", code));
+        .map(|address| group(&state, "network", &address.to_string()));
+    let room = request
+        .room
+        .as_deref()
+        .map(|code| group(&state, "room", code));
     // Contacts are only for a device that is signed in: it is what they would see.
     let known = if device.is_some() {
         request.known.as_slice()
@@ -235,6 +246,39 @@ pub async fn arrive(
     ))
 }
 
+#[derive(Debug, Deserialize)]
+pub struct Room {
+    #[serde(default)]
+    room: Option<String>,
+}
+
+/// `POST /v1/nearby/room`: go to another room, or to none, and stay who one is. Browsers
+/// that connect meet in a room of their own.
+pub async fn change_room(
+    peer: Peer,
+    State(state): State<AppState>,
+    client: Option<Extension<Client>>,
+    Json(request): Json<Room>,
+) -> ApiResult<StatusCode> {
+    if request.room.as_deref().is_some_and(|code| !room_code(code)) {
+        return Err(error(StatusCode::BAD_REQUEST, "invalid room code"));
+    }
+    limit(&state, client.as_ref()).await?;
+    sqlx::query("UPDATE nearby_peers SET room = $2 WHERE peer_id = $1")
+        .bind(&peer.id)
+        .bind(
+            request
+                .room
+                .as_deref()
+                .map(|code| group(&state, "room", code)),
+        )
+        .execute(&state.pool)
+        .await
+        .map_err(database_error)?;
+    state.nearby.notify_waiters();
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// `DELETE /v1/nearby`: stop being seen.
 pub async fn leave(peer: Peer, State(state): State<AppState>) -> ApiResult<StatusCode> {
     sqlx::query("DELETE FROM nearby_peers WHERE peer_id = $1")
@@ -269,6 +313,8 @@ pub struct SeenPeer {
     avatar: Option<i16>,
     /// As in `GET /v1/people`: `friend`, `asked` or `asks`.
     friend: Option<String>,
+    /// Whether the two are in the same room, as when one typed or scanned the other's code.
+    by_code: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -315,12 +361,29 @@ pub async fn news(
         let notified = state.nearby.notified();
         tokio::pin!(notified);
         notified.as_mut().enable();
+        // Messages first: whoever sent one is then sure to be among the peers.
+        let messages: Vec<Message> = sqlx::query(
+            "SELECT message_id, sender, body FROM nearby_messages
+             WHERE recipient = $1 ORDER BY message_id",
+        )
+        .bind(&peer.id)
+        .fetch_all(&state.pool)
+        .await
+        .map_err(database_error)?
+        .into_iter()
+        .map(|row| Message {
+            id: row.get("message_id"),
+            from: row.get("sender"),
+            body: row.get("body"),
+        })
+        .collect();
         let peers: Vec<SeenPeer> = sqlx::query(&format!(
             "SELECT p.peer_id, p.name, p.public_key,
                     CASE WHEN {KNOWN} THEN p.device_id END AS device_id, l.username, a.avatar,
                     CASE WHEN c.state = 'accepted' THEN 'friend'
                          WHEN c.asker = decode(me.user_id, 'hex') THEN 'asked'
-                         WHEN c.state = 'asked' THEN 'asks' END AS friend
+                         WHEN c.state = 'asked' THEN 'asks' END AS friend,
+                    COALESCE(p.room = me.room, FALSE) AS by_code
              FROM nearby_peers me CROSS JOIN nearby_peers p {CONNECTION}
              LEFT JOIN logins l ON l.user_id = decode(p.user_id, 'hex')
              LEFT JOIN accounts a ON a.user_id = l.user_id
@@ -341,26 +404,13 @@ pub async fn news(
             username: row.get("username"),
             avatar: row.get("avatar"),
             friend: row.get("friend"),
-        })
-        .collect();
-        let messages: Vec<Message> = sqlx::query(
-            "SELECT message_id, sender, body FROM nearby_messages
-             WHERE recipient = $1 ORDER BY message_id",
-        )
-        .bind(&peer.id)
-        .fetch_all(&state.pool)
-        .await
-        .map_err(database_error)?
-        .into_iter()
-        .map(|row| Message {
-            id: row.get("message_id"),
-            from: row.get("sender"),
-            body: row.get("body"),
+            by_code: row.get("by_code"),
         })
         .collect();
         let mut hasher = blake3::Hasher::new();
         for one in &peers {
             hasher.update(one.peer_id.as_bytes());
+            hasher.update(&[u8::from(one.by_code)]);
             for part in [&one.device_id, &one.username, &one.friend] {
                 hasher.update(part.as_deref().unwrap_or("-").as_bytes());
                 hasher.update(b" ");

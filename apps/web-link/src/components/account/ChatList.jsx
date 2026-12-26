@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { ago } from "../../lib/format.js";
 import { wordsOf } from "../../lib/chat.js";
-import { personName } from "../../lib/people.js";
+import { isBlocked, personName } from "../../lib/people.js";
 import { ActionButton } from "../ActionButton.jsx";
 import { Avatar } from "../Avatar.jsx";
-import { AddPersonIcon, AttachIcon, GroupIcon, Tick, Ticks } from "../Icons.jsx";
+import { AddPersonIcon, AttachIcon, GlobeIcon, GroupIcon, Tick, Ticks } from "../Icons.jsx";
+import { useChatPrefs } from "../../hooks/useChatPrefs.js";
 import { Row, Rows } from "../Rows.jsx";
 import { Search } from "../Search.jsx";
 import { Contacts } from "./Contacts.jsx";
@@ -29,10 +30,10 @@ function Preview({ last, seen, group }) {
   const from = group && !last.mine && group.members.find((one) => one.user_id === last.sender);
   return (
     <span className="preview">
-      {last.mine && !last.state && (last.id <= seen ? <span className="seen" title="Seen"><Ticks /></span> : <Tick />)}
+      {last.mine && !last.state && !last.deleted && (last.id <= seen ? <span className="seen" title="Seen"><Ticks /></span> : <Tick />)}
       {from && `${personName(from)}: `}
       {last.file && <AttachIcon />}
-      {wordsOf(last) ?? last.file?.name ?? "From before this browser joined"}
+      {last.deleted ? "Message deleted" : wordsOf(last) ?? last.file?.name ?? "From before this browser joined"}
     </span>
   );
 }
@@ -41,11 +42,11 @@ export function GroupPicture({ className = "" }) {
   return <span className={`avatar group-picture ${className}`} aria-hidden="true"><GroupIcon /></span>;
 }
 
-const ChatRow = ({ chat: { key, href, name, avatar, group, favourite, unread, last, seen }, isOpen }) => (
+const ChatRow = ({ chat: { key, href, name, avatar, group, favourite, unread, last, seen }, isOpen, isMuted, blocked }) => (
   <li data-chat={key}>
     <a className="chat-row" href={href} aria-current={isOpen ? "true" : undefined}>
       {group ? <GroupPicture /> : <Avatar number={avatar} name={name} />}
-      <strong>{name}{favourite && <span className="pinned" title="Favourite"> ♥</span>}</strong>
+      <strong>{name}{favourite && <span className="pinned" title="Favourite"> ♥</span>}{isMuted && <span className="muted-chat" title="Muted"> · muted</span>}{blocked && <span className="muted-chat"> · blocked</span>}</strong>
       <time className={unread > 0 ? "fresh" : undefined}>{last ? ago(new Date(last.at * 1000)) : ""}</time>
       <Preview last={last} seen={seen} group={group} />
       {unread > 0 && <span className="count" aria-label={`${unread} unread`}>{unread > 99 ? "99+" : unread}</span>}
@@ -87,6 +88,7 @@ const Requests = ({ people, groups, actions, onOpen }) => (
 /// Every chat, with what was said last. `onPane` opens what adds a friend or a group.
 export function ChatList({ view, open, hidden, actions, onPane, onOpen, onSendTo }) {
   const { contacts, people, groups } = view;
+  const { muted } = useChatPrefs();
   const [wanted, setWanted] = useState("");
   const [shown, setShown] = useState("all");
   const sought = wanted.trim().toLowerCase();
@@ -99,6 +101,7 @@ export function ChatList({ view, open, hidden, actions, onPane, onOpen, onSendTo
     <div className="pane" hidden={hidden}>
       <header className="pane-head">
         <h2>Chats</h2>
+        <button type="button" id="find-groups" className="icon" aria-label="Find public groups" title="Find public groups" onClick={() => onPane("find")}><GlobeIcon /></button>
         <button type="button" id="new-group" className="icon" aria-label="New group" title="New group" onClick={() => onPane("group")}><GroupIcon /></button>
         <button type="button" id="new-friend" className="icon" aria-label="Add a friend" title="Add a friend" onClick={() => onPane("friend")}><AddPersonIcon /></button>
       </header>
@@ -108,7 +111,7 @@ export function ChatList({ view, open, hidden, actions, onPane, onOpen, onSendTo
       </div>
       <div className="pane-body">
         <Requests people={people} groups={groups} actions={actions} onOpen={onOpen} />
-        <ul id="chats" className="chat-rows">{found.map((chat) => <ChatRow key={chat.key} chat={chat} isOpen={open === chat.key} />)}</ul>
+        <ul id="chats" className="chat-rows">{found.map((chat) => <ChatRow key={chat.key} chat={chat} isOpen={open === chat.key} isMuted={muted.includes(chat.key)} blocked={isBlocked(view, chat.key)} />)}</ul>
         {found.length === 0 && all.length > 0 && <p className="empty">{sought ? "Nobody by that name." : shown === "unread" ? "You have read everything." : "No groups yet."}</p>}
         {all.length === 0 && (
           <div className="pane-empty">

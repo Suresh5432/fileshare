@@ -45,7 +45,7 @@
   .topbar h1 { display: none; }
   .topbar #forget { font-size: 13px; padding: 9px 12px; }
   .actions, .send-buttons { grid-template-columns: 1fr; }
-  .nav-actions a.button.ghost { display: none; }
+  .nav-actions a.button.ghost:not(#account-link) { display: none; }
   .hero-actions a.button { width: 100%; }
   .site-footer { flex-direction: column; }
 }

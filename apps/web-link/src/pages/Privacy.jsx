@@ -66,10 +66,15 @@ export default function Privacy() {
 
       <h2>People and groups on the web</h2>
       <p>
-        If you add people or groups on the web, the server keeps who is connected to
+        If you look for friends among your contacts, the email addresses and phone numbers
+        of those you choose are sent to the server to find accounts, and are not kept.
+        Others who have your email address can find your username the same way, unless you
+        switch that off. The names and keys of links you made are kept, encrypted, in the browser that made them until you sign out there, never on this server. The camera is used only while you scan a QR code. Its pictures, and any picture of a code you choose, never leave the browser. If you connect Google Contacts, this server reads the names, email addresses and phone numbers there once, to show you who is on Sharely. It keeps none of them, and its access ends right after. If you block someone, the server keeps that until you unblock them, and does not tell them. If you add people or groups on the web, the server keeps who is connected to
         whom, and the names and members of groups, so that they are there wherever
         you sign in. People you ask see your username, not your email address. The
-        server cannot read the files you send each other.
+        server cannot read the files you send each other. If you make a group public,
+        your friends can find its name, your username and how many are in it, and can
+        join. Whoever is in a group sees the usernames of the others.
       </p>
 
       <h2>Chat on the web</h2>
@@ -79,10 +84,10 @@ export default function Privacy() {
         which group, when, and how far you have read, and deletes messages after 90
         days, or when the friendship or group ends. The people in a chat see how far
         you have read, and friends see when you were last online. You can switch off
-        both in the settings. While you and a friend both have
+        both in the menu of a chat. While you and a friend both have
         your chat open, your browsers connect directly and learn each other&apos;s
-        network address. What is listed under the bell
-        is kept in your browser, encrypted, until you clear it or sign out. If you allow notifications in your browser, your device
+        network address. What is listed under the bell,
+        and stickers you make or keep, are kept in your browser, encrypted, until you clear it or sign out. If you allow notifications in your browser, your device
         may show messages on its locked screen.
       </p>
 
@@ -97,10 +102,11 @@ export default function Privacy() {
 
       <h2>Sharing nearby on the web</h2>
       <p>
-        While the Nearby page, or the Send or Receive screen of your account, is open, the server lists your browser under a made-up
+        While the Nearby page, or the Send or Receive screen of your account, is open, or you are connected with someone, the server lists your browser under a made-up
         name, or your username if you are signed in, with a coded form of your network address or room code, so that others
         can find it. People on the same network can then see that name. If you are signed in, it also uses the list of your contacts'
-        devices to show you to each other. This is gone within minutes of closing the
+        devices to show you to each other. On Send and Receive you choose whether everyone near you, only your contacts or only
+        your friends can see you. This is gone within minutes of closing the
         page. Files are encrypted and sent directly to the other browser where
         possible, which then learns your network address; otherwise they pass through
         this server, encrypted, and are deleted afterwards.

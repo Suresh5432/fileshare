@@ -4,10 +4,13 @@
 //! invites people they are connected to, who accept too; its members can then send
 //! files to one another. Files themselves go through the mailbox, sealed to the
 //! recipients' devices: nothing here gives access to one.
+//!
+//! The owner is the group's admin. A public group can be found and joined
+//! by the owner's friends, without an invitation.
 
 use axum::{
     Json,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::StatusCode,
 };
 use serde::{Deserialize, Serialize};
@@ -24,6 +27,15 @@ const MAX_OWNED_GROUPS: i64 = 50;
 /// People in a group, its owner included.
 const MAX_MEMBERS: i64 = 20;
 const MAX_GROUP_NAME: usize = 60;
+/// Public groups shown for one search.
+const FOUND: i64 = 30;
+/// Addresses and numbers from one account's contacts: this many at once, regained over a
+/// day, so that nobody tries out long lists.
+const LOOKUPS: usize = 1000;
+/// Whether account `$1` and the owner of group `g` are friends.
+const OWNER_IS_FRIEND: &str = "EXISTS (SELECT 1 FROM connections f WHERE f.state = 'accepted'
+     AND ((f.asker = $1 AND f.asked = g.owner) OR (f.asked = $1 AND f.asker = g.owner))
+     AND NOT is_blocked(f.asker, f.asked))";
 /// Requests and invitations from one account: this many at once, regained over a day.
 const ASKS: f64 = 50.0;
 const ASK_SECONDS: f64 = 86_400.0 / ASKS;
@@ -70,6 +82,10 @@ pub struct Group {
     owner: String,
     /// Whether this account accepted the invitation.
     accepted: bool,
+    /// The owner's friends can find and join it.
+    public: bool,
+    /// Only the owner writes in it.
+    admin_only: bool,
     members: Vec<Member>,
 }
 
@@ -77,6 +93,17 @@ pub struct Group {
 pub struct People {
     people: Vec<Person>,
     groups: Vec<Group>,
+    /// Whether this account can be found by its email address.
+    findable: bool,
+    /// Whom this account blocked.
+    blocked: Vec<Blocked>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Blocked {
+    user_id: String,
+    username: Option<String>,
+    avatar: Option<i16>,
 }
 
 /// `GET /v1/people`: this account's connections, requests, groups and invitations.
@@ -110,7 +137,7 @@ pub async fn list(auth: AuthDevice, State(state): State<AppState>) -> ApiResult<
     })
     .collect();
     let rows = sqlx::query(
-        "SELECT g.group_id, g.name, g.owner, mine.accepted AS mine,
+        "SELECT g.group_id, g.name, g.owner, g.is_public, g.admin_only, mine.accepted AS mine,
                 m.user_id, m.accepted, l.username, a.avatar
          FROM share_group_members mine
          JOIN share_groups g ON g.group_id = mine.group_id
@@ -134,6 +161,8 @@ pub async fn list(auth: AuthDevice, State(state): State<AppState>) -> ApiResult<
                 name: row.get("name"),
                 owner: hex(&row.get::<Vec<u8>, _>("owner")),
                 accepted: row.get("mine"),
+                public: row.get("is_public"),
+                admin_only: row.get("admin_only"),
                 members: Vec::new(),
             });
             groups.len() - 1
@@ -145,7 +174,35 @@ pub async fn list(auth: AuthDevice, State(state): State<AppState>) -> ApiResult<
             accepted: row.get("accepted"),
         });
     }
-    Ok(Json(People { people, groups }))
+    let findable: Option<bool> =
+        sqlx::query_scalar("SELECT findable FROM logins WHERE user_id = $1")
+            .bind(me.as_slice())
+            .fetch_optional(&state.pool)
+            .await
+            .map_err(database_error)?;
+    let blocked = sqlx::query(
+        "SELECT b.blocked, l.username, a.avatar
+         FROM blocks b JOIN accounts a ON a.user_id = b.blocked
+         LEFT JOIN logins l ON l.user_id = b.blocked
+         WHERE b.user_id = $1 ORDER BY l.username, b.blocked",
+    )
+    .bind(me.as_slice())
+    .fetch_all(&state.pool)
+    .await
+    .map_err(database_error)?
+    .iter()
+    .map(|row| Blocked {
+        user_id: hex(&row.get::<Vec<u8>, _>("blocked")),
+        username: row.get("username"),
+        avatar: row.get("avatar"),
+    })
+    .collect();
+    Ok(Json(People {
+        blocked,
+        people,
+        groups,
+        findable: findable.unwrap_or(false),
+    }))
 }
 
 /// Take from the account's daily requests. Rolled back with the transaction.
@@ -219,12 +276,13 @@ pub async fn ask(
     }
     lock(&mut transaction, format!("people:{}", auth.user_id)).await?;
     count_asks(&mut transaction, &auth, 1).await?;
-    let found =
-        sqlx::query("SELECT user_id, username FROM logins WHERE username = $1 OR contact = $1")
-            .bind(&name)
-            .fetch_optional(&mut *transaction)
-            .await
-            .map_err(database_error)?;
+    let found = sqlx::query(
+        "SELECT user_id, username FROM logins WHERE username = $1 OR (contact = $1 AND findable)",
+    )
+    .bind(&name)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(database_error)?;
     let Some(found) = found else {
         // Keep the count: guessing names costs as much as asking.
         transaction.commit().await.map_err(database_error)?;
@@ -246,9 +304,24 @@ pub async fn ask(
     if count >= MAX_CONNECTIONS {
         return Err(error(StatusCode::CONFLICT, "you have too many people"));
     }
+    let (blocked, refused): (bool, bool) = sqlx::query_as(
+        "SELECT EXISTS (SELECT 1 FROM blocks WHERE user_id = $1 AND blocked = $2),
+                EXISTS (SELECT 1 FROM blocks WHERE user_id = $2 AND blocked = $1)",
+    )
+    .bind(me.as_slice())
+    .bind(&them)
+    .fetch_one(&mut *transaction)
+    .await
+    .map_err(database_error)?;
+    if blocked {
+        return Err(error(
+            StatusCode::CONFLICT,
+            "you blocked this person; unblock them first",
+        ));
+    }
     // Asking someone who asked first, even if declined then, is accepting.
     let accepted =
-        sqlx::query("UPDATE connections SET state = 'accepted' WHERE asker = $2 AND asked = $1")
+        sqlx::query("UPDATE connections SET state = 'accepted' WHERE asker = $2 AND asked = $1 AND NOT is_blocked($1, $2)")
             .bind(me.as_slice())
             .bind(&them)
             .execute(&mut *transaction)
@@ -258,10 +331,13 @@ pub async fn ask(
             > 0;
     if !accepted {
         sqlx::query(
-            "INSERT INTO connections (asker, asked) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+            "INSERT INTO connections (asker, asked, state) VALUES ($1, $2, $3)
+             ON CONFLICT DO NOTHING",
         )
         .bind(me.as_slice())
         .bind(&them)
+        // Who blocked them does not hear of it, and they are not told.
+        .bind(if refused { "declined" } else { "asked" })
         .execute(&mut *transaction)
         .await
         .map_err(database_error)?;
@@ -283,6 +359,113 @@ pub async fn ask(
     }))
 }
 
+#[derive(Debug, Deserialize)]
+pub struct FindRequest {
+    /// Email addresses, and phone numbers with their country code.
+    contacts: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct FoundPerson {
+    /// Which of the given ones it is.
+    contact: String,
+    user_id: String,
+    username: String,
+    avatar: Option<i16>,
+    /// As in `Person`, if there is anything between the two.
+    state: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct FoundPeople {
+    people: Vec<FoundPerson>,
+}
+
+/// `POST /v1/people/find`: who of someone's contacts has an account and lets itself be
+/// found. What was asked for is not kept.
+pub async fn find(
+    auth: AuthDevice,
+    State(state): State<AppState>,
+    Json(request): Json<FindRequest>,
+) -> ApiResult<Json<FoundPeople>> {
+    let mut contacts: Vec<String> = request
+        .contacts
+        .iter()
+        .map(|one| one.trim().to_lowercase())
+        .filter(|one| !one.is_empty())
+        .collect();
+    contacts.sort();
+    contacts.dedup();
+    if contacts.len() > LOOKUPS {
+        return Err(error(
+            StatusCode::BAD_REQUEST,
+            "choose fewer contacts: up to 1000 at once",
+        ));
+    }
+    let want = contacts.len() as f64;
+    let granted: f64 = sqlx::query_scalar("SELECT granted FROM rate_limit_take($1, $2, $3, $4)")
+        .bind(format!("find:{}", auth.user_id))
+        .bind(want)
+        .bind(LOOKUPS as f64)
+        .bind(86_400.0 / LOOKUPS as f64)
+        .fetch_one(&state.pool)
+        .await
+        .map_err(database_error)?;
+    if granted < want {
+        return Err(error(
+            StatusCode::TOO_MANY_REQUESTS,
+            "you have looked up many contacts today; try again tomorrow",
+        ));
+    }
+    // Someone who was declined is told "asked", as in the list; who declined, nothing.
+    let people = sqlx::query(
+        "SELECT l.contact, l.user_id, l.username, a.avatar,
+                CASE WHEN c.state = 'accepted' THEN 'friend' WHEN c.asker = $1 THEN 'asked'
+                     WHEN c.state = 'asked' THEN 'asks' END AS state
+         FROM logins l JOIN accounts a ON a.user_id = l.user_id
+         LEFT JOIN connections c ON (c.asker = $1 AND c.asked = l.user_id)
+             OR (c.asked = $1 AND c.asker = l.user_id)
+         WHERE l.contact = ANY($2) AND l.findable AND l.user_id <> $1
+           AND NOT is_blocked($1, l.user_id)
+         ORDER BY l.username",
+    )
+    .bind(me(&auth)?.as_slice())
+    .bind(&contacts)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(database_error)?
+    .iter()
+    .map(|row| FoundPerson {
+        contact: row.get("contact"),
+        user_id: hex(&row.get::<Vec<u8>, _>("user_id")),
+        username: row.get("username"),
+        avatar: row.get("avatar"),
+        state: row.get("state"),
+    })
+    .collect();
+    Ok(Json(FoundPeople { people }))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Findable {
+    findable: bool,
+}
+
+/// `PUT /v1/people/findable`: whether knowing this account's email address finds it.
+pub async fn set_findable(
+    auth: AuthDevice,
+    State(state): State<AppState>,
+    Json(request): Json<Findable>,
+) -> ApiResult<StatusCode> {
+    sqlx::query("UPDATE logins SET findable = $2 WHERE user_id = $1")
+        .bind(me(&auth)?.as_slice())
+        .bind(request.findable)
+        .execute(&state.pool)
+        .await
+        .map_err(database_error)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// `POST /v1/people/{user_id}/accept`.
 pub async fn accept(
     auth: AuthDevice,
@@ -291,7 +474,7 @@ pub async fn accept(
 ) -> ApiResult<StatusCode> {
     let changed = sqlx::query(
         "UPDATE connections SET state = 'accepted'
-         WHERE asker = $2 AND asked = $1 AND state <> 'declined'",
+         WHERE asker = $2 AND asked = $1 AND state <> 'declined' AND NOT is_blocked($1, $2)",
     )
     .bind(me(&auth)?.as_slice())
     .bind(user(&user_id)?.as_slice())
@@ -301,6 +484,77 @@ pub async fn accept(
     if changed.rows_affected() == 0 {
         return Err(error(StatusCode::NOT_FOUND, "that request was withdrawn"));
     }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Have the open pages of both look at their chats again.
+async fn tell_both(state: &AppState, me: &[u8], them: &[u8]) -> ApiResult<()> {
+    sqlx::query("UPDATE accounts SET chat_changes = chat_changes + 1 WHERE user_id = ANY($1)")
+        .bind([me.to_vec(), them.to_vec()].as_slice())
+        .execute(&state.pool)
+        .await
+        .map_err(database_error)?;
+    state.chat.notify_waiters();
+    state.nearby.notify_waiters();
+    Ok(())
+}
+
+/// `PUT /v1/people/{user_id}/block`: until it is undone, neither reaches the other with
+/// messages, files or requests, or sees them nearby or online. They stay friends, and in
+/// the groups they share.
+pub async fn block(
+    auth: AuthDevice,
+    State(state): State<AppState>,
+    Path(user_id): Path<String>,
+) -> ApiResult<StatusCode> {
+    let (me, them) = (me(&auth)?, user(&user_id)?);
+    if me == them {
+        return Err(error(StatusCode::BAD_REQUEST, "that is you"));
+    }
+    let mut transaction = state.pool.begin().await.map_err(database_error)?;
+    let exists: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM accounts WHERE user_id = $1)")
+            .bind(them.as_slice())
+            .fetch_one(&mut *transaction)
+            .await
+            .map_err(database_error)?;
+    if !exists {
+        return Err(error(
+            StatusCode::NOT_FOUND,
+            "that account no longer exists",
+        ));
+    }
+    for query in [
+        "INSERT INTO blocks (user_id, blocked) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+        "UPDATE connections SET state = 'declined'
+         WHERE asker = $2 AND asked = $1 AND state = 'asked'",
+    ] {
+        sqlx::query(query)
+            .bind(me.as_slice())
+            .bind(them.as_slice())
+            .execute(&mut *transaction)
+            .await
+            .map_err(database_error)?;
+    }
+    transaction.commit().await.map_err(database_error)?;
+    tell_both(&state, &me, &them).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `DELETE /v1/people/{user_id}/block`.
+pub async fn unblock(
+    auth: AuthDevice,
+    State(state): State<AppState>,
+    Path(user_id): Path<String>,
+) -> ApiResult<StatusCode> {
+    let (me, them) = (me(&auth)?, user(&user_id)?);
+    sqlx::query("DELETE FROM blocks WHERE user_id = $1 AND blocked = $2")
+        .bind(me.as_slice())
+        .bind(them.as_slice())
+        .execute(&state.pool)
+        .await
+        .map_err(database_error)?;
+    tell_both(&state, &me, &them).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -361,6 +615,10 @@ pub struct NewGroup {
     name: String,
     /// User ids of people this account is connected to.
     members: Vec<String>,
+    #[serde(default)]
+    public: bool,
+    #[serde(default)]
+    admin_only: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -389,7 +647,7 @@ async fn invite(
     }
     count_asks(transaction, auth, wanted.len()).await?;
     let connected: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM connections WHERE state = 'accepted'
+        "SELECT COUNT(*) FROM connections WHERE state = 'accepted' AND NOT is_blocked(asker, asked)
          AND ((asker = $1 AND asked = ANY($2)) OR (asked = $1 AND asker = ANY($2)))",
     )
     .bind(me(auth)?.as_slice())
@@ -412,16 +670,28 @@ async fn invite(
     .execute(&mut **transaction)
     .await
     .map_err(database_error)?;
-    let count: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM share_group_members WHERE group_id = $1")
-            .bind(group_id)
-            .fetch_one(&mut **transaction)
-            .await
-            .map_err(database_error)?;
-    if count > MAX_MEMBERS {
+    sqlx::query("DELETE FROM share_group_removed WHERE group_id = $1 AND user_id = ANY($2)")
+        .bind(group_id)
+        .bind(&wanted)
+        .execute(&mut **transaction)
+        .await
+        .map_err(database_error)?;
+    if members_of(transaction, group_id).await? > MAX_MEMBERS {
         return Err(error(StatusCode::CONFLICT, "a group holds up to 20 people"));
     }
     Ok(())
+}
+
+/// How many are in a group or invited to it.
+async fn members_of(
+    transaction: &mut Transaction<'_, Postgres>,
+    group_id: &[u8],
+) -> ApiResult<i64> {
+    sqlx::query_scalar("SELECT COUNT(*) FROM share_group_members WHERE group_id = $1")
+        .bind(group_id)
+        .fetch_one(&mut **transaction)
+        .await
+        .map_err(database_error)
 }
 
 /// `POST /v1/groups`: start a group and invite people to it.
@@ -452,13 +722,18 @@ pub async fn create_group(
         return Err(error(StatusCode::CONFLICT, "you have too many groups"));
     }
     let group_id = &crypto::random_key()[..16];
-    sqlx::query("INSERT INTO share_groups (group_id, owner, name) VALUES ($1, $2, $3)")
-        .bind(group_id)
-        .bind(me.as_slice())
-        .bind(name)
-        .execute(&mut *transaction)
-        .await
-        .map_err(database_error)?;
+    sqlx::query(
+        "INSERT INTO share_groups (group_id, owner, name, is_public, admin_only)
+         VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(group_id)
+    .bind(me.as_slice())
+    .bind(name)
+    .bind(request.public)
+    .bind(request.admin_only)
+    .execute(&mut *transaction)
+    .await
+    .map_err(database_error)?;
     sqlx::query(
         "INSERT INTO share_group_members (group_id, user_id, accepted) VALUES ($1, $2, TRUE)",
     )
@@ -503,7 +778,141 @@ pub async fn invite_more(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `POST /v1/groups/{group_id}/accept`: take up an invitation.
+#[derive(Debug, Deserialize)]
+pub struct GroupSettings {
+    public: bool,
+    admin_only: bool,
+}
+
+/// `PUT /v1/groups/{group_id}`: the owner changes who can join and who can write.
+pub async fn change_group(
+    auth: AuthDevice,
+    State(state): State<AppState>,
+    Path(group_id): Path<String>,
+    Json(request): Json<GroupSettings>,
+) -> ApiResult<StatusCode> {
+    let changed = sqlx::query(
+        "UPDATE share_groups SET is_public = $3, admin_only = $4
+         WHERE group_id = $1 AND owner = $2",
+    )
+    .bind(group(&group_id)?.as_slice())
+    .bind(me(&auth)?.as_slice())
+    .bind(request.public)
+    .bind(request.admin_only)
+    .execute(&state.pool)
+    .await
+    .map_err(database_error)?;
+    if changed.rows_affected() == 0 {
+        return Err(no_group());
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Search {
+    #[serde(default)]
+    name: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PublicGroup {
+    group_id: String,
+    name: String,
+    /// The username of its owner.
+    admin: Option<String>,
+    /// How many joined.
+    members: i64,
+    admin_only: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PublicGroups {
+    groups: Vec<PublicGroup>,
+}
+
+/// `GET /v1/groups/public?name=`: public groups of friends, which this account can join, the
+/// largest first.
+/// Who is in one is only told to its members.
+pub async fn public_groups(
+    auth: AuthDevice,
+    State(state): State<AppState>,
+    Query(search): Query<Search>,
+) -> ApiResult<Json<PublicGroups>> {
+    let groups = sqlx::query(&format!(
+        "SELECT g.group_id, g.name, g.admin_only, l.username, c.joined
+         FROM share_groups g
+         LEFT JOIN logins l ON l.user_id = g.owner
+         CROSS JOIN LATERAL (SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE accepted) AS joined
+             FROM share_group_members WHERE group_id = g.group_id) c
+         WHERE g.is_public AND {OWNER_IS_FRIEND} AND POSITION(lower($2) IN lower(g.name)) > 0 AND (c.total < $3 OR EXISTS (
+               SELECT 1 FROM share_group_members i WHERE i.group_id = g.group_id AND i.user_id = $1))
+           AND NOT EXISTS (SELECT 1 FROM share_group_members m
+               WHERE m.group_id = g.group_id AND m.user_id = $1 AND m.accepted)
+           AND NOT EXISTS (SELECT 1 FROM share_group_removed r
+               WHERE r.group_id = g.group_id AND r.user_id = $1)
+         ORDER BY c.joined DESC, g.name, g.group_id LIMIT $4"
+    ))
+    .bind(me(&auth)?.as_slice())
+    .bind(search.name.trim())
+    .bind(MAX_MEMBERS)
+    .bind(FOUND)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(database_error)?
+    .iter()
+    .map(|row| PublicGroup {
+        group_id: hex(&row.get::<Vec<u8>, _>("group_id")),
+        name: row.get("name"),
+        admin: row.get("username"),
+        members: row.get("joined"),
+        admin_only: row.get("admin_only"),
+    })
+    .collect();
+    Ok(Json(PublicGroups { groups }))
+}
+
+/// Put someone who was not invited into a public group, still to be accepted by them.
+async fn enter_public(
+    transaction: &mut Transaction<'_, Postgres>,
+    auth: &AuthDevice,
+    group: &[u8],
+    me: &[u8],
+) -> ApiResult<()> {
+    // Held, so that two do not take the last place.
+    let open: Option<bool> = sqlx::query_scalar(&format!(
+        "SELECT NOT EXISTS (SELECT 1 FROM share_group_removed r
+             WHERE r.group_id = g.group_id AND r.user_id = $1)
+         FROM share_groups g
+         WHERE g.group_id = $2 AND g.is_public AND {OWNER_IS_FRIEND} FOR UPDATE OF g"
+    ))
+    .bind(me)
+    .bind(group)
+    .fetch_optional(&mut **transaction)
+    .await
+    .map_err(database_error)?;
+    if !open.ok_or_else(no_group)? {
+        return Err(error(
+            StatusCode::FORBIDDEN,
+            "the admin took you out of this group; only they can add you again",
+        ));
+    }
+    if members_of(transaction, group).await? >= MAX_MEMBERS {
+        return Err(error(StatusCode::CONFLICT, "that group is full"));
+    }
+    count_asks(transaction, auth, 1).await?;
+    sqlx::query(
+        "INSERT INTO share_group_members (group_id, user_id) VALUES ($1, $2)
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(group)
+    .bind(me)
+    .execute(&mut **transaction)
+    .await
+    .map_err(database_error)?;
+    Ok(())
+}
+
+/// `POST /v1/groups/{group_id}/accept`: take up an invitation, or join a public group.
 pub async fn join_group(
     auth: AuthDevice,
     State(state): State<AppState>,
@@ -511,6 +920,20 @@ pub async fn join_group(
 ) -> ApiResult<StatusCode> {
     let (group, me) = (group(&group_id)?, me(&auth)?);
     let mut transaction = state.pool.begin().await.map_err(database_error)?;
+    let already: Option<bool> = sqlx::query_scalar(
+        "SELECT accepted FROM share_group_members WHERE group_id = $1 AND user_id = $2",
+    )
+    .bind(group.as_slice())
+    .bind(me.as_slice())
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(database_error)?;
+    if already == Some(true) {
+        return Ok(StatusCode::NO_CONTENT);
+    }
+    if already.is_none() {
+        enter_public(&mut transaction, &auth, &group, &me).await?;
+    }
     let joined = sqlx::query(
         "UPDATE share_group_members SET accepted = TRUE
          WHERE group_id = $1 AND user_id = $2 AND NOT accepted",
@@ -534,21 +957,8 @@ pub async fn join_group(
         .execute(&mut *transaction)
         .await
         .map_err(database_error)?;
-        transaction.commit().await.map_err(database_error)?;
-        return Ok(StatusCode::NO_CONTENT);
     }
-    drop(transaction);
-    let already: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM share_group_members WHERE group_id = $1 AND user_id = $2)",
-    )
-    .bind(group.as_slice())
-    .bind(me.as_slice())
-    .fetch_one(&state.pool)
-    .await
-    .map_err(database_error)?;
-    if !already {
-        return Err(no_group());
-    }
+    transaction.commit().await.map_err(database_error)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -559,16 +969,18 @@ pub async fn remove_member(
     State(state): State<AppState>,
     Path((group_id, user_id)): Path<(String, String)>,
 ) -> ApiResult<StatusCode> {
+    let (group, gone, me) = (group(&group_id)?, user(&user_id)?, me(&auth)?);
+    let mut transaction = state.pool.begin().await.map_err(database_error)?;
     // The owner cannot leave; the group ends instead.
     let removed = sqlx::query(
         "DELETE FROM share_group_members m USING share_groups g
          WHERE m.group_id = $1 AND g.group_id = m.group_id AND m.user_id = $2
            AND m.user_id <> g.owner AND (m.user_id = $3 OR g.owner = $3)",
     )
-    .bind(group(&group_id)?.as_slice())
-    .bind(user(&user_id)?.as_slice())
-    .bind(me(&auth)?.as_slice())
-    .execute(&state.pool)
+    .bind(group.as_slice())
+    .bind(gone.as_slice())
+    .bind(me.as_slice())
+    .execute(&mut *transaction)
     .await
     .map_err(database_error)?;
     if removed.rows_affected() == 0 {
@@ -577,6 +989,18 @@ pub async fn remove_member(
             "that person is not in the group",
         ));
     }
+    if gone != me {
+        sqlx::query(
+            "INSERT INTO share_group_removed (group_id, user_id) VALUES ($1, $2)
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(group.as_slice())
+        .bind(gone.as_slice())
+        .execute(&mut *transaction)
+        .await
+        .map_err(database_error)?;
+    }
+    transaction.commit().await.map_err(database_error)?;
     Ok(StatusCode::NO_CONTENT)
 }
 

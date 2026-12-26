@@ -63,6 +63,11 @@ function link(connection, channel) {
   return {
     channel,
     lost,
+    /// Answer the sender, if it is still there.
+    say(text) {
+      if (channel.readyState !== "open") throw new Error("The connection was lost. Send the file again.");
+      channel.send(text);
+    },
     close() {
       // What was already sent still arrives.
       channel.close();

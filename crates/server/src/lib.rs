@@ -15,6 +15,7 @@ pub mod crash_reports;
 pub mod deletion;
 pub mod documents;
 pub mod files;
+pub mod google_contacts;
 pub mod links;
 pub mod logins;
 pub mod mail;
@@ -127,6 +128,8 @@ pub struct AppState {
     rate_limiter: Option<ratelimit::RateLimiter>,
     /// Sends sign-in codes, if configured.
     mail: Option<mail::Mail>,
+    /// Reads Google contacts for whoever asks, if configured.
+    google: Option<google_contacts::GoogleContacts>,
     /// Whether files can be shared without an account.
     guest_links: bool,
     /// Where chunk ciphertext is kept.
@@ -151,6 +154,7 @@ impl AppState {
             rate_limiter: None,
             guest_links: true,
             mail: None,
+            google: None,
             blobs: blobs::BlobStore::postgres(),
         }
     }
@@ -164,6 +168,12 @@ impl AppState {
     /// Send codes by email, to confirm addresses and reset passwords.
     pub fn with_mail(mut self, mail: mail::Mail) -> Self {
         self.mail = Some(mail);
+        self
+    }
+
+    /// Offer finding friends among one's Google contacts.
+    pub fn with_google_contacts(mut self, google: google_contacts::GoogleContacts) -> Self {
+        self.google = Some(google);
         self
     }
 
@@ -356,8 +366,19 @@ pub fn router(state: AppState) -> Router {
                 .post(profile::report)
                 .delete(profile::clear),
         )
+        .route("/v1/people/find", post(people::find))
+        .route("/v1/people/google", post(google_contacts::read))
+        .route(
+            "/v1/people/{user_id}/block",
+            put(people::block).delete(people::unblock),
+        )
+        .route("/v1/people/findable", put(people::set_findable))
         .route("/v1/groups", post(people::create_group))
-        .route("/v1/groups/{group_id}", delete(people::delete_group))
+        .route("/v1/groups/public", get(people::public_groups))
+        .route(
+            "/v1/groups/{group_id}",
+            put(people::change_group).delete(people::delete_group),
+        )
         .route("/v1/groups/{group_id}/accept", post(people::join_group))
         .route("/v1/groups/{group_id}/members", post(people::invite_more))
         .route(
@@ -366,6 +387,15 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/v1/chat", get(chat::list))
         .route("/v1/chat/messages", get(chat::messages).post(chat::send))
+        .route(
+            "/v1/chat/messages/{message_id}",
+            put(chat::edit).delete(chat::remove),
+        )
+        .route(
+            "/v1/chat/messages/{message_id}/reaction",
+            put(chat::react).delete(chat::unreact),
+        )
+        .route("/v1/chat/clear", post(chat::clear))
         .route("/v1/chat/read", post(chat::read))
         .route("/v1/chat/shown", put(chat::set_shown))
         .route("/v1/chat/here", post(chat::here))
@@ -373,6 +403,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/chat/news", get(chat::news))
         .route("/v1/nearby", post(nearby::arrive).delete(nearby::leave))
         .route("/v1/nearby/news", post(nearby::news))
+        .route("/v1/nearby/room", post(nearby::change_room))
         .route("/v1/nearby/messages", post(nearby::send))
         .route("/v1/links", post(links::create_link).get(links::list_links))
         .route("/v1/guest/links", post(links::create_guest_link))

@@ -18,7 +18,8 @@ export const SearchIcon = () => <Line><circle cx="11" cy="11" r="6" /><path d="m
 export const MoreIcon = () => <Line width={3}><path d="M6 12h.01M12 12h.01M18 12h.01" /></Line>;
 export const BellIcon = () => <Line><path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15zM10 20.500a2.200 2.200 0 0 0 4 0" /></Line>;
 export const AttachIcon = () => <Line><path d="m19 11.500-7.400 7.400a4.600 4.600 0 0 1-6.500-6.500l7.800-7.800a3 3 0 0 1 4.300 4.300l-7.700 7.700a1.500 1.500 0 0 1-2.100-2.100l7-7" /></Line>;
-export const HubIcon = () => <Line width={2.4}><path d="M7 8h11l-3.5-3.5M17 16H6l3.5 3.5" /></Line>;
+/// The arrows of `logo.svg`.
+export const HubIcon = () => <Line width={2.3}><path d="M18.2 6H8.6a2.9 2.9 0 0 0 0 6h6.8a2.9 2.9 0 0 1 0 6H5.8M15.6 3.2L18.4 6l-2.8 2.8M8.4 15.2L5.6 18l2.8 2.8" /></Line>;
 export const ThemeIcon = () => <Line><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" /></Line>;
 
 /// A circle that closes and a tick that draws itself, once it is shown.
@@ -39,5 +40,6 @@ export const Tick = () => <Line width={2.6}><path d="m5 12.5 4.5 4.5L19 7.5" /><
 /// Seen: two ticks.
 export const Ticks = () => <Line width={2.4}><path d="m2 12.500 4.500 4.500L16 7.500M11.500 16l1 1L22 7.500" /></Line>;
 export const SmileIcon = () => <Line><circle cx="12" cy="12" r="8.500" /><path d="M8.500 14q3.500 4 7 0M9 9.500v.5M15 9.500v.5" /></Line>;
+export const GlobeIcon = () => <Line><circle cx="12" cy="12" r="8.500" /><path d="M3.500 12h17M12 3.500c5 5 5 12 0 17M12 3.500c-5 5-5 12 0 17" /></Line>;
 export const ForwardIcon = () => <Line width={2.4}><path d="M5 12h14m-5.5-5.5L19 12l-5.5 5.5" /></Line>;
 export const BackIcon = () => <Line width={2.4}><path d="M19 12H5m5.5-5.5L5 12l5.5 5.5" /></Line>;

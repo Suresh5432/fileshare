@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useAction } from "../../hooks/useAction.js";
 import { useSay } from "../../hooks/useMessages.jsx";
 import { personName } from "../../lib/people.js";
 import { ActionButton } from "../ActionButton.jsx";
@@ -6,6 +7,7 @@ import { Avatar } from "../Avatar.jsx";
 import { HoldButton } from "../HoldButton.jsx";
 import { BackIcon } from "../Icons.jsx";
 import { GroupPicture } from "./ChatList.jsx";
+import { GroupSettings } from "./GroupSettings.jsx";
 
 function Members({ group, view: { id, people }, actions }) {
   const say = useSay();
@@ -20,7 +22,7 @@ function Members({ group, view: { id, people }, actions }) {
       {members.map((one) => (
         <div key={one.user_id} className="member" data-member={personName(one)}>
           <Avatar number={one.avatar} name={personName(one)} />
-          <span>{personName(one)}<small>{[one.user_id === me && "you", one.user_id === owner && "owner", !one.accepted && "has not joined yet"].filter(Boolean).join(" · ")}</small></span>
+          <span>{personName(one)}<small>{[one.user_id === me && "you", one.user_id === owner && "admin", !one.accepted && "has not joined yet"].filter(Boolean).join(" · ")}</small></span>
           {one.user_id !== me && one.username && !people.some((other) => other.user_id === one.user_id)
             && <ActionButton className="ghost befriend" aria-label={`Add ${one.username} as a friend`} action={() => actions.askPerson(one.username)}>Add friend</ActionButton>}
           {mine && one.user_id !== me && (
@@ -43,6 +45,13 @@ function Members({ group, view: { id, people }, actions }) {
   );
 }
 
+/// Who can join and write: the admin decides, the others are told.
+function Rules({ group, mine, actions }) {
+  const [change, busy] = useAction((settings) => actions.changeGroup(group, settings));
+  if (mine) return <section className="group-rules"><h3>Who can join and write</h3><GroupSettings id="group" settings={group} busy={busy} onChange={change} /></section>;
+  return <p className="meta">{[group.public ? "Public group: the admin's friends can join." : "Private group: the admin invites people.", group.admin_only && "Only the admin can send."].filter(Boolean).join(" ")}</p>;
+}
+
 /// About the friend or group of the open chat, in place of its messages.
 export function ChatInfo({ chatKey, who, view, actions, onClose }) {
   const say = useSay();
@@ -58,6 +67,7 @@ export function ChatInfo({ chatKey, who, view, actions, onClose }) {
       <div className="chat-info-body">
         {group ? <GroupPicture className="large" /> : <Avatar className="large" number={who.avatar} name={who.name} />}
         <h3 className="chat-info-name">{who.name}</h3>
+        {group && <Rules group={group} mine={group.owner === view.id?.user} actions={actions} />}
         {group && <Members group={group} view={view} actions={actions} />}
         <div className="chat-info-buttons">
           {contact && (

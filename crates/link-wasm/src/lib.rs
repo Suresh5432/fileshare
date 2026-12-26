@@ -725,6 +725,35 @@ pub unsafe extern "C" fn qr_code(text_ptr: *const u8, text_len: usize) -> i32 {
     }
 }
 
+/// The text of a QR code in a picture, a camera's for example: `width` pixels a row, one
+/// byte of brightness each. `ERR_ENCODING` when there is none that can be read.
+///
+/// # Safety
+/// Every pointer argument must be valid for reads of the length passed with it.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn read_qr_code(
+    pixels_ptr: *const u8,
+    pixels_len: usize,
+    width: usize,
+) -> i32 {
+    let pixels = unsafe { take(pixels_ptr, pixels_len) };
+    if width == 0 || pixels.is_empty() || !pixels.len().is_multiple_of(width) {
+        return ERR_ARGUMENT;
+    }
+    let mut picture =
+        rqrr::PreparedImage::prepare_from_greyscale(width, pixels.len() / width, |x, y| {
+            pixels[y * width + x]
+        });
+    let read = picture
+        .detect_grids()
+        .iter()
+        .find_map(|grid| grid.decode().ok());
+    match read {
+        Some((_, text)) => put_output(text.into_bytes()),
+        None => ERR_ENCODING,
+    }
+}
+
 /// The keys of a password, UTF-8 and already normalized, for an account's 16-byte salt:
 /// the 32-byte proof for the server, then the 32-byte lock, which stays here. Takes about
 /// a second.
@@ -1026,6 +1055,37 @@ mod tests {
         assert_eq!(output()[..8], [1, 1, 1, 1, 1, 1, 1, 0]);
         let long = "a".repeat(4000);
         assert_eq!(unsafe { qr_code(long.as_ptr(), long.len()) }, ERR_ENCODING);
+    }
+
+    #[test]
+    fn a_qr_code_is_read_from_a_picture() {
+        let text = format!(
+            "https://example.com/l/{}#k={}",
+            "ab".repeat(16),
+            "K".repeat(43)
+        );
+        let len = unsafe { qr_code(text.as_ptr(), text.len()) };
+        let modules = output();
+        let size = len.isqrt() as usize;
+        // Four pixels a module, a light margin, and light that falls off to one side.
+        let width = (size + 8) * 4;
+        let picture: Vec<u8> = (0..width * width)
+            .map(|at| {
+                let (x, y) = (at % width / 4, at / width / 4);
+                let inside = (4..size + 4).contains(&x) && (4..size + 4).contains(&y);
+                let dark = inside && modules[(y - 4) * size + x - 4] == 1;
+                let light = 230 - (at % width * 60 / width) as u8;
+                if dark { light / 4 } else { light }
+            })
+            .collect();
+        assert!(unsafe { read_qr_code(picture.as_ptr(), picture.len(), width) } > 0);
+        assert_eq!(output(), text.as_bytes());
+
+        let empty = vec![200; width * width];
+        let read = |width| unsafe { read_qr_code(empty.as_ptr(), empty.len(), width) };
+        assert_eq!(read(width), ERR_ENCODING);
+        assert_eq!(read(0), ERR_ARGUMENT);
+        assert_eq!(read(width + 1), ERR_ARGUMENT);
     }
 
     #[test]
