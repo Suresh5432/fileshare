@@ -44,8 +44,8 @@
 Any SMTP service works. These steps are for [Resend](https://resend.com), whose free plan
 sends 100 emails a day and 3,000 a month (checked December 2026).
 
-1. In Resend, add the domain. It asks for DNS records on the names `send` and
-   `resend._domainkey`. Add them where the domain's DNS is managed, and leave the records
+1. In Resend, add the domain. It asks for DNS records on the names `send`, `rsend`,
+   `resend._domainkey` and `_dmarc`. Add them where the domain's DNS is managed, and leave the records
    of the domain itself alone: they serve incoming mail. Do not turn on receiving.
 2. When the domain is verified, make an API key with sending access only, for that domain.
 3. In `deploy/production.env`, set `SHARELY_SMTP_URL=smtps://resend:API-KEY@smtp.resend.com`,
