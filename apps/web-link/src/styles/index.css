@@ -1,0 +1,13 @@
+/* Sharely's web design system: tokens, then components, then the pages.
+   Everything is local: the pages' Content-Security-Policy allows no outside fonts,
+   images or styles, and no inline styles. */
+
+/* The order matters: later files refine earlier ones. */
+@import "./tokens.css";
+@import "./base.css";
+@import "./components.css";
+@import "./scene.css";
+@import "./landing.css";
+@import "./account.css";
+@import "./motion.css";
+@import "./responsive.css";

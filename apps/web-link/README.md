@@ -1,4 +1,7 @@
-# Sharely web link
+# Sharely web pages
+
+A React project built with Vite: the home page, the web account, the page that downloads
+a share link, and the privacy, support and account-deletion pages.
 
 The page at `/l/<link_id>` downloads and decrypts a share link in the browser.
 
@@ -8,27 +11,29 @@ The page at `/l/<link_id>` downloads and decrypts a share link in the browser.
   file name.
 - **Same cryptography as the apps.** `crates/link-wasm` exports `crates/crypto`'s
   chunk functions and `crates/envelope`'s headers and join requests as plain WebAssembly
-  functions (ADR 0006), loaded with `WebAssembly.instantiate`; no generated glue or
-  JavaScript dependencies.
-- **Hardened page.** Served with a strict Content-Security-Policy (`'self'` only,
-  no inline script), `no-referrer`, and `no-store`.
+  functions (ADR 0006), loaded with `WebAssembly.instantiate`; no generated glue.
+- **Few dependencies.** The pages contain React and nothing else from npm. Vite and its
+  React plugin run only in the build. `package-lock.json` pins every version.
+- **Hardened pages.** Served with a strict Content-Security-Policy (`'self'` only, no
+  inline script or style), `no-referrer`, and `no-store`. Scripts and styles are named
+  after their content, so browsers keep those.
 
 ## Home, privacy and support pages
 
-`public/home.html`, `privacy.html` and `support.html` are served at `/`, `/privacy` and
+`home.html`, `privacy.html` and `support.html` are served at `/`, `/privacy` and
 `/support` when the server has `SHARELY_SUPPORT_EMAIL`; the server fills in `{{SUPPORT_EMAIL}}` and
-`{{BACKUP_DAYS}}`.
+`{{BACKUP_DAYS}}`, in the text and in `<meta>` tags that `src/lib/site.js` reads.
 
 ## Account deletion page
 
-`public/delete.html` and `delete.js` are served at `/account/delete`, the account
+`delete.html` is served at `/account/delete`, the account
 deletion URL for Google Play: how to delete in the app, what is deleted, and a request
 form for people without the app (`POST /v1/deletion-requests`). Support handles the
-requests (`docs/operations/RUNBOOK.md`). It uses `link.css` and the same headers.
+requests (`docs/operations/RUNBOOK.md`). It has the same headers.
 
 ## Web account dashboard
 
-`public/dashboard.html` and `app.js` are served at `/l/dashboard`: join an account,
+`dashboard.html` is served at `/l/dashboard`: join an account,
 or start one, add and remove its devices, exchange files with them and
 with contacts, and create and revoke links. The device seed is kept in IndexedDB, encrypted under a non-extractable AES key, and "Forget this device"
 removes it. The page talks only to the server it came from.
@@ -68,23 +73,37 @@ removes it. The page talks only to the server it came from.
 
 ## Files
 
-- `public/index.html`: the download page; `home.html`: the home page.
-- `public/link.css`: the design system for every page: colours, type and spacing as
-  tokens, then components. Light and dark follow the system unless `theme.js` has a
-  choice stored. The Content-Security-Policy allows no inline styles and no outside
-  fonts or images, so the 3D illustration is plain elements and CSS.
-- `public/motion.js`: the shared movement: rolling digits, decoding headlines, rows that
-  fold away, swipe open or lift to be reordered, and the home page's carousel. It is
-  off for visitors who ask for reduced motion, and no action depends on a gesture.
-- `public/shell.js`: how the dashboard looks and moves (menu, dropping a file, transfer
-  card, recent transfers). It holds no keys and calls no server; `app.js` does.
-- `public/link.js`: page logic (DOM and fetching); `save.js` saves the file.
-- `public/device.js`, `contacts.js`: what the dashboard does as a device and with its
-  contacts, without the DOM; `qr.js` draws QR codes.
-- `public/plan.js`: the wording of the plan section.
-- `public/sharely-link-core.js`: link parsing and decryption, shared with the tests.
-- `test/link.test.mjs`: runs the page module against the WebAssembly build and
-  `test/vectors.json`, which a `sharely-core` test checks against the native code.
+- `*.html`: one small file for each page. The build renders the page's first view into it
+  (`prerender.js`), so its text is there before any script runs; React then takes over.
+- `src/pages/`: the pages. `src/entries/` starts each of them.
+- `src/components/`: what they are made of; `account/` holds the web account's sections.
+- `src/hooks/useAccount.js`: the web account's state and actions. The device's key stays
+  in a ref here, never in what React draws; a typed seed is read from its field once.
+- `src/lib/`: everything that works without React, which is what `test/link.test.mjs`
+  runs in Node. `sharely-link-core.js` parses links and decrypts, `device.js` and
+  `contacts.js` do what a device does, `account.js` talks to the server, `keys.js` stores
+  the key, `save.js` saves files, `transfers.js` pauses and cancels.
+- `src/lib/gestures.js`: rows that fold away, swipe open or lift to be reordered.
+  Movement is off for visitors who ask for reduced motion, and no action depends on a
+  gesture.
+- `src/styles/`: the design system. Colours, type and spacing are in `tokens.css`. Light
+  and dark follow the system unless `theme.js` has a choice stored. The
+  Content-Security-Policy allows no `style` attributes in the HTML and no outside fonts or
+  images, so the 3D illustration is plain elements and CSS.
+- `public/`: made by the build; holds the WebAssembly.
+
+## Working on the pages
+
+```bash
+scripts/build-web-link.sh          # once: installs the packages and builds the WebAssembly
+cd apps/web-link
+SHARELY_SERVER=http://127.0.0.1:8080 npm run dev
+```
+
+The pages are then at `http://localhost:5173/`, `/l/dashboard` and the server's other
+addresses, and change as the files are saved. Calls to the API go to `SHARELY_SERVER`.
+The development pages are not under the Content-Security-Policy, so run
+`browser.test.mjs` on a build before relying on a change: it uses the server's policy.
 
 ## Making links
 
@@ -98,7 +117,7 @@ written, and an existing file is never overwritten.
 
 ```bash
 scripts/build-web-link.sh
-node --test apps/web-link/test/link.test.mjs
+node --test apps/web-link/test/link.test.mjs apps/web-link/test/pages.test.mjs
 node --test apps/web-link/test/browser.test.mjs   # needs Chrome
 node --test apps/web-link/test/large.test.mjs     # saves a 2 GB file in each browser
 cargo build -p sharely -p sharely-server

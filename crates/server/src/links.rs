@@ -410,23 +410,23 @@ pub async fn public_chunk(
 
 // --- The page ---------------------------------------------------------------------
 
-/// Files of the built page, and their content types. Nothing else is served.
-const ASSETS: &[(&str, &str)] = &[
-    ("link.js", "text/javascript; charset=utf-8"),
-    ("sharely-link-core.js", "text/javascript; charset=utf-8"),
-    ("save.js", "text/javascript; charset=utf-8"),
-    ("app.js", "text/javascript; charset=utf-8"),
-    ("device.js", "text/javascript; charset=utf-8"),
-    ("contacts.js", "text/javascript; charset=utf-8"),
-    ("qr.js", "text/javascript; charset=utf-8"),
-    ("plan.js", "text/javascript; charset=utf-8"),
-    ("motion.js", "text/javascript; charset=utf-8"),
-    ("shell.js", "text/javascript; charset=utf-8"),
-    ("theme.js", "text/javascript; charset=utf-8"),
-    ("link.css", "text/css; charset=utf-8"),
-    ("delete.js", "text/javascript; charset=utf-8"),
-    ("sharely_link.wasm", "application/wasm"),
-];
+/// The content type of a file the built pages load, by its name. `None` for anything
+/// that is not a plain name with one of these endings, so nothing else in the folder,
+/// or outside it, is served.
+fn asset_type(file: &str) -> Option<&'static str> {
+    let plain = file
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b));
+    if !plain || file.starts_with('.') {
+        return None;
+    }
+    match file.rsplit_once('.')?.1 {
+        "js" => Some("text/javascript; charset=utf-8"),
+        "css" => Some("text/css; charset=utf-8"),
+        "wasm" => Some("application/wasm"),
+        _ => None,
+    }
+}
 
 const PAGE_CSP: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; \
      style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; \
@@ -489,13 +489,52 @@ pub async fn asset(
     State(state): State<AppState>,
     Path(file): Path<String>,
 ) -> Result<Response, (StatusCode, Json<ApiError>)> {
-    let (name, content_type) = ASSETS
-        .iter()
-        .find(|(name, _)| *name == file)
-        .ok_or_else(|| error(StatusCode::NOT_FOUND, "not found"))?;
-    let bytes = read_asset(&state, name).await?;
-    Ok(hardened(Response::builder())
-        .header(header::CONTENT_TYPE, *content_type)
+    let missing = || error(StatusCode::NOT_FOUND, "not found");
+    let content_type = asset_type(&file).ok_or_else(missing)?;
+    let dir = state.web_link_dir.as_ref().ok_or_else(missing)?;
+    let bytes = tokio::fs::read(dir.join(&file))
+        .await
+        .map_err(|_| missing())?;
+    let mut response = hardened(Response::builder())
+        .header(header::CONTENT_TYPE, content_type)
         .body(Body::from(bytes))
-        .expect("static headers are valid"))
+        .expect("static headers are valid");
+    // The build names scripts and styles after their content, so a browser may keep them.
+    // The WebAssembly has the same name in every version.
+    if !file.ends_with(".wasm") {
+        response.headers_mut().insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("public, max-age=31536000, immutable"),
+        );
+    }
+    Ok(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::asset_type;
+
+    #[test]
+    fn only_scripts_styles_and_webassembly_with_plain_names_are_assets() {
+        for good in [
+            "home-CaIxI_wo.js",
+            "mount-D7kp8SAc.css",
+            "sharely_link.wasm",
+        ] {
+            assert!(asset_type(good).is_some(), "{good}");
+        }
+        for bad in [
+            "",
+            "js",
+            ".js",
+            "index.html",
+            "app.js.map",
+            "../secret.js",
+            "a/b.js",
+            "a\\b.js",
+            "..",
+        ] {
+            assert!(asset_type(bad).is_none(), "{bad}");
+        }
+    }
 }

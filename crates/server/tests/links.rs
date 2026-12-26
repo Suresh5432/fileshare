@@ -20,8 +20,8 @@ async fn html(response: axum::response::Response) -> String {
 #[tokio::test]
 async fn a_link_is_created_uploaded_and_downloaded_without_the_key_reaching_the_server() {
     let Some(pool) = pool().await else { return };
-    // The page's own source files, so a page swapped for another one is noticed.
-    let page_dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../apps/web-link/public");
+    // Stand-ins for the built pages, which apps/web-link tests.
+    let page_dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/web-link");
     let app = router(
         AppState::new(pool.clone())
             .with_web_link_dir(page_dir)
@@ -198,24 +198,7 @@ async fn a_link_is_created_uploaded_and_downloaded_without_the_key_reaching_the_
             .headers()
             .contains_key("access-control-allow-origin")
     );
-    let download_page = html(response).await;
-    assert!(download_page.contains("/l/assets/link.js"));
-    // Every element link.js looks up is on the page it is served with.
-    for id in [
-        "state-icon",
-        "name",
-        "meta",
-        "download",
-        "progress",
-        "bar",
-        "status",
-        "note",
-    ] {
-        assert!(
-            download_page.contains(&format!("id=\"{id}\"")),
-            "#{id} is missing from the download page"
-        );
-    }
+    assert!(html(response).await.contains("The download page"));
     let response = app
         .clone()
         .oneshot(
@@ -232,40 +215,42 @@ async fn a_link_is_created_uploaded_and_downloaded_without_the_key_reaching_the_
             .unwrap()
             .contains("default-src 'none'")
     );
-    assert!(html(response).await.contains("/l/assets/app.js"));
-    for script in [
-        "link.js",
-        "save.js",
-        "app.js",
-        "device.js",
-        "contacts.js",
-        "qr.js",
-        "plan.js",
-        "motion.js",
-        "shell.js",
-        "theme.js",
-        "sharely-link-core.js",
+    assert!(html(response).await.contains("The web account"));
+    for (file, content_type) in [
+        ("page-Ab12_x-9.js", "text/javascript; charset=utf-8"),
+        ("page-Ab12_x-9.css", "text/css; charset=utf-8"),
     ] {
-        assert_eq!(
-            call(
-                &app,
-                Method::GET,
-                &format!("/l/assets/{script}"),
-                None,
-                None
+        let response = app
+            .clone()
+            .oneshot(
+                axum::http::Request::get(format!("/l/assets/{file}"))
+                    .body(axum::body::Body::empty())
+                    .unwrap(),
             )
             .await
-            .0,
-            StatusCode::OK,
-            "{script}"
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK, "{file}");
+        assert_eq!(response.headers()["content-type"], content_type);
+        assert_eq!(response.headers()["x-content-type-options"], "nosniff");
+        let caching: Vec<_> = response.headers().get_all("cache-control").iter().collect();
+        assert_eq!(caching, ["public, max-age=31536000, immutable"]);
+    }
+    // A file that is not there, one that is but is no asset, and one outside the folder.
+    for file in [
+        "missing.js",
+        "notes.txt",
+        "index.html",
+        "..%2Fsecret",
+        "..%2Fweb-link%2Fpage-Ab12_x-9.js",
+    ] {
+        assert_eq!(
+            call(&app, Method::GET, &format!("/l/assets/{file}"), None, None)
+                .await
+                .0,
+            StatusCode::NOT_FOUND,
+            "{file}"
         );
     }
-    assert_eq!(
-        call(&app, Method::GET, "/l/assets/..%2Fsecret", None, None)
-            .await
-            .0,
-        StatusCode::NOT_FOUND
-    );
     assert_eq!(
         call(&app, Method::GET, "/l/not-a-link", None, None).await.0,
         StatusCode::NOT_FOUND

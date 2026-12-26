@@ -1,0 +1,39 @@
+/* --- Base ------------------------------------------------------------------------ */
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+/* React fills #root; layout looks through it. */
+#root { display: contents; }
+
+html { scroll-behavior: smooth; scroll-padding-top: 96px; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  color: var(--text);
+  font-size: var(--text-m);
+  line-height: 1.5;
+  background:
+    radial-gradient(60vw 60vw at 8% -10%, var(--bg-glow-1), transparent 60%),
+    radial-gradient(50vw 50vw at 100% 0%, var(--bg-glow-2), transparent 60%),
+    radial-gradient(60vw 50vw at 60% 110%, var(--bg-glow-3), transparent 60%),
+    var(--bg);
+  background-attachment: fixed;
+  padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: var(--link); text-underline-offset: 3px; }
+a:focus-visible, button:focus-visible, summary:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+h1 { margin: 0 0 6px; font-size: var(--text-xl); line-height: 1.2; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+h2 { margin: 28px 0 8px; font-size: 18px; letter-spacing: -0.01em; }
+code { font-family: var(--mono); font-size: 0.86em; }

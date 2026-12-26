@@ -1,0 +1,119 @@
+import { Carousel } from "../components/Carousel.jsx";
+import { Decoded } from "../components/Decoded.jsx";
+import { BrowserIcon, DevicesIcon, LinkIcon, LockIcon, PauseIcon } from "../components/Icons.jsx";
+import { Scene } from "../components/Scene.jsx";
+import { ThemeToggle } from "../components/Theme.jsx";
+import { supportEmail } from "../lib/site.js";
+
+const STEPS = [
+  ["Choose a file", "Open the web account, give this browser a name, and drop a file in."],
+  ["Pick where it goes", "Send it straight to one of your devices or a contact, or make an encrypted link."],
+  ["It arrives", "Scan the link's QR code with a phone, or send the link in a message. It opens in the browser."],
+];
+
+const FEATURES = [
+  {
+    title: "The key stays with you", tone: "", icon: <LockIcon />,
+    text: <>A link's key is the part after the <code>#</code>, which browsers never send to the server. We store only the encrypted form.</>,
+  },
+  {
+    title: "Your devices, one account", tone: "cyan", icon: <DevicesIcon />,
+    text: "Add a phone or computer by scanning a code. Each device has its own key, and you can remove a lost one at any time.",
+  },
+  {
+    title: "Links you control", tone: "violet", icon: <LinkIcon />,
+    text: "Share a link with anyone. It expires on its own, and you can revoke it from your account whenever you like.",
+  },
+  {
+    title: "Nothing to install", tone: "green", icon: <BrowserIcon />,
+    text: "A link opens in the browser that is already there. The file is decrypted on the device that opens it.",
+  },
+  {
+    title: "Transfers that listen", tone: "", icon: <PauseIcon />,
+    text: "Watch the speed and the time left. Pause a transfer and pick it up again, or cancel it and nothing is left behind.",
+  },
+];
+
+function Hero() {
+  return (
+    <section className="wrap hero">
+      <div>
+        <p className="eyebrow">Send. Receive. Anywhere.</p>
+        <h1>Share anything. <Decoded className="gradient-text">Anywhere.</Decoded></h1>
+        <p className="lead">
+          Your files, seamlessly connected across every device. Each one is encrypted
+          before it leaves yours, and only the people you choose can open it.
+        </p>
+        <div className="hero-actions">
+          <a className="button" href="/l/dashboard">Get started</a>
+          <a className="button ghost" href="#how">See how it works</a>
+        </div>
+        <ul className="trust">
+          <li>End-to-end encrypted</li>
+          <li>No email address, no password</li>
+          <li>Opens in any browser</li>
+        </ul>
+      </div>
+      <Scene label="A phone, a tablet, a laptop and a desktop computer connected through a glowing hub, with files moving between them" />
+    </section>
+  );
+}
+
+export default function Home() {
+  const email = supportEmail();
+  return (
+    <>
+      <header className="site-nav">
+        <a className="brand" href="/">Sharely</a>
+        <div className="nav-actions">
+          <ThemeToggle />
+          <a className="button ghost" href="/l/dashboard">Sign in</a>
+          <a className="button" href="/l/dashboard#send-view">Send a file</a>
+        </div>
+      </header>
+
+      <main>
+        <Hero />
+
+        <section className="wrap section" id="how">
+          <p className="eyebrow">Three steps</p>
+          <h2>From this browser to any device</h2>
+          <p className="lead">The person receiving needs no app and no account. Their phone, tablet or computer only needs a browser.</p>
+          <ol className="flow">
+            {STEPS.map(([title, text]) => (
+              <li key={title} className="panel">
+                <h3>{title}</h3>
+                <p>{text}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <section className="wrap section">
+          <p className="eyebrow">Why Sharely</p>
+          <h2>Private by design, simple by default</h2>
+          <p className="lead">One place for the files moving between your devices, and nobody in the middle able to read them.</p>
+          <Carousel cards={FEATURES} />
+        </section>
+
+        <section className="wrap section">
+          <div className="cta">
+            <Decoded as="h2">Send your first file now</Decoded>
+            <p>Starting an account takes a name for this browser and nothing else. Anyone with a whole link can open its file, so share it only with the people it is for.</p>
+            <a className="button" href="/l/dashboard#send-view">Open Sharely</a>
+          </div>
+        </section>
+      </main>
+
+      <footer className="wrap site-footer">
+        <span>Sharely · Send. Receive. Anywhere.</span>
+        <nav aria-label="Site">
+          <a href="/privacy">Privacy policy</a>
+          <a href="/support">Support</a>
+          <a href="/account/delete">Delete an account</a>
+          <a href={`mailto:${email}`}>{email}</a>
+        </nav>
+      </footer>
+    </>
+  );
+}

@@ -1,0 +1,124 @@
+/* --- 3D scene: devices around a hub ----------------------------------------------------
+   Built from plain elements, so it needs no image files. */
+
+.scene {
+  position: relative;
+  width: min(100%, 520px);
+  aspect-ratio: 1;
+  margin: 0 auto;
+  perspective: 1400px;
+}
+.stage {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transform: rotateX(16deg) rotateY(-18deg);
+  animation: sway 14s ease-in-out infinite;
+}
+.stage > * { position: absolute; transform-style: preserve-3d; }
+
+.ring {
+  inset: 12%;
+  border-radius: 50%;
+  border: 1.5px dashed var(--device-edge);
+  transform: translateZ(-60px);
+  animation: spin 60s linear infinite;
+}
+.ring.inner { inset: 28%; border-style: solid; opacity: 0.6; animation-direction: reverse; animation-duration: 40s; }
+
+.hub {
+  left: 50%;
+  top: 50%;
+  width: 26%;
+  aspect-ratio: 1;
+  margin: -13% 0 0 -13%;
+  border-radius: 30%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background:
+    radial-gradient(circle at 30% 22%, rgb(255 255 255 / 70%), transparent 42%),
+    linear-gradient(135deg, var(--accent), var(--primary) 45%, var(--secondary));
+  box-shadow:
+    0 0 0 10px rgb(66 99 255 / 12%),
+    0 0 60px rgb(64 217 255 / 55%),
+    0 30px 50px rgb(40 50 160 / 45%),
+    inset 0 -10px 18px rgb(20 20 90 / 30%);
+  transform: translateZ(60px);
+  animation: float 7s ease-in-out infinite;
+}
+.hub svg { width: 46%; height: 46%; }
+
+.device {
+  border-radius: 14px;
+  background: var(--device);
+  border: 1px solid var(--device-edge);
+  box-shadow: 0 24px 40px rgb(20 28 90 / 28%), inset 0 1px 0 rgb(255 255 255 / 60%);
+}
+.device::before {
+  content: "";
+  position: absolute;
+  inset: 8%;
+  border-radius: 8px;
+  background:
+    linear-gradient(150deg, rgb(255 255 255 / 30%), transparent 40%),
+    linear-gradient(135deg, var(--primary), var(--secondary));
+  opacity: 0.92;
+}
+.device.phone { left: 6%; top: 14%; width: 17%; aspect-ratio: 9 / 18; border-radius: 18px; transform: translateZ(90px) rotateZ(-8deg); animation: float 6s ease-in-out infinite; }
+.device.phone::before { inset: 6% 8%; border-radius: 12px; background: linear-gradient(150deg, rgb(255 255 255 / 30%), transparent 40%), linear-gradient(135deg, var(--accent), var(--primary)); }
+.device.tablet { right: 4%; top: 8%; width: 27%; aspect-ratio: 4 / 3; transform: translateZ(40px) rotateZ(6deg); animation: float 8s ease-in-out -2s infinite; }
+.device.laptop { left: 4%; bottom: 10%; width: 36%; aspect-ratio: 16 / 10; border-radius: 12px 12px 4px 4px; transform: translateZ(120px) rotateZ(4deg); animation: float 7s ease-in-out -3s infinite; }
+.device.laptop::after {
+  content: "";
+  position: absolute;
+  left: -8%;
+  right: -8%;
+  top: 100%;
+  height: 9%;
+  border-radius: 2px 2px 12px 12px;
+  background: var(--device);
+  border: 1px solid var(--device-edge);
+}
+.device.desktop { right: 6%; bottom: 14%; width: 30%; aspect-ratio: 16 / 11; transform: translateZ(70px) rotateZ(-5deg); animation: float 9s ease-in-out -1s infinite; }
+.device.desktop::after {
+  content: "";
+  position: absolute;
+  left: 38%;
+  right: 38%;
+  top: 100%;
+  height: 22%;
+  background: var(--device);
+  border: 1px solid var(--device-edge);
+  border-top: 0;
+  border-radius: 0 0 8px 8px;
+}
+.device.desktop::before { background: linear-gradient(150deg, rgb(255 255 255 / 30%), transparent 40%), linear-gradient(135deg, var(--secondary), var(--accent)); }
+
+.chip {
+  display: grid;
+  place-items: center;
+  width: 11%;
+  aspect-ratio: 4 / 5;
+  border-radius: 10px 16px 10px 10px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #fff;
+  box-shadow: 0 14px 24px rgb(20 28 90 / 30%), inset 0 1px 0 rgb(255 255 255 / 45%);
+}
+.chip.doc { left: 30%; top: 6%; background: linear-gradient(135deg, #5f7bff, #3350e0); transform: translateZ(150px) rotateZ(-12deg); animation: float 5s ease-in-out -1s infinite; }
+.chip.img { right: 30%; bottom: 4%; background: linear-gradient(135deg, #1fa5d6, #0b7fae); transform: translateZ(160px) rotateZ(10deg); animation: float 6s ease-in-out -2s infinite; }
+.chip.vid { right: 36%; top: 24%; width: 9%; background: linear-gradient(135deg, #8d6bff, #6238f0); transform: translateZ(180px) rotateZ(14deg); animation: float 7s ease-in-out -4s infinite; }
+.chip.zip { left: 36%; bottom: 22%; width: 9%; background: linear-gradient(135deg, #12a877, #0b7d58); transform: translateZ(170px) rotateZ(-9deg); animation: float 5.5s ease-in-out -3s infinite; }
+
+.beams { inset: 0; width: 100%; height: 100%; transform: translateZ(20px); overflow: visible; }
+.beams path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-dasharray: 3 7;
+  opacity: 0.85;
+  animation: dash 1.6s linear infinite;
+}

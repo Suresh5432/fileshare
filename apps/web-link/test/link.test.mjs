@@ -12,15 +12,15 @@ import {
   loadCrypto,
   parseLink,
   sanitizeName,
-} from "../public/sharely-link-core.js";
+} from "../src/lib/sharely-link-core.js";
 import {
   accountDevices, approveJoin, callWasm, deviceIdentity, joinRequest, newAccount, newSeed, openShare, packChain,
   readJoinRequest, resealOp, revokeDevice, sealShare,
-} from "../public/device.js";
-import { billingReturn, limitsText, planText, usageRows } from "../public/plan.js";
-import { contactDevices, readContactCode, withChain } from "../public/contacts.js";
-import { drawQr } from "../public/qr.js";
-import { openSink } from "../public/save.js";
+} from "../src/lib/device.js";
+import { billingReturn, limitsText, planText, usageRows } from "../src/lib/plan.js";
+import { contactDevices, readContactCode, withChain } from "../src/lib/contacts.js";
+import { drawQr } from "../src/lib/qr.js";
+import { openSink } from "../src/lib/save.js";
 
 const root = new URL("../", import.meta.url);
 const vectors = JSON.parse(await readFile(new URL("test/vectors.json", root), "utf8"));
@@ -234,87 +234,57 @@ test("link parsing rejects broken links and cleans file names", () => {
   assert.equal(noName.name, "shared-file");
 });
 
-// A small browser-like DOM fixture exercises the actual page initializer and its UI.
-const { DownloadInterruptedError, initLinkPage } = await import("../public/link.js");
-class Element {
-  constructor() {
-    this.textContent = "";
-    this.hidden = false;
-    this.disabled = false;
-    this.style = {};
-    this.classes = new Set();
-    this.listeners = {};
-    this.classList = {
-      add: (value) => this.classes.add(value),
-      remove: (value) => this.classes.delete(value),
-      contains: (value) => this.classes.has(value),
-    };
-  }
-  addEventListener(name, callback) { this.listeners[name] = callback; }
-}
-function browserFixture() {
-  const elements = new Map(["state-icon", "name", "meta", "download", "progress", "bar", "status", "note"]
-    .map((id) => [id, new Element()]));
-  const card = new Element();
-  return {
-    doc: { title: "", getElementById: (id) => elements.get(id), querySelector: () => card },
-    elements,
-    card,
-  };
-}
-const fakeCore = {
-  LinkError,
-  parseLink(path, hash) {
-    if (!hash) throw new LinkError("This link is missing its key.");
-    return { linkId: "a".repeat(32), name: "report.pdf" };
-  },
-  formatBytes: () => "12 bytes",
-  loadCrypto: async () => ({}),
-  async decryptLink({ fetchChunk }) {
-    try {
-      await fetchChunk(0);
-    } catch (error) {
-      throw error instanceof LinkError ? error : new LinkError("The download was interrupted. Try again.");
-    }
-  },
+const { DownloadInterruptedError, describeLink, downloadLink, failureText } = await import("../src/lib/download.js");
+
+/// The public API of the vectors' link; `chunk(index)` answers for one chunk.
+const linkServer = (chunk) => async (path) => {
+  if (path.endsWith(".wasm")) return new Response(await readFile(new URL("dist/sharely_link.wasm", root)));
+  const wanted = /\/chunks\/(\d+)$/.exec(path);
+  if (wanted) return chunk(Number(wanted[1]));
+  return Response.json({ cipher: vectors.cipher, chunk_count: vectors.chunks_hex.length, size_bytes: 12, expires_at: "2030-01-01" });
+};
+const genuine = (index) => new Response(hexToBytes(vectors.chunks_hex[index]));
+const recorder = () => {
+  const calls = { written: [], finished: false, aborted: false };
+  const open = async (name) => ({
+    write: async (bytes) => calls.written.push(...bytes),
+    finish: async () => { calls.finished = name; },
+    abort: async () => { calls.aborted = true; },
+  });
+  return { calls, open };
 };
 
-test("expired or removed links show unavailable UI and hide download guidance", async () => {
-  const { doc, elements, card } = browserFixture();
-  await initLinkPage({ doc, core: fakeCore, loc: { pathname: "/l/id", hash: "#key" },
-    fetcher: async () => ({ ok: false }) });
-  assert.equal(elements.get("name").textContent, "Link unavailable");
-  assert.equal(elements.get("download").hidden, true);
-  assert.equal(elements.get("note").hidden, true);
-  assert.match(elements.get("status").textContent, /expired/);
-  assert.equal(elements.get("state-icon").textContent, "!");
-  assert.equal(card.classList.contains("is-error"), true);
+test("expired or removed links have nothing to download", async () => {
+  const link = parseLink(...split(vectors.url));
+  assert.equal(await describeLink(link, async () => new Response(null, { status: 404 })), null);
+  assert.equal((await describeLink(link, linkServer(genuine))).size_bytes, 12);
 });
 
-test("malformed links show the error UI", async () => {
-  const { doc, elements, card } = browserFixture();
-  await initLinkPage({ doc, core: fakeCore, loc: { pathname: "/l/id", hash: "" }, fetcher: async () => assert.fail("no fetch expected") });
-  assert.equal(elements.get("meta").textContent, "");
-  assert.match(elements.get("status").textContent, /missing its key/);
-  assert.equal(elements.get("status").classList.contains("error"), true);
-  assert.equal(card.classList.contains("is-error"), true);
+test("the download page saves a link's file and reports its progress", async () => {
+  const link = parseLink(...split(vectors.url));
+  const { calls, open } = recorder();
+  const fetcher = linkServer(genuine);
+  const progress = [];
+  await downloadLink({ link, meta: await describeLink(link, fetcher), fetcher, open, onProgress: (...at) => progress.push(at) });
+  assert.equal(Buffer.from(calls.written).toString("hex"), vectors.plaintext_hex);
+  assert.equal(calls.finished, "fox & dog.txt");
+  const count = vectors.chunks_hex.length;
+  assert.deepEqual(progress.at(-1), [count, count]);
 });
 
-test("interrupted download uses a typed error and shows a retryable error state", async () => {
-  assert.equal(new DownloadInterruptedError() instanceof Error, true);
-  assert.equal(new DownloadInterruptedError().name, "DownloadInterruptedError");
-  const { doc, elements, card } = browserFixture();
-  await initLinkPage({ doc, core: fakeCore, loc: { pathname: "/l/id", hash: "#key" },
-    fetcher: async (path) => {
-      if (path.includes("chunks")) return { ok: false };
-      if (path.endsWith(".wasm")) return { arrayBuffer: async () => new ArrayBuffer(0) };
-      return { ok: true, json: async () => ({ size_bytes: 12, expires_at: "2030-01-01", chunk_count: 1 }) };
-    },
+test("an interrupted download gives up the unfinished file and can be tried again", async () => {
+  const link = parseLink(...split(vectors.url));
+  const { calls, open } = recorder();
+  const fetcher = linkServer((index) => (index === 0 ? genuine(0) : new Response(null, { status: 503 })));
+  await assert.rejects(downloadLink({ link, meta: await describeLink(link, fetcher), fetcher, open }), (error) => {
+    assert.match(failureText(error), /interrupted/);
+    return true;
   });
-  await elements.get("download").listeners.click();
-  assert.match(elements.get("status").textContent, /interrupted/);
-  assert.equal(elements.get("download").disabled, false);
-  assert.equal(card.classList.contains("is-error"), true);
+  assert.equal(calls.finished, false);
+  assert.equal(calls.aborted, true);
+  assert.equal(new DownloadInterruptedError().name, "DownloadInterruptedError");
+  // Only messages meant for the user are shown.
+  assert.equal(failureText(new Error("internal detail")), "The download failed. Try again.");
 });
 
 test("a browser starts an account, and adds and removes devices", () => {
@@ -363,11 +333,63 @@ test("the plan section words the server's figures", () => {
 });
 
 test("the web account words a file's badge and the time left", async () => {
-  const { badge, timeLeft } = await import("../public/shell.js");
+  const { badge, timeLeft } = await import("../src/lib/format.js");
   assert.equal(badge("holiday.jpeg"), "JPEG");
   assert.equal(badge("clip", "video/mp4"), "VID");
   assert.equal(badge("README"), "FILE");
   assert.equal(timeLeft(0.2), "1 s left");
   assert.equal(timeLeft(90), "2 min left");
   assert.equal(timeLeft(Infinity), "");
+});
+
+const { createTransfers } = await import("../src/lib/transfers.js");
+/// Whether a promise is still waiting.
+const waits = async (promise) => (await Promise.race([promise.then(() => "done"), new Promise((resolve) => { setTimeout(resolve, 20, "waits"); })])) === "waits";
+
+test("a transfer shows its progress, pauses, and can be cancelled", async () => {
+  let clock = 0;
+  const transfers = createTransfers(() => clock);
+  const transfer = transfers.start({ name: "a.bin", size: 4000, count: 4, direction: "sent" });
+  assert.equal(transfers.getState().card.percent, 0);
+  clock = 1000;
+  await transfer.step(1);
+  assert.equal(transfers.getState().card.percent, 25);
+  assert.match(transfers.getState().card.detail, /^1\.0 kB of 4\.0 kB · 1\.0 kB\/s · 3 s left$/i);
+
+  transfers.togglePause();
+  assert.equal(transfers.getState().card.paused, true);
+  const step = transfer.step(2);
+  assert.equal(await waits(step), true);
+  // Time spent paused does not count towards the speed.
+  clock = 60_000;
+  transfers.togglePause();
+  await step;
+  clock = 61_000;
+  await transfer.step(3);
+  assert.match(transfers.getState().card.detail, /1\.5 kB\/s/i);
+
+  transfers.togglePause();
+  const last = transfer.step(3);
+  transfers.cancel();
+  const error = await last.then(() => null, (reason) => reason);
+  assert.equal(error.name, "AbortError");
+  transfer.end(error);
+  assert.equal(transfers.getState().card.result, "cancelled");
+  assert.deepEqual(transfers.getState().history.map(({ name, result }) => [name, result]), [["a.bin", "cancelled"]]);
+  transfers.clear();
+  assert.deepEqual(transfers.getState(), { card: null, history: [] });
+});
+
+test("a transfer that takes over the card lets a paused one carry on", async () => {
+  const transfers = createTransfers();
+  const first = transfers.start({ name: "a.txt", size: 2, count: 2, direction: "sent" });
+  transfers.togglePause();
+  const waiting = first.step(1);
+  const second = transfers.start({ name: "b.txt", size: 2, count: 2, direction: "received" });
+  assert.equal(await waits(waiting), false);
+  first.end();
+  assert.deepEqual([transfers.getState().card.name, transfers.getState().card.result], ["b.txt", null]);
+  second.end();
+  assert.equal(transfers.getState().card.result, "done");
+  assert.deepEqual(transfers.getState().history.map(({ name }) => name), ["b.txt", "a.txt"]);
 });

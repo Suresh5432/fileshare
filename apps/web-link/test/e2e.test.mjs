@@ -17,8 +17,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import test from "node:test";
-import { accountDevices, packChain } from "../public/device.js";
-import { hexToBytes, loadCrypto } from "../public/sharely-link-core.js";
+import { accountDevices, callWasm, newSeed, packChain } from "../src/lib/device.js";
+import { hexToBytes, loadCrypto } from "../src/lib/sharely-link-core.js";
 import { openChrome, openFirefox, openWebKit, waitFor } from "./browsers.mjs";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
@@ -358,7 +358,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
     const chrome = await openChrome();
     const text = (id) => chrome.evaluate(`document.getElementById("${id}").textContent`);
     const opened = () => waitFor("the dashboard page", () => chrome.evaluate(
-      `document.readyState === "complete" && document.getElementById("signin")?.onclick != null`));
+      `document.readyState === "complete" && document.getElementById("signin-form")?.hidden === false`));
     const signedIn = () => waitFor("sign-in", async () => {
       const status = await text("status");
       if (await chrome.evaluate(`document.getElementById("status").classList.contains("error")`)) assert.fail(status);
@@ -404,11 +404,12 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
         const files = new DataTransfer();
         files.items.add(new File([new Uint8Array(3 * 1024 * 1024)], "cancelled.bin"));
         document.getElementById("file").files = files.files;
-        const card = document.getElementById("transfer");
         new MutationObserver((_, observer) => {
+          const pause = document.getElementById("transfer-pause");
+          if (!pause) return;
           observer.disconnect();
-          document.getElementById("transfer-pause").click();
-        }).observe(card, { attributes: true, attributeFilter: ["hidden"] });
+          pause.click();
+        }).observe(document.getElementById("dashboard"), { childList: true, subtree: true });
         document.getElementById("upload").click();
       })()`);
       await waitFor("the first part", async () => (await text("transfer-percent")) === "33%");
@@ -419,47 +420,33 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       await waitFor("the upload to stop", async () => (await text("status")) === "Cancelled.");
       assert.match(await text("history-list"), /cancelled\.bin.*Cancelled/);
 
-      // A transfer that takes over the card lets a paused one carry on.
-      assert.equal(await chrome.evaluate(`(async () => {
-        const { startTransfer } = await import("/l/assets/shell.js");
-        const first = startTransfer({ name: "a.txt", size: 2, count: 2, direction: "sent" });
-        document.getElementById("transfer-pause").click();
-        const waiting = first.step(1).then(() => "carried on");
-        const second = startTransfer({ name: "b.txt", size: 2, count: 2, direction: "received" });
-        const outcome = await waiting;
-        first.end();
-        second.end();
-        return outcome + " " + document.getElementById("transfer-name").textContent;
-      })()`), "carried on b.txt");
-
-      // Rolling digits leave the plain text, and the arrow keys reorder a list.
-      assert.deepEqual(await chrome.evaluate(`(async () => {
-        const { collapse, reorderable, roll } = await import("/l/assets/motion.js");
-        const number = document.createElement("strong");
-        const list = document.createElement("ul");
-        document.body.append(number, list);
-        for (const text of ["9%", "10%", "100%", "7%"]) roll(number, text);
-        for (const name of ["a", "b", "c"]) {
-          const row = document.createElement("li");
-          const grip = document.createElement("span");
-          grip.className = "grip";
-          grip.tabIndex = 0;
-          row.append(grip, name);
-          list.append(row);
-        }
-        let told = 0;
-        list.onorder = () => { told += 1; };
-        reorderable(list);
-        const press = (key) => list.lastChild.firstChild.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
-        press("ArrowDown");
-        press("ArrowUp");
-        const order = list.textContent;
-        await collapse(list.firstChild);
-        const result = [number.textContent, order, told, list.textContent];
-        number.remove();
-        list.remove();
-        return result;
-      })()`), ["7%", "acb", 1, "cb"]);
+      // The arrow keys put contacts in another order, which outlives a refresh.
+      const names = () => chrome.evaluate(
+        `Array.from(document.querySelectorAll("#contacts .words"), (row) => row.textContent.trim()).join()`);
+      for (const [index, name] of ["Ann", "Ben", "Cat"].entries()) {
+        const code = Buffer.from(callWasm(wasm, "device_public_keys", newSeed())).toString("hex");
+        await chrome.evaluate(`document.getElementById("contact-name").value = "${name}"`);
+        await chrome.evaluate(`document.getElementById("contact-code").value = "${code}"`);
+        await chrome.evaluate(`document.getElementById("add-contact").click()`);
+        await waitFor(name, async () => (await names()).split(",")[index] === name
+          && await chrome.evaluate(`!document.getElementById("add-contact").disabled`));
+      }
+      const press = (key) => chrome.evaluate(`(() => {
+        const grip = Array.from(document.querySelectorAll("#contacts .grip")).at(-1);
+        grip.focus();
+        grip.dispatchEvent(new KeyboardEvent("keydown", { key: "${key}", bubbles: true }));
+        return document.activeElement === grip;
+      })()`);
+      await press("ArrowDown");
+      assert.equal(await names(), "Ann,Ben,Cat", "the last row cannot go further down");
+      assert.equal(await press("ArrowUp"), true, "the moved row keeps the focus");
+      assert.equal(await names(), "Ann,Cat,Ben");
+      assert.equal(await chrome.evaluate(
+        `Array.from(document.getElementById("send-to").options, ({ label }) => label).filter((label) => label !== "My other devices").join()`),
+      "Ann,Cat,Ben");
+      await chrome.evaluate(`document.getElementById("refresh").click()`);
+      await waitFor("the refresh", () => chrome.evaluate(`!document.getElementById("refresh").disabled`));
+      assert.equal(await names(), "Ann,Cat,Ben");
 
       // Two chunks from the browser, opened by the CLI.
       await chrome.evaluate(`(() => {
