@@ -2,96 +2,247 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
   <title>Sharely · Web account</title>
   <link rel="stylesheet" href="/l/assets/link.css">
+  <script type="module" src="/l/assets/theme.js"></script>
+  <script type="module" src="/l/assets/shell.js"></script>
   <script type="module" src="/l/assets/app.js"></script>
 </head>
-<body>
-  <main class="card" id="app">
-    <p class="brand"><a href="/">Sharely</a></p>
+<body class="app">
+  <header class="topbar">
+    <a class="brand" href="/">Sharely</a>
     <h1>Web account</h1>
-    <p id="intro" class="meta"></p>
+    <div class="nav-actions">
+      <button class="icon-button" type="button" data-theme-toggle aria-label="Switch between light and dark" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button>
+      <button id="forget" type="button" hidden>Forget this device</button>
+    </div>
+  </header>
 
-    <section id="join-form" class="form" hidden>
-      <label for="user">Account ID</label>
-      <input id="user" autocomplete="off" spellcheck="false" placeholder="On your other device, under Account">
-      <label for="device-name">Name for this browser</label>
-      <input id="device-name" autocomplete="off" maxlength="64" value="Web browser">
-      <button id="join" type="button">Make join request</button>
-      <p class="note">No account yet? Only the name is needed for a new one.</p>
-      <button id="create" type="button">Create a new account</button>
-    </section>
+  <main id="app">
+    <div class="auth">
+      <div class="auth-art">
+        <p class="eyebrow">Send. Receive. Anywhere.</p>
+        <h2>Share anything. <span class="gradient-text">Anywhere.</span></h2>
+        <p class="lead">Your files, seamlessly connected across every device.</p>
+        <div class="scene" aria-hidden="true">
+          <div class="stage">
+            <div class="ring"></div>
+            <div class="ring inner"></div>
+            <svg class="beams" viewBox="0 0 100 100">
+              <path d="M50 50 C 38 44, 28 36, 15 32"/>
+              <path d="M50 50 C 62 42, 72 30, 82 20"/>
+              <path d="M50 50 C 40 60, 32 70, 22 76"/>
+              <path d="M50 50 C 62 58, 70 68, 80 74"/>
+            </svg>
+            <div class="device phone"></div>
+            <div class="device tablet"></div>
+            <div class="device laptop"></div>
+            <div class="device desktop"></div>
+            <div class="chip doc">DOC</div>
+            <div class="chip vid">MP4</div>
+            <div class="chip zip">ZIP</div>
+            <div class="chip img">JPG</div>
+            <div class="hub">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 8h11l-3.5-3.5M17 16H6l3.5 3.5"/></svg>
+            </div>
+          </div>
+        </div>
+      </div>
 
-    <section id="request-form" class="form" hidden>
-      <canvas id="request-qr" class="qr" role="img" aria-label="Join request as a QR code"></canvas>
-      <label for="request">Join request</label>
-      <textarea id="request" rows="6" readonly></textarea>
-      <p class="note">On a device already in the account, open Account in Sharely and scan the code, or paste the request. Approve it only if that device shows the fingerprint <code id="fingerprint"></code>.</p>
-      <button id="finish" type="button">I approved it</button>
-    </section>
+      <div class="card">
+        <h2>Get started</h2>
+        <p id="intro" class="meta"></p>
 
-    <section id="signin-form" class="form" hidden>
-      <label for="seed">Device seed <span class="optional">(128 hex characters)</span></label>
-      <input id="seed" type="password" autocomplete="off" spellcheck="false">
-      <button id="signin" type="button">Sign in</button>
-    </section>
-    <button id="forget" type="button" hidden>Forget this device</button>
+        <section id="join-form" class="form" hidden>
+          <label for="device-name">Name for this browser</label>
+          <input id="device-name" autocomplete="off" maxlength="64" value="Web browser">
+          <button id="create" type="button">Create a new account</button>
+          <p class="note">Or add this browser to an account you already have:</p>
+          <label for="user">Account ID</label>
+          <input id="user" autocomplete="off" spellcheck="false" placeholder="On your other device, under Account">
+          <button id="join" type="button">Make join request</button>
+        </section>
+
+        <section id="request-form" class="form" hidden>
+          <canvas id="request-qr" class="qr" role="img" aria-label="Join request as a QR code"></canvas>
+          <label for="request">Join request</label>
+          <textarea id="request" rows="6" readonly></textarea>
+          <p class="note">On a device already in the account, open Account in Sharely and scan the code, or paste the request. Approve it only if that device shows the fingerprint <code id="fingerprint"></code>.</p>
+          <button id="finish" type="button">I approved it</button>
+        </section>
+
+        <section id="signin-form" class="form" hidden>
+          <label for="seed">Device seed <span class="optional">(128 hex characters)</span></label>
+          <input id="seed" type="password" autocomplete="off" spellcheck="false">
+          <button id="signin" type="button">Sign in</button>
+        </section>
+      </div>
+    </div>
+
     <p id="status" class="status" role="status"></p>
 
     <section id="dashboard" hidden>
-      <h2>Inbox</h2>
-      <p id="inbox-empty" class="meta" hidden>Nothing is waiting.</p>
-      <ul id="inbox"></ul>
-      <button id="refresh" type="button">Refresh</button>
-      <h2>Send a file</h2>
-      <div class="form">
-        <label for="file">File</label>
-        <input id="file" type="file">
-        <label for="send-to">Send to</label>
-        <select id="send-to"></select>
-        <button id="send" type="button">Send</button>
-        <button id="upload" type="button">Create encrypted link</button>
+      <nav class="tabs" aria-label="Account">
+        <a href="#home" aria-current="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z"/></svg>Home</a>
+        <a href="#send-view"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M5 20h14"/></svg>Send</a>
+        <a href="#receive"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12m0 0 5-5m-5 5-5-5M5 20h14"/></svg>Receive</a>
+        <a href="#people"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="12" height="9" rx="2"/><path d="M7 18h4"/><rect x="16" y="9" width="5" height="10" rx="1.5"/></svg>Devices</a>
+        <a href="#settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Settings</a>
+      </nav>
+
+      <div class="views">
+        <section class="panel welcome" id="home">
+          <p class="eyebrow">Send. Receive. Anywhere.</p>
+          <h2>What are you moving today?</h2>
+          <p>Everything is encrypted in this browser before it leaves.</p>
+          <div class="actions">
+            <a class="action" href="#send-view">
+              <span class="orb" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0L7 9m5-5 5 5M5 20h14"/></svg></span>
+              <span><strong>Send files</strong>To a device, a contact, or anyone with a link</span>
+            </a>
+            <a class="action" href="#receive">
+              <span class="orb cyan" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12m0 0 5-5m-5 5-5-5M5 20h14"/></svg></span>
+              <span><strong>Receive files</strong>See what is waiting for this browser</span>
+            </a>
+          </div>
+        </section>
+
+        <section class="panel" id="transfer" aria-label="Transfer in progress" hidden>
+          <div class="transfer">
+            <span class="badge" id="transfer-badge" aria-hidden="true"></span>
+            <div class="transfer-text">
+              <strong id="transfer-name"></strong>
+              <span id="transfer-detail"></span>
+            </div>
+            <strong id="transfer-percent" class="transfer-percent"></strong>
+          </div>
+          <div class="progress" id="transfer-progress" role="progressbar" aria-label="Transfer" aria-valuemin="0" aria-valuemax="100"><div id="transfer-bar" class="bar"></div></div>
+          <div class="transfer-buttons" id="transfer-buttons">
+            <button id="transfer-pause" class="ghost" type="button">Pause</button>
+            <button id="transfer-cancel" class="ghost" type="button">Cancel</button>
+          </div>
+        </section>
+
+        <section class="panel half" id="send-view">
+          <h2>Send a file</h2>
+          <p class="meta">Choose it, pick where it goes, and send.</p>
+          <div class="form">
+            <label class="dropzone" id="dropzone" for="file">
+              <span class="orb" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0L7 9m5-5 5 5M5 20h14"/></svg></span>
+              <strong>Drop a file here</strong>
+              <span>or click to browse</span>
+              <input id="file" type="file">
+            </label>
+            <div class="picked" id="picked" hidden>
+              <span class="badge" id="picked-badge" aria-hidden="true"></span>
+              <div><strong id="picked-name"></strong><span id="picked-size"></span></div>
+            </div>
+            <div class="form" id="send-to-row">
+              <label for="send-to">Send to</label>
+              <select id="send-to"></select>
+            </div>
+            <p class="note" id="send-to-nobody" hidden>Create a link to send this to anyone. To send straight to a device or a person, <a href="#people">add a device or a contact</a> first.</p>
+            <div class="send-buttons">
+              <button id="send" type="button">Send</button>
+              <button id="upload" class="ghost" type="button">Create encrypted link</button>
+            </div>
+          </div>
+          <p id="created" hidden></p>
+          <div id="created-tools" class="form" hidden>
+            <canvas id="created-qr" class="qr" role="img" aria-label="The new link as a QR code"></canvas>
+            <p class="note">Scan the code with the other device's camera, or send the link. Anyone with the whole link can open the file.</p>
+            <button id="copy-link" type="button">Copy link</button>
+            <button id="share-link" type="button" hidden>Share…</button>
+          </div>
+        </section>
+
+        <section class="panel half" id="receive">
+          <h2>Inbox</h2>
+          <p class="meta">Files sent to this browser. Each is checked and decrypted here when you save it.</p>
+          <p id="inbox-empty" class="empty" hidden>Nothing is waiting.</p>
+          <ul id="inbox" class="list"></ul>
+          <div class="form"><button id="refresh" type="button">Refresh</button></div>
+          <h3>Links you have shared</h3>
+          <ul id="links" class="list" data-empty="No links yet."></ul>
+          <p class="note">Revoking a link stops anyone from opening it again.</p>
+        </section>
+
+        <section class="panel" id="history">
+          <div class="panel-head">
+            <div>
+              <h2>Recent transfers</h2>
+              <p class="meta">Since you opened this page. The list is not saved, so no file names are left behind.</p>
+            </div>
+            <div class="segmented" role="group" aria-label="Show">
+              <button type="button" data-history="all" aria-pressed="true">All</button>
+              <button type="button" data-history="sent" aria-pressed="false">Sent</button>
+              <button type="button" data-history="received" aria-pressed="false">Received</button>
+            </div>
+          </div>
+          <p id="history-empty" class="empty">Nothing sent or received yet.</p>
+          <ul id="history-list" class="list"></ul>
+        </section>
+
+        <section class="panel half" id="people">
+          <h2>Your devices</h2>
+          <p class="meta">Each has its own key. Remove one you have lost.</p>
+          <ul id="devices" class="list"></ul>
+          <div class="form">
+            <label for="approve-request">Add a device</label>
+            <textarea id="approve-request" rows="4" spellcheck="false" placeholder="Paste the join request the new device shows"></textarea>
+            <button id="check" type="button">Check request</button>
+            <div id="approve-form" class="form" hidden>
+              <p class="note">Add “<span id="approve-name"></span>”? Approve only if that device shows the fingerprint <code id="approve-fingerprint"></code>. It will be able to read this account's files and notes.</p>
+              <button id="approve" type="button">Approve</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel half">
+          <h2>Contacts</h2>
+          <p id="contacts-empty" class="meta">Files open only from your own devices and your contacts.</p>
+          <ul id="contacts" class="list"></ul>
+          <div class="form">
+            <label for="contact-name">Name</label>
+            <input id="contact-name" autocomplete="off" maxlength="128">
+            <label for="contact-code">Account ID or device key</label>
+            <input id="contact-code" autocomplete="off" spellcheck="false">
+            <button id="add-contact" type="button">Add contact</button>
+            <p class="note">Get the code from the person directly: whoever it belongs to is who you will be exchanging files with.</p>
+          </div>
+        </section>
+
+        <section class="panel half" id="settings">
+          <h2>Plan and storage</h2>
+          <p class="meta">What this account uses.</p>
+          <p id="plan"></p>
+          <button id="upgrade" type="button" hidden>Upgrade</button>
+          <button id="manage" type="button" hidden>Manage billing</button>
+          <ul id="usage"></ul>
+          <p id="limits" class="note"></p>
+          <h3>Appearance</h3>
+          <div class="segmented" role="group" aria-label="Theme">
+            <button type="button" data-theme-choice="system" aria-pressed="true">System</button>
+            <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+            <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+          </div>
+          <h3>Help and privacy</h3>
+          <p class="link-row">
+            <a href="/support">Support</a>
+            <a href="/privacy">Privacy policy</a>
+            <a href="/account/delete">Delete this account</a>
+          </p>
+        </section>
+
+        <section class="panel half">
+          <h2>Your account ID</h2>
+          <p class="meta">For people adding you as a contact, and for your own new devices.</p>
+          <canvas id="account-qr" class="qr" role="img" aria-label="Your account ID as a QR code"></canvas>
+          <p id="account"></p>
+        </section>
       </div>
-      <p id="created" hidden></p>
-      <div id="created-tools" class="form" hidden>
-        <canvas id="created-qr" class="qr" role="img" aria-label="The new link as a QR code"></canvas>
-        <p class="note">Scan the code with the other device's camera, or send the link. Anyone with the whole link can open the file.</p>
-        <button id="copy-link" type="button">Copy link</button>
-        <button id="share-link" type="button" hidden>Share…</button>
-      </div>
-      <h2>Share links</h2><ul id="links"></ul>
-      <h2>Devices</h2><ul id="devices"></ul>
-      <div class="form">
-        <label for="approve-request">Add a device</label>
-        <textarea id="approve-request" rows="4" spellcheck="false" placeholder="Paste the join request the new device shows"></textarea>
-        <button id="check" type="button">Check request</button>
-        <div id="approve-form" class="form" hidden>
-          <p class="note">Add “<span id="approve-name"></span>”? Approve only if that device shows the fingerprint <code id="approve-fingerprint"></code>. It will be able to read this account's files and notes.</p>
-          <button id="approve" type="button">Approve</button>
-        </div>
-      </div>
-      <h2>Contacts</h2>
-      <p id="contacts-empty" class="meta">Files open only from your own devices and your contacts.</p>
-      <ul id="contacts"></ul>
-      <div class="form">
-        <label for="contact-name">Name</label>
-        <input id="contact-name" autocomplete="off" maxlength="128">
-        <label for="contact-code">Account ID or device key</label>
-        <input id="contact-code" autocomplete="off" spellcheck="false">
-        <button id="add-contact" type="button">Add contact</button>
-        <p class="note">Get the code from the person directly: whoever it belongs to is who you will be exchanging files with.</p>
-      </div>
-      <h2>Account</h2><p id="account"></p>
-      <canvas id="account-qr" class="qr" role="img" aria-label="Your account ID as a QR code"></canvas>
-      <p class="note">Your account ID, for people adding you as a contact and for your own new devices.</p>
-      <h2>Plan</h2>
-      <p id="plan" class="meta"></p>
-      <button id="upgrade" type="button" hidden>Upgrade</button>
-      <button id="manage" type="button" hidden>Manage billing</button>
-      <ul id="usage"></ul>
-      <p id="limits" class="note"></p>
     </section>
   </main>
   <noscript><p class="status">This page needs JavaScript.</p></noscript>

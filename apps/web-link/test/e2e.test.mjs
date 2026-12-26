@@ -399,6 +399,39 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       await chrome.evaluate(`document.getElementById("signin").click()`);
       await signedIn();
 
+      // An upload can be paused, and cancelling it leaves no unfinished link behind.
+      await chrome.evaluate(`(() => {
+        const files = new DataTransfer();
+        files.items.add(new File([new Uint8Array(3 * 1024 * 1024)], "cancelled.bin"));
+        document.getElementById("file").files = files.files;
+        const card = document.getElementById("transfer");
+        new MutationObserver((_, observer) => {
+          observer.disconnect();
+          document.getElementById("transfer-pause").click();
+        }).observe(card, { attributes: true, attributeFilter: ["hidden"] });
+        document.getElementById("upload").click();
+      })()`);
+      await waitFor("the first part", async () => (await text("transfer-percent")) === "33%");
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      assert.equal(await text("transfer-percent"), "33%", "a paused upload stays where it is");
+      assert.equal(await text("transfer-pause"), "Resume");
+      await chrome.evaluate(`document.getElementById("transfer-cancel").click()`);
+      await waitFor("the upload to stop", async () => (await text("status")) === "Cancelled.");
+      assert.match(await text("history-list"), /cancelled\.bin.*Cancelled/);
+
+      // A transfer that takes over the card lets a paused one carry on.
+      assert.equal(await chrome.evaluate(`(async () => {
+        const { startTransfer } = await import("/l/assets/shell.js");
+        const first = startTransfer({ name: "a.txt", size: 2, count: 2, direction: "sent" });
+        document.getElementById("transfer-pause").click();
+        const waiting = first.step(1).then(() => "carried on");
+        const second = startTransfer({ name: "b.txt", size: 2, count: 2, direction: "received" });
+        const outcome = await waiting;
+        first.end();
+        second.end();
+        return outcome + " " + document.getElementById("transfer-name").textContent;
+      })()`), "carried on b.txt");
+
       // Two chunks from the browser, opened by the CLI.
       await chrome.evaluate(`(() => {
         const bytes = new Uint8Array(1024 * 1024 + 10).map((_, i) => i * 7);
@@ -422,6 +455,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       const id = new URL(created).pathname.split("/").pop();
       await waitFor("the link list", () => chrome.evaluate(
         `[...document.querySelectorAll("#links li")].some((li) => li.textContent.includes("${id}"))`));
+      assert.ok(!(await text("links")).includes("pending"), "the cancelled upload was deleted");
       await chrome.evaluate(`[...document.querySelectorAll("#links li")]
         .find((li) => li.textContent.includes("${id}")).querySelector("button").click()`);
       await waitFor("the link to be revoked", async () =>
@@ -430,6 +464,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       await chrome.evaluate(`document.getElementById("forget").click()`);
       await waitFor("the key to be forgotten", () => chrome.evaluate(
         `document.getElementById("forget").hidden && document.getElementById("dashboard").hidden`));
+      assert.equal(await text("history-list"), "", "the names of moved files are forgotten too");
       await chrome.navigate("about:blank");
       await chrome.navigate(`${base}/l/dashboard`);
       await opened();

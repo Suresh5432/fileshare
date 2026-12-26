@@ -9,6 +9,7 @@ import {
 import { billingReturn, isPaid, limitsText, planText, usageRows } from "./plan.js";
 import { contactDevices, readContactCode, withChain } from "./contacts.js";
 import { drawQr } from "./qr.js";
+import { startTransfer } from "./shell.js";
 import { openSink } from "./save.js";
 import { formatBytes, hexToBytes, loadCrypto, sanitizeName } from "./sharely-link-core.js";
 
@@ -190,7 +191,8 @@ function onClick(button, action) {
     try {
       await action();
     } catch (error) {
-      say(error?.message || "Something went wrong. Try again.", true);
+      if (error?.name === "AbortError") say("Cancelled.");
+      else say(error?.message || "Something went wrong. Try again.", true);
     } finally {
       button.disabled = false;
     }
@@ -199,12 +201,14 @@ function onClick(button, action) {
 
 function item(text) {
   const li = document.createElement("li");
-  li.textContent = text;
+  const words = document.createElement("span");
+  words.textContent = text;
+  li.append(words);
   return li;
 }
 
 function linkItem(link, token) {
-  const li = item(`${link.link_id} · ${link.size_bytes} bytes · ${link.completed ? "ready" : "pending"} `);
+  const li = item(`${link.link_id} · ${formatBytes(link.size_bytes)} · ${link.completed ? "ready" : "pending"} `);
   const revoke = document.createElement("button");
   revoke.type = "button";
   revoke.textContent = "Revoke";
@@ -240,8 +244,11 @@ async function receive(share, session, li) {
   const name = sanitizeName(opened.name);
   // Asked for only once the first chunk is verified.
   let sink;
+  let saved = false;
+  const transfer = startTransfer({ name, size: share.size_bytes, count: opened.count, direction: "received" });
   try {
     for (let index = 0; index < opened.count; index += 1) {
+      await transfer.step(index);
       say(`Downloading and decrypting… ${index + 1} of ${opened.count}`);
       const isLast = index + 1 === opened.count;
       const sealed = await api(`/v1/mailbox/shares/${share.share_id}/chunks/${index}`, { token: session.token });
@@ -255,6 +262,8 @@ async function receive(share, session, li) {
     sink ??= await openSink(name);
     const onDisk = await sink.finish();
     sink = null;
+    transfer.end();
+    saved = true;
     if (onDisk) {
       await finishShare(share, session, li);
       say(`Saved ${name}.`);
@@ -265,6 +274,7 @@ async function receive(share, session, li) {
       say(`${name} is in your downloads. Remove it from the inbox once you have it.`);
     }
   } catch (error) {
+    if (!saved) transfer.end(error);
     await sink?.abort?.();
     if (error?.name === "AbortError") say("");
     else throw error;
@@ -325,7 +335,10 @@ function showContacts(session) {
     ...(others(session).length > 0 ? [option("My other devices", "")] : []),
     ...session.contacts.map((contact) => option(contact.name, contactKey(contact))),
   );
-  $("send").hidden = $("send-to").options.length === 0;
+  const nobody = $("send-to").options.length === 0;
+  $("send").hidden = nobody;
+  $("send-to-row").hidden = nobody;
+  $("send-to-nobody").hidden = !nobody;
 }
 
 /// What tells contacts apart, whatever their names.
@@ -584,8 +597,10 @@ function chosenFile() {
 /// upload is deleted: unfinished, it would count against the plan until it expires.
 async function uploadChunks({ file, count }, { path, id, key, token }) {
   const cipher = await getCrypto();
+  const transfer = startTransfer({ name: file.name, size: file.size, count, direction: "sent" });
   try {
     for (let index = 0; index < count; index += 1) {
+      await transfer.step(index);
       say(`Encrypting and uploading… ${index + 1} of ${count}`);
       const part = file.slice(index * CHUNK_SIZE, (index + 1) * CHUNK_SIZE);
       const plain = new Uint8Array(await part.arrayBuffer());
@@ -593,8 +608,11 @@ async function uploadChunks({ file, count }, { path, id, key, token }) {
       if (typeof sealed === "number") throw new Error("The file could not be encrypted.");
       await api(`${path}/chunks/${index}`, { method: "PUT", token, bytes: sealed });
     }
+    await transfer.step(count);
     await api(`${path}/complete`, { method: "POST", token, json: {} });
+    transfer.end();
   } catch (error) {
+    transfer.end(error);
     await api(path, { method: "DELETE", token }).catch(() => {});
     throw error;
   }

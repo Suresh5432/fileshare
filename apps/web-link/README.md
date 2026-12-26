@@ -51,6 +51,9 @@ removes it. The page talks only to the server it came from.
 - **New links.** A new link is shown once, as text and as a QR code holding the whole
   of it, key included, with "Copy link" and, where the browser has a share sheet,
   "Share…". That is how a file gets from the browser to a device with no account.
+- **Transfers.** The page shows a transfer's progress, speed and time left, and can
+  pause or cancel it between chunks. A cancelled upload is deleted from the server. The
+  list of recent transfers lives in the open page only, so no file names are kept.
 - **Receiving.** The server deletes its copy once every recipient has a file. Where the
   browser cannot confirm a download was saved, the file stays in the inbox until the
   user removes it.
@@ -65,7 +68,13 @@ removes it. The page talks only to the server it came from.
 
 ## Files
 
-- `public/index.html`, `link.css`: the page.
+- `public/index.html`: the download page; `home.html`: the home page.
+- `public/link.css`: the design system for every page: colours, type and spacing as
+  tokens, then components. Light and dark follow the system unless `theme.js` has a
+  choice stored. The Content-Security-Policy allows no inline styles and no outside
+  fonts or images, so the 3D illustration is plain elements and CSS.
+- `public/shell.js`: how the dashboard looks and moves (menu, dropping a file, transfer
+  card, recent transfers). It holds no keys and calls no server; `app.js` does.
 - `public/link.js`: page logic (DOM and fetching); `save.js` saves the file.
 - `public/device.js`, `contacts.js`: what the dashboard does as a device and with its
   contacts, without the DOM; `qr.js` draws QR codes.

@@ -361,3 +361,13 @@ test("the plan section words the server's figures", () => {
   assert.equal(billingReturn("?billing=%3Cb%3E"), null);
   assert.equal(billingReturn(""), null);
 });
+
+test("the web account words a file's badge and the time left", async () => {
+  const { badge, timeLeft } = await import("../public/shell.js");
+  assert.equal(badge("holiday.jpeg"), "JPEG");
+  assert.equal(badge("clip", "video/mp4"), "VID");
+  assert.equal(badge("README"), "FILE");
+  assert.equal(timeLeft(0.2), "1 s left");
+  assert.equal(timeLeft(90), "2 min left");
+  assert.equal(timeLeft(Infinity), "");
+});
