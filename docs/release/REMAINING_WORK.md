@@ -395,8 +395,10 @@ Built and tested against mocked provider APIs; off until configured (`RUNBOOK.md
       host writes a daily dump and keeps 7 days of them, on the same disk as the
       database, and copies each one to the bucket `sharely-backups`
       (`scripts/backup-to-bucket.sh`; the first copy and its checksum were seen there
-      on 2026-12-25). `.github/workflows/uptime.yml` checks the server from outside
-      every 15 minutes, with a failed run as the alert. The privacy policy states the
+      on 2026-12-25). An outside monitor (UptimeRobot, free plan) requests
+      `/readyz` and the public pages every 5 minutes and emails the owner on a
+      failure. `.github/workflows/uptime.yml` makes the same checks when GitHub's
+      scheduler runs it, which it had not once done by the end of 2026-12-25. The privacy policy states the
       7-day retention. A dump fetched back from the bucket on 2026-12-25 matched its
       checksum and restored into a scratch database with all 30 tables and 18
       migrations. With the repository secret `SHARELY_METRICS_TOKEN` the uptime
