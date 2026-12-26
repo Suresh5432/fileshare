@@ -6,7 +6,7 @@ const TABS = [
   ["home", "Home", HomeIcon],
   ["send-view", "Send", SendIcon],
   ["receive", "Receive", ReceiveIcon],
-  ["people", "Devices", DevicesIcon],
+  ["people", "Friends", DevicesIcon],
   ["settings", "Settings", SettingsIcon],
 ];
 

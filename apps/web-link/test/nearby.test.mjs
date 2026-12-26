@@ -5,20 +5,14 @@
 //
 // Skipped without TEST_DATABASE_URL. The browsers are those of e2e.test.mjs.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { once } from "node:events";
 import { readFile, readdir } from "node:fs/promises";
-import { createServer } from "node:net";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { PASSWORD, fill, shown, signUp, startServer } from "./server.mjs";
 import { openChrome, openFirefox, openWebKit, waitFor } from "./browsers.mjs";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
-const repo = fileURLToPath(new URL("../../../", import.meta.url));
-const bin = join(process.env.CARGO_TARGET_DIR ?? join(repo, "target"), "debug");
-const PASSWORD = "correct horse battery";
 
 /// Headless Chrome cannot show a save dialog. Counts how files travelled, too.
 const PLAIN = `delete window.showSaveFilePicker; window.pieces = 0;
@@ -62,27 +56,6 @@ async function received(browser, name, size) {
   await waitFor(name, async () => (await readdir(browser.downloads)).includes(name)
     && (await readFile(path)).length === size, 40);
   assert.equal(digest(await readFile(path)), digest(contents(size)));
-}
-
-async function startServer(t) {
-  const probe = createServer().listen(0, "127.0.0.1");
-  await once(probe, "listening");
-  const base = `http://127.0.0.1:${probe.address().port}`;
-  probe.close();
-  const server = spawn(join(bin, "sharely-server"), [], {
-    cwd: repo,
-    stdio: "ignore",
-    env: {
-      ...process.env,
-      DATABASE_URL: databaseUrl,
-      LISTEN_ADDR: base.slice("http://".length),
-      SHARELY_WEB_LINK_DIR: join(repo, "apps/web-link/dist"),
-      SHARELY_RATE_LIMITS: "off",
-    },
-  });
-  t.after(() => server.kill("SIGTERM"));
-  await waitFor("the server", async () => (await fetch(`${base}/l/nearby`)).ok, 60);
-  return base;
 }
 
 test("browsers nearby", { skip: !databaseUrl && "TEST_DATABASE_URL is not set" }, async (t) => {
@@ -144,18 +117,7 @@ test("browsers nearby", { skip: !databaseUrl && "TEST_DATABASE_URL is not set" }
 
   await t.test("two browsers of one account find and verify each other", async () => {
     const username = `near-${randomBytes(6).toString("hex")}`;
-    const fill = (browser, fields, button) => browser.evaluate(`(() => {
-      for (const [id, value] of Object.entries(${JSON.stringify(fields)})) document.getElementById(id).value = value;
-      document.getElementById("${button}").click();
-    })()`);
-    const shown = (browser, id) => waitFor(id, () => browser.evaluate(
-      `Boolean(document.getElementById("${id}")?.getClientRects().length)`), 40);
-    await a.navigate(`${base}/l/dashboard`);
-    await shown(a, "signin-form");
-    await a.evaluate(`[...document.querySelectorAll("button")].find((one) => one.textContent === "Create account").click()`);
-    await shown(a, "create-form");
-    await fill(a, { contact: `${username}@example.com`, username, password: PASSWORD }, "create");
-    await shown(a, "dashboard");
+    await signUp(a, base, username);
     await b.navigate(`${base}/l/dashboard`);
     await shown(b, "signin-form");
     await fill(b, { name: username, password: PASSWORD }, "signin");
@@ -163,14 +125,20 @@ test("browsers nearby", { skip: !databaseUrl && "TEST_DATABASE_URL is not set" }
 
     await Promise.all([a, b].map((browser) => browser.navigate(`${base}/l/nearby`)));
     await Promise.all([me(a), me(b)]);
-    await Promise.all([choose(a, "My people"), choose(b, "My people")]);
+    await Promise.all([choose(a, "My friends"), choose(b, "My friends")]);
     await waitFor("one another", async () => (await rows(a)).length === 1 && (await rows(b)).length === 1);
-    assert.match((await rows(a))[0], /Your device$/);
+    assert.match((await rows(a))[0], /\(you\)Your device · /);
     await pick(a, "own.bin", 5000);
     await press(a, "Your device", ".send-nearby");
     await press(b, "own.bin", ".accept");
     await received(b, "own.bin", 5000);
     assert.ok(!(await b.evaluate(`document.body.textContent`)).includes("not verified"));
+    // Between known devices it can go without a click; a stranger's file still asks (above).
+    await b.evaluate(`document.getElementById("autosave").click()`);
+    await waitFor("the first transfer to end", () => a.evaluate(`!document.querySelector(".send-nearby").disabled`));
+    await pick(a, "unasked.bin", 6000);
+    await press(a, "Your device", ".send-nearby");
+    await received(b, "unasked.bin", 6000);
   });
 
   for (const [name, open] of [["Firefox", openFirefox], ["WebKit", openWebKit]]) {

@@ -1,0 +1,110 @@
+// People this account agreed to exchange files with, and groups of them, as the server
+// keeps them (ADR 0015). Each becomes a contact in this browser, whose devices come from
+// their verified chain as for any other contact. No DOM here.
+import { contactKey, refreshContacts, sendTo } from "./account.js";
+import { api, getCrypto } from "./api.js";
+import { contactDevices, withChain } from "./contacts.js";
+import { openShare } from "./device.js";
+import { loadContacts, saveContacts } from "./keys.js";
+import { hexToBytes, sanitizeName } from "./sharely-link-core.js";
+
+export const personName = ({ username, user_id: user }) => username ?? `Account ${user.slice(0, 8)}`;
+
+/// The contacts this browser should have: those added by hand, then friends, then people
+/// known only from a group. `from` tells where one came from, and those go when the
+/// server no longer lists them. Returns `{ contacts, missing }`.
+export function mergePeople(contacts, { people, groups }, me) {
+  const wanted = new Map();
+  for (const one of groups.filter(({ accepted }) => accepted).flatMap(({ members }) => members)) {
+    if (one.accepted && one.user_id !== me) wanted.set(one.user_id, { ...one, from: "group" });
+  }
+  for (const one of people) if (one.state === "friend") wanted.set(one.user_id, { ...one, from: "friend" });
+  const kept = contacts.filter(({ from, user }) => !from || wanted.has(user)).map((contact) => (
+    contact.from ? { ...contact, from: wanted.get(contact.user).from } : contact));
+  const missing = [...wanted.values()].filter((one) => !contacts.some(({ user }) => user === one.user_id));
+  return { contacts: orderPeople(kept), missing };
+}
+
+const hidden = ({ from }) => from === "group";
+/// Those the page lists come first, so that their places in the list are the same.
+const orderPeople = (contacts) => [...contacts.filter((one) => !hidden(one)), ...contacts.filter(hidden)];
+export const listed = (contacts) => contacts.filter((one) => !hidden(one));
+
+/// Fetch people and groups, and keep this browser's contacts in step with them.
+export async function loadPeople(session) {
+  const { w: wasm } = await getCrypto();
+  const listedNow = await api("/v1/people", { token: session.token });
+  const { missing } = mergePeople(await loadContacts(session.user), listedNow, session.user);
+  const added = await Promise.all(missing.map(async (one) => {
+    const answer = await api(`/v1/accounts/${one.user_id}/chain`).catch(() => null);
+    return answer && withChain(wasm, { name: personName(one), user: one.user_id, chain: [], from: one.from }, answer.chain);
+  }));
+  // Read again: something else may have changed them meanwhile.
+  const before = await loadContacts(session.user);
+  const known = new Set(before.map(contactKey));
+  const { contacts } = mergePeople([...before, ...added.filter((one) => one && !known.has(one.user))], listedNow, session.user);
+  if (JSON.stringify(contacts) !== JSON.stringify(before)) await saveContacts(session.user, contacts);
+  session.contacts = contacts;
+  session.people = listedNow.people;
+  session.groups = listedNow.groups;
+}
+
+export const askPerson = (session, name) =>
+  api("/v1/people", { method: "POST", token: session.token, json: { name: name.trim() } });
+export const acceptPerson = (session, { user_id: user }) =>
+  api(`/v1/people/${user}/accept`, { method: "POST", token: session.token });
+export const dropPerson = (session, user) =>
+  api(`/v1/people/${user}`, { method: "DELETE", token: session.token });
+
+export const createGroup = (session, name, members) =>
+  api("/v1/groups", { method: "POST", token: session.token, json: { name: name.trim(), members } });
+export const inviteToGroup = (session, { group_id: id }, members) =>
+  api(`/v1/groups/${id}/members`, { method: "POST", token: session.token, json: { members } });
+export const joinGroup = (session, { group_id: id }) =>
+  api(`/v1/groups/${id}/accept`, { method: "POST", token: session.token });
+export const leaveGroup = (session, { group_id: id }, user = session.user) =>
+  api(`/v1/groups/${id}/members/${user}`, { method: "DELETE", token: session.token });
+export const deleteGroup = (session, { group_id: id }) =>
+  api(`/v1/groups/${id}`, { method: "DELETE", token: session.token });
+
+/// Send a file to everyone who joined a group, on all their devices. A plan limits the
+/// devices one upload is for, so a large group takes several.
+export async function sendToGroup(session, file, id, show) {
+  await loadPeople(session);
+  const group = session.groups.find((one) => one.group_id === id && one.accepted);
+  if (!group) throw new Error("You are no longer in that group.");
+  const users = group.members.filter((one) => one.accepted && one.user_id !== session.user).map((one) => one.user_id);
+  if (users.length === 0) throw new Error(`Nobody else has joined ${group.name} yet.`);
+  const { w: wasm } = await getCrypto();
+  const isMember = ({ user }) => users.includes(user);
+  session.contacts = await refreshContacts(session, session.contacts.filter(isMember));
+  const members = session.contacts.filter(isMember);
+  if (members.length < users.length) throw new Error("Someone's devices could not be verified. Try again.");
+  const recipients = members.flatMap((contact) => contactDevices(wasm, contact));
+  const { recipients_per_share: most } = await api("/v1/usage", { token: session.token });
+  for (let at = 0; at < recipients.length; at += most) {
+    try {
+      await sendTo(session, file, recipients.slice(at, at + most), show);
+    } catch (error) {
+      if (at === 0) throw error;
+      throw new Error(`Only part of ${group.name} got the file. ${error.message}`);
+    }
+  }
+  return group.name;
+}
+
+/// Read the names of waiting files, once each. A file that cannot be verified has none.
+export async function nameInbox(session, inbox) {
+  const { w: wasm } = await getCrypto();
+  session.names ??= new Map();
+  return Promise.all(inbox.map(async (share) => {
+    const id = share.share_id;
+    if (share.sender && !session.names.has(id)) {
+      const record = await api(`/v1/mailbox/shares/${id}`, { token: session.token }).catch(() => null);
+      const opened = record && openShare(wasm, hexToBytes(record.header), hexToBytes(id), session.seed, share.sender.device);
+      if (opened) session.names.set(id, sanitizeName(opened.name));
+    }
+    return { ...share, name: session.names.get(id) };
+  }));
+}
+

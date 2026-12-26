@@ -83,6 +83,11 @@ removes it. The page talks only to the server it came from.
   go through it even when they are stored in S3, so there is no CORS to configure, and
   the Content-Security-Policy lets the page connect nowhere else.
 
+## People and groups
+
+`src/lib/people.js` adds people by username or email address and sends to groups (ADR 0015).
+Each person becomes a contact in this browser. Tests: `test/people.test.mjs`.
+
 ## Nearby
 
 `/l/nearby` sends files to other browsers (ADR 0014). `src/lib/nearby.js` finds them and

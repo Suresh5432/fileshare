@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { AutoSave } from "../components/AutoSave.jsx";
 import { ActionButton } from "../components/ActionButton.jsx";
 import { Form } from "../components/Form.jsx";
 import { DevicesIcon } from "../components/Icons.jsx";
@@ -14,13 +15,44 @@ import { useNearby } from "../hooks/useNearby.js";
 import { formatBytes } from "../lib/sharely-link-core.js";
 import { newRoom, readRoom } from "../lib/nearby.js";
 
-const MODES = { anyone: "Anyone nearby", known: "My people", room: "Room code" };
+const MODES = { anyone: "Anyone nearby", known: "My friends", room: "Room code" };
 const ABOUT = {
-  anyone: "Shows everyone who has this page open on the same Wi-Fi or internet connection. On a shared network, people you do not know can see this device's name too.",
-  known: "Shows only your own devices and people who are in each other's contacts, wherever they are. Nobody else sees you.",
+  anyone: "Shows everyone who has this page open on the same Wi-Fi or internet connection. On a shared network, people you do not know can see you too, by your username if you are signed in.",
+  known: "Shows only your own devices and your friends, wherever they are. Nobody else sees you.",
   room: "Both of you type the same code. It also works when you are on different networks.",
 };
-const KINDS = { own: "Your device", contact: "Contact", stranger: "Not verified" };
+/// Who someone in the list is, in words.
+function about({ kind, username, friend, device }) {
+  const who = kind === "own" ? "Your device" : kind === "contact" || friend === "friend" ? "Friend"
+    : friend === "asked" ? "Friend request sent" : friend === "asks" ? "Wants to be your friend"
+      : username ? "Not your friend yet" : "Not signed in";
+  return device ? `${who} · ${device}` : who;
+}
+
+const AddFriend = ({ person: { username, friend }, nearby, ...rest }) => (
+  <ActionButton {...rest} action={() => nearby.befriend(username)}>{friend === "asks" ? "Accept friend" : "Add friend"}</ActionButton>
+);
+
+/// People a file just went to or came from, to add with one press.
+const Met = ({ met, nearby }) => met.length > 0 && (
+  <section className="panel" id="met" aria-live="polite">
+    <h2>Add as a friend?</h2>
+    <p className="meta">Friends can send each other files at any time, not only while both are here.</p>
+    <Rows still>
+      {met.map((one) => (
+        <Row key={one.username} text={<><strong>{one.username}</strong><small>{one.friend === "asked" ? "Friend request sent. They have to accept it."
+          : one.friend === "asks" ? "wants to be your friend" : "You just shared a file"}</small></>}>
+          {() => (
+            <>
+              {one.friend !== "asked" && <AddFriend className="befriend" person={one} nearby={nearby} />}
+              <button type="button" className="ghost" onClick={() => nearby.forget(one)}>{one.friend === "asked" ? "OK" : "Not now"}</button>
+            </>
+          )}
+        </Row>
+      ))}
+    </Rows>
+  </section>
+);
 
 function Room({ room, onRoom }) {
   const typed = useRef(null);
@@ -66,7 +98,7 @@ const Offers = ({ offers, nearby }) => offers.length > 0 && (
 
 const STATUS = { off: "Not visible to anyone", joining: "Connecting…", on: "Looking for others…", lost: "The connection was lost. Trying again…" };
 
-function People({ state, mode, file, nearby }) {
+function People({ signedIn, state, mode, file, nearby }) {
   const { peers, status, network } = state;
   const blind = mode === "anyone" && status === "on" && !network;
   return (
@@ -84,10 +116,12 @@ function People({ state, mode, file, nearby }) {
       )}
       <Rows still id="nearby-list">
         {peers.map((peer) => (
-          <Row key={peer.id} text={<><strong>{peer.name}</strong><small>{peer.sending ? "Waiting for an answer, or sending…" : KINDS[peer.kind]}</small></>}>
+          <Row key={peer.id} text={<><strong>{peer.name}</strong><small>{peer.sending ? "Waiting for an answer, or sending…" : about(peer)}</small></>}>
             {() => (
               <>
                 <ActionButton className="send-nearby" hidden={Boolean(peer.sending)} action={() => nearby.send(peer, file)}>Send</ActionButton>
+                {signedIn && peer.username && peer.kind === "stranger" && !["friend", "asked"].includes(peer.friend) && !peer.sending
+                  && <AddFriend className="ghost befriend" person={peer} nearby={nearby} />}
                 {peer.sending && <button type="button" className="ghost" onClick={peer.sending}>Cancel</button>}
               </>
             )}
@@ -113,11 +147,13 @@ function Finder({ signedIn, state, transfers, nearby }) {
     <div className="views">
       <Offers offers={state.offers} nearby={nearby} />
       <TransferCard transfers={transfers} />
+      <Met met={state.met} nearby={nearby} />
       <section className="panel" id="nearby-how">
         <Segmented label="Who can see you" choices={MODES} value={mode} onChoose={setMode} />
         <p className="meta" id="nearby-about">{ABOUT[mode]}</p>
-        {useless && <p className="note"><a href="/l/dashboard">Sign in</a> to find your devices and contacts.</p>}
+        {useless && <p className="note"><a href="/l/dashboard">Sign in</a> to find your devices and friends.</p>}
         {mode === "room" && <Room room={room} onRoom={setRoom} />}
+        {signedIn && <AutoSave />}
       </section>
       <section className="panel half" id="nearby-file">
         <h2>Send a file</h2>
@@ -127,7 +163,7 @@ function Finder({ signedIn, state, transfers, nearby }) {
           <Picked file={file} />
         </div>
       </section>
-      <div className="half-slot"><People state={state} mode={mode} file={file} nearby={nearby} /></div>
+      <div className="half-slot"><People signedIn={signedIn} state={state} mode={mode} file={file} nearby={nearby} /></div>
       <RecentTransfers transfers={transfers} />
       <p className="note">You are visible only while this page is open, and nothing is saved before you accept it. Files are encrypted, and go straight between the two browsers where possible.</p>
     </div>

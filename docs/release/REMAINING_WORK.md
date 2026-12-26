@@ -48,10 +48,10 @@ sessions; the server enforces both (section 1.5).
 | 1. Shared work | 49 | 3 |
 | 2. Android | 28 | 4 |
 | 3. iOS (optional) | 7 | 3 |
-| 4. Web (option A / B) | 2 / 7 | 1 / 0 |
+| 4. Web (option A / B) | 2 / 8 | 1 / 0 |
 | 5. macOS and Windows | 10 | 5 |
 
-In total 103 items are done and 16 are open.
+In total 104 items are done and 16 are open.
 
 ### Left for the first release
 
@@ -632,6 +632,12 @@ mailbox and links only.
       two cannot connect (`docs/adr/0014-nearby-in-the-browser.md`,
       `crates/server/tests/nearby.rs`, `apps/web-link/test/nearby.test.mjs`). Browsers
       and the apps do not find each other yet, and it has not been tried on real phones.
+- [x] Adding a person by username or email address, with a request they accept, and
+      groups a file can be sent to at once. The inbox names each file and lets the
+      person accept or decline it, or saves files from friends by itself if they choose. Two
+      people who shared a file nearby can become friends with a press each (`docs/adr/0015-people-and-groups.md`,
+      `crates/server/tests/people.rs`, `apps/web-link/test/people.test.mjs`). The apps
+      do not have requests or shared groups yet.
 
 ## 5. macOS and Windows
 

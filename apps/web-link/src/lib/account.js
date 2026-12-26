@@ -15,7 +15,7 @@ import {
   browserName, lockVault, newSalt, newVault, openKey, passwordKeys, readCode, readContact, readName,
   likelyContact, readNewPassword, readUsername, sealKey, unlockVault,
 } from "./login.js";
-import { openSink } from "./save.js";
+import { openReceived } from "./save.js";
 import { hexToBytes, sanitizeName } from "./sharely-link-core.js";
 
 export const CHUNK_SIZE = 1024 * 1024;
@@ -320,7 +320,7 @@ export async function signOut(session, say) {
 
 /// Fetch the chains of the account contacts among `wanted` and keep the genuine ones.
 /// A contact whose chain cannot be fetched or verified keeps the devices it had.
-async function refreshContacts(session, wanted) {
+export async function refreshContacts(session, wanted) {
   const { w: wasm } = await getCrypto();
   const fresh = await Promise.all(wanted.filter(({ user }) => user).map(async (contact) => {
     const answer = await api(`/v1/accounts/${contact.user}/chain`).catch(() => null);
@@ -450,10 +450,10 @@ export async function receive(share, session, { say, transfers }) {
       const whole = typeof plain !== "number" && plain.length > 0 && plain.length <= opened.chunkSize
         && (isLast || plain.length === opened.chunkSize);
       if (!whole) throw new Error("The file is damaged and was not saved.");
-      sink ??= await openSink(name);
+      sink ??= await openReceived(name, share.size_bytes);
       await sink.write(plain);
     }
-    sink ??= await openSink(name);
+    sink ??= await openReceived(name, share.size_bytes);
     const onDisk = await sink.finish();
     sink = null;
     transfer.end();
@@ -642,6 +642,14 @@ export async function send(session, file, to, show) {
     recipients = contactDevices(wasm, contact);
     receivers = contact.name;
   }
+  await sendTo(session, chosen.file, recipients, show);
+  return receivers;
+}
+
+/// Encrypt a file for these devices and leave it in their mailbox.
+export async function sendTo(session, file, recipients, show) {
+  const chosen = chosenFile(file);
+  const { w: wasm } = await getCrypto();
   if (recipients.length === 0) throw new Error("There is no device to send to.");
   const id = crypto.getRandomValues(new Uint8Array(16));
   const key = crypto.getRandomValues(new Uint8Array(32));
@@ -652,7 +660,6 @@ export async function send(session, file, to, show) {
   const path = `/v1/mailbox/shares/${toHex(id)}`;
   await api(path, { method: "PUT", token: session.token, json: { header: toHex(header), size_bytes: chosen.size } });
   await uploadChunks(chosen, { path, id, key, session }, show);
-  return receivers;
 }
 
 // --- The plan ---------------------------------------------------------------------

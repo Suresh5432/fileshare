@@ -117,7 +117,7 @@ export function NewLink({ created }) {
   );
 }
 
-export function SendFile({ view: { id, devices, contacts, plan, created }, target, actions }) {
+export function SendFile({ view: { id, devices, contacts, groups, plan, created }, target, actions }) {
   const input = useRef(null);
   const select = useRef(null);
   const lasts = useRef(null);
@@ -128,6 +128,7 @@ export function SendFile({ view: { id, devices, contacts, plan, created }, targe
   const options = [
     ...(devices.some((device) => device.id !== id?.device) ? [{ value: "", label: "My other devices" }] : []),
     ...people.map((contact) => ({ value: contactKey(contact), label: contact.name })),
+    ...groups.filter(({ accepted }) => accepted).map((group) => ({ value: `group:${group.group_id}`, label: `${group.name} (group)` })),
   ];
   const nobody = options.length === 0;
   return (
@@ -141,7 +142,7 @@ export function SendFile({ view: { id, devices, contacts, plan, created }, targe
           <label htmlFor="send-to">Send to</label>
           <Recipients select={select} options={options} target={target} />
         </div>
-        <p className="note" id="send-to-nobody" hidden={!nobody}>Create a link to send this to anyone. To send straight to a device or a person, <a href="#people">add a device or a contact</a> first.</p>
+        <p className="note" id="send-to-nobody" hidden={!nobody}>Create a link to send this to anyone. To send straight to a device or a person, <a href="#people">add a device or a friend</a> first.</p>
         <LinkOptions lasts={lasts} once={once} most={plan?.usage.share_expiry_days ?? 7} />
         <div className="send-buttons">
           <ActionButton id="send" hidden={nobody} action={() => actions.send(input.current.files[0], select.current.value)}>Send</ActionButton>

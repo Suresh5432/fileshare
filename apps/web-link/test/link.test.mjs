@@ -20,6 +20,7 @@ import {
 import { billingReturn, limitsText, planText, usageRows } from "../src/lib/plan.js";
 import { contactDevices, readContactCode, withChain } from "../src/lib/contacts.js";
 import { newPair, newRoom, readFile as readOffer, readRoom, seal, sharedKey, unseal } from "../src/lib/nearby.js";
+import { listed, mergePeople } from "../src/lib/people.js";
 import { drawQr } from "../src/lib/qr.js";
 import { openSink } from "../src/lib/save.js";
 
@@ -474,4 +475,20 @@ test("room codes are read as people type them", () => {
   assert.equal(readRoom(" abc-234 "), "ABC234");
   for (const bad of ["", "ABC23", "ABC2345", "ABCI23", "ABC120"]) assert.equal(readRoom(bad), null, bad);
   assert.equal(readRoom(newRoom()).length, 6);
+});
+
+test("contacts follow the server's people and groups, and those added by hand stay", () => {
+  const person = (user_id, state) => ({ user_id, username: user_id, state });
+  const member = (user_id, accepted = true) => ({ user_id, username: user_id, accepted });
+  const mine = [{ name: "By hand", user: "h", chain: [] }, { name: "gone", user: "g", from: "friend" }, { name: "cat", user: "c", from: "friend" }];
+  const people = [person("b", "friend"), person("x", "asked"), person("y", "asks")];
+  const groups = [
+    { accepted: true, members: [member("me"), member("b"), member("c"), member("late", false)] },
+    { accepted: false, members: [member("z"), member("me", false)] },
+  ];
+  const { contacts, missing } = mergePeople(mine, { people, groups }, "me");
+  // Known from the group alone now, so not listed.
+  assert.deepEqual(contacts.map(({ user, from }) => [user, from]), [["h", undefined], ["c", "group"]]);
+  assert.deepEqual(listed(contacts).map(({ user }) => user), ["h"]);
+  assert.deepEqual(missing.map(({ user_id, from }) => [user_id, from]), [["b", "friend"]]);
 });

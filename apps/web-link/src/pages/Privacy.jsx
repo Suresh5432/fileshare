@@ -64,11 +64,19 @@ export default function Privacy() {
         terms; Sharely never sees card details.
       </p>
 
+      <h2>People and groups on the web</h2>
+      <p>
+        If you add people or groups on the web, the server keeps who is connected to
+        whom, and the names and members of groups, so that they are there wherever
+        you sign in. People you ask see your username, not your email address. The
+        server cannot read the files you send each other.
+      </p>
+
       <h2>Sharing nearby on the web</h2>
       <p>
         While the Nearby page is open, the server lists your browser under a made-up
-        name, with a coded form of your network address or room code, so that others
-        can find it. If you are signed in, it also uses the list of your contacts'
+        name, or your username if you are signed in, with a coded form of your network address or room code, so that others
+        can find it. People on the same network can then see that name. If you are signed in, it also uses the list of your contacts'
         devices to show you to each other. This is gone within minutes of closing the
         page. Files are encrypted and sent directly to the other browser where
         possible, which then learns your network address; otherwise they pass through

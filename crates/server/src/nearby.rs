@@ -36,9 +36,15 @@ const MAX_WAITING: i64 = 64;
 const ARRIVALS: f64 = 60.0;
 const ARRIVAL_SECONDS: f64 = 10.0;
 
-/// Whether `p` and `me` are devices of one account, or each other's contacts.
-const KNOWN: &str = "COALESCE((p.user_id = me.user_id AND p.device_id <> me.device_id)
-    OR (p.device_id = ANY(me.known) AND me.device_id = ANY(p.known)), FALSE)";
+/// Whether `p` and `me` are devices of one account, each other's contacts, or of people
+/// who agreed to exchange files (ADR 0015).
+const KNOWN: &str = "(COALESCE((p.user_id = me.user_id AND p.device_id <> me.device_id)
+    OR (p.device_id = ANY(me.known) AND me.device_id = ANY(p.known)), FALSE)
+    OR COALESCE(c.state = 'accepted', FALSE))";
+/// What there is between the accounts of `p` and `me`; at most one row.
+const CONNECTION: &str = "LEFT JOIN connections c
+    ON (c.asker = decode(me.user_id, 'hex') AND c.asked = decode(p.user_id, 'hex'))
+    OR (c.asked = decode(me.user_id, 'hex') AND c.asker = decode(p.user_id, 'hex'))";
 
 fn visible() -> String {
     format!(
@@ -257,6 +263,10 @@ pub struct SeenPeer {
     public_key: String,
     /// Set only for the account's own devices and for mutual contacts.
     device_id: Option<String>,
+    /// The username of the account it is signed in to. Unlike `name`, it cannot be made up.
+    username: Option<String>,
+    /// As in `GET /v1/people`: `friend`, `asked` or `asks`.
+    friend: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -305,9 +315,13 @@ pub async fn news(
         notified.as_mut().enable();
         let peers: Vec<SeenPeer> = sqlx::query(&format!(
             "SELECT p.peer_id, p.name, p.public_key,
-                    CASE WHEN {KNOWN} THEN p.device_id END AS device_id
-             FROM nearby_peers me JOIN nearby_peers p ON {}
-             WHERE me.peer_id = $1 ORDER BY p.peer_id LIMIT $2",
+                    CASE WHEN {KNOWN} THEN p.device_id END AS device_id, l.username,
+                    CASE WHEN c.state = 'accepted' THEN 'friend'
+                         WHEN c.asker = decode(me.user_id, 'hex') THEN 'asked'
+                         WHEN c.state = 'asked' THEN 'asks' END AS friend
+             FROM nearby_peers me CROSS JOIN nearby_peers p {CONNECTION}
+             LEFT JOIN logins l ON l.user_id = decode(p.user_id, 'hex')
+             WHERE me.peer_id = $1 AND {} ORDER BY p.peer_id LIMIT $2",
             visible()
         ))
         .bind(&peer.id)
@@ -321,6 +335,8 @@ pub async fn news(
             name: row.get("name"),
             public_key: row.get("public_key"),
             device_id: row.get("device_id"),
+            username: row.get("username"),
+            friend: row.get("friend"),
         })
         .collect();
         let messages: Vec<Message> = sqlx::query(
@@ -341,7 +357,10 @@ pub async fn news(
         let mut hasher = blake3::Hasher::new();
         for one in &peers {
             hasher.update(one.peer_id.as_bytes());
-            hasher.update(one.device_id.as_deref().unwrap_or("-").as_bytes());
+            for part in [&one.device_id, &one.username, &one.friend] {
+                hasher.update(part.as_deref().unwrap_or("-").as_bytes());
+                hasher.update(b" ");
+            }
         }
         let version = hasher.finalize().to_hex()[..16].to_string();
         let now = tokio::time::Instant::now();
@@ -374,8 +393,8 @@ pub async fn send(
     }
     let waiting: Option<i64> = sqlx::query_scalar(&format!(
         "SELECT (SELECT COUNT(*) FROM nearby_messages WHERE recipient = p.peer_id)
-         FROM nearby_peers me JOIN nearby_peers p ON {}
-         WHERE me.peer_id = $1 AND p.peer_id = $2",
+         FROM nearby_peers me CROSS JOIN nearby_peers p {CONNECTION}
+         WHERE me.peer_id = $1 AND p.peer_id = $2 AND {}",
         visible()
     ))
     .bind(&peer.id)

@@ -31,3 +31,24 @@
 }
 
 @media (max-width: 860px) { .half-slot { grid-column: span 12; } }
+
+/* People and groups. */
+.list .words strong, .list .words small { display: block; }
+.list .words small { font-size: 13px; color: var(--muted); }
+#people details { margin-top: 18px; }
+#people summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--muted); }
+#requests:not(:empty) { margin-bottom: 10px; }
+#requests:empty::after, #groups:empty::after { content: none; }
+#groups:not(:empty) { margin-bottom: 18px; }
+.choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.form .choice, .list li .choice { width: auto; margin: 0; padding: 8px 14px; border-radius: 999px; font-size: 14px; color: var(--text); background: var(--track); box-shadow: none; }
+.form .choice[aria-pressed="true"] { color: #fff; background: linear-gradient(135deg, #3350e0, #6238f0); }
+.list li [hidden] { display: none; }
+.list .words:has(strong) { flex: 1 1 170px; }
+.list .words small:empty { display: none; }
+#ask-form { margin-bottom: 14px; }
+.members { flex: 1 0 100%; display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--field-border); }
+.member { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; }
+.member span { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.member small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
+.list li .add-members { justify-self: start; margin: 0; }
