@@ -44,6 +44,22 @@ const IN_PLACE: &str = "(m.group_id = p.group_id OR (m.group_id IS NULL
 const MESSAGE: &str = "m.id, m.message_id, m.sender, m.sender_device, m.header, m.body,
      EXTRACT(EPOCH FROM m.sent_at)::BIGINT AS sent_at";
 
+/// How far everyone else in chat `p` of account `$1` has read, 0 if one of them, or the
+/// account itself, does not show it.
+const SEEN: &str = "COALESCE((SELECT MIN(CASE WHEN a.shows_seen THEN COALESCE(o.last_id, 0) ELSE 0 END)
+         FROM accounts a LEFT JOIN chat_reads o
+             ON o.user_id = a.user_id AND (o.friend = $1 AND p.friend IS NOT NULL OR o.group_id = p.group_id)
+         WHERE (SELECT shows_seen FROM accounts WHERE user_id = $1)
+             AND (a.user_id = p.friend OR a.user_id IN (SELECT g.user_id FROM share_group_members g
+                 WHERE g.group_id = p.group_id AND g.accepted AND g.user_id <> $1))), 0)";
+
+/// How long an account stays online after saying so, in seconds.
+const ONLINE: f64 = 45.0;
+/// Until when the friend of chat `p` of account `$1` is or was online, if both show it.
+const ONLINE_UNTIL: &str =
+    "(SELECT f.online_until FROM accounts f JOIN accounts i ON i.user_id = $1
+         WHERE f.user_id = p.friend AND f.shows_online AND i.shows_online)";
+
 /// A chat: one of the two is given.
 #[derive(Debug, Deserialize)]
 pub struct Place {
@@ -97,30 +113,51 @@ pub struct Chat {
     last: Option<Message>,
     /// At most 100 are counted.
     unread: i64,
+    /// Everyone else has read up to the message with this id, as far as they show it.
+    seen: i64,
+    /// Whether the friend is online.
+    online: bool,
+    /// When they last were, in seconds since 1970, if they show it.
+    last_online: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
 pub struct Chats {
     chats: Vec<Chat>,
+    /// Whether this account shows others how far it has read, and is shown the same.
+    shows_seen: bool,
+    /// The same for when it is online.
+    shows_online: bool,
     /// What helps two browsers find a direct way to each other.
     stun_urls: Vec<String>,
 }
 
 /// `GET /v1/chat`: every chat, with how much of it is unread.
 pub async fn list(auth: AuthDevice, State(state): State<AppState>) -> ApiResult<Json<Chats>> {
+    let me = user_bytes(&auth)?;
+    let (shows_seen, shows_online): (bool, bool) =
+        sqlx::query_as("SELECT shows_seen, shows_online FROM accounts WHERE user_id = $1")
+            .bind(&me)
+            .fetch_one(&state.pool)
+            .await
+            .map_err(database_error)?;
     let chats = sqlx::query(&format!(
-        "SELECT p.friend, p.group_id, x.*,
+        "SELECT p.friend, p.group_id, x.*, {SEEN} AS seen,
+                COALESCE(o.until > now(), FALSE) AS online,
+                EXTRACT(EPOCH FROM CASE WHEN o.until > now() THEN now() ELSE o.until END)::BIGINT
+                    AS last_online,
                 (SELECT COUNT(*) FROM (SELECT 1 FROM chat_messages m
                      WHERE {IN_PLACE} AND m.sender <> $1 AND m.id > COALESCE(r.last_id, 0)
                      LIMIT 100) q) AS unread
          FROM ({PLACES}) p
+         LEFT JOIN LATERAL (SELECT {ONLINE_UNTIL} AS until) o ON TRUE
          LEFT JOIN chat_reads r
              ON r.user_id = $1 AND (r.friend = p.friend OR r.group_id = p.group_id)
          LEFT JOIN LATERAL (SELECT {MESSAGE} FROM chat_messages m
              WHERE {IN_PLACE} AND m.id > COALESCE(r.from_id, 0)
              ORDER BY m.id DESC LIMIT 1) x ON TRUE"
     ))
-    .bind(user_bytes(&auth)?)
+    .bind(&me)
     .fetch_all(&state.pool)
     .await
     .map_err(database_error)?
@@ -133,11 +170,16 @@ pub async fn list(auth: AuthDevice, State(state): State<AppState>) -> ApiResult<
             newest: newest.unwrap_or(0),
             last: newest.map(|_| Message::read(row)),
             unread: row.get("unread"),
+            seen: row.get("seen"),
+            online: row.get("online"),
+            last_online: row.get("last_online"),
         }
     })
     .collect();
     Ok(Json(Chats {
         chats,
+        shows_seen,
+        shows_online,
         stun_urls: state.stun_urls.to_vec(),
     }))
 }
@@ -303,7 +345,7 @@ pub struct Read {
     id: i64,
 }
 
-/// `POST /v1/chat/read`: nobody else is told.
+/// `POST /v1/chat/read`: the others in the chat are told, unless the account hides it.
 pub async fn read(
     auth: AuthDevice,
     State(state): State<AppState>,
@@ -317,10 +359,11 @@ pub async fn read(
         "(user_id, group_id) WHERE group_id IS NOT NULL"
     };
     // Not past what exists, or messages to come would count as read.
-    sqlx::query(&format!(
+    let further = sqlx::query(&format!(
         "INSERT INTO chat_reads AS r (user_id, friend, group_id, last_id)
          VALUES ($1, $2, $3, LEAST($4, (SELECT COALESCE(MAX(id), 0) FROM chat_messages)))
-         ON CONFLICT {conflict} DO UPDATE SET last_id = GREATEST(r.last_id, EXCLUDED.last_id)"
+         ON CONFLICT {conflict} DO UPDATE SET last_id = EXCLUDED.last_id
+             WHERE r.last_id < EXCLUDED.last_id"
     ))
     .bind(&me)
     .bind(&friend)
@@ -329,6 +372,65 @@ pub async fn read(
     .execute(&state.pool)
     .await
     .map_err(database_error)?;
+    if further.rows_affected() > 0 {
+        state.chat.notify_waiters();
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Shown {
+    seen: Option<bool>,
+    online: Option<bool>,
+}
+
+/// `PUT /v1/chat/shown`: whether others see how far this account has read, and whether
+/// friends see when it is online.
+pub async fn set_shown(
+    auth: AuthDevice,
+    State(state): State<AppState>,
+    Json(request): Json<Shown>,
+) -> ApiResult<StatusCode> {
+    sqlx::query(
+        "UPDATE accounts SET shows_seen = COALESCE($2, shows_seen),
+             shows_online = COALESCE($3, shows_online) WHERE user_id = $1",
+    )
+    .bind(user_bytes(&auth)?)
+    .bind(request.seen)
+    .bind(request.online)
+    .execute(&state.pool)
+    .await
+    .map_err(database_error)?;
+    state.chat.notify_waiters();
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Here {
+    here: bool,
+}
+
+/// `POST /v1/chat/here`: the page is on a screen, which has to be said again within
+/// `ONLINE` seconds, or no longer is.
+pub async fn here(
+    auth: AuthDevice,
+    State(state): State<AppState>,
+    Json(request): Json<Here>,
+) -> ApiResult<StatusCode> {
+    let was: Option<bool> = sqlx::query_scalar(
+        "UPDATE accounts a SET online_until = now() + make_interval(secs => $2)
+         FROM (SELECT user_id, online_until > now() AS online FROM accounts
+               WHERE user_id = $1 FOR UPDATE) old
+         WHERE a.user_id = old.user_id RETURNING old.online",
+    )
+    .bind(user_bytes(&auth)?)
+    .bind(if request.here { ONLINE } else { 0.0 })
+    .fetch_one(&state.pool)
+    .await
+    .map_err(database_error)?;
+    if was.unwrap_or(false) != request.here {
+        state.chat.notify_waiters();
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -336,12 +438,16 @@ pub async fn read(
 pub struct After {
     #[serde(default)]
     after: i64,
+    /// The `mark` of the last answer, to also hear when that changes.
+    mark: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
 pub struct News {
     /// The id of the newest message in any of the account's chats.
     newest: i64,
+    /// Changes when others have read further in any of them, or a friend comes or goes.
+    mark: String,
     /// What friends' browsers sent to connect directly. Handed over once.
     signals: Vec<Signal>,
 }
@@ -416,8 +522,8 @@ pub async fn signal(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `GET /v1/chat/news?after=`: waits up to 20 seconds for a message newer than that, or
-/// for a signal.
+/// `GET /v1/chat/news?after=`: waits up to 20 seconds for a message newer than that, for
+/// a signal, or for a change of `mark`.
 pub async fn news(
     auth: AuthDevice,
     State(state): State<AppState>,
@@ -431,10 +537,13 @@ pub async fn news(
         let notified = state.chat.notified();
         tokio::pin!(notified);
         notified.as_mut().enable();
-        let newest: i64 = sqlx::query_scalar(&format!(
-            "SELECT COALESCE(MAX(x.id), 0) FROM ({PLACES}) p
-             CROSS JOIN LATERAL (SELECT m.id FROM chat_messages m
-                 WHERE {IN_PLACE} ORDER BY m.id DESC LIMIT 1) x"
+        let (newest, mark): (i64, String) = sqlx::query_as(&format!(
+            "SELECT COALESCE(MAX(x.id), 0), COALESCE(SUM({SEEN}), 0) || '-'
+                 || md5(COALESCE(string_agg(encode(p.friend, 'hex'), '' ORDER BY p.friend)
+                     FILTER (WHERE {ONLINE_UNTIL} > now()), ''))
+             FROM ({PLACES}) p
+             LEFT JOIN LATERAL (SELECT m.id FROM chat_messages m
+                 WHERE {IN_PLACE} ORDER BY m.id DESC LIMIT 1) x ON TRUE"
         ))
         .bind(&me)
         .fetch_one(&state.pool)
@@ -464,8 +573,13 @@ pub async fn news(
             })
             .collect();
         let now = tokio::time::Instant::now();
-        if newest > request.after || !signals.is_empty() || now >= deadline {
-            return Ok(Json(News { newest, signals }));
+        let changed = request.mark.as_ref().is_some_and(|known| *known != mark);
+        if newest > request.after || changed || !signals.is_empty() || now >= deadline {
+            return Ok(Json(News {
+                newest,
+                mark,
+                signals,
+            }));
         }
         let _ = tokio::time::timeout_at(deadline.min(now + LOOK), notified).await;
     }

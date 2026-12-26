@@ -74,7 +74,7 @@
 #chat-info::after { content: ""; position: absolute; inset: 0; }
 #chat-info:focus-visible { outline: none; }
 #chat-info:focus-visible::after { outline: 3px solid var(--primary); outline-offset: -3px; }
-.chat-head .direct { color: var(--success); font-weight: 600; }
+.chat-head .online { color: var(--success); font-weight: 600; }
 .chat-info { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; background: var(--bg); animation: info-in 0.28s var(--ease); }
 @keyframes info-in { from { opacity: 0; translate: 40px 0; } }
 .chat-info-body { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 26px 22px; overflow-y: auto; }
@@ -116,7 +116,32 @@
 .chat-day span { display: block; padding: 5px 12px; border-radius: 9px; background: var(--glass-strong); box-shadow: 0 1px 1.5px rgb(20 28 90 / 14%); }
 .chat-day button { padding: 7px 14px; font-size: 13px; }
 .chat-empty { margin: auto; max-width: 28em; padding: 12px 18px; border-radius: 14px; font-size: 14px; background: var(--glass-strong); text-align: center; color: var(--muted); }
-.composer { background: var(--glass-strong); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--field-border); }
+.composer { background: var(--glass-strong); display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: end; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--field-border); }
+/* Emoji and stickers, above the field. */
+.picker { grid-column: 1 / -1; min-width: 0; display: grid; gap: 8px; }
+.picker .segmented { justify-self: start; margin: 0; }
+.picker-list { height: min(270px, 38dvh); overflow-y: auto; overscroll-behavior: contain; }
+.picker h3 { margin: 6px 2px 2px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.picker .emoji { display: grid; grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); }
+.picker .stickers { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+.picker-list button { margin: 0; padding: 0; border: 0; border-radius: 12px; color: inherit; background: none; box-shadow: none; cursor: pointer; }
+.picker .emoji button { height: 42px; font-size: 25px; line-height: 1; }
+.picker .stickers button { padding: 6px; }
+.picker-list button:hover { background: var(--track); }
+/* A sticker has a white rim, like one of paper. */
+.sticker { display: block; width: 100%; height: auto; overflow: visible; filter: drop-shadow(1.5px 0 #fff) drop-shadow(-1.5px 0 #fff) drop-shadow(0 1.5px #fff) drop-shadow(0 -1.5px #fff) drop-shadow(0 1px 1.5px rgb(20 28 90 / 35%)); }
+.sticker-words { font-weight: 800; letter-spacing: -0.02em; fill: #1d1848; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; paint-order: stroke; }
+.composer .sticker { width: 100%; height: auto; }
+.bubble.large { font-size: 40px; line-height: 1.2; }
+.bubble.large .message-at { margin-top: 34px; }
+.bubble.with-sticker { width: 170px; padding: 4px; background: none; box-shadow: none; }
+.bubble.with-sticker::before { display: none; }
+.with-sticker .message-at { padding: 4px 7px; border-radius: 9px; margin: 4px 0 0; color: #14193a; background: rgb(255 255 255 / 85%); }
+.with-sticker .sticker { animation: stick 0.35s cubic-bezier(0.3, 1.6, 0.6, 1); }
+@keyframes stick { from { transform: scale(0.6) rotate(-8deg); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .with-sticker .sticker { animation: none; } }
+.message-at .seen { color: #0a7cff; }
+.preview .seen { display: contents; color: #0a7cff; }
 .composer .picked { grid-column: 1 / -1; margin: 0; }
 .composer .picked div { flex: 1; min-width: 0; }
 .composer .picked button { width: 34px; height: 34px; padding: 0; }
@@ -158,53 +183,53 @@
 .bell { position: relative; overflow: visible; }
 .bell .count { position: absolute; top: -5px; right: -5px; margin: 0; }
 .bell .ring { position: absolute; inset: -3px; width: calc(100% + 6px); height: calc(100% + 6px); fill: none; stroke: var(--primary); stroke-width: 3; stroke-linecap: round; transform: rotate(-90deg); }
-.notification-panel { position: fixed; top: 72px; right: max(16px, calc((100vw - 1240px) / 2)); z-index: 30; width: 370px; max-height: calc(100dvh - 110px); padding: 14px; overflow-y: auto; border-radius: var(--radius-l); background: var(--bg); border: 1px solid var(--field-border); box-shadow: var(--shadow-lift); animation: notes-in 0.3s var(--ease); }
+.notification-panel { position: fixed; top: 72px; right: max(16px, calc((100vw - 1240px) / 2)); z-index: 30; width: 300px; max-height: calc(100dvh - 110px); padding: 10px; overflow-y: auto; border-radius: var(--radius-l); background: var(--bg); border: 1px solid var(--field-border); box-shadow: var(--shadow-lift); animation: notes-in 0.3s var(--ease); }
 @keyframes notes-in { from { opacity: 0; translate: 30px 0; } }
-.notification-panel header { display: flex; align-items: center; justify-content: space-between; min-height: 34px; }
-.notification-panel h2 { margin: 0 4px; font-size: 17px; }
+.notification-panel header { display: flex; align-items: center; justify-content: space-between; min-height: 28px; }
+.notification-panel h2 { margin: 0 4px; font-size: 15px; }
 .notification-panel h3 { margin: 12px 4px 6px; font-size: 12px; font-weight: 650; color: var(--muted); }
-.notification-panel header button { padding: 6px 12px; font-size: 13px; }
+.notification-panel header button { padding: 4px 10px; font-size: 12px; }
 .notification-panel .form { padding: 4px 4px 8px; }
 /* --- Notifications as cards ------------------------------------------------------------- */
 
-.note-card { --tone: #2f49e6; --card: #efeff2; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 14px; padding: 16px 20px 18px; border-radius: 30px; font-size: 14px; color: #14151c; background: var(--card); border: 1px solid rgb(255 255 255 / 70%); box-shadow: 0 -6px 18px rgb(20 28 90 / 12%), 0 10px 26px rgb(20 28 90 / 14%); overflow-wrap: anywhere; list-style: none; }
+.note-card { --tone: #2f49e6; --card: #efeff2; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; padding: 9px 14px 11px; border-radius: 18px; font-size: 13px; color: #14151c; background: var(--card); border: 1px solid rgb(255 255 255 / 70%); box-shadow: 0 -6px 18px rgb(20 28 90 / 12%), 0 10px 26px rgb(20 28 90 / 14%); overflow-wrap: anywhere; list-style: none; }
 .tone-green { --tone: #0a7f28; }
 .tone-orange { --tone: #cf4a0a; }
-.note-label { grid-column: 1; display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 13px; color: #565861; }
-.note-label svg { flex: none; width: 16px; height: 16px; color: #2b2d36; }
-.note-title { grid-column: 1; font-size: 19px; font-weight: 700; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.plain .note-title { font-size: 15px; font-weight: 600; -webkit-line-clamp: 5; }
-.note-figure { grid-column: 2; grid-row: 1 / 3; min-width: 34px; text-align: right; font-size: 30px; font-weight: 700; line-height: 1; letter-spacing: -0.02em; color: var(--tone); }
-.note-figure svg { width: 30px; height: 30px; }
-.note-detail { grid-column: 1 / -1; margin: 3px 0 0; font-size: 14px; color: #3a3c46; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.note-when { grid-column: 1 / -1; display: flex; align-items: center; gap: 9px; margin-top: 8px; font-size: 13px; }
-.note-when i { display: grid; place-items: center; width: 28px; height: 19px; border-radius: 6px; color: var(--tone); background: color-mix(in srgb, var(--tone) 22%, #fff); }
-.note-when svg { width: 13px; height: 13px; }
+.note-label { grid-column: 1; display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 11.5px; color: #565861; }
+.note-label svg { flex: none; width: 13px; height: 13px; color: #2b2d36; }
+.note-title { grid-column: 1; font-size: 15px; font-weight: 700; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.plain .note-title { font-size: 13px; font-weight: 600; -webkit-line-clamp: 5; }
+.note-figure { grid-column: 2; grid-row: 1 / 3; min-width: 24px; text-align: right; font-size: 21px; font-weight: 700; line-height: 1; letter-spacing: -0.02em; color: var(--tone); }
+.note-figure svg { width: 21px; height: 21px; }
+.note-detail { grid-column: 1 / -1; margin: 1px 0 0; font-size: 13px; color: #3a3c46; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.note-when { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 11.5px; }
+.note-when i { display: grid; place-items: center; width: 21px; height: 14px; border-radius: 5px; color: var(--tone); background: color-mix(in srgb, var(--tone) 22%, #fff); }
+.note-when svg { width: 10px; height: 10px; }
 /* The whole card is the button. */
 .note-card .note-open { width: auto; margin: 0; padding: 0; font: inherit; text-align: left; color: inherit; background: none; box-shadow: none; }
 .note-card .note-open:hover:not(:disabled) { transform: none; box-shadow: none; }
-.note-open::after { content: ""; position: absolute; inset: 0; border-radius: 30px; }
+.note-open::after { content: ""; position: absolute; inset: 0; border-radius: 18px; }
 .note-open:focus-visible { outline: none; }
 .note-open:focus-visible::after { outline: 3px solid var(--primary); outline-offset: -3px; }
 .note-card:has(.note-open):hover { --card: #fff; }
 /* Read ones stay, a little quieter than what is new. */
 .note-card.read { --card: #dfe0e6; --tone: #565861; }
 .read .note-title { font-weight: 600; color: #3a3c46; }
-.note-close { position: absolute; right: 10px; bottom: 10px; z-index: 1; width: 30px; height: 30px; margin: 0; padding: 0; border-radius: 50%; font-size: 17px; line-height: 1; color: #565861; background: rgb(20 21 28 / 8%); box-shadow: none; }
-.note-bar { grid-column: 1 / -1; display: flex; gap: 6px; margin-top: 14px; }
-.note-bar i { flex: 0 0 0; min-width: 0; height: 8px; border-radius: 2px; background: color-mix(in srgb, var(--tone) 26%, #fff); transition: flex-grow 0.3s; }
+.note-close { position: absolute; right: 7px; bottom: 7px; z-index: 1; width: 24px; height: 24px; margin: 0; padding: 0; border-radius: 50%; font-size: 17px; line-height: 1; color: #565861; background: rgb(20 21 28 / 8%); box-shadow: none; }
+.note-bar { grid-column: 1 / -1; display: flex; gap: 5px; margin-top: 9px; }
+.note-bar i { flex: 0 0 0; min-width: 0; height: 6px; border-radius: 2px; background: color-mix(in srgb, var(--tone) 26%, #fff); transition: flex-grow 0.3s; }
 .note-bar i:first-child { background: var(--tone); }
-.note-foot { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; font-size: 13px; }
-.note-pause { grid-column: 1 / -1; justify-self: start; z-index: 1; width: auto; margin: 10px 0 0; padding: 7px 14px; font-size: 13px; }
+.note-foot { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 12px; margin-top: 5px; font-size: 11.5px; }
+.note-pause { grid-column: 1 / -1; justify-self: start; z-index: 1; width: auto; margin: 7px 0 0; padding: 5px 12px; font-size: 12px; }
 
 /* A pile: the first is in front and lowest; those before it lie behind, a little narrower. */
 .note-pile { display: flex; flex-direction: column-reverse; margin: 0; padding: 0; }
 .note-pile > * { z-index: 3; }
-.note-pile > :nth-child(2) { z-index: 2; margin: 0 9px -14px; }
-.note-pile > :nth-child(3) { z-index: 1; margin: 0 18px -14px; }
+.note-pile > :nth-child(2) { z-index: 2; margin: 0 7px -8px; }
+.note-pile > :nth-child(3) { z-index: 1; margin: 0 14px -8px; }
 .toasts:is(:hover, :focus-within) > :nth-child(n + 2) { margin: 0 0 8px; }
 .note-list { display: grid; gap: 8px; margin: 0; padding: 0; }
 #notification-list { margin-top: 6px; }
-#more-notifications { width: 100%; margin-top: 12px; }
+#more-notifications { width: 100%; margin-top: 9px; padding: 7px; font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { .pane, .chat-info, .chosen button { animation: none; } }
-@media (max-width: 560px) { .notification-panel { position: fixed; top: 70px; right: 12px; left: 12px; width: auto; } }
+@media (max-width: 560px) { .notification-panel { top: 70px; right: 12px; width: min(300px, 100% - 24px); } }

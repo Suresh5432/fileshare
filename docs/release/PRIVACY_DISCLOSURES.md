@@ -71,7 +71,9 @@ sees the username, never the email address. It cannot read the files sent (ADR 0
 ## Chat on the web
 
 The server stores each message encrypted, with its sender, the friend or group it is for,
-the time, and how far each person has read. It cannot read messages. They are deleted after
+the time, and how far each person has read. The others in the chat are shown how far, unless
+the person switches that off in the settings. It also keeps when the
+account was last online, shown to friends unless switched off. It cannot read messages. They are deleted after
 90 days, when the friendship or group ends, or with the account. Two friends who both have
 their chat open connect directly and learn each other's network address; the sealed signals
 for that are gone after a minute. If `SHARELY_STUN_URLS` is set, those servers see their

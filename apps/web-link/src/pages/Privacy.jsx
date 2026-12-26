@@ -77,7 +77,9 @@ export default function Privacy() {
         Messages to friends and groups are encrypted for the devices of the people in
         the chat, so the server cannot read them. It keeps who wrote to whom or in
         which group, when, and how far you have read, and deletes messages after 90
-        days, or when the friendship or group ends. While you and a friend both have
+        days, or when the friendship or group ends. The people in a chat see how far
+        you have read, and friends see when you were last online. You can switch off
+        both in the settings. While you and a friend both have
         your chat open, your browsers connect directly and learn each other&apos;s
         network address. What is listed under the bell
         is kept in your browser, encrypted, until you clear it or sign out. If you allow notifications in your browser, your device

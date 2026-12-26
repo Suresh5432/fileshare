@@ -645,7 +645,8 @@ mailbox and links only.
       (`docs/adr/0016-profile.md`, `crates/server/tests/profile.rs`,
       `apps/web-link/test/profile.test.mjs`).
 - [x] Chat between friends and in groups, with files, end-to-end encrypted, in one list
-      with the last message of each. Two friends
+      with the last message of each, ticks for sent and seen, who is online, emoji and Sharely's own
+      stickers. Two friends
       with their chat open are connected directly, and go on without internet. A bell keeps
       what happened, each a card that opens what it is about, and the system's notifications show while the page is
       open. Send and Receive show who is near on a radar, and each menu item has its own

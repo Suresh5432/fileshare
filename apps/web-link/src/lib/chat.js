@@ -9,6 +9,7 @@ import { contactDevices, withChain } from "./contacts.js";
 import { openShare, sealShare, toHex } from "./device.js";
 import { loadPeople, personName } from "./people.js";
 import { hexToBytes, sanitizeName } from "./sharely-link-core.js";
+import { isSticker, stickerText } from "./stickers.js";
 
 export const MOST_LETTERS = 4000;
 /// What the header calls every message, so that none passes for a file, or a file for one.
@@ -26,15 +27,15 @@ export const hasChat = ({ people, groups }, key) =>
   || groups.some((one) => one.accepted && `group:${one.group_id}` === key);
 
 export async function loadChats(session) {
-  const { chats, stun_urls: stun } = await api("/v1/chat", { token: session.token });
+  const { chats, stun_urls: stun, shows_seen: seen, shows_online: online } = await api("/v1/chat", { token: session.token });
   session.stun = stun;
   const listed = {};
   for (const one of chats) {
     const key = keyOf(one);
     // What was said last, for the list.
-    listed[key] = { newest: one.newest, unread: one.unread, last: one.last && await openMessage(session, key, one.last).catch(() => null) };
+    listed[key] = { newest: one.newest, unread: one.unread, seen: one.seen, online: one.online, lastOnline: one.last_online, last: one.last && await openMessage(session, key, one.last).catch(() => null) };
   }
-  return listed;
+  return { chats: listed, shown: { seen, online } };
 }
 
 /// The device that wrote a message, if it belongs to who the server says wrote it.
@@ -66,8 +67,9 @@ export function readContent(plain, { key, me, sender }) {
   const at = Number.isSafeInteger(content?.at) && content.at > 0 ? { at: content.at } : {};
   const expected = key.startsWith("group:") || sender === me ? key : me;
   if (content?.to !== expected) return null;
-  const { text, file } = content;
+  const { text, sticker, file } = content;
   if (typeof text === "string" && text) return { ...at, text: text.slice(0, MOST_LETTERS) };
+  if (isSticker(sticker)) return { ...at, sticker };
   if (typeof file?.name === "string" && Number.isSafeInteger(file.size) && file.size > 0 && Array.isArray(file.shares)) {
     return { ...at, file: { name: sanitizeName(file.name), size: file.size, shares: file.shares.filter((id) => typeof id === "string") } };
   }
@@ -109,7 +111,7 @@ export async function openMessage(session, key, message) {
 }
 
 /// A page of messages, oldest first: `{ messages, more }`. One that cannot be read, as when
-/// it was written before this browser joined, has neither `text` nor `file`.
+/// it was written before this browser joined, has no `text`, `sticker` or `file`.
 export async function loadMessages(session, key, before) {
   const query = new URLSearchParams({ ...place(key), ...(before && { before }) });
   const { messages, more } = await api(`/v1/chat/messages?${query}`, { token: session.token });
@@ -166,7 +168,10 @@ export async function sealFor(session, recipients, name, content) {
   return { message_id: toHex(id), header: toHex(header), body: toHex(body) };
 }
 
-/// Seal `{ text }` or `{ file: { name, size, shares } }` for a chat. With `direct`, being
+/// What a message says in a line of text, if it is not a file.
+export const wordsOf = ({ text, sticker }) => text ?? (sticker && stickerText(sticker));
+
+/// Seal `{ text }`, `{ sticker }` or `{ file: { name, size, shares } }` for a chat. With `direct`, being
 /// connected to the friend, it also works without the server.
 export async function sealMessage(session, key, content, direct) {
   const { w: wasm } = await getCrypto();
@@ -207,9 +212,14 @@ export function setWaiting(session, list) {
 
 export const markRead = (session, key, id) =>
   api("/v1/chat/read", { method: "POST", token: session.token, json: { ...place(key), id } });
-/// Resolves to `{ newest, signals }` once there is a message newer than `after` or a signal,
-/// or after a while.
-export const nextNews = (session, after) => api(`/v1/chat/news?after=${after}`, { token: session.token });
+/// Change what others see of this account, and it of them: `{ seen }`, how far it has read,
+/// or `{ online }`.
+export const setShown = (session, shown) => api("/v1/chat/shown", { method: "PUT", token: session.token, json: shown });
+/// Say that the page is on a screen, to be said again within 45 seconds, or no longer is.
+export const sayHere = (session, here) => api("/v1/chat/here", { method: "POST", token: session.token, json: { here }, keepalive: true });
+/// Resolves to `{ newest, mark, signals }` once there is a message newer than `after`, a
+/// signal, or the mark is another, as others have read further or came online. Or after a while.
+export const nextNews = (session, after, mark) => api(`/v1/chat/news?after=${after}&mark=${mark}`, { token: session.token });
 
 /// Who a chat is with: `{ name, avatar, about, names }`, where `names` maps user ids.
 export function chatWith({ people, groups, contacts }, key, me) {

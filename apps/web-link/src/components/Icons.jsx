@@ -36,5 +36,8 @@ export const GroupIcon = () => <Line><circle cx="9" cy="8.5" r="3.5" /><path d="
 export const AlertIcon = () => <Line><path d="M12 4 2.8 19.5h18.4zM12 10v4.5M12 17h.01" /></Line>;
 export const ClockIcon = () => <Line><circle cx="12" cy="12" r="8" /><path d="M12 7.5V12l3 2" /></Line>;
 export const Tick = () => <Line width={2.6}><path d="m5 12.5 4.5 4.5L19 7.5" /></Line>;
+/// Seen: two ticks.
+export const Ticks = () => <Line width={2.4}><path d="m2 12.500 4.500 4.500L16 7.500M11.500 16l1 1L22 7.500" /></Line>;
+export const SmileIcon = () => <Line><circle cx="12" cy="12" r="8.500" /><path d="M8.500 14q3.500 4 7 0M9 9.500v.5M15 9.500v.5" /></Line>;
 export const ForwardIcon = () => <Line width={2.4}><path d="M5 12h14m-5.5-5.5L19 12l-5.5 5.5" /></Line>;
 export const BackIcon = () => <Line width={2.4}><path d="M19 12H5m5.5-5.5L5 12l5.5 5.5" /></Line>;

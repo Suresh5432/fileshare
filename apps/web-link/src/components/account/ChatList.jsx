@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { ago } from "../../lib/format.js";
+import { wordsOf } from "../../lib/chat.js";
 import { personName } from "../../lib/people.js";
 import { ActionButton } from "../ActionButton.jsx";
 import { Avatar } from "../Avatar.jsx";
-import { AddPersonIcon, AttachIcon, GroupIcon, Tick } from "../Icons.jsx";
+import { AddPersonIcon, AttachIcon, GroupIcon, Tick, Ticks } from "../Icons.jsx";
 import { Row, Rows } from "../Rows.jsx";
 import { Search } from "../Search.jsx";
 import { Contacts } from "./Contacts.jsx";
@@ -23,15 +24,15 @@ function chatsOf({ people, groups, contacts, chats }) {
 }
 
 /// The last message in one line.
-function Preview({ last, group }) {
+function Preview({ last, seen, group }) {
   if (!last) return <span className="preview">{group ? "Say hello to the group" : "Say hello, or send a file"}</span>;
   const from = group && !last.mine && group.members.find((one) => one.user_id === last.sender);
   return (
     <span className="preview">
-      {last.mine && !last.state && <Tick />}
+      {last.mine && !last.state && (last.id <= seen ? <span className="seen" title="Seen"><Ticks /></span> : <Tick />)}
       {from && `${personName(from)}: `}
       {last.file && <AttachIcon />}
-      {last.text ?? last.file?.name ?? "From before this browser joined"}
+      {wordsOf(last) ?? last.file?.name ?? "From before this browser joined"}
     </span>
   );
 }
@@ -40,13 +41,13 @@ export function GroupPicture({ className = "" }) {
   return <span className={`avatar group-picture ${className}`} aria-hidden="true"><GroupIcon /></span>;
 }
 
-const ChatRow = ({ chat: { key, href, name, avatar, group, favourite, unread, last }, isOpen }) => (
+const ChatRow = ({ chat: { key, href, name, avatar, group, favourite, unread, last, seen }, isOpen }) => (
   <li data-chat={key}>
     <a className="chat-row" href={href} aria-current={isOpen ? "true" : undefined}>
       {group ? <GroupPicture /> : <Avatar number={avatar} name={name} />}
       <strong>{name}{favourite && <span className="pinned" title="Favourite"> ♥</span>}</strong>
       <time className={unread > 0 ? "fresh" : undefined}>{last ? ago(new Date(last.at * 1000)) : ""}</time>
-      <Preview last={last} group={group} />
+      <Preview last={last} seen={seen} group={group} />
       {unread > 0 && <span className="count" aria-label={`${unread} unread`}>{unread > 99 ? "99+" : unread}</span>}
     </a>
   </li>

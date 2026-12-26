@@ -367,6 +367,8 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/chat", get(chat::list))
         .route("/v1/chat/messages", get(chat::messages).post(chat::send))
         .route("/v1/chat/read", post(chat::read))
+        .route("/v1/chat/shown", put(chat::set_shown))
+        .route("/v1/chat/here", post(chat::here))
         .route("/v1/chat/signals", post(chat::signal))
         .route("/v1/chat/news", get(chat::news))
         .route("/v1/nearby", post(nearby::arrive).delete(nearby::leave))

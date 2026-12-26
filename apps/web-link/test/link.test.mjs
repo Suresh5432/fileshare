@@ -25,6 +25,9 @@ import { duration, speed } from "../src/lib/profile.js";
 import { listed, mergePeople } from "../src/lib/people.js";
 import { drawQr } from "../src/lib/qr.js";
 import { openSink } from "../src/lib/save.js";
+import { readContent } from "../src/lib/chat.js";
+import { EMOJI, onlyEmoji } from "../src/lib/emoji.js";
+import { STICKERS, isSticker, stickerText } from "../src/lib/stickers.js";
 
 const root = new URL("../", import.meta.url);
 const vectors = JSON.parse(await readFile(new URL("test/vectors.json", root), "utf8"));
@@ -504,4 +507,26 @@ test("a profile's times and speeds read well, and its pictures are the server's"
   const server = await readFile(new URL("../../../crates/server/src/profile.rs", import.meta.url), "utf8");
   assert.equal(Number(/AVATARS: i16 = (\d+)/.exec(server)[1]), AVATARS.length);
   assert.equal(new Set(AVATARS.map(({ label }) => label)).size, AVATARS.length);
+});
+
+test("a message says a text, a sticker or a file, for the chat it was written for", () => {
+  const read = (content, key = "ann") => readContent(new TextEncoder().encode(JSON.stringify({ to: "me", ...content })), { key, me: "me", sender: "ann" });
+  assert.deepEqual(read({ text: "hi" }), { text: "hi" });
+  assert.deepEqual(read({ sticker: "haha" }), { sticker: "haha" });
+  // One from a newer Sharely is kept, and said to be new.
+  assert.deepEqual(read({ sticker: "from-2030" }), { sticker: "from-2030" });
+  assert.equal(stickerText("from-2030"), "Sticker: a new one");
+  assert.equal(stickerText("constructor"), "Sticker: a new one");
+  assert.equal(read({ sticker: "<svg>" }), null);
+  assert.equal(read({ sticker: "haha" }, "group:choir"), null);
+  assert.ok(STICKERS.every(([id]) => isSticker(id)));
+});
+
+test("a few emoji alone are shown large", () => {
+  for (const [, some] of EMOJI) {
+    assert.equal(new Set(some).size, some.length);
+    for (const one of some) assert.ok(onlyEmoji(one), one);
+  }
+  for (const text of ["🎉🎉🎉", "❤️ 🇮🇳", "👨‍👩‍👧 👍🏽"]) assert.ok(onlyEmoji(text), text);
+  for (const text of ["🎉🎉🎉🎉", "Yes 🎉", "123", "#", ""]) assert.ok(!onlyEmoji(text), text);
 });

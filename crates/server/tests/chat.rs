@@ -250,3 +250,128 @@ async fn signals_reach_one_device_of_a_friend_once() {
     let waited = tokio::time::timeout(std::time::Duration::from_secs(2), next).await;
     assert!(waited.is_err());
 }
+
+/// How far others have read the only chat of `who`.
+async fn seen(app: &Router, who: &Someone) -> i64 {
+    let (_, chats) = get(app, who, "/v1/chat").await;
+    chats["chats"][0]["seen"].as_i64().unwrap()
+}
+
+async fn show(app: &Router, who: &Someone, what: &str, on: bool) {
+    let body = Some(json!({ what: on }));
+    let (status, _) = call(app, Method::PUT, "/v1/chat/shown", Some(&who.token), body).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn a_friend_sees_what_was_read_unless_one_of_them_hides_it() {
+    let Some(app) = app().await else { return };
+    let (ann, ben) = (someone(&app, "ann").await, someone(&app, "ben").await);
+    befriend(&app, &ann, &ben).await;
+    let (_, sent) = write(&app, &ann, ("friend", &ben.user), "hi").await;
+    let id = sent["id"].as_i64().unwrap();
+    assert_eq!(seen(&app, &ann).await, 0);
+    let (_, news) = get(&app, &ann, "/v1/chat/news?after=0&mark=").await;
+    let mark = news["mark"].as_str().unwrap();
+
+    // Who waits for news hears at once that it was read.
+    let path = format!("/v1/chat/news?after={id}&mark={mark}");
+    let begun = std::time::Instant::now();
+    let ((_, news), _) = tokio::join!(get(&app, &ann, &path), async {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        let read = json!({ "friend": ann.user, "id": id });
+        post(&app, &ben, "/v1/chat/read", read).await
+    });
+    assert_ne!(news["mark"], mark);
+    assert!(begun.elapsed().as_secs() < 10);
+    assert_eq!(seen(&app, &ann).await, id);
+    // Ann's own reading is not Ben's to be mistaken for.
+    assert_eq!(seen(&app, &ben).await, 0);
+
+    for who in [&ann, &ben] {
+        show(&app, who, "seen", false).await;
+        assert_eq!(seen(&app, &ann).await, 0);
+        show(&app, who, "seen", true).await;
+        assert_eq!(seen(&app, &ann).await, id);
+    }
+}
+
+#[tokio::test]
+async fn a_group_has_seen_it_once_everyone_who_joined_has() {
+    let Some(app) = app().await else { return };
+    let (ann, ben, cat) = (
+        someone(&app, "ann").await,
+        someone(&app, "ben").await,
+        someone(&app, "cat").await,
+    );
+    befriend(&app, &ann, &ben).await;
+    befriend(&app, &ann, &cat).await;
+    let body = json!({ "name": "Choir", "members": [ben.user, cat.user] });
+    let (_, made) = post(&app, &ann, "/v1/groups", body).await;
+    let group = made["group_id"].as_str().unwrap();
+    let in_group = async || {
+        let (_, chats) = get(&app, &ann, "/v1/chat").await;
+        let chats = chats["chats"].as_array().unwrap().clone();
+        let one = chats.iter().find(|one| one["group"] == json!(group));
+        one.unwrap()["seen"].as_i64().unwrap()
+    };
+    let join = format!("/v1/groups/{group}/accept");
+    post(&app, &ben, &join, json!({})).await;
+    post(&app, &cat, &join, json!({})).await;
+    let (_, sent) = write(&app, &ann, ("group", group), "six o'clock").await;
+    let id = sent["id"].as_i64().unwrap();
+    let read = json!({ "group": group, "id": id });
+    post(&app, &ben, "/v1/chat/read", read.clone()).await;
+    assert!(in_group().await < id);
+    post(&app, &cat, "/v1/chat/read", read).await;
+    assert_eq!(in_group().await, id);
+}
+
+#[tokio::test]
+async fn friends_see_who_is_online_and_when_they_last_were() {
+    let Some(app) = app().await else { return };
+    let (ann, ben) = (someone(&app, "ann").await, someone(&app, "ben").await);
+    befriend(&app, &ann, &ben).await;
+    let look = async || {
+        let (_, chats) = get(&app, &ann, "/v1/chat").await;
+        let one = &chats["chats"][0];
+        (one["online"] == json!(true), one["last_online"].as_i64())
+    };
+    let here = async |on: bool| {
+        let (status, _) = post(&app, &ben, "/v1/chat/here", json!({ "here": on })).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    };
+    assert_eq!(look().await, (false, None));
+
+    // Who waits for news hears at once that a friend came online.
+    let (_, news) = get(&app, &ann, "/v1/chat/news?after=0&mark=").await;
+    let path = format!(
+        "/v1/chat/news?after=0&mark={}",
+        news["mark"].as_str().unwrap()
+    );
+    let begun = std::time::Instant::now();
+    let ((_, later), _) = tokio::join!(get(&app, &ann, &path), async {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        here(true).await;
+    });
+    assert_ne!(later["mark"], news["mark"]);
+    assert!(begun.elapsed().as_secs() < 10);
+    let (online, last) = look().await;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    assert!(online && (now - last.unwrap()).abs() < 60);
+    here(false).await;
+    let (online, last) = look().await;
+    assert!(!online && last.is_some());
+
+    // Hidden by either of them, it is hidden from both.
+    here(true).await;
+    for who in [&ann, &ben] {
+        show(&app, who, "online", false).await;
+        assert_eq!(look().await, (false, None));
+        show(&app, who, "online", true).await;
+        assert!(look().await.0);
+    }
+}

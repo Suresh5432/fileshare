@@ -228,9 +228,56 @@ test("people and groups", { skip }, async (t) => {
     await waitFor("nothing unread", () => ben.evaluate(`!document.querySelector("#chats .count, .tabs .count")`), 40);
     await write(ben, "Yes! 🎉");
     await said(ann, "Yes! 🎉");
+    // One tick once it is sent, two once the other person has seen it, unless they hide that.
+    const mark = (browser, text, label) => waitFor(`${text}: ${label}`, () => browser.evaluate(`[...document.querySelectorAll("#messages .message")]
+      .some((one) => one.textContent.includes(${JSON.stringify(text)}) && one.querySelector('.message-at [aria-label="${label}"]'))`), 60);
+    await mark(ann, "Lunch at", "Seen");
+    const shows = (on) => waitFor(`seen ${on}`, () => ben.evaluate(`(() => {
+      const box = document.getElementById("show-seen");
+      if (!box.disabled && box.checked !== ${on}) box.click();
+      return !box.disabled && box.checked === ${on};
+    })()`), 40);
+    await shows(false);
+    await mark(ann, "Lunch at", "Sent");
+    await shows(true);
+    await mark(ann, "Lunch at", "Seen");
+    // Emoji go where the cursor is; a sticker is sent as it is pressed.
+    const pick = (browser, tab, button) => browser.evaluate(`(async () => {
+      const next = () => new Promise((done) => setTimeout(done, 100));
+      if (!document.getElementById("chat-picker")) document.getElementById("chat-pick").click();
+      await next();
+      [...document.querySelectorAll("#chat-picker .segmented button")].find((one) => one.textContent === "${tab}").click();
+      await next();
+      [...document.querySelectorAll("#chat-picker .picker-list button")].find((one) => ${button}).click();
+      await next();
+    })()`);
+    await ann.evaluate(`(() => {
+      const field = document.getElementById("chat-text");
+      field.value = "Pizza!";
+      field.setSelectionRange(5, 5);
+    })()`);
+    await pick(ann, "Emoji", `one.textContent === "🍕"`);
+    assert.equal(await ann.evaluate(`document.getElementById("chat-text").value`), "Pizza🍕!");
+    await ann.evaluate(`document.getElementById("chat-send").click()`);
+    await said(ben, "Pizza🍕!");
+    await pick(ann, "Stickers", `one.dataset.sticker === "haha"`);
+    assert.equal(await ann.evaluate(`Boolean(document.getElementById("chat-picker"))`), false);
+    for (const browser of [ann, ben]) {
+      await waitFor("the sticker", () => browser.evaluate(`document.querySelector("#messages .sticker")?.getAttribute("aria-label").startsWith("Sticker: Haha")`), 40);
+    }
+    await see(ben, "chats", "Sticker: Haha");
+    // The picker does not cover what was said last.
+    await ann.evaluate(`document.getElementById("chat-pick").click()`);
+    await waitFor("the newest message in view", () => ann.evaluate(`(() => {
+      const box = document.getElementById("messages");
+      return Boolean(document.getElementById("chat-picker")) && box.scrollHeight - box.scrollTop - box.clientHeight < 2;
+    })()`));
+    await ann.evaluate(`document.getElementById("chat-pick").click()`);
     // Both have the chat open, so they are connected, and need no server to go on.
-    const way = (browser, words) => waitFor(words, () => browser.evaluate(`document.getElementById("chat-way").textContent.includes("${words}")`), 60);
-    await Promise.all([way(ann, "Connected directly"), way(ben, "Connected directly")]);
+    const way = (browser, direct) => waitFor(`direct: ${direct}`, () => browser.evaluate(`document.getElementById("chat-state").dataset.direct === "${direct}"`), 60);
+    const state = (browser, words) => waitFor(words, () => browser.evaluate(`document.getElementById("chat-state").textContent.startsWith("${words}")`), 60);
+    await Promise.all([way(ann, true), way(ben, true)]);
+    await Promise.all([state(ann, "Online"), state(ben, "Online")]);
     const offline = (browser) => browser.evaluate(`window.online = window.fetch, window.fetch = () => Promise.reject(new TypeError("offline")), 0`);
     await Promise.all([offline(ann), offline(ben)]);
     await write(ann, "No internet here");
@@ -272,7 +319,17 @@ test("people and groups", { skip }, async (t) => {
       ServiceWorkerRegistration.prototype.showNotification = async (title, { body, data }) => { window.told = title + ": " + body; window.leads = data.to; };
       document.hasFocus = () => false;
     })()`);
-    await way(ann, "Over the internet");
+    await way(ann, false);
+    // Away once the page is not on the screen, as in another tab.
+    const hide = (hidden) => ben.evaluate(`(() => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => ${hidden} });
+      document.dispatchEvent(new Event("visibilitychange"));
+    })()`);
+    await state(ann, "Online");
+    await hide(true);
+    await state(ann, "Last online today at ");
+    await hide(false);
+    await state(ann, "Online");
     await write(ann, "Did you see this?");
     await waitFor("the notification", () => ben.evaluate(`window.told === ${JSON.stringify(`${annName}: Did you see this?`)}`), 60);
     assert.equal(await ben.evaluate(`window.leads`), `people/${await ben.evaluate(`${row("chats", annName)}.dataset.chat`)}`);

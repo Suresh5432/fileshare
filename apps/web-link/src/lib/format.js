@@ -30,6 +30,10 @@ const daysAgo = (at) => {
 export const formatDay = (at) =>
   `${daysAgo(at) === 0 ? "Today" : at.toLocaleDateString(undefined, { month: "long", day: "numeric" })}, ${clock(at)}`;
 
+/// When a friend was last online, after "Last online".
+export const lastOnline = (at) =>
+  `${["today", "yesterday"][daysAgo(at)] ?? at.toLocaleDateString(undefined, { month: "long", day: "numeric" })} at ${clock(at)}`;
+
 /// When something was last said, for a list: the time, "Yesterday", the weekday or the date.
 export function ago(at) {
   const days = daysAgo(at);

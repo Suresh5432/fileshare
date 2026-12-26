@@ -14,7 +14,7 @@ import * as people from "../lib/people.js";
 import { createNearby } from "../lib/nearby.js";
 import { createTransfers } from "../lib/transfers.js";
 
-const CLOSED = { open: false, id: null, devices: [], contacts: [], people: [], groups: [], avatar: null, inbox: [], links: [], chats: {}, chat: null, direct: null, plan: null, created: null, login: null };
+const CLOSED = { open: false, id: null, devices: [], contacts: [], people: [], groups: [], avatar: null, inbox: [], links: [], chats: {}, shown: { seen: true, online: true }, chat: null, direct: null, plan: null, created: null, login: null };
 /// Tokens last 15 minutes.
 const RENEW = 10 * 60 * 1000;
 /// How often to look for new files and requests while the page is in view.
@@ -103,8 +103,8 @@ export function useAccount(say) {
     // The chat on the screen, whose messages need no notification.
     let watched = null;
     const showChats = async (mine = session.current) => {
-      const chats = await chat.loadChats(mine);
-      update(mine, { chats });
+      const { chats, shown } = await chat.loadChats(mine);
+      update(mine, { chats, shown });
       return chats;
     };
     const showMessages = async (mine, key, before) => {
@@ -129,7 +129,9 @@ export function useAccount(say) {
       }));
     };
     const dropExtra = (mine, id) => { mine.extra = (mine.extra ?? []).filter((one) => one.message.messageId !== id); };
-    const tell = (mine, key, { sender, text }) => {
+    const tell = (mine, key, message) => {
+      const { sender } = message;
+      const text = chat.wordsOf(message);
       if (watched === key && !document.hidden && document.hasFocus()) return;
       const who = chat.chatWith(mine, key, mine.user);
       const from = who?.group && who.members.get(sender);
@@ -151,12 +153,12 @@ export function useAccount(say) {
         const mine = session.current;
         const at = Math.floor(Date.now() / 1000);
         const message = await chat.openMessage(mine, key, { ...envelope, sender: key, sender_device: device.id, sent_at: at });
-        if (!message.text && !message.file) return false;
+        if (!chat.wordsOf(message) && !message.file) return false;
         mine.told ??= new Set();
         if (mine.told.has(message.messageId)) return true;
         mine.told.add(message.messageId);
         showExtra(mine, key, message);
-        if (message.text) tell(mine, key, message);
+        if (chat.wordsOf(message)) tell(mine, key, message);
         return true;
       },
       onChange: () => change({ direct: direct.linked() }),
@@ -458,20 +460,20 @@ export function useAccount(say) {
         await showMessages(mine, key, viewed.current.chat?.messages?.[0]?.id);
       },
       /// Never rejects: the message is shown at once, and says there if it could not be sent.
-      /// `again` is the one that is tried once more.
-      sendMessage(key, text, again) {
+      /// `content` is `{ text }` or `{ sticker }`; `again` is the one that is tried once more.
+      sendMessage(key, content, again) {
         const mine = session.current;
         const messageId = again ?? `new-${crypto.randomUUID()}`;
-        const shown = { messageId, sender: mine.user, mine: true, text, at: Math.floor(Date.now() / 1000) };
+        const shown = { messageId, sender: mine.user, mine: true, ...content, at: Math.floor(Date.now() / 1000) };
         showExtra(mine, key, { ...shown, state: "sending" });
         // One after another, so that they arrive in order.
-        mine.queue = (mine.queue ?? Promise.resolve()).then(() => this.pass(mine, key, text, messageId))
+        mine.queue = (mine.queue ?? Promise.resolve()).then(() => this.pass(mine, key, content, messageId))
           .catch((error) => showExtra(mine, key, { ...shown, state: "failed", problem: error.message }));
         return mine.queue;
       },
-      async pass(mine, key, text, shown) {
+      async pass(mine, key, content, shown) {
         const linked = direct.linked() === key;
-        const envelope = await chat.sealMessage(mine, key, { text }, linked);
+        const envelope = await chat.sealMessage(mine, key, content, linked);
         if (linked && await direct.deliver(key, envelope)) {
           const at = Math.floor(Date.now() / 1000);
           const message = await chat.openMessage(mine, key, { ...envelope, sender: mine.user, sender_device: mine.device, sent_at: at });
@@ -495,22 +497,32 @@ export function useAccount(say) {
         setView((view) => (view.chats[key]?.unread ? { ...view, chats: { ...view.chats, [key]: { ...view.chats[key], unread: 0 } } } : view));
         chat.markRead(mine, key, id).catch(() => {});
       },
+      async setShown(shown) {
+        await chat.setShown(session.current, shown);
+        await showChats();
+      },
+      /// Never rejects: it is said again soon.
+      sayHere: async (here) => { if (session.current) await chat.sayHere(session.current, here).catch(() => {}); },
       /// Show messages as they come, until `isOver()`.
       async followChats(isOver) {
         const mine = session.current;
         const over = () => isOver() || session.current !== mine;
         let after = Math.max(0, ...Object.values(viewed.current.chats).map(({ newest }) => newest));
+        // Not a mark the server can have, so the first answer comes at once.
+        let mark = "";
         while (!over()) {
           try {
-            const { newest, signals } = await chat.nextNews(mine, after);
+            const news = await chat.nextNews(mine, after, mark);
+            const { newest, signals } = news;
             if (over()) return;
             store(mine);
             // Opened while the server could not be reached.
             const shown = viewed.current.chat;
             if (shown && !shown.messages) await showMessages(mine, shown.key);
             for (const signal of signals) direct.receive(signal).catch(() => {});
-            if (newest === after) continue;
+            if (newest === after && news.mark === mark) continue;
             const chats = await showChats(mine);
+            mark = news.mark;
             const open = viewed.current.chat?.key;
             if (open && chats[open]?.newest > after) await showMessages(mine, open);
             let files = false;
@@ -519,14 +531,17 @@ export function useAccount(say) {
               const { messages } = await showMessages(mine, key);
               const fresh = messages.filter((message) => message.id > after && !message.mine && !mine.told?.has(message.messageId));
               files ||= fresh.some(({ file }) => file);
-              const last = fresh.findLast(({ text }) => text);
+              const last = fresh.findLast(chat.wordsOf);
               if (last) tell(mine, key, last);
             }
             // The file itself is in the inbox, which is otherwise looked at less often.
             if (files) await this.look();
             after = newest;
           } catch {
-            // Offline, or this browser's place ran out while the computer slept.
+            // Offline, or this browser's place ran out while the computer slept. Nobody can
+            // be said to be online then.
+            mark = "";
+            setView((view) => (session.current !== mine ? view : { ...view, chats: Object.fromEntries(Object.entries(view.chats).map(([key, one]) => [key, { ...one, online: false }])) }));
             await wait(5000);
           }
         }

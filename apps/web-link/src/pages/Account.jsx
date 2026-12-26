@@ -8,6 +8,7 @@ import { Password } from "../components/account/Password.jsx";
 import { SendFile } from "../components/account/SendFile.jsx";
 import { SignIn } from "../components/account/SignIn.jsx";
 import { ReceiveNearby } from "../components/account/ReceiveNearby.jsx";
+import { ChatSettings } from "../components/account/ChatSettings.jsx";
 import { NotificationSettings } from "../components/account/NotificationSettings.jsx";
 import { OwnTabs, Screen, Tabs, useScreen } from "../components/account/Tabs.jsx";
 import { RecentTransfers, TransferCard } from "../components/account/Transfers.jsx";
@@ -20,6 +21,7 @@ import { ThemeToggle } from "../components/Theme.jsx";
 import { Toasts } from "../components/Toasts.jsx";
 import { hasChat } from "../lib/chat.js";
 import { askOnce, followNotifications } from "../lib/notify.js";
+import { useOnline } from "../hooks/useOnline.js";
 import { useKeptNotes } from "../hooks/useKeptNotes.js";
 import { useRadar } from "../hooks/useRadar.js";
 import { useAccount } from "../hooks/useAccount.js";
@@ -49,6 +51,7 @@ export default function Account() {
     document.addEventListener("click", ask, { once: true });
     return () => document.removeEventListener("click", ask);
   }, [view.open]);
+  useOnline(view.open, actions.sayHere);
   useKeptNotes(messages, view.open, actions.getSession);
   // The open chat follows the address, so going back leaves it.
   const openKey = view.chat?.key;
@@ -122,6 +125,7 @@ export default function Account() {
               <OwnTabs screen={screen} />
               <Settings plan={view.plan} actions={actions} />
               <NotificationSettings />
+              <ChatSettings shown={view.shown} actions={actions} />
               <Password login={view.login} actions={actions} />
               <Devices view={view} actions={actions} />
               <AccountId id={view.id} />
