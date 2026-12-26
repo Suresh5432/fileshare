@@ -140,7 +140,8 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
           }
           return false;
         }, 60);
-        assert.match(await browser.evaluate(`document.getElementById("status").textContent`), /Done/);
+        // The page says so a moment after the last byte is on the disk.
+        await waitFor("Done", () => browser.evaluate(`document.getElementById("status").textContent.includes("Done")`));
       } finally {
         await browser.close();
       }
