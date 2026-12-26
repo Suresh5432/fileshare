@@ -10,7 +10,7 @@
 </head>
 <body>
   <main class="card" id="app">
-    <p class="brand">Sharely</p>
+    <p class="brand"><a href="/">Sharely</a></p>
     <h1>Web account</h1>
     <p id="intro" class="meta"></p>
 
@@ -55,6 +55,12 @@
         <button id="upload" type="button">Create encrypted link</button>
       </div>
       <p id="created" hidden></p>
+      <div id="created-tools" class="form" hidden>
+        <canvas id="created-qr" class="qr" role="img" aria-label="The new link as a QR code"></canvas>
+        <p class="note">Scan the code with the other device's camera, or send the link. Anyone with the whole link can open the file.</p>
+        <button id="copy-link" type="button">Copy link</button>
+        <button id="share-link" type="button" hidden>Share…</button>
+      </div>
       <h2>Share links</h2><ul id="links"></ul>
       <h2>Devices</h2><ul id="devices"></ul>
       <div class="form">

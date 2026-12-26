@@ -13,10 +13,10 @@ The page at `/l/<link_id>` downloads and decrypts a share link in the browser.
 - **Hardened page.** Served with a strict Content-Security-Policy (`'self'` only,
   no inline script), `no-referrer`, and `no-store`.
 
-## Privacy and support pages
+## Home, privacy and support pages
 
-`public/privacy.html` and `support.html` are served at `/privacy` and `/support` when the
-server has `SHARELY_SUPPORT_EMAIL`; the server fills in `{{SUPPORT_EMAIL}}` and
+`public/home.html`, `privacy.html` and `support.html` are served at `/`, `/privacy` and
+`/support` when the server has `SHARELY_SUPPORT_EMAIL`; the server fills in `{{SUPPORT_EMAIL}}` and
 `{{BACKUP_DAYS}}`.
 
 ## Account deletion page
@@ -48,6 +48,9 @@ removes it. The page talks only to the server it came from.
 - **Contacts.** Added by account ID or device key, the codes the apps show, and kept in
   this browser only. An account contact's chain is verified and extended like the
   account's own. A file from anyone else is listed but cannot be opened.
+- **New links.** A new link is shown once, as text and as a QR code holding the whole
+  of it, key included, with "Copy link" and, where the browser has a share sheet,
+  "Share…". That is how a file gets from the browser to a device with no account.
 - **Receiving.** The server deletes its copy once every recipient has a file. Where the
   browser cannot confirm a download was saved, the file stays in the inbox until the
   user removes it.

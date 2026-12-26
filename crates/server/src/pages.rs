@@ -1,4 +1,4 @@
-//! The public privacy-policy and support pages.
+//! The public home, privacy-policy and support pages.
 //!
 //! They are published only when the operator names a support address
 //! (`SHARELY_SUPPORT_EMAIL`): a policy with nobody to write to would be worse than
@@ -55,6 +55,11 @@ async fn page(state: &AppState, file: &str) -> Result<Response, (StatusCode, Jso
         .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
         .body(Body::from(html))
         .expect("static headers are valid"))
+}
+
+/// `GET /`: what Sharely is, with links to the pages below.
+pub async fn home(State(state): State<AppState>) -> Result<Response, (StatusCode, Json<ApiError>)> {
+    page(&state, "home.html").await
 }
 
 /// `GET /privacy`.
