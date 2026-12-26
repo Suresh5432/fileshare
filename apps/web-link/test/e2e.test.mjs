@@ -250,7 +250,19 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
         const [, fingerprint, request] = /fingerprint=(.+)\n(sharely-join:\S+)/.exec(await cli("account", "join-request", "--user-id", user));
         await chrome.evaluate(`document.getElementById("approve-request").value = "${request}"`);
         await click("#check");
-        await waitFor("the request to be checked", () => shown("approve"));
+        await waitFor("the request to be checked", () => shown("approve-code"));
+        // Approving waits for the start of the fingerprint the new device shows.
+        const type = (code) => chrome.evaluate(`(() => {
+          const field = document.getElementById("approve-code");
+          field.value = "${code}";
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+        })()`);
+        const phase = () => chrome.evaluate(`document.querySelector(".fold").dataset.phase`);
+        await type(fingerprint.startsWith("0") ? "1111-1111" : "0000-0000");
+        await waitFor("the wrong code", async () => (await phase()) === "wrong");
+        assert.equal(await shown("approve"), false);
+        await type(fingerprint);
+        await waitFor("the tick", async () => (await phase()) === "tick" && shown("approve"));
         assert.deepEqual([await text("approve-name"), await text("approve-fingerprint")], [name, fingerprint]);
         await click("#approve");
         const said = await status(`${name} was added.`);

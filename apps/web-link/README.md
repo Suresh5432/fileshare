@@ -43,8 +43,9 @@ removes it. The page talks only to the server it came from.
   approves.
 - **New accounts.** The browser can start an account as its first device. Its key is then
   the only one, so the page asks for a second device soon.
-- **Adding and removing devices.** The page shows the name and fingerprint in a join
-  request before approving it, and signs the change to the device chain itself.
+- **Adding and removing devices.** Before a join request can be approved, the user types
+  the first two groups of the fingerprint from the new device's screen, and is then shown
+  all of it to compare: eight characters alone could be imitated. The page signs the change to the device chain itself.
   Afterwards it encrypts the stored notes and folders again for the devices left
   (`resendDocuments`), so a new device can read them even if every other one is lost.
 - **Trust.** The account's device chain must match the account ID and extend the chain
