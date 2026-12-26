@@ -1,5 +1,5 @@
-// Signing in with a username, email address or phone number and a password (ADR 0013): what of it needs no server. The
-// password opens the vault key, and the vault key opens the seed of a device in the
+// Signing in with a username or email address and a password (ADR 0013): what of it needs
+// no server. The password opens the vault key, and the vault key opens the seed of a device in the
 // account, which lets this browser in.
 import { callWasm, toHex } from "./device.js";
 import { hexToBytes } from "./sharely-link-core.js";
@@ -13,39 +13,57 @@ export const PASSWORD_LENGTH = 10;
 
 export function readUsername(typed) {
   const username = typed.trim().toLowerCase();
-  // With a letter in it, so that it is never taken for a phone number.
   if (!/^(?=.*[a-z])[a-z0-9][a-z0-9._-]{2,29}$/.test(username)) {
     throw new Error("A username is 3 to 30 letters, digits, dots, dashes or underscores, with at least one letter.");
   }
   return username;
 }
 
-/// A phone number as `+`, country code and digits; `null` for what is not written as one.
-function readPhone(typed) {
-  if (!/^\+?[\d\s().-]+$/.test(typed)) return null;
-  const number = typed.replace(/[\s().-]/g, "").replace(/^00/, "+");
-  if (!/^\+[1-9]\d{7,14}$/.test(number)) {
-    throw new Error("Type a phone number with + and its country code, like +91 98765 43210.");
-  }
-  return number;
-}
-
-/// The email address or phone number an account is made with.
+/// The email address an account is made with.
 export function readContact(typed) {
   const contact = typed.trim();
-  const phone = readPhone(contact);
-  if (phone) return phone;
   if (contact.length > 254 || !/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(contact)) {
-    throw new Error("Type an email address, or a phone number with its country code.");
+    throw new Error("Type an email address, like name@example.com.");
   }
   return contact.toLowerCase();
 }
 
-/// Any of the three names an account goes by.
+/// Mail services many people use, which a slip of the finger is compared with.
+const COMMON = ["gmail.com", "googlemail.com", "yahoo.com", "ymail.com", "outlook.com", "hotmail.com", "icloud.com", "protonmail.com", "rediffmail.com"];
+/// Real ones that look like those.
+const ALIKE = ["mail.com", "email.com", "yahoo.co.in", "yahoo.co.uk"];
+
+/// How many letters to add, drop, change or swap to make `b` from `a`.
+function distance(a, b) {
+  const rows = [Array.from({ length: b.length + 1 }, (_, column) => column)];
+  for (let i = 1; i <= a.length; i += 1) {
+    rows.push([i]);
+    for (let j = 1; j <= b.length; j += 1) {
+      const same = a[i - 1] === b[j - 1];
+      rows[i][j] = Math.min(rows[i - 1][j] + 1, rows[i][j - 1] + 1, rows[i - 1][j - 1] + (same ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        rows[i][j] = Math.min(rows[i][j], rows[i - 2][j - 2] + 1);
+      }
+    }
+  }
+  return rows[a.length][b.length];
+}
+
+/// The address that was probably meant, if this one looks mistyped: `ann@gmial.con` gives
+/// `ann@gmail.com`. Otherwise `null`.
+export function likelyContact(contact) {
+  const at = contact.lastIndexOf("@");
+  const domain = contact.slice(at + 1);
+  if (COMMON.includes(domain) || ALIKE.includes(domain)) return null;
+  const meant = COMMON.find((common) => distance(domain, common) <= 2);
+  return meant ? `${contact.slice(0, at)}@${meant}` : null;
+}
+
+/// Either of the two names an account goes by.
 export function readName(typed) {
   const name = typed.trim();
-  if (!name) throw new Error("Type your email address, phone number or username.");
-  return name.includes("@") ? readContact(name) : readPhone(name) ?? readUsername(name);
+  if (!name) throw new Error("Type your email address or username.");
+  return name.includes("@") ? readContact(name) : readUsername(name);
 }
 
 /// The same characters can be typed in more than one way; make them one.
@@ -57,7 +75,7 @@ export function readNewPassword(typed, names) {
   if ([...password].length < PASSWORD_LENGTH) {
     throw new Error(`Use at least ${PASSWORD_LENGTH} characters for the password.`);
   }
-  const guesses = names.map((name) => name.split("@")[0].replace("+", "")).filter((name) => name.length > 2);
+  const guesses = names.map((name) => name.split("@")[0]).filter((name) => name.length > 2);
   if (guesses.some((guess) => password.toLowerCase().includes(guess)) || new Set(password).size < 4) {
     throw new Error("That password is too easy to guess.");
   }

@@ -40,8 +40,7 @@ function CreateAccount({ actions }) {
   return (
     <CodeForm id="create-form" buttonId="create" button="Create account"
       send={() => actions.sendCode(typed())} action={(code) => actions.create({ ...typed(), code })}>
-      <ContactField ref={contact} aria-describedby="contact-note" />
-      <p id="contact-note" className="note">Codes go by email only. With a phone number, a forgotten password cannot be reset.</p>
+      <ContactField ref={contact} />
       <UsernameField ref={username} />
       <PasswordField ref={password} isNew aria-describedby="password-note" />
       <p id="password-note" className="note">At least {PASSWORD_LENGTH} characters.</p>
@@ -61,7 +60,7 @@ function Reset({ actions, onMode }) {
         then={<PasswordField ref={password} label="New password" isNew />}>
         <NameField ref={name} />
       </CodeForm>
-      <p className="note">No email address on the account? In a browser that is still signed in, set a new password under “Sign-in”.</p>
+      <p className="note">No confirmed email address on the account? In a browser that is still signed in, set a new password under “Sign-in”.</p>
       <Back onMode={onMode} />
     </>
   );

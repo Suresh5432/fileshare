@@ -7,7 +7,7 @@
 // and FIREFOX_BIN, and WebKitGTK (see webkit.py).
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { randomBytes, randomInt } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { once } from "node:events";
@@ -60,7 +60,10 @@ async function enterCode(browser, form, button, to, rest = {}, last = null) {
 async function createAccount(browser, username) {
   await press(browser, "Create account");
   await waitFor("the form", () => has(browser, "#create-form"));
-  await fill(browser, { contact: emailOf(username), username, password: PASSWORD }, "create");
+  // A slip of the finger is asked about before anything is sent.
+  await fill(browser, { contact: `${username}@gmial.con`, username, password: PASSWORD }, "create");
+  await waitFor("the question", () => browser.evaluate(`document.body.textContent.includes("Did you mean ${username}@gmail.com?")`));
+  await fill(browser, { contact: emailOf(username) }, "create");
   await enterCode(browser, "create-form", "create", emailOf(username));
   await waitFor("the account", () => has(browser, "#dashboard"));
 }
@@ -87,6 +90,8 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       SHARELY_WEB_LINK_DIR: join(repo, "apps/web-link/dist"),
       SHARELY_RATE_LIMITS: "off",
       SHARELY_SMTP_URL: `smtp://127.0.0.1:${mailbox.port}`,
+      // Nobody gets email at example.com.
+      SHARELY_MAIL_DOMAIN_CHECK: "off",
       SHARELY_MAIL_FROM: "Sharely <codes@example.com>",
       SHARELY_RECOVERY_KEY: "5a".repeat(32),
     },
@@ -696,7 +701,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       await waitFor("the form", () => has(late, "#login-form"));
       await fill(late, { "login-password": "a third good password" }, "save-login");
       await says(late, "Your password was changed.");
-      // To a new email address, which has to be confirmed, and then to a phone number.
+      // To a new email address, which has to be confirmed.
       const moved = `new-${emailOf(username)}`;
       await waitFor("the buttons", () => has(late, "#change-contact"));
       await late.evaluate(`document.getElementById("change-contact").click()`);
@@ -704,15 +709,9 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       await fill(late, { "login-contact": moved }, "save-contact");
       await enterCode(late, "contact-form", "save-contact", moved);
       await waitFor("the new address", () => late.evaluate(`document.getElementById("login-name").textContent.includes("${moved}")`));
-      const phone = `+91 98${String(randomInt(1e8)).padStart(8, "0")}`;
-      await waitFor("the buttons", () => has(late, "#change-contact"));
-      await late.evaluate(`document.getElementById("change-contact").click()`);
-      await waitFor("the form", () => has(late, "#contact-form"));
-      await fill(late, { "login-contact": phone }, "save-contact");
-      await waitFor("the number", () => late.evaluate(`document.getElementById("login-name").textContent.includes("+91")`));
       await confirm(late, "#forget");
       await says(late, "Signed out.");
-      await signIn(late, "a third good password", phone.replace(" ", "-"));
+      await signIn(late, "a third good password", moved);
     } finally {
       await Promise.all(windows.map((chrome) => chrome.close()));
     }

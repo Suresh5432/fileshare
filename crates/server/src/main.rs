@@ -187,7 +187,13 @@ async fn main() -> Result<()> {
             .ok()
             .and_then(|key| sharely_server::accounts::unhex_array(&key))
             .context("SHARELY_RECOVERY_KEY must be 64 hex characters")?;
-        let mail = sharely_server::mail::Mail::new(&url, &from, key).map_err(anyhow::Error::msg)?;
+        let mut mail =
+            sharely_server::mail::Mail::new(&url, &from, key).map_err(anyhow::Error::msg)?;
+        if env::var("SHARELY_MAIL_DOMAIN_CHECK").is_ok_and(|value| value == "off") {
+            tracing::info!("the domains of email addresses are not checked");
+        } else {
+            mail = mail.with_domain_check().map_err(anyhow::Error::msg)?;
+        }
         tracing::info!("sending sign-in codes by email");
         state = state.with_mail(mail);
     }

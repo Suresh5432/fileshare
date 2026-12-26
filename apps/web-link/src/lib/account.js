@@ -13,7 +13,7 @@ import {
 } from "./keys.js";
 import {
   browserName, lockVault, newSalt, newVault, openKey, passwordKeys, readCode, readContact, readName,
-  readNewPassword, readUsername, sealKey, unlockVault,
+  likelyContact, readNewPassword, readUsername, sealKey, unlockVault,
 } from "./login.js";
 import { openSink } from "./save.js";
 import { hexToBytes, sanitizeName } from "./sharely-link-core.js";
@@ -49,7 +49,9 @@ export async function storedDevice() {
 
 /// Whether the server can send codes by email.
 const sendsCodes = async () => (await api("/v1/auth/options")).email_codes;
-const isEmail = (contact) => contact.includes("@");
+
+/// The address that was last asked about.
+let asked = null;
 
 /// Check what was typed for a login: `{ contact, username, password }`.
 function readLogin(typed) {
@@ -59,11 +61,16 @@ function readLogin(typed) {
 }
 
 /// Send a code to the address in `typed`, for a new account or, with a session, for that
-/// account. Returns the address, or `null` where no code is needed: for a phone number,
-/// or when the server sends none.
+/// account. Returns the address, or `null` when the server sends none.
+/// The first time an address looks mistyped, it asks instead.
 export async function sendCode(typed, session) {
   const { contact, username } = "password" in typed ? readLogin(typed) : { contact: readContact(typed.contact) };
-  if (!isEmail(contact) || !(await sendsCodes())) return null;
+  const likely = likelyContact(contact);
+  if (likely && asked !== contact) {
+    asked = contact;
+    throw new Error(`Did you mean ${likely}? If ${contact} is right, press the button again.`);
+  }
+  if (!(await sendsCodes())) return null;
   await api(session ? "/v1/login/confirm" : "/v1/auth/confirm", {
     method: "POST", token: session?.token, json: { contact, username },
   });
@@ -72,7 +79,7 @@ export async function sendCode(typed, session) {
 
 /// What a contact is stored with. The vault key is given only where a code can bring it
 /// back: the server keeps it for that, so it could then open the vault itself.
-const confirmed = async (contact, vault, code) => (isEmail(contact) && (await sendsCodes())
+const confirmed = async (contact, vault, code) => ((await sendsCodes())
   ? { contact, vault_key: toHex(vault.key), ...(code && { code: readCode(code) }) }
   : { contact });
 
@@ -283,7 +290,7 @@ export async function changePassword(session, { username, contact, salt, vault }
   await changeLogin(session, vault, { password: lockVault(wasm, vault, keys) });
 }
 
-/// Sign in with another email address or phone number from now on.
+/// Sign in with another email address from now on.
 export const changeContact = async (session, { vault }, typed, code) =>
   changeLogin(session, vault, await confirmed(readContact(typed), vault, code));
 

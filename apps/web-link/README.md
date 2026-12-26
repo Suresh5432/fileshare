@@ -40,7 +40,7 @@ removes it. The page talks only to the server it came from.
 
 - **Sharing without an account.** `#send-view` opens the page on it. The link can be deleted
   while the page stays open (ADR 0013).
-- **Signing in.** With an email address, phone number or username. The password unlocks, in the browser, a sealed key with which the browser
+- **Signing in.** With an email address or username. The password unlocks, in the browser, a sealed key with which the browser
   adds itself to the account under a name it picks itself ("Chrome on Windows") (ADR 0013). Once in, the browser opens the account by itself.
   Signing out takes it off the account's devices. A forgotten password is
   replaced with a code sent by email. To try that locally, run `node test/mailbox.mjs` and

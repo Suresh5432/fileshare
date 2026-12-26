@@ -58,7 +58,7 @@ export function Password({ login, actions }) {
       <h2>Sign-in</h2>
       {login
         ? <p id="login-name">You sign in as <strong>{login.username}</strong> or <strong>{login.contact}</strong>.</p>
-        : <p className="meta">Add an email address or phone number, a username and a password to open this account in any browser.</p>}
+        : <p className="meta">Add an email address, a username and a password to open this account in any browser.</p>}
       {login && !login.recoverable && (
         <p className="note">A forgotten password cannot be reset yet: that needs a confirmed email address.</p>
       )}
@@ -69,7 +69,7 @@ export function Password({ login, actions }) {
         <div className="form">
           <ActionButton id="change-password" action={async () => setChanging("password")}>Change password</ActionButton>
           {login.vault && (
-            <ActionButton id="change-contact" className="ghost" action={async () => setChanging("contact")}>Change email or phone</ActionButton>
+            <ActionButton id="change-contact" className="ghost" action={async () => setChanging("contact")}>Change email</ActionButton>
           )}
         </div>
       )}

@@ -60,8 +60,8 @@ fn vault_id(text: &str) -> ApiResult<[u8; 16]> {
     unhex_array(text).ok_or_else(malformed)
 }
 
-/// 3 to 30 of `a-z 0-9 . _ -`, starting with a letter or digit, and with a letter in it
-/// so that it is never taken for a phone number. Clients lower the case.
+/// 3 to 30 of `a-z 0-9 . _ -`, starting with a letter or digit, and with a letter in it.
+/// Clients lower the case.
 fn is_username(name: &str) -> bool {
     (3..=30).contains(&name.len())
         && name.as_bytes()[0].is_ascii_alphanumeric()
@@ -71,13 +71,8 @@ fn is_username(name: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(&b))
 }
 
-/// An email address in lower case, or `+`, a country code and a number, digits only.
+/// An email address in lower case.
 fn is_contact(contact: &str) -> bool {
-    if let Some(digits) = contact.strip_prefix('+') {
-        return (8..=15).contains(&digits.len())
-            && !digits.starts_with('0')
-            && digits.bytes().all(|b| b.is_ascii_digit());
-    }
     let Some((name, host)) = contact.split_once('@') else {
         return false;
     };
@@ -101,7 +96,7 @@ fn check_contact(contact: &str) -> ApiResult<()> {
     } else {
         Err(error(
             StatusCode::BAD_REQUEST,
-            "that is not an email address or a phone number with its country code",
+            "that is not an email address",
         ))
     }
 }
@@ -109,7 +104,7 @@ fn check_contact(contact: &str) -> ApiResult<()> {
 fn contact_taken() -> (StatusCode, Json<ApiError>) {
     error(
         StatusCode::CONFLICT,
-        "that email address or phone number already has an account",
+        "that email address already has an account",
     )
 }
 
@@ -131,7 +126,7 @@ fn taken(failure: sqlx::Error) -> (StatusCode, Json<ApiError>) {
     }
 }
 
-/// What goes with a contact that a code can be sent to.
+/// What confirms the email address.
 #[derive(Debug, Deserialize)]
 pub struct Confirmed {
     /// The code sent there.
@@ -140,8 +135,8 @@ pub struct Confirmed {
     pub vault_key: Option<String>,
 }
 
-/// What to store as `recovery_key` for a login with this contact: `None` if no code can
-/// reach it. Otherwise its code is checked, unless the account confirmed it before.
+/// What to store as `recovery_key` for a login with this address: `None` if this server
+/// sends no codes. Otherwise its code is checked, unless the account confirmed it before.
 async fn recovery_key(
     state: &AppState,
     transaction: &mut Transaction<'_, Postgres>,
@@ -149,7 +144,7 @@ async fn recovery_key(
     contact: &str,
     confirmed: &Confirmed,
 ) -> ApiResult<Option<Vec<u8>>> {
-    let Some(mail) = state.mail.as_ref().filter(|_| mail::reaches(contact)) else {
+    let Some(mail) = state.mail.as_ref() else {
         return Ok(None);
     };
     let known: bool = sqlx::query_scalar(
@@ -406,7 +401,7 @@ async fn set_parked(auth: &AuthDevice, state: &AppState, parked: bool) -> ApiRes
     }))
 }
 
-/// Which account a typed name means: a username, an email address or a phone number.
+/// Which account a typed name means: a username or an email address.
 #[derive(Debug, Deserialize)]
 pub struct NameRequest {
     pub name: String,
@@ -445,7 +440,7 @@ pub async fn salt(
 
 #[derive(Debug, Deserialize)]
 pub struct OpenRequest {
-    /// The username, email address or phone number.
+    /// The username or email address.
     pub name: String,
     /// In hex, from the password.
     pub proof: String,
@@ -542,10 +537,7 @@ pub async fn options(State(state): State<AppState>) -> Json<Options> {
 }
 
 fn no_codes() -> (StatusCode, Json<ApiError>) {
-    error(
-        StatusCode::BAD_REQUEST,
-        "a code can only be sent to an email address",
-    )
+    error(StatusCode::BAD_REQUEST, "this server cannot send codes")
 }
 
 #[derive(Debug, Deserialize)]
@@ -564,9 +556,6 @@ async fn send_confirmation(
 ) -> ApiResult<StatusCode> {
     check_contact(&request.contact)?;
     let mail = state.mail.as_ref().ok_or_else(no_codes)?;
-    if !mail::reaches(&request.contact) {
-        return Err(no_codes());
-    }
     let taken: Option<bool> = sqlx::query_scalar(
         "SELECT contact = $1 FROM logins
          WHERE (contact = $1 OR username = $2) AND user_id IS DISTINCT FROM $3
@@ -584,6 +573,7 @@ async fn send_confirmation(
         None => {}
     }
     mail::limit_codes(&state.pool, &request.contact, client.map(|client| client.0)).await?;
+    mail.check_domain(&request.contact).await?;
     mail.send_code(&state.pool, Purpose::Confirm, &request.contact)
         .await?;
     Ok(StatusCode::NO_CONTENT)

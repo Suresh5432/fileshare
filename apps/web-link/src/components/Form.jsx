@@ -66,19 +66,19 @@ function LinkButton({ action, children }) {
   return <button type="button" className="link" disabled={busy} onClick={() => run()}>{children}</button>;
 }
 
-/// The email address or phone number an account is made with.
+/// The email address an account is made with.
 export const ContactField = ({ id = "contact", ...rest }) => (
   <>
-    <label htmlFor={id}>Email or phone number</label>
-    <input id={id} name="contact" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254}
-      placeholder="Email, or +91 98765 43210" {...rest} />
+    <label htmlFor={id}>Email</label>
+    <input id={id} name="contact" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254}
+      placeholder="name@example.com" {...rest} />
   </>
 );
 
 /// Any name of an account. Password managers know it as the username.
 export const NameField = ({ id = "name", ...rest }) => (
   <>
-    <label htmlFor={id}>Email, phone number or username</label>
+    <label htmlFor={id}>Email or username</label>
     <input id={id} name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={254} {...rest} />
   </>
 );

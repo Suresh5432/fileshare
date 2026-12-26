@@ -11,6 +11,7 @@ path = "src/main.rs"
 anyhow = { workspace = true }
 blake3 = { workspace = true }
 crypto = { path = "../crypto" }
+hickory-resolver = { version = "0.26", default-features = false, features = ["system-config", "tokio"] }
 hmac = "0.13"
 proto = { path = "../proto" }
 axum = "0.8"

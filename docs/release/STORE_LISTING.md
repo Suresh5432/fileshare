@@ -98,7 +98,7 @@ definitions and the build being released.
 |---|---|---|---|
 | Files, notes, clipboard | No, if Google's exception for end-to-end encrypted data applies | App functionality | The server holds only ciphertext. Check the exception before release: for web accounts with a confirmed email address the operator holds a key that could open it (ADR 0013), so "Yes" may be the right answer |
 | User IDs | Yes, required | Account management | Random account id, and a username if one was set in the web account |
-| Email address or phone number | Yes, optional | Account management | Only for accounts given a password in the web account; used to sign in and to send codes |
+| Email address | Yes, optional | Account management | Only for accounts given a password in the web account; used to sign in and to send codes |
 | Device or other IDs | Yes, required | App functionality | Device ids and public keys |
 | Crash logs | Yes, optional | Diagnostics | Off by default, kept 30 days; see below |
 | Purchase history | Only with paid plans | Account management | Verified with Google Play |

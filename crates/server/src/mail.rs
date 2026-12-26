@@ -5,15 +5,23 @@
 //! back. Without all three no codes are sent, and a forgotten password cannot be reset.
 
 use axum::{Json, http::StatusCode};
+use hickory_resolver::{
+    TokioResolver,
+    proto::rr::{Name, RData},
+};
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor, message::Mailbox};
 use sqlx::{PgConnection, PgPool};
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use crate::ApiError;
 use crate::accounts::{database_error, error};
 use crate::ratelimit::Client;
 
 type ApiResult<T> = Result<T, (StatusCode, Json<ApiError>)>;
+
+/// How long the mail service and the name servers have to answer.
+const SEND_TIME: Duration = Duration::from_secs(20);
+const LOOKUP_TIME: Duration = Duration::from_secs(4);
 
 const LIFETIME_MINUTES: i32 = 10;
 /// Wrong codes before a new one is needed.
@@ -42,12 +50,9 @@ impl Purpose {
 pub struct Mail {
     transport: AsyncSmtpTransport<Tokio1Executor>,
     from: Mailbox,
+    /// Looks up whether a domain takes email.
+    resolver: Option<TokioResolver>,
     pub(crate) recovery_key: Arc<[u8; 32]>,
-}
-
-/// Whether a code can be sent there.
-pub(crate) fn reaches(contact: &str) -> bool {
-    contact.contains('@')
 }
 
 impl Mail {
@@ -57,12 +62,37 @@ impl Mail {
             // The address may hold a password, so it is not repeated.
             transport: AsyncSmtpTransport::<Tokio1Executor>::from_url(url)
                 .map_err(|_| "SHARELY_SMTP_URL is not an SMTP address".to_owned())?
+                .timeout(Some(SEND_TIME))
                 .build(),
+            resolver: None,
             from: from
                 .parse()
                 .map_err(|_| "SHARELY_MAIL_FROM is not an email address".to_owned())?,
             recovery_key: Arc::new(recovery_key),
         })
+    }
+
+    /// Refuse addresses at domains that take no email, before sending a code there.
+    pub fn with_domain_check(mut self) -> Result<Self, String> {
+        let resolver = TokioResolver::builder_tokio().and_then(|builder| builder.build());
+        self.resolver = Some(resolver.map_err(|error| error.to_string())?);
+        Ok(self)
+    }
+
+    /// Whether the address can receive email, as far as its domain tells. If the name
+    /// servers do not answer, it is taken to.
+    pub(crate) async fn check_domain(&self, contact: &str) -> ApiResult<()> {
+        let (Some(resolver), Some((_, domain))) = (&self.resolver, contact.split_once('@')) else {
+            return Ok(());
+        };
+        let receives = tokio::time::timeout(LOOKUP_TIME, takes_email(resolver, domain));
+        if receives.await.unwrap_or(true) {
+            return Ok(());
+        }
+        Err(error(
+            StatusCode::BAD_REQUEST,
+            "no email can be sent to that address; check the spelling after the @",
+        ))
     }
 
     fn code_hash(&self, purpose: Purpose, contact: &str, code: &str) -> [u8; 32] {
@@ -71,8 +101,9 @@ impl Mail {
         *blake3::keyed_hash(&key, text.as_bytes()).as_bytes()
     }
 
-    /// Send a new code, in place of an earlier one. Returns before it is sent, so how long
-    /// this takes tells nothing.
+    /// Send a new code, in place of an earlier one. To confirm an address, it waits until
+    /// the mail service took the email, so that a refusal can be shown. Otherwise it returns
+    /// before, so that how long it takes tells nothing.
     pub(crate) async fn send_code(
         &self,
         pool: &PgPool,
@@ -112,11 +143,19 @@ impl Mail {
             ))
             .map_err(|_| error(StatusCode::BAD_REQUEST, "that email address cannot be used"))?;
         let transport = self.transport.clone();
-        tokio::spawn(async move {
-            if let Err(error) = transport.send(message).await {
+        let sending = tokio::spawn(async move {
+            let sent = transport.send(message).await;
+            if let Err(error) = &sent {
                 tracing::error!(%error, "a sign-in code could not be sent");
             }
+            sent.is_ok()
         });
+        if purpose == Purpose::Confirm && !sending.await.unwrap_or(false) {
+            return Err(error(
+                StatusCode::BAD_GATEWAY,
+                "the code could not be sent; check the address, or try again later",
+            ));
+        }
         Ok(())
     }
 
@@ -146,6 +185,27 @@ impl Mail {
         } else {
             Err(wrong_code())
         }
+    }
+}
+
+/// Whether a domain names a mail server, or failing that has an address of its own
+/// (RFC 5321). A lone "." as the server says that it takes none (RFC 7505).
+async fn takes_email(resolver: &TokioResolver, domain: &str) -> bool {
+    // With the last dot, so that no local search domain is tried.
+    let Ok(name) = Name::from_utf8(format!("{domain}.")) else {
+        return false;
+    };
+    match resolver.mx_lookup(name.clone()).await {
+        Ok(found) => found
+            .answers()
+            .iter()
+            .any(|record| matches!(&record.data, RData::MX(mx) if !mx.exchange.is_root())),
+        Err(error) if error.is_nx_domain() => false,
+        Err(error) if error.is_no_records_found() => match resolver.lookup_ip(name).await {
+            Ok(_) => true,
+            Err(error) => !error.is_no_records_found(),
+        },
+        Err(_) => true,
     }
 }
 

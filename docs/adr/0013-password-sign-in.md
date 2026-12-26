@@ -2,8 +2,8 @@
 
 Accounts are device chains (ADR 0005), and only a device already in one can add another.
 That is safe, but it made the web account ask people for account IDs, device names and
-seeds. The web account now takes an email address or phone number, a username and a
-password, and signs in with any of the three names and the password. They do not
+seeds. The web account now takes an email address, a username and a
+password, and signs in with either name and the password. They do not
 replace device keys: they unlock a sealed device key, which lets a new browser add itself to the chain.
 
 ## What is stored
@@ -51,9 +51,13 @@ gave people a recovery code to keep instead, which avoided this; it was dropped 
 people lose such codes and expect an email. The privacy policy says so. A copy of the
 database alone still opens nothing: the key is not in it.
 
-Codes are not sent to phone numbers, which needs a paid SMS service. Such an account is
-stored without the vault key, and only a browser that is still signed in can change its
-password.
+Before a code goes out, the server asks the name servers whether the address's domain takes
+email, and the page asks about addresses that look like a slip, such as `gmial.con`. If the
+mail service refuses the address, the page says so. A wrong name at a real domain cannot be
+told apart: no code arrives, and no account is made.
+
+Phone numbers are not taken. Confirming one needs a paid SMS service, and without that
+anyone could claim another person's number, which its owner could then not use.
 
 ## Consequences
 
@@ -62,7 +66,7 @@ password.
   a login are unaffected, and the apps do not set one.
 - Signing in does not reveal whether a name has an account. Creating an account does.
 - Whoever can read the person's email can take the account over, as with most services.
-- Without mail configured, and for phone numbers, nothing confirms that a contact is the
+- Without mail configured, nothing confirms that a contact is the
   person's own. It is then only a name to sign in with.
 - Guessing online is limited per client address and, always, per account: 20 attempts,
   then one a minute. Someone can use this to delay a person's sign-in, but not the

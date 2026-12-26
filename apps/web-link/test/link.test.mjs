@@ -417,17 +417,21 @@ test("a password opens the vault, and nothing else does", async () => {
 });
 
 test("names, passwords and emailed codes are checked before use", async () => {
-  const { readCode, readContact, readName, readNewPassword, readUsername } = await import("../src/lib/login.js");
+  const { likelyContact, readCode, readContact, readName, readNewPassword, readUsername } = await import("../src/lib/login.js");
   assert.equal(readUsername(" Ann.Lee-2 "), "ann.lee-2");
   for (const bad of ["", "ab", "-ann", "ann@example.com", "12345", "a".repeat(31)]) assert.throws(() => readUsername(bad), /3 to 30/);
   assert.equal(readContact(" Ann@Example.com "), "ann@example.com");
-  for (const same of ["+91 98765-43210", "+919876543210", "0091 (98765) 43210"]) assert.equal(readContact(same), "+919876543210");
-  assert.throws(() => readContact("98765 43210"), /country code/);
-  for (const bad of ["", "ann", "ann@example", "ann@@example.com", "ann@example..com"]) assert.throws(() => readContact(bad), /email address/);
-  assert.deepEqual(["Ann", "ANN@example.com", "+91 98765 43210"].map(readName), ["ann", "ann@example.com", "+919876543210"]);
-  assert.equal(readNewPassword("correct horse", ["ann", "+919876543210"]), "correct horse");
+  for (const bad of ["", "ann", "+91 98765 43210", "ann@example", "ann@@example.com", "ann@example..com"]) assert.throws(() => readContact(bad), /email address/);
+  assert.deepEqual(["Ann", "ANN@example.com"].map(readName), ["ann", "ann@example.com"]);
+  assert.equal(readNewPassword("correct horse", ["ann", "lee@example.com"]), "correct horse");
   assert.throws(() => readNewPassword("short", ["ann"]), /at least 10/);
-  for (const weak of ["my-ANN-password", "aaaaaaaaaaaa", "x919876543210"]) assert.throws(() => readNewPassword(weak, ["ann", "+919876543210"]), /too easy/);
+  for (const weak of ["my-ANN-password", "aaaaaaaaaaaa", "the-lee-password"]) assert.throws(() => readNewPassword(weak, ["ann", "lee@example.com"]), /too easy/);
+  for (const [typed, meant] of [["gmial.con", "gmail.com"], ["gmail.co", "gmail.com"], ["hotmial.com", "hotmail.com"], ["yaho.com", "yahoo.com"], ["outlok.com", "outlook.com"]]) {
+    assert.equal(likelyContact(`ann@${typed}`), `ann@${meant}`);
+  }
+  for (const real of ["gmail.com", "mail.com", "yahoo.co.in", "ymail.com", "example.com", "fastmail.com", "proton.me", "live.com", "sharely.shop"]) {
+    assert.equal(likelyContact(`ann@${real}`), null, real);
+  }
   assert.equal(readCode(" 012 345 "), "012345");
   for (const bad of ["", "12345", "1234567", "12a456"]) assert.throws(() => readCode(bad), /6 digits/);
 });

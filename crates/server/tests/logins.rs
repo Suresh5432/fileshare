@@ -105,10 +105,7 @@ async fn an_account_starts_with_a_login_that_only_its_password_opens() {
     same_email["contact"] = json!(email);
     let (status, body) = create(&other, same_email).await;
     assert_eq!(status, StatusCode::CONFLICT);
-    assert_eq!(
-        body["error"],
-        "that email address or phone number already has an account"
-    );
+    assert_eq!(body["error"], "that email address already has an account");
     for bad in [
         "",
         "ann",
@@ -117,8 +114,7 @@ async fn an_account_starts_with_a_login_that_only_its_password_opens() {
         "ann@example",
         "a b@example.com",
         "9876543210",
-        "+91 98765",
-        "+0123456789",
+        "+919876543210",
     ] {
         let mut login = login_json(&username("dan"), 5);
         login["contact"] = json!(bad);
@@ -190,13 +186,9 @@ async fn a_login_is_changed_only_by_the_accounts_devices_and_its_own_vault() {
     assert_eq!(open(&app, &name, 1).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(open(&app, &name, 9).await.0, StatusCode::OK);
 
-    // Moving to a phone number frees the email address.
-    let digits: String = crypto::random_key()[..10]
-        .iter()
-        .map(|b| char::from(b'0' + b % 10))
-        .collect();
-    let phone_number = format!("+91{digits}");
-    let change = json!({ "vault_id": hex(&[1; 16]), "contact": phone_number });
+    // Moving to another email address frees the first one.
+    let moved = format!("new-{name}@example.com");
+    let change = json!({ "vault_id": hex(&[1; 16]), "contact": moved });
     assert_eq!(
         send(
             Method::PATCH,
@@ -208,7 +200,7 @@ async fn a_login_is_changed_only_by_the_accounts_devices_and_its_own_vault() {
         .0,
         StatusCode::NO_CONTENT
     );
-    assert_eq!(open(&app, &phone_number, 9).await.0, StatusCode::OK);
+    assert_eq!(open(&app, &moved, 9).await.0, StatusCode::OK);
     assert_eq!(
         open(&app, &format!("{name}@example.com"), 9).await.0,
         StatusCode::UNAUTHORIZED
@@ -280,7 +272,8 @@ async fn guessing_at_one_username_is_limited() {
     );
 }
 
-/// An SMTP server that keeps the subjects it is sent, each with its recipient.
+/// An SMTP server that keeps the subjects it is sent, each with its recipient. It takes
+/// nothing for an address that starts with `refused-`.
 async fn mailbox() -> (u16, std::sync::Arc<std::sync::Mutex<Vec<(String, String)>>>) {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -313,7 +306,11 @@ async fn mailbox() -> (u16, std::sync::Arc<std::sync::Mutex<Vec<(String, String)
                         if let Some(address) = line.strip_prefix("RCPT TO:<") {
                             to = address.trim_end_matches('>').to_owned();
                         }
-                        "250 ok"
+                        if line.starts_with("RCPT TO:<refused-") {
+                            "550 no such address"
+                        } else {
+                            "250 ok"
+                        }
                     };
                     write
                         .write_all(format!("{answer}\r\n").as_bytes())
@@ -471,16 +468,12 @@ async fn an_emailed_code_confirms_an_address_and_sets_a_forgotten_password() {
         (&json!(moved), &json!(true))
     );
 
-    // Nothing can be sent to a phone number, so there is nothing to give back.
-    let digits: String = crypto::random_key()[..10]
-        .iter()
-        .map(|b| char::from(b'0' + b % 10))
-        .collect();
+    // The mail service refuses an address, which is told to whoever typed it.
+    let refused = json!({ "contact": format!("refused-{email}") });
     assert_eq!(
-        patch(change(&format!("+91{digits}"), None)).await.0,
-        StatusCode::NO_CONTENT
+        post("/v1/auth/confirm", refused).await.0,
+        StatusCode::BAD_GATEWAY
     );
-    assert_eq!(record().await.1["recoverable"], false);
 
     // One address gets five codes at once, then has to wait.
     let mut last = StatusCode::NO_CONTENT;

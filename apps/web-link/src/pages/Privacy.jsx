@@ -21,8 +21,8 @@ export default function Privacy() {
 
       <h2>What the server holds</h2>
       <p>
-        An account made on the web has an email address or phone number, a username and a
-        password. The server holds the address or number and the username, which you sign
+        An account made on the web has an email address, a username and a
+        password. The server holds the address and the username, which you sign
         in with, a value to check the password against and a locked copy of an account
         key. The password itself is not sent to the server. An account made in an app has none
         of these unless you add them. For each account the server also
