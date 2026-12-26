@@ -50,11 +50,10 @@ removes it. The page talks only to the server it came from.
   paste on a device already in the account, which shows the same fingerprint before it
   approves.
 - **Setting a password.** Under "Sign-in", for an account that has none, or to change it.
-- **Adding and removing devices.** Before a join request can be approved, the user types
-  the first two groups of the fingerprint from the new device's screen, and is then shown
-  all of it to compare: eight characters alone could be imitated. The page signs the change to the device chain itself.
+- **Removing devices.** The page signs the change to the device chain itself.
   Afterwards it encrypts the stored notes and folders again for the devices left
-  (`resendDocuments`), so a new device can read them even if every other one is lost.
+  (`resendDocuments`), so they can be read even if every other one is lost. A browser adds
+  itself by signing in; an app is let in from another app, not from here.
 - **Trust.** The account's device chain must match the account ID and extend the chain
   the browser verified last time. Files are accepted only from, and sent only to,
   devices on it or on a contact's.

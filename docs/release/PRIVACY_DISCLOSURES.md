@@ -68,14 +68,37 @@ The server stores who asked whom to connect and whether they accepted, and each 
 name, owner and members, until they are removed or the account is deleted. The other person
 sees the username, never the email address. It cannot read the files sent (ADR 0015).
 
+Someone can look for friends among contacts they pick on their phone or open from a file. The
+browser reads them and sends only their email addresses and phone numbers, which are looked up
+and not stored or logged. An account can switch off being found by its address.
+
+The web page keeps the names and keys of the links it made in that browser, sealed with a key
+only it has, so that they can be copied again. The server gets neither, and signing out
+removes them.
+
+The web page opens the camera only to scan a QR code, after the browser asks. The pictures
+are read in the page, are not kept and go nowhere.
+
+If someone connects Google Contacts, the server reads the names, email addresses and phone
+numbers there once, hands them to the page, ends its access and keeps none of them.
+
+The server keeps whom an account blocked, until it unblocks them or is deleted, and does not
+tell them.
+
+A public group's name, its owner's username and the number of members are shown to the
+owner's friends, who can join; members see each other's usernames. The server also
+keeps whom the owner took out, until the group ends or the account is deleted.
+
 ## Chat on the web
 
 The server stores each message encrypted, with its sender, the friend or group it is for,
-the time, and how far each person has read. It cannot read messages. They are deleted after
+the time, and how far each person has read. The others in the chat are shown how far, unless
+the person switches that off in the settings. It also keeps when the
+account was last online, shown to friends unless switched off. It cannot read messages. They are deleted after
 90 days, when the friendship or group ends, or with the account. Two friends who both have
 their chat open connect directly and learn each other's network address; the sealed signals
 for that are gone after a minute. If `SHARELY_STUN_URLS` is set, those servers see their
-addresses too. Notifications of the system are off until switched on, and are made by the
+addresses too. Notifications of the system need the browser's permission, can be switched off in the settings, and are made by the
 browser itself: no push service is involved (ADR 0017).
 
 ## Profile on the web
@@ -87,7 +110,7 @@ the account. Friends, group members and people nearby see the picture (ADR 0016)
 
 ## Nearby on the web
 
-While the Nearby page or the account's Send or Receive screen is open, the server lists the browser: a made-up name, or for someone
+While the Nearby page or the account's Send or Receive screen is open, or it is connected with someone, the server lists the browser: a made-up name, or for someone
 signed in their username, which others on the same network can see, the kind
 of browser, a public key, and hashes of its network address or room code under a key
 only the server has. For someone signed in it also holds their account and device id and the

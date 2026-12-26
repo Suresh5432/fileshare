@@ -17,6 +17,49 @@ The server keeps this (`connections`, `share_groups`, `share_group_members`, mig
 0021), so it is there in every browser that signs in. It therefore knows who is connected
 to whom and the names of groups. Deleting an account deletes its part.
 
+## Friends from the address book
+
+A page cannot read an address book by itself. Chrome on Android lets the person pick contacts
+(the Contact Picker); elsewhere they open a `.vcf` or `.csv` file their phone or mail service
+saved. `POST /v1/people/find` answers which of up to 1000 addresses a day belong to accounts.
+They are sent as they are: a hash of an address or number is easily guessed, so it would only
+look safer. An account can switch off being found (`PUT /v1/people/findable`, migration 0029);
+then its address does not work for a request either. Whoever is not found can be invited, from
+the person's own mail or messages app. Accounts have no phone numbers yet, so contacts are
+only found by email address; the lookup takes numbers with a country code for when they do.
+
+Where the operator set it up, someone can connect Google instead: the page goes to Google and
+back with a code (OAuth with PKCE, scope `contacts.readonly`), and the server, which holds the
+client secret, reads the names, addresses and numbers once (`POST /v1/people/google`), hands
+them to the page and gives the access back. It stores nothing, but does see them, which is
+the price of running no Google script on the page and keeping its Content-Security-Policy.
+
+## Public groups and the admin
+
+The owner is shown as the group's admin and decides two things, when starting the group or
+later (`PUT /v1/groups/{id}`, migration 0027):
+
+- Private, the default, or public. The admin's friends can find a public group by name
+  (`GET /v1/groups/public`: its name, admin and size, not its members) and join it without
+  an invitation, up to the same 20 people. A public group can be started alone. Whom the
+  admin took out can only come back when invited.
+- Whether only the admin can send. The server refuses messages from the others. For files the
+  pages do not offer the group, but a member can still send to another member's devices.
+
+What is written in a public group is encrypted as in any other, but any
+friend of the admin can join and read on from there. People known only from a public group are not trusted: files from them are
+never saved without asking.
+
+## Blocking
+
+An account can block someone (`PUT` and `DELETE /v1/people/{id}/block`, migration 0030). The
+server then refuses messages, edits, reactions, files and connection requests between the two,
+in both directions, and shows neither to the other nearby, online, or when looking for
+contacts. They stay friends and keep their chat, so unblocking brings all of it back. The one
+who is blocked is not told, but can tell from a message that is refused. In a group both are
+in, each still sees what the other writes there, but no files from the other. Not covered: a
+browser without an account on the same network, and share links, which work for anyone.
+
 ## Files
 
 Files go through the mailbox as before (ADR 0010), sealed to the devices each recipient has

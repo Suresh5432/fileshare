@@ -1,9 +1,9 @@
-import { useState } from "react";
 import { ActionButton } from "../ActionButton.jsx";
 import { Avatar } from "../Avatar.jsx";
 import { HoldButton } from "../HoldButton.jsx";
-import { ReceiveIcon, SendIcon } from "../Icons.jsx";
+import { BackIcon, ReceiveIcon, SendIcon } from "../Icons.jsx";
 import { Segmented } from "../Segmented.jsx";
+import { Screen } from "./Tabs.jsx";
 import { useSay } from "../../hooks/useMessages.jsx";
 import { useAction } from "../../hooks/useAction.js";
 import { useProfile } from "../../hooks/useProfile.js";
@@ -15,10 +15,20 @@ const date = (seconds, options) => new Date(seconds * 1000).toLocaleString(undef
 const LONG = { day: "numeric", month: "long", year: "numeric" };
 const SHORT = { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" };
 
-function Pictures({ mine, actions }) {
+const pictureOf = ({ avatar }) => (AVATARS[avatar] ? `Your picture: ${AVATARS[avatar].label}` : "You have no picture yet");
+
+/// The panel to choose a picture in.
+function Picture({ mine, actions }) {
   const [choose, busy] = useAction((number) => actions.choose(mine, number));
   return (
-    <div id="pictures">
+    <section className="panel" id="pictures">
+      <div className="panel-head">
+        <div>
+          <h2>Your picture</h2>
+          <p className="meta">Your friends, your groups and people near you see it.</p>
+        </div>
+        {mine.avatar !== null && <ActionButton id="no-picture" className="ghost" action={() => actions.choose(mine, null)}>Remove my picture</ActionButton>}
+      </div>
       <div className="picture-grid" role="group" aria-label="Pictures">
         {AVATARS.map(({ label }, number) => (
           <button key={label} type="button" aria-label={label} aria-pressed={mine.avatar === number} disabled={busy} onClick={() => choose(number)}>
@@ -26,29 +36,23 @@ function Pictures({ mine, actions }) {
           </button>
         ))}
       </div>
-      <p className="note">Your friends, your groups and people near you see your picture.</p>
-      {mine.avatar !== null && <ActionButton id="no-picture" className="ghost" action={() => actions.choose(mine, null)}>Remove my picture</ActionButton>}
-    </div>
+    </section>
   );
 }
 
-function About({ mine, actions }) {
-  const [choosing, setChoosing] = useState(false);
+function About({ mine }) {
   const { username, contact, avatar, created_at: created } = mine;
   return (
     <section className="panel" id="about">
       <div className="profile-head">
-        <Avatar className="large" number={avatar} name={username} label={AVATARS[avatar] ? `Your picture: ${AVATARS[avatar].label}` : "You have no picture yet"} />
+        <Avatar className="large" number={avatar} name={username} label={pictureOf(mine)} />
         <div>
           <h2 id="profile-name">{username ?? "Your account"}</h2>
           {contact && <p className="meta" id="profile-email">{contact}</p>}
           <p className="meta" id="profile-since">Member since {date(created, LONG)}</p>
         </div>
-        <button type="button" id="change-picture" className={choosing ? "ghost" : ""} aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
-          {choosing ? "Done" : avatar === null ? "Choose a picture" : "Change picture"}
-        </button>
+        <a className="button" id="edit-profile" href="#settings">Edit profile and settings</a>
       </div>
-      {choosing && <Pictures mine={mine} actions={actions} />}
     </section>
   );
 }
@@ -104,17 +108,32 @@ function History({ history: list, filter, actions }) {
   );
 }
 
-/// The profile screen's panels.
-export function Profile({ say, open, getSession, onPicture }) {
+/// The profile, and what its one button leads to: the picture, then all settings, which
+/// are the `children`.
+export function Profile({ say, screen, getSession, onPicture, children }) {
+  const open = screen === "profile" || screen === "settings";
   const { view: { mine, history, filter }, actions } = useProfile({ say, open, getSession, onPicture });
-  if (!mine) return <p className="note">Opening…</p>;
   return (
     <>
-      <About mine={mine} actions={actions} />
-      <Totals id="total-sent" title="Sent" Icon={SendIcon} totals={mine.sent} />
-      <Totals id="total-received" title="Received" Icon={ReceiveIcon} totals={mine.received} />
-      <History history={history} filter={filter} actions={actions} />
-      <p className="note">Counting began when this page was added. Links that others download, and files moved in the apps, are not counted here.</p>
+      <Screen name="profile" screen={screen}>
+        {mine ? (
+          <>
+            <About mine={mine} />
+            <Totals id="total-sent" title="Sent" Icon={SendIcon} totals={mine.sent} />
+            <Totals id="total-received" title="Received" Icon={ReceiveIcon} totals={mine.received} />
+            <History history={history} filter={filter} actions={actions} />
+            <p className="note">Counting began when this page was added. Links that others download, and files moved in the apps, are not counted here.</p>
+          </>
+        ) : <p className="note">Opening…</p>}
+      </Screen>
+      <Screen name="settings" screen={screen}>
+        <header className="screen-head">
+          <a href="#profile" aria-label="Back to your profile" title="Back to your profile"><BackIcon /></a>
+          <h2>Profile and settings</h2>
+        </header>
+        {mine && <Picture mine={mine} actions={actions} />}
+        {children}
+      </Screen>
     </>
   );
 }

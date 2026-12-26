@@ -1,6 +1,6 @@
 # Remaining build work
 
-Updated: 2026-12-25
+Updated: 2026-12-26
 
 This document lists what still has to be built before Sharely can be released on the
 Play Store, the web, macOS and Windows, with the iOS app as an optional extra target.
@@ -36,7 +36,7 @@ sessions; the server enforces both (section 1.5).
 |---|---|---|
 | Android (Play Store) | Compose app with tabs for Nearby, Inbox, People, Links, Clipboard, Notes, Folders, History, Settings and Account; keys sealed by Android Keystore | Feature-complete prototype; store submission and device testing remain open |
 | iOS (optional) | SwiftUI app with the same tabs; keys sealed by the Keychain | Never run on a device; no App Store work started |
-| Web | Share-link download page at `/l/<link_id>` and a first account dashboard at `/l/dashboard` (`apps/web-link`, React built with Vite) | Download page built, tested in Chromium, Firefox and WebKitGTK; the dashboard starts or joins an account, adds and removes devices, keeps contacts, exchanges files with them and its other devices, manages links, and shows and upgrades the plan |
+| Web | Share-link download page at `/l/<link_id>` and a first account dashboard at `/l/dashboard` (`apps/web-link`, React built with Vite) | Download page built, tested in Chromium, Firefox and WebKitGTK; the dashboard starts or joins an account, adds and removes devices, keeps contacts, exchanges files with them and its other devices, manages links by name, opens links it is given, connects several people nearby to share files both ways, and shows and upgrades the plan |
 | macOS | Desktop app (`apps/desktop`) with the phone apps' screens; key sealed by the Keychain | Built and started in CI, never used on a real Mac; unsigned |
 | Windows | The same desktop app; key sealed by DPAPI | Built and started in CI, never used on a real PC; unsigned |
 | Server | Accounts, sign-in, mailbox, links, clipboard, document sync, billing, rate limits, device and session caps, crash reports, account deletion | Running at `https://sharely.shop` on one small machine with its own PostgreSQL (section 1.6); object storage and push delivery need provider credentials |
@@ -48,10 +48,10 @@ sessions; the server enforces both (section 1.5).
 | 1. Shared work | 49 | 3 |
 | 2. Android | 28 | 4 |
 | 3. iOS (optional) | 7 | 3 |
-| 4. Web (option A / B) | 2 / 10 | 1 / 0 |
+| 4. Web (option A / B) | 2 / 10 | 1 / 1 |
 | 5. macOS and Windows | 10 | 5 |
 
-In total 106 items are done and 16 are open.
+In total 106 items are done and 17 are open.
 
 ### Left for the first release
 
@@ -624,7 +624,9 @@ mailbox and links only.
       address and reset the password, a known browser signs in by itself, and signing
       out frees the device's place (`docs/adr/0013-password-sign-in.md`,
       `crates/server/tests/logins.rs`, `apps/web-link/test/e2e.test.mjs`). The apps still
-      join by QR code or join request. Phone numbers are not taken: confirming one needs
+      join by QR code or join request, which only another app can approve: before they
+      are released they need this sign-in too, or an account made on the web cannot be
+      opened in them. Phone numbers are not taken: confirming one needs
       a paid SMS service. Before a release: set the mail settings on the live server.
 - [x] Nearby sharing between browsers at `/l/nearby`: anyone on the same internet
       connection, the account's devices and mutual contacts, or whoever types the same
@@ -633,7 +635,9 @@ mailbox and links only.
       `crates/server/tests/nearby.rs`, `apps/web-link/test/nearby.test.mjs`). Browsers
       and the apps do not find each other yet, and it has not been tried on real phones.
 - [x] Adding a person by username or email address, with a request they accept, and
-      groups a file can be sent to at once. The inbox names each file and lets the
+      groups a file can be sent to at once. Friends can be looked for among one's contacts, by
+      email address only until accounts can have a phone number. A group is private or public, for the admin's friends to find
+      and join, and its admin can be the only one who sends. The inbox names each file and lets the
       person accept or decline it, or saves files from friends by itself if they choose. Two
       people who shared a file nearby can become friends with a press each (`docs/adr/0015-people-and-groups.md`,
       `crates/server/tests/people.rs`, `apps/web-link/test/people.test.mjs`). The apps
@@ -642,13 +646,20 @@ mailbox and links only.
       and a history of what was sent and received, without file names
       (`docs/adr/0016-profile.md`, `crates/server/tests/profile.rs`,
       `apps/web-link/test/profile.test.mjs`).
-- [x] Chat between friends and in groups, with files, end-to-end encrypted. Two friends
-      with their chat open are connected directly, and go on without internet. A bell lists
-      what happened, and the system's notifications can be switched on while the page is
-      open. Send and Receive show who is near on a radar, and each menu item has its own
+- [x] Chat between friends and in groups, with files, end-to-end encrypted, in one list
+      with the last message of each, ticks for sent and seen, who is online, emoji, reactions, editing,
+      deleting, blocking someone, and Sharely's own
+      stickers or ones made from a picture. Two friends
+      with their chat open are connected directly, and go on without internet. A bell keeps
+      what happened, each a card that opens what it is about, and the system's notifications show while the page is
+      open. Send and Receive show who is near on a radar, with a choice of who can see
+      you (everyone, contacts or friends), and each menu item has its own
       screen (`docs/adr/0017-chat.md`, `crates/server/tests/chat.rs`,
       `apps/web-link/test/people.test.mjs`). Not built: notifications once the page is
-      closed (web push), and chat in the apps.
+      closed (web push), and chat in the apps. The symbol (`apps/web-link/src/logo.svg`)
+      is on the web only; the apps still have their earlier icons.
+- [ ] Download links on the web home page for Android, iPhone, Mac and Windows, with the
+      one for the visitor's own device first. Each goes in once that app is released.
 
 ## 5. macOS and Windows
 

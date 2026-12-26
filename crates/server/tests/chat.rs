@@ -202,6 +202,9 @@ async fn news_comes_at_once_and_pages_go_back() {
     let path = format!("/v1/chat/messages?friend={}", ann.user);
     let (_, page) = get(&app, &ben, &path).await;
     assert_eq!(page["messages"].as_array().unwrap().len(), 40);
+    // The list of chats has the newest one of them.
+    let (_, listed) = get(&app, &ben, "/v1/chat").await;
+    assert_eq!(listed["chats"][0]["last"], page["messages"][39]);
     assert_eq!(page["more"], true);
     let oldest = page["messages"][0]["id"].as_i64().unwrap();
     let (_, page) = get(&app, &ben, &format!("{path}&before={oldest}")).await;
@@ -246,4 +249,226 @@ async fn signals_reach_one_device_of_a_friend_once() {
     let next = get(&app, &ben, "/v1/chat/news");
     let waited = tokio::time::timeout(std::time::Duration::from_secs(2), next).await;
     assert!(waited.is_err());
+}
+
+/// How far others have read the only chat of `who`.
+async fn seen(app: &Router, who: &Someone) -> i64 {
+    let (_, chats) = get(app, who, "/v1/chat").await;
+    chats["chats"][0]["seen"].as_i64().unwrap()
+}
+
+async fn show(app: &Router, who: &Someone, what: &str, on: bool) {
+    let body = Some(json!({ what: on }));
+    let (status, _) = call(app, Method::PUT, "/v1/chat/shown", Some(&who.token), body).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn a_friend_sees_what_was_read_unless_one_of_them_hides_it() {
+    let Some(app) = app().await else { return };
+    let (ann, ben) = (someone(&app, "ann").await, someone(&app, "ben").await);
+    befriend(&app, &ann, &ben).await;
+    let (_, sent) = write(&app, &ann, ("friend", &ben.user), "hi").await;
+    let id = sent["id"].as_i64().unwrap();
+    assert_eq!(seen(&app, &ann).await, 0);
+    let (_, news) = get(&app, &ann, "/v1/chat/news?after=0&mark=").await;
+    let mark = news["mark"].as_str().unwrap();
+
+    // Who waits for news hears at once that it was read.
+    let path = format!("/v1/chat/news?after={id}&mark={mark}");
+    let begun = std::time::Instant::now();
+    let ((_, news), _) = tokio::join!(get(&app, &ann, &path), async {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        let read = json!({ "friend": ann.user, "id": id });
+        post(&app, &ben, "/v1/chat/read", read).await
+    });
+    assert_ne!(news["mark"], mark);
+    assert!(begun.elapsed().as_secs() < 10);
+    assert_eq!(seen(&app, &ann).await, id);
+    // Ann's own reading is not Ben's to be mistaken for.
+    assert_eq!(seen(&app, &ben).await, 0);
+
+    for who in [&ann, &ben] {
+        show(&app, who, "seen", false).await;
+        assert_eq!(seen(&app, &ann).await, 0);
+        show(&app, who, "seen", true).await;
+        assert_eq!(seen(&app, &ann).await, id);
+    }
+}
+
+#[tokio::test]
+async fn a_group_has_seen_it_once_everyone_who_joined_has() {
+    let Some(app) = app().await else { return };
+    let (ann, ben, cat) = (
+        someone(&app, "ann").await,
+        someone(&app, "ben").await,
+        someone(&app, "cat").await,
+    );
+    befriend(&app, &ann, &ben).await;
+    befriend(&app, &ann, &cat).await;
+    let body = json!({ "name": "Choir", "members": [ben.user, cat.user] });
+    let (_, made) = post(&app, &ann, "/v1/groups", body).await;
+    let group = made["group_id"].as_str().unwrap();
+    let in_group = async || {
+        let (_, chats) = get(&app, &ann, "/v1/chat").await;
+        let chats = chats["chats"].as_array().unwrap().clone();
+        let one = chats.iter().find(|one| one["group"] == json!(group));
+        one.unwrap()["seen"].as_i64().unwrap()
+    };
+    let join = format!("/v1/groups/{group}/accept");
+    post(&app, &ben, &join, json!({})).await;
+    post(&app, &cat, &join, json!({})).await;
+    let (_, sent) = write(&app, &ann, ("group", group), "six o'clock").await;
+    let id = sent["id"].as_i64().unwrap();
+    let read = json!({ "group": group, "id": id });
+    post(&app, &ben, "/v1/chat/read", read.clone()).await;
+    assert!(in_group().await < id);
+    post(&app, &cat, "/v1/chat/read", read).await;
+    assert_eq!(in_group().await, id);
+}
+
+#[tokio::test]
+async fn friends_see_who_is_online_and_when_they_last_were() {
+    let Some(app) = app().await else { return };
+    let (ann, ben) = (someone(&app, "ann").await, someone(&app, "ben").await);
+    befriend(&app, &ann, &ben).await;
+    let look = async || {
+        let (_, chats) = get(&app, &ann, "/v1/chat").await;
+        let one = &chats["chats"][0];
+        (one["online"] == json!(true), one["last_online"].as_i64())
+    };
+    let here = async |on: bool| {
+        let (status, _) = post(&app, &ben, "/v1/chat/here", json!({ "here": on })).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    };
+    assert_eq!(look().await, (false, None));
+
+    // Who waits for news hears at once that a friend came online.
+    let (_, news) = get(&app, &ann, "/v1/chat/news?after=0&mark=").await;
+    let path = format!(
+        "/v1/chat/news?after=0&mark={}",
+        news["mark"].as_str().unwrap()
+    );
+    let begun = std::time::Instant::now();
+    let ((_, later), _) = tokio::join!(get(&app, &ann, &path), async {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        here(true).await;
+    });
+    assert_ne!(later["mark"], news["mark"]);
+    assert!(begun.elapsed().as_secs() < 10);
+    let (online, last) = look().await;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    assert!(online && (now - last.unwrap()).abs() < 60);
+    here(false).await;
+    let (online, last) = look().await;
+    assert!(!online && last.is_some());
+
+    // Hidden by either of them, it is hidden from both.
+    here(true).await;
+    for who in [&ann, &ben] {
+        show(&app, who, "online", false).await;
+        assert_eq!(look().await, (false, None));
+        show(&app, who, "online", true).await;
+        assert!(look().await.0);
+    }
+}
+
+#[tokio::test]
+async fn messages_are_edited_deleted_and_reacted_to() {
+    let Some(app) = app().await else { return };
+    let (ann, ben, eve) = (
+        someone(&app, "ann").await,
+        someone(&app, "ben").await,
+        someone(&app, "eve").await,
+    );
+    befriend(&app, &ann, &ben).await;
+    let (to_ann, to_ben) = (("friend", ann.user.as_str()), ("friend", ben.user.as_str()));
+    let page = async |who: &Someone, place: (&str, &str)| {
+        let path = format!("/v1/chat/messages?{}={}", place.0, place.1);
+        get(&app, who, &path).await.1["messages"].clone()
+    };
+    let seal = |text: &str| json!({ "message_id": hex(&crypto::random_key()[..16]), "header": "01", "body": hex(text.as_bytes()) });
+    let ask = async |who: &Someone, method: Method, path: &str, body: Option<Value>| {
+        call(&app, method, path, Some(&who.token), body).await.0
+    };
+    let mark = async |who: &Someone| {
+        let news = get(&app, who, "/v1/chat/news?after=0&mark=x").await.1;
+        news["mark"].as_str().unwrap().to_owned()
+    };
+    for text in ["helo", "second"] {
+        write(&app, &ann, to_ben, text).await;
+    }
+    let first = page(&ben, to_ann).await[0].clone();
+    let path = format!(
+        "/v1/chat/messages/{}",
+        first["message_id"].as_str().unwrap()
+    );
+    assert_eq!(first["seal_id"], Value::Null);
+
+    // Only who wrote it edits it, and the other's page hears of it.
+    let before = mark(&ben).await;
+    let refused = ask(&ben, Method::PUT, &path, Some(seal("no"))).await;
+    assert_eq!(refused, StatusCode::FORBIDDEN);
+    let stranger = ask(&eve, Method::PUT, &path, Some(seal("no"))).await;
+    assert_eq!(stranger, StatusCode::NOT_FOUND);
+    let edit = seal("hello");
+    let edited = ask(&ann, Method::PUT, &path, Some(edit.clone())).await;
+    assert_eq!(edited, StatusCode::NO_CONTENT);
+    assert_eq!(read(&app, &ben, to_ann).await, ["hello", "second"]);
+    let now = page(&ben, to_ann).await[0].clone();
+    assert_eq!(now["seal_id"], edit["message_id"]);
+    assert_eq!(now["message_id"], first["message_id"]);
+    assert_ne!(mark(&ben).await, before);
+
+    // One reaction each.
+    let reaction = format!("{path}/reaction");
+    for emoji in ["a", "b"] {
+        let reacted = ask(&ben, Method::PUT, &reaction, Some(seal(emoji))).await;
+        assert_eq!(reacted, StatusCode::NO_CONTENT);
+    }
+    let stranger = ask(&eve, Method::PUT, &reaction, Some(seal("c"))).await;
+    assert_eq!(stranger, StatusCode::NOT_FOUND);
+    let reactions = page(&ann, to_ben).await[0]["reactions"].clone();
+    assert_eq!(reactions.as_array().unwrap().len(), 1);
+    assert_eq!(reactions[0]["sender"], ben.user);
+    assert_eq!(reactions[0]["body"], hex(b"b"));
+    ask(&ben, Method::DELETE, &reaction, None).await;
+    assert_eq!(page(&ann, to_ben).await[0]["reactions"], json!([]));
+    ask(&ben, Method::PUT, &reaction, Some(seal("a"))).await;
+
+    // Deleted by the reader, it is gone for them only; by the writer, for everyone.
+    let everyone = format!("{path}?everyone=true");
+    assert_eq!(
+        ask(&ben, Method::DELETE, &everyone, None).await,
+        StatusCode::FORBIDDEN
+    );
+    let second = page(&ben, to_ann).await[1]["message_id"].clone();
+    let second = format!("/v1/chat/messages/{}", second.as_str().unwrap());
+    assert_eq!(unread(&app, &ben).await, 2);
+    ask(&ben, Method::DELETE, &second, None).await;
+    assert_eq!(unread(&app, &ben).await, 1);
+    assert_eq!(read(&app, &ben, to_ann).await, ["hello"]);
+    assert_eq!(read(&app, &ann, to_ben).await, ["hello", "second"]);
+    let deleted = ask(&ann, Method::DELETE, &everyone, None).await;
+    assert_eq!(deleted, StatusCode::NO_CONTENT);
+    let left = page(&ben, to_ann).await[0].clone();
+    assert_eq!(left["deleted"], true);
+    assert_eq!(left["body"], "");
+    assert_eq!(left["reactions"], json!([]));
+    assert_eq!(unread(&app, &ben).await, 0);
+    for (method, path) in [(Method::PUT, &path), (Method::PUT, &reaction)] {
+        let late = ask(&ann, method, path, Some(seal("late"))).await;
+        assert_eq!(late, StatusCode::NOT_FOUND);
+    }
+
+    // A cleared chat is empty for who cleared it, until something new comes.
+    let cleared = post(&app, &ann, "/v1/chat/clear", json!({ "friend": ben.user })).await;
+    assert_eq!(cleared.0, StatusCode::NO_CONTENT);
+    assert!(read(&app, &ann, to_ben).await.is_empty());
+    assert_eq!(page(&ben, to_ann).await.as_array().unwrap().len(), 1);
+    write(&app, &ben, to_ann, "new").await;
+    assert_eq!(read(&app, &ann, to_ben).await, ["new"]);
 }

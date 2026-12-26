@@ -527,12 +527,16 @@ pub async fn open(
 pub struct Options {
     /// Whether this server can send codes to email addresses.
     pub email_codes: bool,
+    /// Set when friends can be found among Google contacts: what Google knows this
+    /// server by. Not a secret.
+    pub google_client_id: Option<String>,
 }
 
 /// `GET /v1/auth/options`: what the sign-in page can offer.
 pub async fn options(State(state): State<AppState>) -> Json<Options> {
     Json(Options {
         email_codes: state.mail.is_some(),
+        google_client_id: state.google.as_ref().map(|one| one.client_id.to_string()),
     })
 }
 

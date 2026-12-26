@@ -61,7 +61,7 @@ export function createTransfers({ now = () => performance.now(), onDone } = {}) 
     const replaced = current;
     current = me;
     replaced?.setPaused(false);
-    set({ card: { name, percent: 0, detail: "", paused: false, result: null } });
+    set({ card: { name, direction, percent: 0, detail: "", paused: false, result: null } });
     progress(0);
 
     return {

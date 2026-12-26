@@ -11,12 +11,44 @@ import { openShare, sealShare, toHex } from "./device.js";
 import { answer, call, listen, save, sendOver } from "./direct.js";
 import { browserName } from "./login.js";
 import { autosaves } from "./autosave.js";
+import { isTrusted } from "./people.js";
 import { askPerson, loadPeople } from "./people.js";
 import { openReceived } from "./save.js";
 import { hexToBytes, parseLink, sanitizeName } from "./sharely-link-core.js";
 
+/// Who can find this browser on Send and Receive: anyone near, or only people it knows.
+export const VISIBLE = { anyone: "Everyone", contacts: "Contacts only", friends: "Friends" };
+const PLACE = "sharely-visible";
+export function visibility() {
+  try {
+    const stored = localStorage.getItem(PLACE);
+    return Object.hasOwn(VISIBLE, stored ?? "") ? stored : "anyone";
+  } catch {
+    return "anyone";
+  }
+}
+export function keepVisibility(mode) {
+  try {
+    localStorage.setItem(PLACE, mode);
+  } catch { /* Until the page is closed. */ }
+}
+
+/// Whose devices are told to the server, to be shown to each other. It knows the friends
+/// itself. Members of a group are contacts too, but nobody chose them.
+export const toldOf = (contacts, mode) => contacts.filter(({ from }) =>
+  mode !== "friends" && (mode !== "contacts" || !from || from === "friend"));
+
 const OFFER_TIME = 2 * 60 * 1000;
 const MOST_OFFERS = 5;
+/// So many can be brought into a connection by one message.
+const MOST_LINKED = 50;
+/// Someone connected who is out of sight this long has left. Changing rooms or reloading
+/// the page takes less.
+const GRACE = 20_000;
+/// How long to look for a connection by its ID.
+const JOIN_TIME = 15_000;
+const TRIES = 3;
+const REUNION = 5000;
 const ROOM_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const FIRST = ["Amber", "Blue", "Brave", "Calm", "Clever", "Coral", "Golden", "Green", "Happy", "Jolly", "Lucky", "Mellow", "Quick", "Quiet", "Silver", "Sunny"];
 const SECOND = ["Badger", "Dolphin", "Falcon", "Fox", "Heron", "Koala", "Lynx", "Otter", "Owl", "Panda", "Parrot", "Penguin", "Robin", "Seal", "Tiger", "Turtle"];
@@ -32,6 +64,23 @@ export function readRoom(typed) {
   const code = typed.toUpperCase().replace(/[\s-]/g, "");
   return code.length === 6 && [...code].every((letter) => ROOM_LETTERS.includes(letter)) ? code : null;
 }
+
+/// A connection's ID: the room its people meet in, then a part the server never hears,
+/// which shows that whoever has it got it from one of them.
+const newConnection = () => newRoom() + newRoom().slice(0, 4);
+const roomOf = (id) => id.slice(0, 6);
+/// A typed or scanned connection ID, or null.
+export function readConnection(typed) {
+  const id = typed.toUpperCase().replace(/[\s-]/g, "");
+  return id.length === 10 && [...id].every((letter) => ROOM_LETTERS.includes(letter)) ? id : null;
+}
+/// The connection ID in what a scanned QR code says, or null.
+export const connectionIn = (text) => readConnection(/#([^#]*)$/.exec(text)?.[1] ?? "");
+
+/// A code as it is shown, easier to read out.
+export const spaced = (code) => [code.slice(0, 3), code.slice(3, 6), code.slice(6)].join(" ").trim();
+/// The code in what a scanned QR code says, or null.
+export const codeIn = (text) => readRoom(/#([^#]*)$/.exec(text)?.[1] ?? "");
 
 // --- Sealed messages ----------------------------------------------------------------
 
@@ -99,19 +148,74 @@ export async function readFile({ session, sender }, { id: hex, size, key, name, 
 
 // --- The page's state ---------------------------------------------------------------
 
+/// What this tab needs to come back to its connection after a reload: the connection's ID,
+/// who this page was in it, who else is, and the files that went between them. With it the
+/// page also draws the connection again before it is back. Gone with the tab.
+const MEMORY = "sharely-connection";
+function recall() {
+  try {
+    const { id, was, label, me, avatar, people, shared } = JSON.parse(sessionStorage.getItem(MEMORY));
+    if (!readConnection(id)) return null;
+    // What was on its way when the page went did not arrive.
+    const ended = ({ status }) => (status === "waiting" || status === "moving" ? "failed" : status);
+    return { id, was, label, me, avatar, people: people ?? [], shared: shared.map((one) => ({ ...one, at: new Date(one.at), status: ended(one) })) };
+  } catch {
+    return null;
+  }
+}
+function memorize(what) {
+  try {
+    if (what) sessionStorage.setItem(MEMORY, JSON.stringify(what));
+    else sessionStorage.removeItem(MEMORY);
+  } catch { /* A reload then ends the connection. */ }
+}
+
+/// The connection as it is shown. While the page comes back to it after a reload, those it
+/// has not met again yet are `away`.
+export function connectionOf({ me, peers, shared, connection, away }) {
+  const here = peers.filter(({ link }) => link === "connected");
+  if (!away) return { me, here, people: here, shared, connection };
+  const left = [...here];
+  const people = away.people.map((one) => {
+    // The page of someone who reloaded too has another id by now.
+    const index = left.findIndex(({ name }) => name === one.name);
+    return index < 0 ? { ...one, away: true } : left.splice(index, 1)[0];
+  });
+  return {
+    me: me ?? away.me, avatar: away.avatar, here, people: [...people, ...left],
+    shared: here.length > 0 ? shared : away.shared, connection: connection ?? away.id,
+  };
+}
+
 /// `getSession()` resolves to the signed-in session with a fresh token, or null.
 export function createNearby({ say, transfers, getSession, open = openReceived }) {
-  const label = `${pick(FIRST)} ${pick(SECOND)}`;
-  const start = { status: "off", me: null, network: true, room: null, peers: [], offers: [], met: [] };
-  let state = start;
+  /// The connection to come back to, until that worked or failed.
+  let back = recall();
+  const label = back?.label ?? `${pick(FIRST)} ${pick(SECOND)}`;
+  const start = { status: "off", mode: null, me: null, network: true, room: null, peers: [], offers: [], met: [], shared: [], connection: null };
+  let state = { ...start, returning: Boolean(back), away: back };
+  /// The number of this person's own picture.
+  let face = back?.avatar ?? null;
+  const snapshot = () => {
+    const { me, people, shared, connection } = connectionOf(state);
+    return {
+      id: connection, was: place?.id, label, me, avatar: face, shared,
+      people: people.map(({ id, name, label: called, username, avatar }) => ({ id, name, label: called, username, avatar })),
+    };
+  };
   const listeners = new Set();
   const set = (change) => {
     state = { ...state, ...change };
+    if (!back && ("connection" in change || "shared" in change || "peers" in change)) {
+      memorize(state.connection && place && linked().length > 0 && snapshot());
+    }
     for (const listener of listeners) listener();
   };
 
   /// Set while only what is under way keeps this page here.
   let leaving = false;
+  /// Where to go once it has left: to be seen by others than before.
+  let next = null;
   // This page's place on the server; replaced each time it arrives.
   let place = null;
   let keys = new Map();
@@ -129,6 +233,18 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
     await api("/v1/nearby/messages", { method: "POST", token: here.token, json: { to: peer.id, body } });
   };
 
+  /// The same for someone who may be changing rooms just now.
+  async function tell(peer, message) {
+    for (let tries = 0; ; tries += 1) {
+      try {
+        return await post(peer, message);
+      } catch (error) {
+        if (error.status !== 404 || tries === 4) throw error;
+        await wait(500);
+      }
+    }
+  }
+
   /// Follow a transfer's messages: `next(type)` resolves to the next of a type, and
   /// `stopped` rejects when the other side gives up.
   function follow(peer, id) {
@@ -143,7 +259,8 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
       stop,
       hear(message) {
         if (message.t === "stop") {
-          stop(new Error(message.why === "cancelled" ? `${peer.name} cancelled the transfer.` : `The transfer failed on ${peer.name}.`));
+          const by = message.why === "cancelled";
+          stop(Object.assign(new Error(by ? `${peer.name} cancelled the transfer.` : `The transfer failed on ${peer.name}.`), { cancelled: by }));
           return;
         }
         box.push(message);
@@ -169,10 +286,271 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
   const cancelled = () => new DOMException("The transfer was cancelled.", "AbortError");
   const drop = (id) => set({ offers: state.offers.filter((offer) => offer.id !== id) });
 
+  const peerOf = (id) => state.peers.find((peer) => peer.id === id);
+  /// How far a connection with someone is: null, "asked" by this page, "asks" from
+  /// theirs, or "connected", when their files are taken without asking each time.
+  const setLink = (id, link) => set({ peers: state.peers.map((peer) => (peer.id === id ? { ...peer, link } : peer)) });
+  const linked = () => state.peers.filter(({ link }) => link === "connected");
+  /// Who left the connection, and is not brought back by someone who has not heard yet.
+  const parted = new Set();
+  /// Pages that were reloaded, whose places outlive them for a moment.
+  const ghosts = new Set();
+  /// Who was introduced before they appeared here.
+  const expected = new Set();
+  function connected(peer, text) {
+    // Another connection starts with an empty list of files.
+    if (linked().length === 0) {
+      set({ shared: back?.shared ?? [] });
+      parted.clear();
+    }
+    parted.delete(peer.id);
+    expected.delete(peer.id);
+    setLink(peer.id, "connected");
+    // Met again after a reload, which is no news.
+    if ((back ?? state.away)?.people.some(({ name }) => name === peer.name)) return;
+    say(text ?? `You and ${peer.name} are connected. You can both send files now.`, false, undefined,
+      { kind: "friend", title: peer.name, label: text ? "joined the connection" : "you are connected", to: "connection" });
+  }
+  // --- The connection's ID. `state.connection` is the same for everyone in it.
+  /// The connection being joined by its ID: `{ id, done, fail }`.
+  let joining = null;
+  let moving = Promise.resolve();
+  /// Go where the connection meets, or back to this page's own room.
+  function move() {
+    const here = place;
+    moving = moving.catch(() => {}).then(() => {
+      if (!here || place !== here) return undefined;
+      const id = joining?.id ?? state.connection;
+      return api("/v1/nearby/room", { method: "POST", token: here.token, json: { room: id ? roomOf(id) : state.room } });
+    });
+    return moving;
+  }
+  /// Take an ID the others have. Of two the smaller one stays. True if it is new here.
+  async function adopt(id) {
+    if (!id || (state.connection && state.connection <= id)) return false;
+    set({ connection: id });
+    await move().catch(() => {});
+    return true;
+  }
+  /// The last one left alone has no connection any more.
+  function close() {
+    if (!state.connection || linked().length > 0) return;
+    set({ connection: null });
+    move().catch(() => {});
+  }
+  /// Take no more answers from those who were asked to let this page in.
+  const stopAsking = () => set({ peers: state.peers.map((peer) => (peer.link === "joins" ? { ...peer, link: null } : peer)) });
+  /// Join a connection by its ID.
+  async function enter(id) {
+    if (linked().length > 0) throw new Error(state.connection === id ? "You are already in this connection." : "Leave the connection you are in first.");
+    if (!place) throw new Error("Turn on Nearby sharing first.");
+    joining?.fail(new Error("Looking for another connection instead."));
+    const mine = { id };
+    const found = new Promise((resolve, reject) => { Object.assign(mine, { done: resolve, fail: reject }); });
+    const late = setTimeout(() => mine.fail(new Error("No connection with this ID was found. Ask them for the one they see now.")), JOIN_TIME);
+    joining = mine;
+    try {
+      move().catch(mine.fail);
+      greet();
+      await found;
+      // The first answer is enough to be in, but everyone else answers too.
+      const here = place;
+      setTimeout(() => { if (place === here && !joining) stopAsking(); }, JOIN_TIME);
+    } catch (error) {
+      if (joining === mine) stopAsking();
+      throw error;
+    } finally {
+      clearTimeout(late);
+      if (joining === mine) {
+        joining = null;
+        if (!state.connection) move().catch(() => {});
+      }
+    }
+  }
+  /// Come back to the connection this page was in, after a reload or a long sleep.
+  async function comeBack() {
+    ghosts.add(back.was);
+    const mine = place;
+    try {
+      await enter(back.id);
+    } catch {
+      // Left before it was done: the next arrival tries again.
+      if (place !== mine || !back) return;
+      say("The connection ended while you were away.", false, "passing");
+    }
+    back = null;
+    set({ returning: false, connection: state.connection, away: linked().length > 0 ? state.away : null });
+    // Whoever is not here by then has left meanwhile.
+    setTimeout(() => { if (!back && state.away) set({ away: null }); }, REUNION);
+  }
+  /// Ask whoever is in the room of the connection being joined.
+  function greet() {
+    if (!joining) return;
+    const { id } = joining;
+    for (const peer of state.peers.filter(({ byCode, link }) => byCode && link === null)) {
+      setLink(peer.id, "joins");
+      tell(peer, { t: "join", id, was: back?.was }).catch(() => {});
+    }
+  }
+
+  /// Everyone connected with this page is connected with each other: tell them who is.
+  /// `fresh` just joined, perhaps again after leaving.
+  function introduce(fresh) {
+    const all = linked();
+    for (const peer of all) {
+      tell(peer, { t: "circle", connection: state.connection, fresh, ids: all.filter(({ id }) => id !== peer.id).map(({ id }) => id) }).catch(() => {});
+    }
+  }
+  /// Someone connected says who else is. Those are connected too, now or once they appear.
+  function meetAll(ids, fresh) {
+    parted.delete(fresh);
+    let more = false;
+    for (const id of ids.slice(0, MOST_LINKED)) {
+      if (typeof id !== "string" || id === place.id || parted.has(id) || ghosts.has(id)) continue;
+      const peer = peerOf(id);
+      if (!peer) expected.add(id);
+      else if (peer.link !== "connected") {
+        connected(peer, `${peer.name} joined the connection.`);
+        more = true;
+      }
+    }
+    if (more) introduce();
+  }
+
+  // --- The files of a connection
+  const change = (id, now) => {
+    if (state.shared.some((one) => one.id === id)) set({ shared: state.shared.map((one) => (one.id === id ? { ...one, ...now } : one)) });
+  };
+  /// Put a file on the list, if it goes between people who are connected.
+  const track = (id, peer, file, direction, { batch = id, again } = {}) => {
+    if (peerOf(peer.id)?.link !== "connected") return;
+    set({ shared: [{ id, batch, name: file.name, size: file.size, direction, who: peer.name, avatar: peer.avatar, picture: peer.username ?? peer.label, at: new Date(), status: "waiting", percent: 0 },
+      // Another try takes the place of the one that failed.
+      ...state.shared.filter((one) => !again || one.id !== again || one.status !== "failed")] });
+  };
+  const ended = (id, error) => change(id, { status: !error ? "done" : error.name === "AbortError" || error.cancelled ? "cancelled" : "failed" });
+  /// The same transfer, which the list follows too.
+  const followed = (id, count, transfer) => ({
+    ...transfer,
+    step(done) {
+      change(id, { status: "moving", percent: Math.round((done / count) * 100) });
+      return transfer.step(done);
+    },
+  });
+
+  /// Ask someone to connect, or agree if they asked first.
+  async function connect({ id }) {
+    const peer = peerOf(id);
+    if (!peer) throw new Error("They are no longer near you.");
+    if (peer.link === "connected" || peer.link === "asked") return;
+    if (peer.link === "asks") {
+      // Whoever asked from a connection brings its ID.
+      const id = state.connection ?? (peer.others > 0 ? null : newConnection());
+      await post(peer, { t: "connected", connection: id });
+      connected(peer);
+      await adopt(id);
+      introduce(peer.id);
+      return;
+    }
+    const mine = place;
+    setLink(id, "asked");
+    try {
+      await post(peer, { t: "connect", others: linked().length });
+    } catch (error) {
+      setLink(id, null);
+      throw error;
+    }
+    say(`Asked ${peer.name} to connect. Waiting for them to accept.`);
+    setTimeout(() => {
+      if (place !== mine || peerOf(id)?.link !== "asked") return;
+      disconnect(peer).catch(() => {});
+      say(`${peer.name} did not answer.`, true);
+    }, OFFER_TIME);
+  }
+  /// End a connection, decline one, or take back having asked.
+  async function disconnect({ id }) {
+    const peer = peerOf(id);
+    if (!peer?.link) return;
+    setLink(id, null);
+    parted.add(id);
+    try {
+      await post(peer, { t: "apart" });
+    } finally {
+      close();
+    }
+  }
+  /// Leave the connection with everyone.
+  const part = () => {
+    if (back) {
+      // Before it came back.
+      back = null;
+      joining?.fail(new Error("You left the connection."));
+      set({ returning: false, connection: null });
+    }
+    set({ away: null });
+    stopAsking();
+    return Promise.all(linked().map((peer) => disconnect(peer).catch(() => {})));
+  };
+  /// What the other side says about a connection.
+  async function hearLink(peer, { t, ids, fresh, others, id, was, connection: theirs }) {
+    const connection = typeof theirs === "string" ? readConnection(theirs) : null;
+    if (t === "circle") {
+      // Only whoever this page agreed to connect with can bring others.
+      if (peer.link !== "connected" || !Array.isArray(ids)) return;
+      meetAll(ids, fresh);
+      if (await adopt(connection)) introduce();
+    } else if (t === "join") {
+      // Whoever has the ID was given it by someone in the connection.
+      // Two that were both reloaded let each other in.
+      if (typeof id === "string" && (id === state.connection || id === joining?.id)) {
+        await tell(peer, { t: "connected", connection: id });
+        const old = typeof was === "string" && linked().find((one) => one.id === was);
+        if (old) {
+          // The same person after a reload, so nobody joined or left.
+          ghosts.add(was);
+          setLink(peer.id, "connected");
+          set({ peers: state.peers.filter((one) => one.id !== was) });
+        } else if (peerOf(peer.id)?.link !== "connected") connected(peer, `${peer.name} joined the connection.`);
+        await adopt(id);
+        if (joining?.id === id) joining.done();
+        introduce(peer.id);
+      } else await tell(peer, { t: "apart" });
+    } else if (t === "connect") {
+      if (peer.link === "asked") {
+        const mine = state.connection ?? newConnection();
+        tell(peer, { t: "connected", connection: mine }).catch(() => {});
+        connected(peer);
+        await adopt(mine);
+        introduce(peer.id);
+      } else if (peer.link === null) {
+        set({ peers: state.peers.map((one) => (one.id === peer.id ? { ...one, link: "asks", others: Number.isSafeInteger(others) ? others : 0 } : one)) });
+        say(`${peer.name} wants to connect with you.`, false, undefined,
+          { kind: "waiting", title: peer.name, label: "wants to connect · press to accept", to: "connection", peer: peer.id });
+      }
+    } else if (t === "connected") {
+      // Only an answer to what was asked from here.
+      if (peer.link !== "asked" && peer.link !== "joins") return;
+      connected(peer);
+      await adopt(connection ?? (state.connection ? null : newConnection()));
+      joining?.done();
+      introduce(peer.id);
+    } else if (peer.link) {
+      setLink(peer.id, null);
+      if (peer.link === "connected") parted.add(peer.id);
+      if (peer.link === "asked") say(`${peer.name} did not accept the connection.`, true);
+      else if (peer.link === "connected") say(`${peer.name} left the connection.`);
+      close();
+    }
+  }
+
   async function hear({ from, body }) {
     const peer = state.peers.find(({ id }) => id === from);
     if (!peer) return;
     const message = await unseal(await keyFor(peer), from, place.id, body);
+    if (["connect", "connected", "circle", "join", "apart"].includes(message.t)) {
+      await hearLink(peer, message);
+      return;
+    }
     if (message.t !== "offer") {
       const job = jobs.get(message.id);
       if (job?.peer.id === from) job.hear(message);
@@ -189,33 +567,50 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
       drop(message.id);
       job.end();
     });
-    const offer = { id: message.id, peer, name, verified: Boolean(message.header), file, job };
+    const offer = { id: message.id, again: message.again, peer, name, verified: Boolean(message.header), file, job };
     set({ offers: [...state.offers, offer] });
     // Not awaited: other messages arrive meanwhile. A large file needs a click for its dialog.
-    if (offer.verified && autosaves()) accept(offer).catch((error) => say(error.message, true));
+    const trusted = offer.verified && autosaves() && isTrusted(peer.sender);
+    const inside = peerOf(from)?.link === "connected";
+    // In a connection the list shows what failed, and the sender tries again.
+    if (trusted || inside) accept(offer).catch((error) => { if (!inside) say(error.message, true); });
   }
 
-  async function show(listed) {
+  // The last list the server sent, and since when someone connected is missing from it.
+  let latest = [];
+  const missing = new Map();
+  async function show(now) {
+    latest = now;
     const { w: wasm } = await getCrypto();
     const { session } = place;
     const find = (device) => (device && session ? findSender(wasm, session, device) : null);
     // Someone who became a friend meanwhile is not among this browser's contacts yet.
-    if (session && listed.some(({ device_id: device }) => device && !find(device))) {
+    if (session && latest.some(({ device_id: device }) => device && !find(device))) {
       await getSession().then(loadPeople).catch(() => {});
     }
-    const peers = listed.map(({ peer_id: id, name, public_key: key, device_id: device, username, avatar, friend }) => {
+    const listed = latest.filter(({ peer_id: id }) => !ghosts.has(id)).map(({ peer_id: id, name, public_key: key, device_id: device, username, avatar, friend, by_code: byCode }) => {
       const before = state.peers.find((peer) => peer.id === id);
       const sender = find(device);
       const label = [...name].slice(0, 60).join("");
       const own = sender ? !sender.contact : Boolean(username) && username === session?.username;
       return {
-        id, key: before?.key ?? key, label, username, avatar, friend, sender, sending: before?.sending ?? null,
+        id, key: before?.key ?? key, label, username, avatar, friend, byCode, sender, sending: before?.sending ?? null, link: before?.link ?? null, others: before?.others ?? 0,
         name: own ? (username ? `${username} (you)` : sender.name) : sender?.name ?? username ?? label,
         // What it runs on, where the name does not say so.
         device: username || (sender && !own) ? sender?.device.name ?? label : null,
         kind: own ? "own" : sender ? "contact" : "stranger",
       };
     });
+    for (const { id } of listed) missing.delete(id);
+    const away = state.peers.filter(({ id, link }) => link && !listed.some((one) => one.id === id)).filter(({ id }) => {
+      if (!missing.has(id)) {
+        missing.set(id, Date.now());
+        const here = place;
+        setTimeout(() => { if (place === here) show(latest).catch(() => {}); }, GRACE + 50);
+      }
+      return Date.now() - missing.get(id) < GRACE;
+    });
+    const peers = [...listed, ...away];
     // Who became a friend needs no asking any more.
     const relation = (one) => peers.find(({ username }) => username === one.username)?.friend ?? one.friend;
     const met = state.met.map((one) => ({ ...one, friend: relation(one) })).filter(({ friend }) => friend !== "friend");
@@ -224,7 +619,12 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
     for (const job of jobs.values()) {
       if (job.asking && !peers.some((one) => one.id === job.peer.id)) job.stop(new Error(`${job.peer.name} left.`));
     }
+    const left = state.peers.filter((peer) => peer.link === "connected" && !peers.some(({ id }) => id === peer.id));
     set({ peers, met });
+    for (const { name } of left) say(`${name} left the connection.`);
+    for (const peer of peers.filter(({ id }) => expected.has(id))) connected(peer, `${peer.name} joined the connection.`);
+    close();
+    greet();
   }
 
   /// After a file went between them, suggest adding someone who is no friend yet.
@@ -239,7 +639,8 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
     const { state: friend } = await askPerson(await getSession(), username);
     const same = (one) => (one.username === username ? { ...one, friend } : one);
     set({ peers: state.peers.map(same), met: state.met.map(same).filter((one) => one.friend !== "friend") });
-    say(friend === "friend" ? `You and ${username} are friends now.` : `Friend request sent to ${username}.`);
+    say(friend === "friend" ? `You and ${username} are friends now.` : `Friend request sent to ${username}.`, false, undefined,
+      { kind: "friend", title: username, label: friend === "friend" ? "you are friends now" : "friend request sent", to: "people" });
   }
 
   async function arrive({ mode, room }) {
@@ -255,7 +656,7 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
         public_key: pair.open,
         network: mode === "anyone",
         ...(room && { room }),
-        known: session ? session.contacts.flatMap((contact) => contactDevices(wasm, contact)).map((one) => one.id) : [],
+        known: session ? toldOf(session.contacts, mode).flatMap((contact) => contactDevices(wasm, contact)).map((one) => one.id) : [],
       },
     });
     return { id, token, pair, session, network, ice: stun.length > 0 ? [{ urls: stun }] : [] };
@@ -282,6 +683,7 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
           version = "";
           got = [];
           set({ status: "on", me: arrived.session?.username ?? label, network: arrived.network });
+          if (back) comeBack();
         }
         const news = await api("/v1/nearby/news", { method: "POST", token: place.token, json: { version, got } });
         if (search !== mine) return;
@@ -297,8 +699,11 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
         if (search !== mine) return;
         if (error.status === 401) {
           // The server forgot this page, as when the computer slept: arrive again.
+          const was = place;
           place = null;
-          set({ peers: [] });
+          joining?.fail(new Error("The connection was lost. Try again."));
+          if (state.connection) back = { ...snapshot(), was: was.id };
+          set({ peers: [], connection: null, returning: Boolean(back), away: back });
           failures += 1;
           if (failures < 2) continue;
         } else {
@@ -316,23 +721,44 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
     }
   }
 
+  /// The page goes away. If that is a reload, it comes back to its connection.
+  function unload() {
+    const what = back ?? (state.connection && place ? snapshot() : null);
+    leave();
+    if (what) memorize(what);
+  }
   function leave() {
     leaving = false;
+    next = null;
     search = null;
     if (place) gone(place);
     place = null;
+    parted.clear();
+    expected.clear();
+    missing.clear();
+    joining?.fail(new Error("You left Nearby."));
     for (const { stop } of jobs.values()) stop(new Error("You left Nearby."));
     // Whom to add as a friend can still be answered.
-    set({ ...start, met: state.met });
+    set({ ...start, met: state.met, returning: Boolean(back) });
   }
   function settle() {
-    if (leaving && jobs.size === 0) leave();
+    if (!leaving || jobs.size > 0) return;
+    const then = next;
+    leave();
+    if (then) join(then);
+  }
+  function join(options) {
+    leave();
+    const mine = {};
+    search = mine;
+    set({ status: "joining", mode: options.mode, room: options.room ?? null });
+    return run(mine, options);
   }
 
   const mark = (id, sending) => set({ peers: state.peers.map((peer) => (peer.id === id ? { ...peer, sending } : peer)) });
 
   /// Offer a file, and send it once it is accepted.
-  async function send(peer, picked) {
+  async function send(peer, picked, options) {
     const chosen = chosenFile(picked);
     const { file, count } = chosen;
     const { session, ice } = place;
@@ -343,13 +769,15 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
     const key = crypto.getRandomValues(new Uint8Array(32));
     const job = follow(peer, toHex(id));
     job.asking = true;
+    track(toHex(id), peer, file, "sent", options);
+    let failure = null;
     let transfer = null;
     let direct = null;
     let link = null;
     try {
-      await job.tell({ t: "offer", size: file.size, ...await describeFile(to, { id, key, name: file.name, count }) });
+      await job.tell({ t: "offer", size: file.size, again: options?.again, ...await describeFile(to, { id, key, name: file.name, count }) });
       mark(peer.id, () => job.stop(cancelled()));
-      const late = setTimeout(() => job.stop(new Error(`${peer.name} did not answer.`)), OFFER_TIME);
+      const late = setTimeout(() => job.stop(Object.assign(new Error(`${peer.name} did not answer.`), { final: true })), OFFER_TIME);
       const reply = await job.next("yes", "no").finally(() => clearTimeout(late));
       job.asking = false;
       if (reply.t === "no") throw new Error(`${peer.name} did not accept the file.`);
@@ -362,7 +790,7 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
         job.stopped,
       ]);
       if (direct) {
-        transfer = transfers.start({ name: file.name, size: file.size, count, direction: "sent" });
+        transfer = followed(toHex(id), count, transfers.start({ name: file.name, size: file.size, count, direction: "sent" }));
         await sendOver(direct, { file, count, id, key }, transfer, job.stopped);
         transfer.end();
         transfer = null;
@@ -376,13 +804,15 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
         say(`Waiting for ${peer.name} to download the file…`);
         await job.next("saved");
       }
-      say(`Sent ${file.name} to ${peer.name}.`);
+      say(`Sent ${file.name} to ${peer.name}.`, false, undefined, { kind: "sent", title: file.name, label: `sent to ${peer.name}`, figure: "100%", to: "home" });
       meet(peer);
     } catch (error) {
+      failure = Object.assign(error, { id: toHex(id) });
       transfer?.end(error);
       await giveUp(job, error);
       throw error;
     } finally {
+      ended(toHex(id), failure);
       direct?.close();
       job.end();
       mark(peer.id, null);
@@ -391,9 +821,11 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
   }
 
   /// Take a file. A place for a large one is asked for first, while the click still counts.
-  async function accept({ id, name: from, file, job, peer }) {
+  async function accept({ id, again, name: from, file, job, peer }) {
     drop(id);
     const { ice, session } = place;
+    track(id, peer, file, "received", { again });
+    let failure = null;
     let sink = null;
     let transfer = null;
     let connection = null;
@@ -413,15 +845,15 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
       // Without WebRTC here the sender hears nothing and finds the other way.
       const failed = directly.catch(() => job.tell({ t: "rtc", sdp: "" }).catch(() => {}).then(() => new Promise(() => {})));
       const way = await Promise.race([failed, job.next("link"), job.stopped]);
-      const begin = () => transfers.start({ name: file.name, size: file.size, count: file.count, direction: "received" });
+      const begin = () => followed(id, file.count, transfers.start({ name: file.name, size: file.size, count: file.count, direction: "received" }));
       let onDisk;
       if (way.opened) {
         const { opened, chunks } = way;
         transfer = begin();
         const stopped = Promise.race([job.stopped, opened.lost]);
         stopped.catch(() => {});
-        onDisk = await save(file, sink, chunks.chunk, { transfer, stopped, saved: (done) => opened.channel.send(String(done)) });
-        opened.channel.send("finished");
+        onDisk = await save(file, sink, chunks.chunk, { transfer, stopped, saved: (done) => opened.say(String(done)) });
+        opened.say("finished");
       } else {
         const sent = await readFile({ session, sender: way.header ? peer.sender : null }, { ...way, id: way.link, size: file.size });
         if (!sent) throw new Error("This file could not be verified, so it was not opened.");
@@ -433,17 +865,46 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
       sink = null;
       transfer.end();
       transfer = null;
-      say(onDisk ? `Saved ${file.name}.` : `${file.name} is in your downloads.`);
+      say(onDisk ? `Saved ${file.name}.` : `${file.name} is in your downloads.`, false, undefined,
+        { kind: "received", title: file.name, label: onDisk ? "saved" : "in your downloads", figure: "100%", to: "home" });
       meet(peer);
     } catch (error) {
+      failure = error;
       transfer?.end(error);
       await giveUp(job, error);
       await sink?.abort?.();
       throw error;
     } finally {
+      ended(id, failure);
       job.end();
       const ending = connection;
       setTimeout(() => ending?.close(), 3000);
+    }
+  }
+
+  /// Send a file, and again if the connection between the two broke on the way.
+  async function deliver(peer, file, batch) {
+    let again;
+    for (let tries = 1; ; tries += 1) {
+      try {
+        return await send(peer, file, { batch, again });
+      } catch (error) {
+        if (error?.name === "AbortError") return say("Cancelled.");
+        const over = error.cancelled || error.final || tries === TRIES || peerOf(peer.id)?.link !== "connected";
+        if (over) return say(error.message, true);
+        again = error.id;
+        await wait(1000);
+      }
+    }
+  }
+  /// Send files to everyone connected, or to those with these ids.
+  function share(files, ids) {
+    files.forEach(chosenFile);
+    const to = linked().filter(({ id }) => !ids || ids.includes(id));
+    if (to.length === 0) throw new Error("Nobody is connected any more.");
+    for (const file of files) {
+      const batch = crypto.randomUUID();
+      for (const peer of to) deliver(peer, file, batch);
     }
   }
 
@@ -453,34 +914,45 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    /// Look for others: `mode` is "anyone", "known" or "room". With a `room`, whoever
-    /// has its code finds this page too.
-    join(options) {
-      leave();
-      const mine = {};
-      search = mine;
-      set({ status: "joining", room: options.room ?? null });
-      return run(mine, options);
-    },
+    /// The state before anything is known, which the built HTML shows.
+    getFirst: () => start,
+    /// This person's own picture, for after a reload.
+    wear: (avatar) => { face = avatar; },
+    /// Look for others: `mode` is one of `VISIBLE`, "known" or "room". With a `room`,
+    /// whoever has its code finds this page too.
+    join,
     leave,
-    /// Come back to where `depart` left, or arrive with these options.
+    unload,
+    /// Come back to where `depart` left, or arrive with these options. Being seen by
+    /// others than before waits until nothing is on its way.
     visit(options) {
-      if (!leaving) return this.join(options);
-      leaving = false;
+      if (!leaving) return join(options);
+      if (options.mode === state.mode && options.room === state.room) leaving = false;
+      else next = options;
       return undefined;
     },
     /// Leave once nothing is offered or on its way any more.
     depart() {
       leaving = true;
+      next = null;
       settle();
     },
     /// Leave for good, as when signing out.
     reset() {
+      back = null;
+      face = null;
       leave();
-      set(start);
+      set({ ...start, away: null });
     },
     send,
     accept,
+    connect,
+    disconnect,
+    part,
+    share,
+    enter,
+    /// Stop files on their way, by their ids on the list.
+    cancel: (ids) => ids.forEach((id) => jobs.get(id)?.stop(cancelled())),
     befriend,
     /// Stop suggesting someone as a friend.
     forget: ({ username }) => set({ met: state.met.filter((one) => one.username !== username) }),

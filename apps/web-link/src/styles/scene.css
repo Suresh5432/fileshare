@@ -47,7 +47,7 @@
   transform: translateZ(60px);
   animation: float 7s ease-in-out infinite;
 }
-.hub svg { width: 46%; height: 46%; }
+.hub svg { width: 60%; height: 60%; }
 
 .device {
   border-radius: 14px;

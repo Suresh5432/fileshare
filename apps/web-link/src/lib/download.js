@@ -18,7 +18,7 @@ export async function describeLink(link, fetcher = browserFetch) {
   return response.ok ? response.json() : null;
 }
 
-/// Fetch, decrypt and save a link's file.
+/// Fetch, decrypt and save a link's file. Resolves to whether it is known to be on disk.
 export async function downloadLink({ link, meta, onProgress = () => {}, fetcher = browserFetch, core = linkCore, open = openSink }) {
   const crypto = await core.loadCrypto(
     await (await fetcher("/l/assets/sharely_link.wasm")).arrayBuffer(),
@@ -43,7 +43,7 @@ export async function downloadLink({ link, meta, onProgress = () => {}, fetcher 
       write: async (bytes) => (await target()).write(bytes),
       onProgress,
     });
-    await (await target()).finish();
+    return await (await target()).finish();
   } catch (error) {
     await sink?.abort?.();
     throw error;

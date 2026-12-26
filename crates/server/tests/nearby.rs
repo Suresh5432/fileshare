@@ -153,6 +153,47 @@ async fn only_browsers_on_one_network_or_in_one_room_see_each_other() {
 }
 
 #[tokio::test]
+async fn a_browser_changes_its_room_and_stays_who_it_is() {
+    let Some(pool) = pool().await else { return };
+    let app = router(AppState::new(pool));
+    let (first, second) = (code(), code());
+    let inside = |name: &str, room: &str| json!({ "name": name, "room": room });
+    let (a, a_token) = here(&app, &address(), None, inside("a", &first)).await;
+    let (_, b_token) = here(&app, &address(), None, inside("b", &second)).await;
+    let go = |token: String, room: Value| {
+        let app = app.clone();
+        async move {
+            let path = "/v1/nearby/room";
+            call(
+                &app,
+                Method::POST,
+                path,
+                Some(&token),
+                Some(json!({ "room": room })),
+            )
+            .await
+            .0
+        }
+    };
+    assert_eq!(names(&app, &b_token).await, [""; 0]);
+    let status = go(a_token.clone(), json!(second)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let seen = news(&app, &b_token, json!([])).await;
+    assert_eq!(seen["peers"][0]["peer_id"], json!(a));
+    assert_eq!(seen["peers"][0]["by_code"], json!(true));
+    // To no room at all, where only the network or friends would show it.
+    assert_eq!(
+        go(a_token.clone(), Value::Null).await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(names(&app, &b_token).await, [""; 0]);
+    let status = go(a_token, json!("not one")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let status = go("0".repeat(64), json!(second)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
 async fn a_waiting_browser_hears_of_an_arrival_at_once() {
     let Some(pool) = pool().await else { return };
     let app = router(AppState::new(pool));

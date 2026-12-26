@@ -1,6 +1,8 @@
 import { useRef, useState } from "react";
-import { ActionButton } from "../ActionButton.jsx";
 import { CodeForm, ContactField, Form, PasswordField, UsernameField } from "../Form.jsx";
+import { useAction } from "../../hooks/useAction.js";
+import { Toggle } from "../Toggle.jsx";
+import { Menu } from "../Menu.jsx";
 
 function SetLogin({ actions }) {
   const contact = useRef(null);
@@ -49,13 +51,21 @@ function ChangeContact({ login, actions, onDone }) {
 
 /// Setting or changing what the account is signed in to with. `login` is `null` for an
 /// account that has none yet, such as one made in an app.
-export function Password({ login, actions }) {
+export function Password({ login, findable, actions }) {
+  const [setFindable, busy] = useAction(actions.setFindable);
   // "password" or "contact" while that is being changed.
   const [changing, setChanging] = useState(null);
   const done = () => setChanging(null);
   return (
     <section className="panel half" id="sign-in-details">
-      <h2>Sign-in</h2>
+      <div className="panel-head">
+        <h2>Sign-in</h2>
+        <Menu label="Change your sign-in, or delete the account" items={[
+          ...(login ? [{ label: "Change password", action: () => setChanging("password") }] : []),
+          ...(login?.vault ? [{ label: "Change email", action: () => setChanging("contact") }] : []),
+          { label: "Delete this account", danger: true, action: () => location.assign("/account/delete") },
+        ]} />
+      </div>
       {login
         ? (
           <dl id="login-name" className="facts">
@@ -65,20 +75,19 @@ export function Password({ login, actions }) {
         )
         : <p className="meta">Add an email address, a username and a password to open this account in any browser.</p>}
       {login && <p className="note">You can sign in with either one. Others only ever see your username.</p>}
+      {login && (
+        <div className="form">
+          <Toggle id="findable" label="Let people find me by my email" note="Those who have it in their contacts see your username. Off, only your username finds you."
+            checked={Boolean(findable)} disabled={busy} onChange={({ target }) => setFindable(target.checked)} />
+        </div>
+      )}
       {login && !login.recoverable && (
         <p className="note">A forgotten password cannot be reset yet: that needs a confirmed email address.</p>
       )}
       {!login && <SetLogin actions={actions} />}
       {login && changing === "password" && <ChangePassword login={login} actions={actions} onDone={done} />}
       {login && changing === "contact" && <ChangeContact login={login} actions={actions} onDone={done} />}
-      {login && !changing && (
-        <div className="form">
-          <ActionButton id="change-password" action={async () => setChanging("password")}>Change password</ActionButton>
-          {login.vault && (
-            <ActionButton id="change-contact" className="ghost" action={async () => setChanging("contact")}>Change email</ActionButton>
-          )}
-        </div>
-      )}
+      {login && changing && <p className="link-row"><button type="button" id="keep-login" className="link" onClick={done}>Cancel</button></p>}
     </section>
   );
 }

@@ -18,7 +18,7 @@ export function Settings({ plan, actions }) {
   // A server without a card provider sells nothing here.
   const sold = Boolean(plan?.sold);
   return (
-    <section className="panel half" id="settings">
+    <section className="panel half" id="plan-and-storage">
       <h2>Plan and storage</h2>
       <p className="meta">What this account uses.</p>
       <p id="plan">{plan && planText(plan.entitlement)}</p>
@@ -32,7 +32,6 @@ export function Settings({ plan, actions }) {
       <p className="link-row">
         <a href="/support">Support</a>
         <a href="/privacy">Privacy policy</a>
-        <a href="/account/delete">Delete this account</a>
       </p>
     </section>
   );
@@ -42,9 +41,12 @@ export function AccountId({ id }) {
   return (
     <section className="panel half">
       <h2>Your account ID</h2>
-      <p className="meta">For people adding you as a contact, and for your own new devices.</p>
+      <p className="meta">For people who add you as a contact in the app: they scan this.</p>
       <Qr id="account-qr" text={id?.user} label="Your account ID as a QR code" />
-      <p id="account">{id && `User ${id.user} · device ${id.device}`}</p>
+      <details id="account-code">
+        <summary>Show the code</summary>
+        <p id="account">{id && `User ${id.user} · device ${id.device}`}</p>
+      </details>
     </section>
   );
 }

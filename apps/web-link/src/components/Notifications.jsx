@@ -1,71 +1,22 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { badge } from "../lib/format.js";
-import { formatBytes } from "../lib/sharely-link-core.js";
-import { useAction } from "../hooks/useAction.js";
-import { canNotify, notifies, setNotifies } from "../lib/notify.js";
 import { BellIcon } from "./Icons.jsx";
-import { Toggle } from "./Toggle.jsx";
+import { FileCard, NoteCard } from "./NoteCard.jsx";
 
 const NOTHING = { card: null, history: [] };
 const silent = { subscribe: () => () => {}, getState: () => NOTHING };
-/// How many are listed before the rest are stacked behind them.
-const SPREAD = 4;
-const RESULTS = { done: "Complete", failed: "Failed", cancelled: "Cancelled" };
-const time = (at) => at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-
-function Files({ card, history, transfers }) {
-  const running = card && !card.result;
-  if (!running && history.length === 0) return null;
-  return (
-    <>
-      <h3>Files</h3>
-      <ul className="notes" id="notification-files">
-        {running && (
-          <li className="note-card moving">
-            <span className="badge" aria-hidden="true">{badge(card.name)}</span>
-            <div>
-              <strong>{card.name}</strong>
-              <progress max={100} value={card.percent} aria-label={card.name} />
-              <small>{card.paused ? "Paused" : card.detail}</small>
-            </div>
-            <button type="button" className="ghost" onClick={transfers.togglePause}>{card.paused ? "Resume" : "Pause"}</button>
-          </li>
-        )}
-        {history.slice(0, 5).map(({ id, name, size, direction, result, at }) => (
-          <li key={id} className={`note-card ${result}`}>
-            <span className="badge" aria-hidden="true">{badge(name)}</span>
-            <div><strong>{name}</strong><small>{direction === "sent" ? "Sent" : "Received"} · {formatBytes(size)} · {RESULTS[result]}</small></div>
-            <time>{time(at)}</time>
-          </li>
-        ))}
-      </ul>
-    </>
-  );
-}
-
-/// The switch for the system's own notifications.
-function OnSystem() {
-  const [on, setOn] = useState(notifies);
-  const [change] = useAction(async (wanted) => {
-    await setNotifies(wanted);
-    setOn(notifies());
-  });
-  if (!canNotify()) return null;
-  return (
-    <div className="form"><Toggle id="system-notifications" label="Show them outside the browser too" checked={on} onChange={({ target }) => change(target.checked)}
-      note="As your computer or phone shows them, while Sharely is open in the background" /></div>
-  );
-}
-
-/// The bell in the top bar and the panel it opens: files on their way, then what happened
-/// while this page was open. The bell's ring fills as a file moves.
-export function Notifications({ messages: { notes, unread, read, clear }, transfers = silent }) {
-  const { card, history } = useSyncExternalStore(transfers.subscribe, transfers.getState, () => NOTHING);
+/// How many cards the pile has. The rest are listed when it is spread out.
+const PILE = 3;
+/// The bell in the top bar and the panel it opens: a pile of cards with what happened, kept
+/// until it is cleared, and a file on its way in front. The bell's ring fills as it moves.
+/// `onOpen(note)` goes to what a card is about.
+export function Notifications({ messages: { notes, unread, read, seen, clear }, transfers = silent, onOpen }) {
+  const { card } = useSyncExternalStore(transfers.subscribe, transfers.getState, () => NOTHING);
   const [open, setOpen] = useState(false);
   const [all, setAll] = useState(false);
   const root = useRef(null);
   const button = useRef(null);
   useEffect(() => { if (open && unread > 0) read(); }, [open, unread, read]);
+  useEffect(() => (open ? seen : undefined), [open, seen]);
   useEffect(() => {
     if (!open) return undefined;
     const outside = (event) => { if (!root.current.contains(event.target)) setOpen(false); };
@@ -82,7 +33,7 @@ export function Notifications({ messages: { notes, unread, read, clear }, transf
     };
   }, [open]);
   const running = card && !card.result;
-  const listed = all ? notes : notes.slice(0, SPREAD);
+  const listed = all ? notes : notes.slice(0, PILE - (running ? 1 : 0));
   const more = notes.length - listed.length;
   return (
     <div className="notifications" ref={root}>
@@ -98,16 +49,14 @@ export function Notifications({ messages: { notes, unread, read, clear }, transf
             <h2>Notifications</h2>
             {notes.length > 0 && <button type="button" id="clear-notifications" className="ghost" onClick={clear}>Clear</button>}
           </header>
-          <OnSystem />
-          <Files card={card} history={history} transfers={transfers} />
-          {notes.length > 0 && <h3>Earlier</h3>}
-          <ul className="notes" id="notification-list">
-            {listed.map(({ id, text, error, at }) => (
-              <li key={id} className={`note-card${error ? " failed" : ""}`}><div>{text}</div><time>{time(at)}</time></li>
+          <ul className={all ? "note-list" : "note-pile"} id="notification-list">
+            {running && <FileCard card={card} onToggle={transfers.togglePause} />}
+            {listed.map((note) => (
+              <NoteCard key={note.id} as="li" note={note} onOpen={onOpen && ((one) => { setOpen(false); onOpen(one); })} />
             ))}
           </ul>
-          {more > 0 && <button type="button" id="more-notifications" className="note-stack" onClick={() => setAll(true)}>Show {more} more</button>}
-          {notes.length === 0 && history.length === 0 && !running && <p className="empty">Nothing new.</p>}
+          {(more > 0 || all) && <button type="button" id="more-notifications" className="ghost" onClick={() => setAll(!all)}>{all ? "Show less" : `Show ${more} more`}</button>}
+          {notes.length === 0 && !running && <p className="empty">Nothing new.</p>}
         </section>
       )}
     </div>

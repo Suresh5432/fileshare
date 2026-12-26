@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Connection, ConnectPopup } from "../components/Connection.jsx";
 import { AddFriend, Met, Offers } from "../components/Offers.jsx";
 import { Avatar, ProfileLink } from "../components/Avatar.jsx";
 import { AutoSave } from "../components/AutoSave.jsx";
@@ -13,10 +14,10 @@ import { RecentTransfers, TransferCard } from "../components/account/Transfers.j
 import { Notifications } from "../components/Notifications.jsx";
 import { ThemeToggle } from "../components/Theme.jsx";
 import { Toasts } from "../components/Toasts.jsx";
-import { SayProvider, useMessages } from "../hooks/useMessages.jsx";
+import { SayProvider, useMessages, useSay } from "../hooks/useMessages.jsx";
 import { useNearby } from "../hooks/useNearby.js";
 import { formatBytes } from "../lib/sharely-link-core.js";
-import { newRoom, readRoom } from "../lib/nearby.js";
+import { newRoom, readConnection, readRoom } from "../lib/nearby.js";
 
 const MODES = { anyone: "Anyone nearby", known: "My friends", room: "Room code" };
 const ABOUT = {
@@ -79,6 +80,7 @@ function People({ signedIn, state, mode, file, nearby }) {
             {() => (
               <>
                 <ActionButton className="send-nearby" hidden={Boolean(peer.sending)} action={() => nearby.send(peer, file)}>Send</ActionButton>
+                {!peer.sending && peer.link !== "connected" && <ActionButton className="ghost connect" disabled={peer.link === "asked"} action={() => nearby.connect(peer)}>{peer.link === "asked" ? "Asked…" : "Connect"}</ActionButton>}
                 {signedIn && peer.username && peer.kind === "stranger" && !["friend", "asked"].includes(peer.friend) && !peer.sending
                   && <AddFriend className="ghost befriend" person={peer} nearby={nearby} />}
                 {peer.sending && <button type="button" className="ghost" onClick={peer.sending}>Cancel</button>}
@@ -91,19 +93,41 @@ function People({ signedIn, state, mode, file, nearby }) {
   );
 }
 
-function Finder({ signedIn, state, transfers, nearby }) {
+function Finder({ signedIn, avatar, state, transfers, nearby }) {
   const [asked] = useState(() => readRoom(location.hash.slice(1)));
+  const [connection] = useState(() => readConnection(location.hash.slice(1)));
   const [mode, setMode] = useState(asked ? "room" : "anyone");
   const [room, setRoom] = useState(() => asked ?? newRoom());
   const input = useRef(null);
   const [file, setFile] = useState(null);
+  const linked = state.peers.some(({ link }) => link === "connected");
+  const [shareFiles, setShareFiles] = useState([]);
   const useless = mode === "known" && !signedIn;
   useEffect(() => {
     if (useless) nearby.leave();
     else nearby.join({ mode, room: mode === "room" ? room : null });
   }, [nearby, mode, room, useless]);
+  // The address can bring the ID of a connection to join, once.
+  const say = useSay();
+  const entered = useRef(!connection);
+  useEffect(() => {
+    if (entered.current || state.status !== "on") return;
+    entered.current = true;
+    history.replaceState(null, "", location.pathname);
+    say("Joining the connection…");
+    nearby.enter(connection).catch((error) => say(error.message, true));
+  }, [state.status, connection, nearby, say]);
+  if (linked || state.returning) {
+    return (
+      <div className="views">
+        <ConnectPopup peers={state.peers} nearby={nearby} />
+        <Connection state={state} avatar={avatar} nearby={nearby} files={shareFiles} setFiles={setShareFiles} />
+      </div>
+    );
+  }
   return (
     <div className="views">
+      <ConnectPopup peers={state.peers} nearby={nearby} />
       <Offers offers={state.offers} nearby={nearby} />
       <TransferCard transfers={transfers} />
       <Met met={state.met} nearby={nearby} />
@@ -124,7 +148,7 @@ function Finder({ signedIn, state, transfers, nearby }) {
       </section>
       <div className="half-slot"><People signedIn={signedIn} state={state} mode={mode} file={file} nearby={nearby} /></div>
       <RecentTransfers transfers={transfers} />
-      <p className="note">You are visible only while this page is open, and nothing is saved before you accept it. Files are encrypted, and go straight between the two browsers where possible.</p>
+      <p className="note">You are visible only while this page is open, and nothing is saved before you accept it, or connect with whoever sends it. Files are encrypted, and go straight between the two browsers where possible.</p>
     </div>
   );
 }
@@ -147,8 +171,10 @@ export default function Nearby() {
         <Toasts messages={messages} />
         {/* Whether there is an account decides who can be found, so it is read first. */}
         <div id="nearby">
-          {signedIn === undefined ? <p className="note">Opening…</p>
-            : <Finder signedIn={signedIn} state={state} transfers={transfers} nearby={nearby} />}
+          {signedIn === undefined ? (state.away
+            ? <div className="views"><Connection state={state} nearby={nearby} files={[]} setFiles={() => {}} /></div>
+            : <p className="note">Opening…</p>)
+            : <Finder signedIn={signedIn} avatar={about?.avatar} state={state} transfers={transfers} nearby={nearby} />}
         </div>
       </main>
     </SayProvider>

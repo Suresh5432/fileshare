@@ -26,7 +26,7 @@ export function useNearby(say) {
   }, []);
   const [transfers] = useState(() => createTransfers({ onDone: (done) => countTransfer(session.current, done) }));
   const [nearby] = useState(() => createNearby({ say, transfers, getSession }));
-  const state = useSyncExternalStore(nearby.subscribe, nearby.getState, nearby.getState);
+  const state = useSyncExternalStore(nearby.subscribe, nearby.getState, nearby.getFirst);
 
   useEffect(() => {
     const open = async () => {
@@ -50,8 +50,8 @@ export function useNearby(say) {
 
   // Leaving the page makes it disappear for others at once.
   useEffect(() => {
-    window.addEventListener("pagehide", nearby.leave);
-    return () => window.removeEventListener("pagehide", nearby.leave);
+    window.addEventListener("pagehide", nearby.unload);
+    return () => window.removeEventListener("pagehide", nearby.unload);
   }, [nearby]);
 
   return { signedIn, about, state, transfers, nearby };

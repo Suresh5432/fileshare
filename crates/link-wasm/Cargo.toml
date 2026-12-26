@@ -13,3 +13,4 @@ crypto = { path = "../crypto" }
 envelope = { path = "../envelope" }
 proto = { path = "../proto" }
 qrcode = { version = "0.15", default-features = false, features = ["std"] }
+rqrr = { version = "0.11.0", default-features = false }

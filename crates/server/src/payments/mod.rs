@@ -160,7 +160,7 @@ impl Payments {
 
 /// The client every provider call goes through: rustls with ring and the
 /// webpki roots, as in `push`.
-fn http_client() -> Result<reqwest::Client> {
+pub(crate) fn http_client() -> Result<reqwest::Client> {
     // ring, as in `push`: aws-lc-rs is not built anywhere in the workspace.
     #[allow(deprecated)]
     let provider = Arc::new(rustls::crypto::ring::default_provider());

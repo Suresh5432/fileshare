@@ -1,9 +1,11 @@
+import { useEffect, useState } from "react";
 import { Carousel } from "../components/Carousel.jsx";
 import { Decoded } from "../components/Decoded.jsx";
 import { BrowserIcon, DevicesIcon, LinkIcon, LockIcon, NearbyIcon, PauseIcon } from "../components/Icons.jsx";
 import { Magnetic } from "../components/Magnetic.jsx";
 import { Scene } from "../components/Scene.jsx";
 import { ThemeToggle } from "../components/Theme.jsx";
+import { loadAccount, loadSeed } from "../lib/keys.js";
 import { supportEmail } from "../lib/site.js";
 
 const STEPS = [
@@ -23,7 +25,7 @@ const FEATURES = [
   },
   {
     title: "Straight to who is nearby", tone: "green", icon: <NearbyIcon />,
-    text: "Open Nearby on two devices on the same Wi-Fi, or type the same room code on both, and send a file from one browser to the other.",
+    text: "Send shows who else is on your Wi-Fi with Sharely open. Pick them, and the file goes from one browser to the other.",
   },
   {
     title: "Links you control", tone: "violet", icon: <LinkIcon />,
@@ -51,7 +53,6 @@ function Hero() {
         </p>
         <div className="hero-actions">
           <Magnetic className="button" href="/l/dashboard#send-view">Share a file</Magnetic>
-          <Magnetic className="button ghost" href="/l/nearby">Send to a device nearby</Magnetic>
           <Magnetic className="button ghost" href="#how">See how it works</Magnetic>
         </div>
         <ul className="trust">
@@ -65,7 +66,28 @@ function Hero() {
   );
 }
 
+/// Whether this browser is a device of an account, so that nobody is asked to sign in twice.
+function useMember() {
+  const [isMember, setIsMember] = useState(false);
+  useEffect(() => {
+    const look = () => Promise.all([loadSeed(), loadAccount()])
+      .then(([seed, account]) => setIsMember(Boolean(seed && account?.chain.length > 0)))
+      .catch(() => {});
+    look();
+    // Signed in or out in another tab, or before coming back to this page.
+    const shown = () => { if (document.visibilityState === "visible") look(); };
+    window.addEventListener("pageshow", look);
+    document.addEventListener("visibilitychange", shown);
+    return () => {
+      window.removeEventListener("pageshow", look);
+      document.removeEventListener("visibilitychange", shown);
+    };
+  }, []);
+  return isMember;
+}
+
 export default function Home() {
+  const isMember = useMember();
   const email = supportEmail();
   return (
     <>
@@ -73,9 +95,7 @@ export default function Home() {
         <a className="brand" href="/">Sharely</a>
         <div className="nav-actions">
           <ThemeToggle />
-          <a className="button ghost" href="/l/nearby">Nearby</a>
-          <a className="button ghost" href="/l/dashboard">Sign in</a>
-          <a className="button" href="/l/dashboard#send-view">Send a file</a>
+          <a className="button ghost" id="account-link" href="/l/dashboard">{isMember ? "My account" : "Sign in"}</a>
         </div>
       </header>
 

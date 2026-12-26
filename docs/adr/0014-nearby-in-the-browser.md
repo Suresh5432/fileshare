@@ -23,7 +23,36 @@ a visitor's contacts' devices while the page is open.
 The account's Send and Receive screens do both the first and the last while one of them is
 open: the browser can be seen on the same connection, and a radar shows who else can.
 Receive also shows the room as a QR code, so that someone can scan it and send without an
-account. A switch turns this off. Leaving both screens ends it, once what is under way is
+account. Both have a choice of who can see the browser, kept in that browser: everyone, which
+is the start; contacts only, which are friends and contacts added by account id, not mere
+members of the same group; or friends. The last two are not listed for the network, so they
+neither show nor see strangers there. Changing it waits for a file that is on its way. A
+switch turns all of this off. Receive shows the room as a receive code too, and Send takes
+one, typed or scanned with the camera (codes are read by `read_qr_code` in the page's
+WebAssembly, as few desktop browsers read them): it then looks in that room
+instead of its own, and chooses the person there if there is one. After a scan the
+chosen file is offered to them at once; they still accept it. Pressing someone on
+either radar asks them to connect. Once they accept, both can send, and files between them are
+taken without asking each time, as the messages are sealed for exactly these two pages. It
+lasts until one of them disconnects or leaves; nothing about it is stored.
+
+A connection has a page of its own, there only while it lasts: who is in it, its ID, and the
+files that went either way as a conversation. It is a mesh without an owner. Whoever is let in
+is introduced to the rest (`circle`, a list of page ids) and each pair then talks directly. An
+introduction only counts from someone this page is connected with. While connected the page
+stays visible on every screen.
+
+The connection ID has 10 letters. The first six are a room, made for the connection, that
+everyone in it moves to (`POST /v1/nearby/room`, limited like arrivals), so they see each other
+from different networks too. The last four never reach the server: a newcomer sends the whole
+ID in a sealed message, and is let in without a question if it is right. So the ID and its QR
+code are an invitation, for anyone who has them, until the last two part. Accepting someone
+also trusts whoever the others bring, which the question says. If two connections grow
+together the smaller ID stays. Someone out of sight for 20 seconds counts as gone, which leaves
+time to change rooms or to reload the page. For a reload the tab keeps the ID, its last page id
+and the names of the people and files in `sessionStorage`; the new page draws the connection
+from that at once, and joins again with both, and takes
+the place of the old one. A file whose channel broke is offered again, up to three times. Leaving both screens ends it, once what is under way is
 done. Send is set to everyone on the radar until someone is chosen; each is offered the
 file and has to accept it. `/l/nearby` remains for the code and for people without an account.
 

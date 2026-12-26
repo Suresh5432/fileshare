@@ -209,16 +209,28 @@ pub async fn create_share(
     if inserted.rows_affected() == 0 {
         return Err(error(StatusCode::CONFLICT, "share already exists"));
     }
+    // Not to whom the owner blocked, or who blocked them. In a group the others get it.
+    let mut received = 0;
     for recipient in &header.recipients {
-        sqlx::query(
-            "INSERT INTO mailbox_recipients (share_id, device_id) VALUES ($1, $2)
+        received += sqlx::query(
+            "INSERT INTO mailbox_recipients (share_id, device_id)
+             SELECT $1, $2 WHERE NOT EXISTS (SELECT 1 FROM devices d
+                 WHERE d.device_id = $2 AND is_blocked(d.user_id, decode($3, 'hex')))
              ON CONFLICT DO NOTHING",
         )
         .bind(&share_id_bytes)
         .bind(recipient.device_id.as_slice())
+        .bind(&auth.user_id)
         .execute(&mut *transaction)
         .await
-        .map_err(database_error)?;
+        .map_err(database_error)?
+        .rows_affected();
+    }
+    if received == 0 {
+        return Err(error(
+            StatusCode::FORBIDDEN,
+            "you cannot send files to this person",
+        ));
     }
     transaction.commit().await.map_err(database_error)?;
     let record = load_share(&state, &share_id_bytes)

@@ -20,6 +20,7 @@ import { accountDevices, callWasm, newSeed, packChain } from "../src/lib/device.
 import { hexToBytes, loadCrypto } from "../src/lib/sharely-link-core.js";
 import { openChrome, openFirefox, openWebKit, waitFor, visible } from "./browsers.mjs";
 import { openMailbox } from "./mailbox.mjs";
+import { copyLink, pressInMenu, watchCopies } from "./server.mjs";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
@@ -196,7 +197,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
         await click("#refresh");
         const row = `li[data-share="${sent}"]`;
         await waitFor("the file in the inbox", () => shown(row));
-        await click(`${row} .save`);
+        await waitFor("Save file", () => browser.evaluate(pressInMenu(row, "Save file")), 40);
         await status("is in your downloads");
         await waitFor("the saved file", async () => {
           for (const entry of await readdir(browser.downloads)) {
@@ -204,7 +205,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
           }
           return false;
         }, 60);
-        await click(`${row} .done`);
+        await waitFor("Delete", () => browser.evaluate(pressInMenu(row, "Delete")), 40);
         await waitFor("the inbox to clear", async () => !(await shown(row)));
 
         await browser.evaluate(`(() => {
@@ -212,7 +213,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
           files.items.add(new File([new Uint8Array(1024 * 1024 + 10).map((_, i) => i * 3)], "from ${name}.bin"));
           document.getElementById("file").files = files.files;
         })()`);
-        await browser.evaluate(`document.getElementById("send-to").value = ""`);
+        await browser.evaluate(`document.querySelector("#send-to [data-to='']").click()`);
         await click("#send");
         await status(`Sent from ${name}.bin`);
         const waiting = await cli("mailbox", "inbox");
@@ -236,7 +237,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
         await click("#refresh");
         await waitFor("the friend's file", () => shown(parcel));
         assert.match(await text(parcel), /not a contact/);
-        assert.equal(await shown(`${parcel} .save`), false);
+        assert.match(await text(parcel), /add the sender under Friends/);
 
         const add = async (code, expected) => {
           await browser.evaluate(`document.getElementById("contact-name").value = "Friend"`);
@@ -249,14 +250,14 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
         await add(friendUser, "Friend was added.");
         await add(friendUser, "already one of your devices or contacts");
         assert.match(await text(parcel), /From Friend /);
-        await click(`${parcel} .save`);
+        await waitFor("Save file", () => browser.evaluate(pressInMenu(parcel, "Save file")), 40);
         await status("is in your downloads");
         await waitFor("the friend's file to be saved", async () =>
           words.equals(await readFile(join(browser.downloads, `from-a-friend-to-${name}.bin`))));
-        await click(`${parcel} .done`);
+        await waitFor("Delete", () => browser.evaluate(pressInMenu(parcel, "Delete")), 40);
         await waitFor("the inbox to clear", async () => !(await shown(parcel)));
 
-        await browser.evaluate(`document.getElementById("send-to").value = "${friendUser}"`);
+        await browser.evaluate(`document.querySelector("#send-to [data-to='${friendUser}']").click()`);
         await click("#send");
         await status(`Sent from ${name}.bin to Friend.`);
         const reply = new RegExp(`share_id=([0-9a-f]{32}) from=${name} web `).exec(await friend("mailbox", "inbox"))[1];
@@ -277,7 +278,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
     });
   }
 
-  await t.test("an account made in the browser outlives a lost phone, notes included", async () => {
+  await t.test("a browser removes a lost phone, and its notes reach the devices that stay", async () => {
     const device = (name) => async (...args) => (await run(join(bin, "sharely"),
       [...args, "--server", base, "--database", join(work, `${name}.sqlite`)],
       { env: { ...process.env, HOSTNAME: name } })).stdout.trim();
@@ -285,62 +286,49 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
     const chrome = await openChrome();
     const click = (selector) => chrome.evaluate(`document.querySelector('${selector}').click()`);
     const text = (id) => chrome.evaluate(`document.getElementById("${id}").textContent`);
-    const shown = (id) => visible(chrome, `#${id}`);
     const status = (expected) => waitFor(expected, async () => {
       const said = await text("status");
       if (await chrome.evaluate(`document.getElementById("status").classList.contains("error")`)) assert.fail(said);
       return said.includes(expected) && said;
     });
     try {
-      await chrome.navigate(`${base}/l/dashboard`);
-      await createAccount(chrome, newUsername());
-      const user = /User ([0-9a-f]{64})/.exec(await text("account"))[1];
-      const add = async (name, cli) => {
-        const [, fingerprint, request] = /fingerprint=(.+)\n(sharely-join:\S+)/.exec(await cli("account", "join-request", "--user-id", user));
-        await chrome.evaluate(`document.getElementById("approve-request").value = "${request}"`);
-        await click("#check");
-        await waitFor("the request to be checked", () => shown("approve-code"));
-        // Approving waits for the start of the fingerprint the new device shows.
-        const type = (code) => chrome.evaluate(`(() => {
-          const field = document.getElementById("approve-code");
-          field.value = "${code}";
-          field.dispatchEvent(new Event("input", { bubbles: true }));
-        })()`);
-        const phase = () => chrome.evaluate(`document.querySelector(".fold").dataset.phase`);
-        await type(fingerprint.startsWith("0") ? "1111-1111" : "0000-0000");
-        await waitFor("the wrong code", async () => (await phase()) === "wrong");
-        assert.equal(await shown("approve"), false);
-        await type(fingerprint);
-        await waitFor("the tick", async () => (await phase()) === "tick" && shown("approve"));
-        assert.deepEqual([await text("approve-name"), await text("approve-fingerprint")], [name, fingerprint]);
-        await click("#approve");
-        const said = await status(`${name} was added.`);
-        assert.ok(!said.includes("could not"), said);
+      const user = /user_id=([0-9a-f]{64})/.exec(await phone("account", "create"))[1];
+      const add = async (by, name, cli) => {
+        const [, request] = /(sharely-join:\S+)/.exec(await cli("account", "join-request", "--user-id", user));
+        await by("account", "approve", request, "--yes");
         await cli("account", "join", "--user-id", user);
       };
+      await chrome.navigate(`${base}/l/dashboard`);
+      await press(chrome, "Use an account from the app");
+      await waitFor("the join form", () => visible(chrome, "#join"));
+      await fill(chrome, { user }, "join");
+      await waitFor("the join request", () => visible(chrome, "#request"));
+      await phone("account", "approve", await chrome.evaluate(`document.getElementById("request").value`), "--yes");
+      await click("#finish");
+      await status("Signed in.");
+      assert.equal(await chrome.evaluate(`document.getElementById("account-code").open`), false, "only the QR code is shown");
+      await add(phone, "tablet", tablet);
 
-      await add("phone", phone);
       const note = /[0-9a-f]{32}/.exec(await phone("docs", "new-note", "Shopping"))[0];
       await phone("docs", "write", note, "eggs");
       await phone("docs", "sync");
 
-      // The phone is lost: remove it, then add a tablet. Only the browser is left to
-      // pass on what the phone wrote.
-      const id = await chrome.evaluate(`document.querySelector("#devices [data-device]").dataset.device`);
-      await click("#devices button");
+      // The phone is lost, before the tablet looked.
+      const row = `[...document.querySelectorAll("#devices [data-device]")].find((one) => one.textContent.includes("phone"))`;
+      await click("#refresh");
+      await waitFor("the phone in the list", () => chrome.evaluate(`Boolean(${row})`));
+      await chrome.evaluate(`${row}.querySelector("button").click()`);
       await status("phone will be signed out");
-      await click("#devices button");
+      await chrome.evaluate(`${row}.querySelector("button").click()`);
       const removed = await status("phone was removed.");
       assert.ok(!removed.includes("could not"), removed);
-      assert.equal(await chrome.evaluate(`document.querySelector('[data-device="${id}"]')`), null);
+      assert.equal(await chrome.evaluate(`Boolean(${row})`), false);
       await assert.rejects(phone("docs", "sync"));
-
-      await add("tablet", tablet);
       await tablet("docs", "sync");
       assert.equal(await tablet("docs", "show", note), "eggs");
 
-      // The tablet is not told about the laptop, and still sends it its next edit.
-      await add("laptop", laptop);
+      // A device added later gets them too, and the next edit.
+      await add(tablet, "laptop", laptop);
       await tablet("docs", "write", note, "eggs and milk");
       await tablet("docs", "sync");
       await laptop("docs", "sync");
@@ -496,7 +484,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       assert.equal(await press("ArrowUp"), true, "the moved row keeps the focus");
       assert.equal(await names(), "Ann,Cat,Ben");
       assert.equal(await chrome.evaluate(
-        `Array.from(document.getElementById("send-to").options, ({ label }) => label).filter((label) => !["My other devices", "Choose who gets it"].includes(label) && !label.includes("nearby")).join()`),
+        `Array.from(document.querySelectorAll("#send-to button"), (one) => one.children[1].textContent).filter((label) => label !== "My other devices").join()`),
       "Ann,Cat,Ben");
       await chrome.evaluate(`document.getElementById("refresh").click()`);
       await waitFor("the refresh", () => chrome.evaluate(`!document.getElementById("refresh").disabled`));
@@ -505,7 +493,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       // A favourite comes first among the people to send to, and stays one.
       const click = (selector) => chrome.evaluate(`document.querySelector('${selector}').click()`);
       const people = () => chrome.evaluate(
-        `Array.from(document.getElementById("send-to").options, ({ label }) => label).filter((label) => !["My other devices", "Choose who gets it"].includes(label) && !label.includes("nearby")).join()`);
+        `Array.from(document.querySelectorAll("#send-to button"), (one) => one.children[1].textContent).filter((label) => label !== "My other devices").join()`);
       await click("#contacts li:last-child .heart");
       await waitFor("the favourite", async () => (await people()) === "Ben,Ann,Cat");
       await click("#refresh");
@@ -523,7 +511,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       await waitFor("the found contact", async () => (await names()) === "Cat");
       await click("#contacts .send-contact");
       assert.equal(await waitFor("the Send screen", () => chrome.evaluate(`location.hash`)), "#send-view");
-      assert.equal(await chrome.evaluate(`document.getElementById("send-to").selectedOptions[0].label`), "Cat");
+      assert.equal(await chrome.evaluate(`document.querySelector("#goes-to strong").textContent`), "Cat");
       await search("");
       await waitFor("all contacts", async () => (await names()) === "Ann,Cat,Ben");
 
@@ -544,14 +532,14 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
         document.getElementById("file").files = files.files;
         document.getElementById("upload").click();
       })()`);
-      const created = await waitFor("the new link", async () =>
-        (await chrome.evaluate(`!document.getElementById("created").hidden`)) && text("created"));
+      const created = await waitFor("the new link", () =>
+        chrome.evaluate(`Boolean(document.querySelector("#links .link-code"))`), 40).then(() => copyLink(chrome, "#links li"));
       const output = join(work, "opened");
       // The link is also offered as a QR code that holds the whole of it, key included.
-      assert.equal(await chrome.evaluate(`(() => {
-        const qr = document.getElementById("created-qr");
-        return !document.getElementById("created-tools").hidden && !qr.hidden && qr.width > 100;
-      })()`), true);
+      await waitFor("the QR code", () => chrome.evaluate(`(() => {
+        const qr = document.querySelector("#links .qr");
+        return !qr.hidden && qr.width > 100;
+      })()`));
       const about = await (await fetch(`${base}/v1/public/links/${new URL(created).pathname.split("/").pop()}`)).json();
       const left = new Date(about.expires_at.replace(" ", "T").replace(/([+-]\d\d)$/, "$1:00")) - Date.now();
       assert.ok(left > 23 * 3600_000 && left <= 24 * 3600_000 + 60_000, about.expires_at);
@@ -562,12 +550,11 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
 
       const id = new URL(created).pathname.split("/").pop();
       await waitFor("the link list", () => chrome.evaluate(
-        `[...document.querySelectorAll("#links li")].some((li) => li.textContent.includes("${id}"))`));
-      assert.ok(!(await text("links")).includes("pending"), "the cancelled upload was deleted");
-      await chrome.evaluate(`[...document.querySelectorAll("#links li")]
-        .find((li) => li.textContent.includes("${id}")).querySelector("button").click()`);
+        `Boolean(document.querySelector('#links [data-link="${id}"]')?.textContent.includes("from-browser.bin"))`));
+      assert.ok(!(await text("links")).includes("not finished"), "the cancelled upload was deleted");
+      await waitFor("the link to be turned off", () => chrome.evaluate(pressInMenu(`#links [data-link="${id}"]`, "Turn off link")), 40);
       await waitFor("the link to be revoked", () => chrome.evaluate(
-        `![...document.querySelectorAll("#links li")].some((li) => li.textContent.includes("${id}"))`));
+        `!document.querySelector('#links [data-link="${id}"]')`));
 
       // Letting go early changes nothing; holding on signs out.
       const device = /device ([0-9a-f]{32})/.exec(await text("account"))[1];
@@ -607,8 +594,10 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
         document.getElementById("file").files = files.files;
         document.getElementById("upload").click();
       })()`);
-      await waitFor("the link", () => has(chrome, "#created"));
-      const link = await chrome.evaluate(`document.getElementById("created").textContent`);
+      await waitFor("the link", () => has(chrome, "#copy-link"));
+      await chrome.evaluate(watchCopies);
+      await chrome.evaluate(`document.getElementById("copy-link").click()`);
+      const link = await waitFor("the copied link", () => chrome.evaluate(`window.copied`));
       const output = join(work, "guest");
       await run(join(bin, "sharely"), ["link", "open", link, "--output", output, "--server", base,
         "--database", join(work, "guest.sqlite")]);
@@ -698,14 +687,20 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       await signIn(late, "another fine password");
 
       // It can also be changed from inside.
-      await late.evaluate(`document.getElementById("change-password").click()`);
+      const choose = (label) => waitFor(label, () => late.evaluate(`(() => {
+        const item = [...document.querySelectorAll(".menu.placed button")].find((one) => one.textContent === "${label}");
+        if (item) item.click();
+        else if (!document.querySelector(".menu")) document.querySelector("#sign-in-details .menu-button").click();
+        return Boolean(item);
+      })()`));
+      await choose("Change password");
       await waitFor("the form", () => has(late, "#login-form"));
       await fill(late, { "login-password": "a third good password" }, "save-login");
       await says(late, "Your password was changed.");
       // To a new email address, which has to be confirmed.
       const moved = `new-${emailOf(username)}`;
-      await waitFor("the buttons", () => has(late, "#change-contact"));
-      await late.evaluate(`document.getElementById("change-contact").click()`);
+      await waitFor("the form to go", async () => !(await has(late, "#login-form")));
+      await choose("Change email");
       await waitFor("the form", () => has(late, "#contact-form"));
       await fill(late, { "login-contact": moved }, "save-contact");
       await enterCode(late, "contact-form", "save-contact", moved);
