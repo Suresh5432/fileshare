@@ -201,6 +201,16 @@ async fn main() -> Result<()> {
         tracing::info!("sharing a file needs an account");
         state = state.without_guest_links();
     }
+    let stun_urls: Vec<String> = env::var("SHARELY_STUN_URLS")
+        .unwrap_or_default()
+        .split(',')
+        .map(|url| url.trim().to_owned())
+        .filter(|url| !url.is_empty())
+        .collect();
+    if let Some(url) = stun_urls.iter().find(|url| !url.starts_with("stun:")) {
+        bail!("SHARELY_STUN_URLS: {url} does not start with stun:");
+    }
+    state = state.with_stun_urls(stun_urls);
     // SHARELY_RATE_LIMITS=off is reported by the configuration check.
     if let Some(limits) = RateLimits::from_env() {
         tracing::info!(

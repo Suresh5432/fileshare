@@ -28,6 +28,7 @@ const server = createServer(async (req, res) => {
     .end(await readFile(new URL(`dist/${name}`, root)));
   const chunk = new RegExp(`^/v1/public/links/${linkId}/chunks/(\\d+)$`).exec(pathname);
   if (pathname === "/l/dashboard") return file("dashboard.html");
+  if (pathname === "/l/nearby") return file("nearby.html");
   if (pathname === "/") return file("home.html");
   if (pathname === "/privacy" || pathname === "/support") return file(`${pathname.slice(1)}.html`);
   if (pathname === "/account/delete") return file("delete.html");
@@ -133,7 +134,7 @@ test("a removed link says so", async () => {
 });
 
 test("React takes over every page as built, within the server's policy", async () => {
-  for (const path of ["/", "/privacy", "/support", "/account/delete", "/l/dashboard", linkPath]) {
+  for (const path of ["/", "/privacy", "/support", "/account/delete", "/l/dashboard", "/l/nearby", linkPath]) {
     await chrome.navigate("about:blank");
     await chrome.navigate(base + path);
     await waitFor(`React on ${path}`, () => chrome.evaluate(`document.documentElement.dataset.ready === "yes"`));

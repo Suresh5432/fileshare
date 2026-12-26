@@ -35,10 +35,11 @@
 | `SHARELY_MAIL_FROM` | The sender of those emails, such as `Sharely <codes@example.com>`. The service must be allowed to send for the domain (SPF, DKIM). |
 | `SHARELY_MAIL_DOMAIN_CHECK` | `off` sends codes without asking the name servers first whether the address's domain takes email. For tests. |
 | `SHARELY_RECOVERY_KEY` | 64 hex characters. Opens the accounts whose email address was confirmed (ADR 0013), so keep it secret, for the life of the deployment, and apart from the database backups. |
-| `SHARELY_GUEST_LINKS` | `off` requires an account to share a file by link. On by default, with limits on size, time and space (ADR 0013). |
+| `SHARELY_GUEST_LINKS` | `off` requires an account to share a file by link or on the Nearby page. On by default, with limits on size, time and space (ADR 0013). |
+| `SHARELY_STUN_URLS` | Comma-separated `stun:` addresses that help browsers on different networks connect directly on the Nearby page (ADR 0014). Whoever runs them sees visitors' addresses. Empty by default; files between networks then go by an encrypted link. |
 | `SHARELY_SUPPORT_EMAIL` | The address people write to. Publishes the home page at `/`, the privacy policy at `/privacy` and the support page at `/support`, all naming this address; without it they answer `404`. `SHARELY_BACKUP_RETENTION_DAYS` (default 7) is the backup retention period the policy states, so keep it equal to how long backups really live. |
 | `SHARELY_BACKUP_S3_BUCKET` | Only with `deploy/compose.single-host.yml`: the bucket its `backup` service copies each dump to, using the `SHARELY_S3_ENDPOINT`, `SHARELY_S3_REGION` and key settings above. The key then also needs `PutObject` and `DeleteObject` on this bucket. Use a different bucket from `SHARELY_S3_BUCKET`. |
-| `SHARELY_TRUST_PROXY` | `1` takes the client address from the last `X-Forwarded-For` entry. Set it only when the server is reachable through your proxy alone, or clients can choose their own address. Without it every client behind the proxy shares one limit. |
+| `SHARELY_TRUST_PROXY` | `1` takes the client address from the last `X-Forwarded-For` entry. Set it only when the server is reachable through your proxy alone, or clients can choose their own address. Without it every client behind the proxy shares one limit, and the Nearby page cannot find others on the same network. |
 
 ## Setting up email codes
 

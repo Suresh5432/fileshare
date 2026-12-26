@@ -2,7 +2,7 @@
 // no other.
 import { loadCrypto } from "./sharely-link-core.js";
 
-export async function api(path, { method = "GET", json, bytes, token } = {}) {
+export async function api(path, { method = "GET", json, bytes, token, keepalive } = {}) {
   const headers = {};
   if (token) headers.authorization = `Bearer ${token}`;
   if (json) headers["content-type"] = "application/json";
@@ -12,6 +12,7 @@ export async function api(path, { method = "GET", json, bytes, token } = {}) {
     headers,
     body: json ? JSON.stringify(json) : bytes,
     cache: "no-store",
+    keepalive,
   });
   if (!response.ok) {
     const problem = await response.json().catch(() => null);

@@ -18,10 +18,10 @@ import {
 import { openSink } from "./save.js";
 import { hexToBytes, sanitizeName } from "./sharely-link-core.js";
 
-const CHUNK_SIZE = 1024 * 1024;
+export const CHUNK_SIZE = 1024 * 1024;
 /// Bytes the cipher adds to each chunk; the server counts ciphertext.
-const TAG_BYTES = 16;
-const CIPHER = 1;
+export const TAG_BYTES = 16;
+export const CIPHER = 1;
 /// What the server allows without an account: the size of a file and its days.
 const GUEST_LINK_BYTES = 512 * 1024 * 1024;
 export const GUEST_DAYS = 3;
@@ -333,7 +333,7 @@ async function refreshContacts(session, wanted) {
 }
 
 /// The own device or contact's device with this id, as `{ device, name, contact }`.
-function findSender(wasm, session, id) {
+export function findSender(wasm, session, id) {
   const own = session.devices.find((device) => device.id === id);
   if (own) return { device: own, name: own.name };
   for (const contact of session.contacts) {
@@ -341,6 +341,17 @@ function findSender(wasm, session, id) {
     if (device) return { device, name: contact.name, contact };
   }
   return null;
+}
+
+/// The same, from the newest chains: a device removed since must not be sent anything.
+export async function currentDevice(session, id) {
+  const { w: wasm } = await getCrypto();
+  const devices = await refreshDevices(session.user, session.device);
+  if (!devices) throw new Error("This browser is no longer in the account.");
+  session.devices = devices;
+  const { contact } = findSender(wasm, session, id) ?? {};
+  if (contact) session.contacts = await refreshContacts(session, [contact]);
+  return findSender(wasm, session, id);
 }
 
 /// What tells contacts apart, whatever their names.
@@ -557,7 +568,7 @@ export async function approveRequest(session, { text }) {
 // --- Sending ----------------------------------------------------------------------
 
 /// The chosen file and how it is cut into chunks. `size` is its ciphertext size.
-function chosenFile(file) {
+export function chosenFile(file) {
   if (!file) throw new Error("Choose a file first.");
   const count = Math.ceil(file.size / CHUNK_SIZE);
   if (count === 0) throw new Error("Empty files cannot be shared.");

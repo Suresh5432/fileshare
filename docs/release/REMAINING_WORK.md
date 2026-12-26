@@ -48,10 +48,10 @@ sessions; the server enforces both (section 1.5).
 | 1. Shared work | 49 | 3 |
 | 2. Android | 28 | 4 |
 | 3. iOS (optional) | 7 | 3 |
-| 4. Web (option A / B) | 2 / 6 | 1 / 0 |
+| 4. Web (option A / B) | 2 / 7 | 1 / 0 |
 | 5. macOS and Windows | 10 | 5 |
 
-In total 102 items are done and 16 are open.
+In total 103 items are done and 16 are open.
 
 ### Left for the first release
 
@@ -626,6 +626,12 @@ mailbox and links only.
       `crates/server/tests/logins.rs`, `apps/web-link/test/e2e.test.mjs`). The apps still
       join by QR code or join request. Phone numbers are not taken: confirming one needs
       a paid SMS service. Before a release: set the mail settings on the live server.
+- [x] Nearby sharing between browsers at `/l/nearby`: anyone on the same internet
+      connection, the account's devices and mutual contacts, or whoever types the same
+      room code. Files go directly over WebRTC, or by a one-time encrypted link when the
+      two cannot connect (`docs/adr/0014-nearby-in-the-browser.md`,
+      `crates/server/tests/nearby.rs`, `apps/web-link/test/nearby.test.mjs`). Browsers
+      and the apps do not find each other yet, and it has not been tried on real phones.
 
 ## 5. macOS and Windows
 

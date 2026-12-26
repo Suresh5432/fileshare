@@ -2,7 +2,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 /// Every page is its own HTML file, served by sharely-server at the address on the right.
-const PAGES = { home: /^\/$/, dashboard: /^\/l\/dashboard$/, index: /^\/l\/[0-9a-f]{32}$/,
+const PAGES = { home: /^\/$/, dashboard: /^\/l\/dashboard$/, nearby: /^\/l\/nearby$/, index: /^\/l\/[0-9a-f]{32}$/,
   privacy: /^\/privacy$/, support: /^\/support$/, delete: /^\/account\/delete$/ };
 const BASE = "/l/assets/";
 

@@ -24,6 +24,7 @@ export function GuestShare({ link, transfers, actions }) {
       <p id="created" hidden={!link}>{link?.url}</p>
       <NewLink created={link} />
       {link && <ActionButton id="delete-link" className="ghost" action={() => actions.deleteGuestLink(link)}>Delete this link</ActionButton>}
+      <p className="note">Is the other person with you? <a href="/l/nearby">Send it to a device nearby</a>, of any size.</p>
       <p className="note">No account needed, up to 500 MB. Sign in to send larger files, to send straight to your devices and contacts, and to manage your links later.</p>
     </section>
   );

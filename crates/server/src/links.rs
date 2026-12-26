@@ -632,6 +632,13 @@ pub async fn dashboard(
     html_page(&state, "dashboard.html").await
 }
 
+/// `GET /l/nearby`: sharing with browsers nearby.
+pub async fn nearby(
+    State(state): State<AppState>,
+) -> Result<Response, (StatusCode, Json<ApiError>)> {
+    html_page(&state, "nearby.html").await
+}
+
 async fn html_page(state: &AppState, file: &str) -> ApiResult<Response> {
     let html = read_asset(state, file).await?;
     Ok(hardened(Response::builder())
