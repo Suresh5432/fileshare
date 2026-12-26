@@ -239,7 +239,8 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
     const { state: friend } = await askPerson(await getSession(), username);
     const same = (one) => (one.username === username ? { ...one, friend } : one);
     set({ peers: state.peers.map(same), met: state.met.map(same).filter((one) => one.friend !== "friend") });
-    say(friend === "friend" ? `You and ${username} are friends now.` : `Friend request sent to ${username}.`);
+    say(friend === "friend" ? `You and ${username} are friends now.` : `Friend request sent to ${username}.`, false, undefined,
+      { kind: "friend", title: username, label: friend === "friend" ? "you are friends now" : "friend request sent", to: "people" });
   }
 
   async function arrive({ mode, room }) {
@@ -376,7 +377,7 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
         say(`Waiting for ${peer.name} to download the file…`);
         await job.next("saved");
       }
-      say(`Sent ${file.name} to ${peer.name}.`);
+      say(`Sent ${file.name} to ${peer.name}.`, false, undefined, { kind: "sent", title: file.name, label: `sent to ${peer.name}`, figure: "100%", to: "home" });
       meet(peer);
     } catch (error) {
       transfer?.end(error);
@@ -433,7 +434,8 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
       sink = null;
       transfer.end();
       transfer = null;
-      say(onDisk ? `Saved ${file.name}.` : `${file.name} is in your downloads.`);
+      say(onDisk ? `Saved ${file.name}.` : `${file.name} is in your downloads.`, false, undefined,
+        { kind: "received", title: file.name, label: onDisk ? "saved" : "in your downloads", figure: "100%", to: "home" });
       meet(peer);
     } catch (error) {
       transfer?.end(error);

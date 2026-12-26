@@ -79,7 +79,8 @@ export default function Privacy() {
         which group, when, and how far you have read, and deletes messages after 90
         days, or when the friendship or group ends. While you and a friend both have
         your chat open, your browsers connect directly and learn each other&apos;s
-        network address. If you turn on notifications outside the browser, your device
+        network address. What is listed under the bell
+        is kept in your browser, encrypted, until you clear it or sign out. If you allow notifications in your browser, your device
         may show messages on its locked screen.
       </p>
 

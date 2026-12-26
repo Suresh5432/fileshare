@@ -1,4 +1,4 @@
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { Friends } from "../components/account/Friends.jsx";
 import { Devices } from "../components/account/Devices.jsx";
 import { AccountId, Settings } from "../components/account/Settings.jsx";
@@ -8,6 +8,7 @@ import { Password } from "../components/account/Password.jsx";
 import { SendFile } from "../components/account/SendFile.jsx";
 import { SignIn } from "../components/account/SignIn.jsx";
 import { ReceiveNearby } from "../components/account/ReceiveNearby.jsx";
+import { NotificationSettings } from "../components/account/NotificationSettings.jsx";
 import { OwnTabs, Screen, Tabs, useScreen } from "../components/account/Tabs.jsx";
 import { RecentTransfers, TransferCard } from "../components/account/Transfers.jsx";
 import { Welcome } from "../components/account/Welcome.jsx";
@@ -17,6 +18,9 @@ import { Notifications } from "../components/Notifications.jsx";
 import { HoldButton } from "../components/HoldButton.jsx";
 import { ThemeToggle } from "../components/Theme.jsx";
 import { Toasts } from "../components/Toasts.jsx";
+import { hasChat } from "../lib/chat.js";
+import { askOnce, followNotifications } from "../lib/notify.js";
+import { useKeptNotes } from "../hooks/useKeptNotes.js";
 import { useRadar } from "../hooks/useRadar.js";
 import { useAccount } from "../hooks/useAccount.js";
 import { SayProvider, useMessages } from "../hooks/useMessages.jsx";
@@ -34,7 +38,29 @@ export default function Account() {
   // The password can bring this browser back, so leaving is only signing out.
   const returns = Boolean(view.login?.vault);
 
-  const [screen, go] = useScreen();
+  const [screen, go, detail] = useScreen();
+  const { say } = messages;
+  const openNote = useCallback(({ to }) => go(to), [go]);
+  useEffect(() => followNotifications(go), [go]);
+  // Notifications are on from the start, but the browser wants to be asked, on a click.
+  useEffect(() => {
+    if (!view.open) return undefined;
+    const ask = () => { askOnce().catch(() => {}); };
+    document.addEventListener("click", ask, { once: true });
+    return () => document.removeEventListener("click", ask);
+  }, [view.open]);
+  useKeptNotes(messages, view.open, actions.getSession);
+  // The open chat follows the address, so going back leaves it.
+  const openKey = view.chat?.key;
+  const wanted = screen === "people" && detail && hasChat(view, detail) ? detail : null;
+  useEffect(() => {
+    if (!view.open || screen !== "people") return;
+    if (!wanted) {
+      if (openKey) actions.closeChat();
+    } else if (wanted !== openKey) actions.openChat(wanted).catch((error) => say(error.message, true));
+  }, [view.open, screen, wanted, openKey, actions, say]);
+  const openChat = useCallback((key) => go(key ? `people/${key}` : "people"), [go]);
+
   const radar = useRadar(nearby, view.open && (screen === "send-view" || screen === "receive"));
   const unread = Object.values(view.chats).reduce((sum, one) => sum + one.unread, 0);
   // Who the next file goes to, when chosen from the contacts.
@@ -50,7 +76,7 @@ export default function Account() {
         <a className="brand" href="/">Sharely</a>
         <h1>Web account</h1>
         <div className="nav-actions">
-          <Notifications messages={messages} transfers={transfers} />
+          <Notifications messages={messages} transfers={transfers} onOpen={openNote} />
           <ThemeToggle />
           {view.open && <ProfileLink avatar={view.avatar} name={view.login?.username} />}
           <HoldButton id="forget" hidden={!stored} action={actions.forget} onArm={() => messages.say(returns
@@ -63,10 +89,10 @@ export default function Account() {
 
       <main id="app">
         <SignIn hidden={view.open} stored={stored} gate={gate} guest={{ link: guestLink, transfers }} actions={actions} />
-        <Toasts messages={messages} />
+        <Toasts messages={messages} onOpen={openNote} />
 
         <section id="dashboard" hidden={!view.open}>
-          <Tabs screen={screen} unread={unread} />
+          <Tabs screen={screen} unread={unread} open={openKey} />
           <div className="screens" data-screen={screen}>
             <div className="views always">
               {/* Sharing without an account shows it too, so only one of them is ever there. */}
@@ -86,7 +112,7 @@ export default function Account() {
               <Inbox view={view} actions={actions} />
             </Screen>
             <Screen name="people" screen={screen}>
-              <Friends view={view} active={screen === "people"} actions={actions} onSendTo={sendTo} />
+              <Friends view={view} active={screen === "people"} actions={actions} onOpen={openChat} onSendTo={sendTo} />
             </Screen>
             <Screen name="profile" screen={screen}>
               <OwnTabs screen={screen} />
@@ -95,6 +121,7 @@ export default function Account() {
             <Screen name="settings" screen={screen}>
               <OwnTabs screen={screen} />
               <Settings plan={view.plan} actions={actions} />
+              <NotificationSettings />
               <Password login={view.login} actions={actions} />
               <Devices view={view} actions={actions} />
               <AccountId id={view.id} />

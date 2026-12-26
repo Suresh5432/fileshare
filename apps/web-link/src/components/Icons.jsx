@@ -28,3 +28,13 @@ export const Check = () => (
     <path d="M15 27l8 8 15-17" pathLength="1" />
   </svg>
 );
+
+export const ChatIcon = () => <Line><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4.5 3.5V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" /></Line>;
+export const PersonIcon = () => <Line><circle cx="12" cy="8.5" r="3.8" /><path d="M4.5 20a7.5 7.5 0 0 1 15 0" /></Line>;
+export const AddPersonIcon = () => <Line><circle cx="10" cy="8.5" r="3.8" /><path d="M3 20a7 7 0 0 1 12.5-4.3M18.5 14.5v6M15.5 17.5h6" /></Line>;
+export const GroupIcon = () => <Line><circle cx="9" cy="8.5" r="3.5" /><path d="M2.5 19.5a6.5 6.5 0 0 1 13 0M15.5 5.3a3.5 3.5 0 0 1 0 6.4M18 14.3a6.5 6.5 0 0 1 3.5 5.2" /></Line>;
+export const AlertIcon = () => <Line><path d="M12 4 2.8 19.5h18.4zM12 10v4.5M12 17h.01" /></Line>;
+export const ClockIcon = () => <Line><circle cx="12" cy="12" r="8" /><path d="M12 7.5V12l3 2" /></Line>;
+export const Tick = () => <Line width={2.6}><path d="m5 12.5 4.5 4.5L19 7.5" /></Line>;
+export const ForwardIcon = () => <Line width={2.4}><path d="M5 12h14m-5.5-5.5L19 12l-5.5 5.5" /></Line>;
+export const BackIcon = () => <Line width={2.4}><path d="M19 12H5m5.5-5.5L5 12l5.5 5.5" /></Line>;

@@ -9,6 +9,7 @@ import { createDirect } from "../lib/chat-direct.js";
 import { contactDevices } from "../lib/contacts.js";
 import { getCrypto } from "../lib/api.js";
 import { notifies } from "../lib/notify.js";
+import { forgetNotes } from "../lib/notes.js";
 import * as people from "../lib/people.js";
 import { createNearby } from "../lib/nearby.js";
 import { createTransfers } from "../lib/transfers.js";
@@ -121,14 +122,23 @@ export function useAccount(say) {
     const showExtra = (mine, key, message) => {
       mine.extra = [...(mine.extra ?? []).filter((one) => one.message.messageId !== message.messageId), { key, message }];
       if (session.current !== mine) return;
-      setView((view) => (view.chat?.key === key ? { ...view, chat: { ...view.chat, extra: unstored(mine, key) } } : view));
+      setView((view) => ({
+        ...view,
+        chats: { ...view.chats, [key]: { newest: 0, unread: 0, ...view.chats[key], last: message } },
+        chat: view.chat?.key === key ? { ...view.chat, extra: unstored(mine, key) } : view.chat,
+      }));
     };
+    const dropExtra = (mine, id) => { mine.extra = (mine.extra ?? []).filter((one) => one.message.messageId !== id); };
     const tell = (mine, key, { sender, text }) => {
       if (watched === key && !document.hidden && document.hasFocus()) return;
       const who = chat.chatWith(mine, key, mine.user);
       const from = who?.group && who.members.get(sender);
       const words = text.length > 120 ? `${text.slice(0, 120).trimEnd()}...` : text;
-      if (who) say(`${from ? `${people.personName(from)} in ${who.name}` : who.name}: ${words}`);
+      const by = from && people.personName(from);
+      if (who) {
+        say(`${by ? `${by} in ${who.name}` : who.name}: ${words}`, false, undefined,
+          { kind: "message", title: who.name, detail: by ? `${by}: ${words}` : words, to: `people/${key}` });
+      }
     };
     const direct = createDirect({
       getSession: () => session.current,
@@ -215,7 +225,9 @@ export function useAccount(say) {
     const open = async (seed) => {
       say("Signing in…", false, "quiet");
       session.current = await account.authenticate(seed);
-      await Promise.all([showPlan(), refresh().then(() => showLogin()), showLinks(), showChats(), showPicture()]);
+      await Promise.all([showPlan(), refresh().then(() => showLogin()), showLinks(), showPicture()]);
+      // Afterwards, as it takes knowing the people to read what they said last.
+      await showChats();
       setGate({});
       change({ open: true, id: { user: session.current.user, device: session.current.device } });
       say("Signed in.", false, "quiet");
@@ -301,17 +313,17 @@ export function useAccount(say) {
       async setLogin(typed) {
         await account.setLogin(session.current, typed);
         await showLogin();
-        say("You can now sign in with your password in any browser.");
+        say("You can now sign in with your password in any browser.", false, undefined, { to: "settings" });
       },
       async changePassword(login, password) {
         await account.changePassword(session.current, login, password);
         await showLogin();
-        say("Your password was changed.");
+        say("Your password was changed.", false, undefined, { to: "settings" });
       },
       async changeContact(login, typed, code) {
         await account.changeContact(session.current, login, typed, code);
         await showLogin();
-        say("Saved. Sign in with it from now on.");
+        say("Saved. Sign in with it from now on.", false, undefined, { to: "settings" });
       },
 
       async join(user) {
@@ -336,7 +348,10 @@ export function useAccount(say) {
         // Forgetting the device forgets what it moved, too.
         transfers.clear();
         nearby.reset();
-        if (mine) chat.setWaiting(mine, []);
+        if (mine) {
+          chat.setWaiting(mine, []);
+          forgetNotes(mine);
+        }
         direct.watch(null);
         say(left ? "Signed out." : "This browser forgot the account. If your other devices still list it, remove it there.");
       },
@@ -351,12 +366,15 @@ export function useAccount(say) {
         if (session.current !== mine) return;
         const news = [
           // One from someone unknown is noted too, so that adding them later is no news of it.
-          ...inbox.map((share) => [share.share_id, share.sender && `${share.sender.name} sent you ${share.name ?? "a file"}.`]),
-          ...mine.people.filter(({ state }) => state === "asks").map((one) => [one.user_id, `${people.personName(one)} wants to be your friend.`]),
-          ...mine.groups.filter(({ accepted }) => !accepted).map((group) => [group.group_id, `You are invited to the group ${group.name}.`]),
+          ...inbox.map((share) => [share.share_id, share.sender && `${share.sender.name} sent you ${share.name ?? "a file"}.`,
+            { kind: "waiting", title: share.name ?? "A file", label: `${share.sender?.name} sent you`, to: "receive" }]),
+          ...mine.people.filter(({ state }) => state === "asks").map((one) => [one.user_id, `${people.personName(one)} wants to be your friend.`,
+            { kind: "waiting", title: people.personName(one), label: "wants to be your friend", to: "people" }]),
+          ...mine.groups.filter(({ accepted }) => !accepted).map((group) => [group.group_id, `You are invited to the group ${group.name}.`,
+            { kind: "waiting", title: group.name, label: "invites you to the group", to: "people" }]),
         ];
         // What was there when the page opened is on it already.
-        if (mine.seen) for (const [id, text] of news) if (text && !seen.has(id)) say(text);
+        if (mine.seen) for (const [id, text, about] of news) if (text && !seen.has(id)) say(text, false, undefined, about);
         mine.seen = new Set(news.map(([id]) => id));
         // One after another, and each tried once: what fails or is cancelled waits for a click.
         for (const share of inbox) {
@@ -380,11 +398,12 @@ export function useAccount(say) {
         if (!result.onDisk) {
           markSaved(id);
           setView((view) => ({ ...view, inbox: view.inbox.map((one) => (one.share_id === id ? { ...one, saved: true } : one)) }));
-          say(`${result.name} is in your downloads. Remove it from the inbox once you have it.`);
+          say(`${result.name} is in your downloads. Remove it from the inbox once you have it.`, false, undefined,
+            { kind: "received", title: result.name, label: "in your downloads", detail: "Remove it from the inbox once you have it.", figure: "100%", to: "receive" });
           return true;
         }
         await dropShare(share, fold);
-        say(`Saved ${result.name}.`);
+        say(`Saved ${result.name}.`, false, undefined, { kind: "received", title: result.name, label: "saved", figure: "100%", to: "home" });
         return false;
       },
       async removeShare(share, fold) {
@@ -398,7 +417,8 @@ export function useAccount(say) {
           ? await people.sendToGroup(mine, file, to.slice("group:".length), show)
           : await account.send(mine, file, to, show);
         showPeople(mine);
-        say(`Sent ${file.name} to ${receivers}.`);
+        say(`Sent ${file.name} to ${receivers}.`, false, undefined,
+          { kind: "sent", title: file.name, label: `sent to ${receivers}`, figure: "100%", to: chat.hasChat(mine, to) ? `people/${to}` : "home" });
         if (!chat.hasChat(mine, to)) return;
         // The file has arrived either way; the chat only tells of it.
         await chat.sealMessage(mine, to, { file: { name: file.name, size: file.size, shares } })
@@ -437,20 +457,35 @@ export function useAccount(say) {
         const mine = session.current;
         await showMessages(mine, key, viewed.current.chat?.messages?.[0]?.id);
       },
-      async sendMessage(key, text) {
+      /// Never rejects: the message is shown at once, and says there if it could not be sent.
+      /// `again` is the one that is tried once more.
+      sendMessage(key, text, again) {
         const mine = session.current;
+        const messageId = again ?? `new-${crypto.randomUUID()}`;
+        const shown = { messageId, sender: mine.user, mine: true, text, at: Math.floor(Date.now() / 1000) };
+        showExtra(mine, key, { ...shown, state: "sending" });
+        // One after another, so that they arrive in order.
+        mine.queue = (mine.queue ?? Promise.resolve()).then(() => this.pass(mine, key, text, messageId))
+          .catch((error) => showExtra(mine, key, { ...shown, state: "failed", problem: error.message }));
+        return mine.queue;
+      },
+      async pass(mine, key, text, shown) {
         const linked = direct.linked() === key;
         const envelope = await chat.sealMessage(mine, key, { text }, linked);
         if (linked && await direct.deliver(key, envelope)) {
           const at = Math.floor(Date.now() / 1000);
-          showExtra(mine, key, await chat.openMessage(mine, key, { ...envelope, sender: mine.user, sender_device: mine.device, sent_at: at }));
+          const message = await chat.openMessage(mine, key, { ...envelope, sender: mine.user, sender_device: mine.device, sent_at: at });
+          dropExtra(mine, shown);
+          showExtra(mine, key, message);
           chat.setWaiting(mine, [...chat.waiting(mine), { key, envelope }]);
           // Not awaited: it has arrived, and there may be no internet.
           store(mine);
           return;
         }
         await chat.postMessage(mine, key, envelope);
-        await showMessages(mine, key);
+        dropExtra(mine, shown);
+        // It is there; the news shows it too, should this fail.
+        await showMessages(mine, key).catch(() => {});
       },
       /// The chat `key` is on the screen, read up to the message `id`; null when none is.
       readChat(key, id) {
@@ -470,6 +505,9 @@ export function useAccount(say) {
             const { newest, signals } = await chat.nextNews(mine, after);
             if (over()) return;
             store(mine);
+            // Opened while the server could not be reached.
+            const shown = viewed.current.chat;
+            if (shown && !shown.messages) await showMessages(mine, shown.key);
             for (const signal of signals) direct.receive(signal).catch(() => {});
             if (newest === after) continue;
             const chats = await showChats(mine);
@@ -525,12 +563,14 @@ export function useAccount(say) {
       async askPerson(name) {
         const { username, state } = await people.askPerson(session.current, name);
         await refresh();
-        say(state === "friend" ? `You and ${username} are friends now.` : `Friend request sent to ${username}. You can share files once they accept.`);
+        say(state === "friend" ? `You and ${username} are friends now.` : `Friend request sent to ${username}. You can share files once they accept.`, false, undefined,
+          { kind: "friend", title: username, label: state === "friend" ? "you are friends now" : "friend request sent", to: "people" });
       },
       async acceptPerson(person) {
         await people.acceptPerson(session.current, person);
         await refresh();
-        say(`You and ${people.personName(person)} are friends now.`);
+        say(`You and ${people.personName(person)} are friends now.`, false, undefined,
+          { kind: "friend", title: people.personName(person), label: "you are friends now", to: `people/${person.user_id}` });
       },
       async dropPerson(person, fold) {
         await people.dropPerson(session.current, person.user_id);
@@ -538,19 +578,23 @@ export function useAccount(say) {
         await refresh();
       },
       async createGroup(name, members) {
-        await people.createGroup(session.current, name, members);
+        const { group_id: id } = await people.createGroup(session.current, name, members);
         await refresh();
-        say(`${name.trim()} was created. The others are in once they accept.`);
+        say(`${name.trim()} was created. The others are in once they accept.`, false, undefined,
+          { kind: "group", title: name.trim(), label: "new group", detail: "The others are in once they accept.", to: `people/group:${id}` });
+        return id;
       },
       async inviteToGroup(group, member) {
         await people.inviteToGroup(session.current, group, [member.user_id]);
         await refresh();
-        say(`${people.personName(member)} was invited to ${group.name}.`);
+        say(`${people.personName(member)} was invited to ${group.name}.`, false, undefined,
+          { kind: "group", title: group.name, label: `invited ${people.personName(member)}`, to: `people/group:${group.group_id}` });
       },
       async joinGroup(group) {
         await people.joinGroup(session.current, group);
         await refresh();
-        say(`You joined ${group.name}.`);
+        say(`You joined ${group.name}.`, false, undefined,
+          { kind: "group", title: group.name, label: "you joined", to: `people/group:${group.group_id}` });
       },
       /// Leave a group or decline its invitation, or take `member` out of an own one.
       async leaveGroup(group, member) {
@@ -574,22 +618,17 @@ export function useAccount(say) {
           .catch(() => say("The favourite could not be saved.", true));
         showPeople();
       },
-      moveContact(from, to) {
+      /// Move a contact by so many places among the `shown` ones.
+      moveContact(contact, by, shown = viewed.current.contacts) {
         const contacts = [...session.current.contacts];
-        contacts.splice(to, 0, ...contacts.splice(from, 1));
+        const place = (one) => contacts.findIndex((other) => account.contactKey(other) === account.contactKey(one));
+        const to = place(shown[shown.findIndex((one) => account.contactKey(one) === account.contactKey(contact)) + by]);
+        contacts.splice(to, 0, ...contacts.splice(place(contact), 1));
         account.orderContacts(session.current, contacts)
           .catch(() => say("The new order could not be saved.", true));
         showPeople();
       },
 
-      readRequest: (text) => account.readRequest(session.current, text),
-      async approve(asked) {
-        const mine = session.current;
-        const devices = await account.approveRequest(mine, asked);
-        await refresh();
-        say(await account.finishDeviceChange(mine, devices,
-          `${asked.name} was added. Finish joining on that device.`, say));
-      },
       async removeDevice({ id, name }, fold) {
         const mine = session.current;
         const devices = await account.removeDevice(mine, id);

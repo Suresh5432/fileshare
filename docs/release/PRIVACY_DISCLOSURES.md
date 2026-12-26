@@ -75,7 +75,7 @@ the time, and how far each person has read. It cannot read messages. They are de
 90 days, when the friendship or group ends, or with the account. Two friends who both have
 their chat open connect directly and learn each other's network address; the sealed signals
 for that are gone after a minute. If `SHARELY_STUN_URLS` is set, those servers see their
-addresses too. Notifications of the system are off until switched on, and are made by the
+addresses too. Notifications of the system need the browser's permission, can be switched off in the settings, and are made by the
 browser itself: no push service is involved (ADR 0017).
 
 ## Profile on the web

@@ -6,7 +6,9 @@ import { personName } from "../../lib/people.js";
 import { formatBytes } from "../../lib/sharely-link-core.js";
 import { ActionButton } from "../ActionButton.jsx";
 import { Avatar } from "../Avatar.jsx";
-import { AttachIcon, SendIcon } from "../Icons.jsx";
+import { AttachIcon, BackIcon, ClockIcon, SendIcon, Tick } from "../Icons.jsx";
+import { ChatInfo } from "./ChatInfo.jsx";
+import { GroupPicture } from "./ChatList.jsx";
 
 const time = (at) => new Date(at * 1000).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 const dayOf = (at) => new Date(at * 1000).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
@@ -31,8 +33,11 @@ function FileBubble({ file, mine, inbox, actions }) {
   );
 }
 
-function Message({ message, before, who, inbox, actions }) {
-  const { sender, mine, at, text, file } = message;
+/// One of a few colours for a person's name in a group, always the same one.
+const colour = (user) => parseInt(user.slice(0, 4), 16) % 6;
+
+function Message({ message, before, who, chatKey, inbox, actions }) {
+  const { messageId, sender, mine, at, text, file, state, problem } = message;
   const day = dayOf(at);
   const newDay = !before || dayOf(before.at) !== day;
   const first = newDay || before.sender !== sender;
@@ -41,12 +46,16 @@ function Message({ message, before, who, inbox, actions }) {
     <>
       {newDay && <li className="chat-day"><span>{day}</span></li>}
       <li className={`message${mine ? " mine" : ""}${first ? " first" : ""}`}>
-        {who.group && !mine && first && <span className="message-from">{member ? personName(member) : "Someone who left"}</span>}
         <div className="bubble">
+          {who.group && !mine && first && <span className={`message-from colour-${colour(sender)}`}>{member ? personName(member) : "Someone who left"}</span>}
           {text ?? (file ? <FileBubble file={file} mine={mine} inbox={inbox} actions={actions} />
             : <em>This message was written before this browser joined, so it cannot be read here.</em>)}
+          <span className="message-at">
+            <time dateTime={new Date(at * 1000).toISOString()}>{time(at)}</time>
+            {mine && state !== "failed" && <span role="img" aria-label={state ? "Sending" : "Sent"}>{state ? <ClockIcon /> : <Tick />}</span>}
+          </span>
         </div>
-        <time dateTime={new Date(at * 1000).toISOString()}>{time(at)}</time>
+        {state === "failed" && <p className="message-failed">Not sent. {problem} <button type="button" className="link" onClick={() => actions.sendMessage(chatKey, text, messageId)}>Try again</button></p>}
       </li>
     </>
   );
@@ -58,16 +67,17 @@ function Composer({ chatKey, name, file, setFile, actions }) {
   const [empty, setEmpty] = useState(true);
   const [send, busy] = useAction(async () => {
     const text = field.current.value.trim();
+    if (text) {
+      // Not awaited: it is in the chat at once, and says there if it could not be sent.
+      actions.sendMessage(chatKey, text);
+      field.current.value = "";
+      field.current.style.height = "";
+      setEmpty(true);
+    }
     if (file) {
       await actions.send(file, chatKey);
       setFile(null);
       picker.current.value = "";
-    }
-    if (text) {
-      await actions.sendMessage(chatKey, text);
-      field.current.value = "";
-      field.current.style.height = "";
-      setEmpty(true);
     }
     field.current.focus({ preventScroll: true });
   });
@@ -101,11 +111,13 @@ function Composer({ chatKey, name, file, setFile, actions }) {
 }
 
 /// The open chat. `active` while its screen is the one shown.
-export function Chat({ chat: { key, messages: stored, extra, more }, direct, who, inbox, active, actions, onClose }) {
+export function Chat({ view, chat: { key, messages: stored, extra, more }, direct, who, active, actions, onClose }) {
+  const { inbox } = view;
+  const [about, setAbout] = useState(false);
   const list = useRef(null);
   const [file, setFile] = useState(null);
-  // What only came directly so far follows what the server has.
-  const messages = useMemo(() => stored && [...stored, ...extra], [stored, extra]);
+  // What the server does not have yet follows what it has. Without internet there is only that.
+  const messages = useMemo(() => (stored || extra.length > 0 ? [...(stored ?? []), ...extra] : null), [stored, extra]);
   const newest = stored?.at(-1)?.id;
   const height = useRef(0);
   const oldest = useRef(null);
@@ -116,7 +128,7 @@ export function Chat({ chat: { key, messages: stored, extra, more }, direct, who
     box.scrollTop = earlier ? box.scrollTop + box.scrollHeight - height.current : box.scrollHeight;
     height.current = box.scrollHeight;
     oldest.current = stored?.[0]?.id ?? null;
-  }, [stored, messages, active]);
+  }, [stored, messages, active, about]);
   // Seen, once it is on the screen.
   useEffect(() => {
     if (!active) return undefined;
@@ -136,19 +148,20 @@ export function Chat({ chat: { key, messages: stored, extra, more }, direct, who
   return (
     <section className="panel chat" id="chat" aria-label={`Chat with ${who.name}`} onDragOver={(event) => event.preventDefault()} onDrop={drop}>
       <header className="chat-head">
-        <button type="button" id="chat-close" className="ghost icon" aria-label="Close the chat" onClick={onClose}>←</button>
-        <Avatar number={who.avatar} name={who.name} />
-        <div><h2>{who.name}</h2><p className={`meta${direct ? " direct" : ""}`} id="chat-way">{who.group ? who.about : direct ? "Connected directly, also works without internet" : "Over the internet"}</p></div>
+        <button type="button" id="chat-close" className="icon" aria-label="Close the chat" onClick={onClose}><BackIcon /></button>
+        {who.group ? <GroupPicture /> : <Avatar number={who.avatar} name={who.name} />}
+        <div><h2><button type="button" id="chat-info" title={who.group ? "Group info" : "Friend info"} onClick={() => setAbout(true)}>{who.name}</button></h2><p className={`meta${direct ? " direct" : ""}`} id="chat-way">{who.group ? who.about : direct ? "Connected directly, also works without internet" : "Over the internet"}</p></div>
       </header>
       <ol id="messages" ref={list} className="messages" role="log" tabIndex={0} aria-label="Messages">
         {more && <li className="chat-day"><ActionButton id="earlier" className="ghost" action={() => actions.earlierMessages(key)}>Show earlier messages</ActionButton></li>}
         {messages === null ? <li className="chat-empty">Opening…</li>
           : messages.length === 0 && <li className="chat-empty">Say hello, or send a file with the clip below. Only the people in this chat can read it.</li>}
         {messages?.map((message, index) => (
-          <Message key={message.messageId} message={message} before={messages[index - 1]} who={who} inbox={inbox} actions={actions} />
+          <Message key={message.messageId} message={message} before={messages[index - 1]} who={who} chatKey={key} inbox={inbox} actions={actions} />
         ))}
       </ol>
       <Composer key={key} chatKey={key} name={who.name} file={file} setFile={setFile} actions={actions} />
+      {about && <ChatInfo chatKey={key} who={who} view={view} actions={actions} onClose={() => setAbout(false)} />}
     </section>
   );
 }

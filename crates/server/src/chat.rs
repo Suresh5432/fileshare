@@ -11,7 +11,7 @@ use axum::{
     http::StatusCode,
 };
 use serde::{Deserialize, Serialize};
-use sqlx::Row;
+use sqlx::{Row, postgres::PgRow};
 use std::time::Duration;
 
 use crate::accounts::{AuthDevice, database_error, error, hex, unhex, unhex_array};
@@ -40,6 +40,9 @@ const PLACES: &str = "SELECT CASE WHEN asker = $1 THEN asked ELSE asker END AS f
 const IN_PLACE: &str = "(m.group_id = p.group_id OR (m.group_id IS NULL
      AND LEAST(m.sender, m.recipient) = LEAST($1, p.friend)
      AND GREATEST(m.sender, m.recipient) = GREATEST($1, p.friend)))";
+/// What is read of a message `m`.
+const MESSAGE: &str = "m.id, m.message_id, m.sender, m.sender_device, m.header, m.body,
+     EXTRACT(EPOCH FROM m.sent_at)::BIGINT AS sent_at";
 
 /// A chat: one of the two is given.
 #[derive(Debug, Deserialize)]
@@ -90,8 +93,8 @@ pub struct Chat {
     group: Option<String>,
     /// The id of the newest message, 0 for none.
     newest: i64,
-    /// Seconds since 1970.
-    sent_at: Option<i64>,
+    /// That message, sealed as ever, for the list of chats.
+    last: Option<Message>,
     /// At most 100 are counted.
     unread: i64,
 }
@@ -106,15 +109,14 @@ pub struct Chats {
 /// `GET /v1/chat`: every chat, with how much of it is unread.
 pub async fn list(auth: AuthDevice, State(state): State<AppState>) -> ApiResult<Json<Chats>> {
     let chats = sqlx::query(&format!(
-        "SELECT p.friend, p.group_id, COALESCE(x.id, 0) AS newest,
-                EXTRACT(EPOCH FROM x.sent_at)::BIGINT AS sent_at,
+        "SELECT p.friend, p.group_id, x.*,
                 (SELECT COUNT(*) FROM (SELECT 1 FROM chat_messages m
                      WHERE {IN_PLACE} AND m.sender <> $1 AND m.id > COALESCE(r.last_id, 0)
                      LIMIT 100) q) AS unread
          FROM ({PLACES}) p
          LEFT JOIN chat_reads r
              ON r.user_id = $1 AND (r.friend = p.friend OR r.group_id = p.group_id)
-         LEFT JOIN LATERAL (SELECT m.id, m.sent_at FROM chat_messages m
+         LEFT JOIN LATERAL (SELECT {MESSAGE} FROM chat_messages m
              WHERE {IN_PLACE} AND m.id > COALESCE(r.from_id, 0)
              ORDER BY m.id DESC LIMIT 1) x ON TRUE"
     ))
@@ -123,12 +125,15 @@ pub async fn list(auth: AuthDevice, State(state): State<AppState>) -> ApiResult<
     .await
     .map_err(database_error)?
     .iter()
-    .map(|row| Chat {
-        friend: row.get::<Option<Vec<u8>>, _>("friend").map(|id| hex(&id)),
-        group: row.get::<Option<Vec<u8>>, _>("group_id").map(|id| hex(&id)),
-        newest: row.get("newest"),
-        sent_at: row.get("sent_at"),
-        unread: row.get("unread"),
+    .map(|row| {
+        let newest: Option<i64> = row.get("id");
+        Chat {
+            friend: row.get::<Option<Vec<u8>>, _>("friend").map(|id| hex(&id)),
+            group: row.get::<Option<Vec<u8>>, _>("group_id").map(|id| hex(&id)),
+            newest: newest.unwrap_or(0),
+            last: newest.map(|_| Message::read(row)),
+            unread: row.get("unread"),
+        }
     })
     .collect();
     Ok(Json(Chats {
@@ -157,6 +162,21 @@ pub struct Message {
     sent_at: i64,
 }
 
+impl Message {
+    fn read(row: &PgRow) -> Self {
+        let text = |name: &str| hex(&row.get::<Vec<u8>, _>(name));
+        Message {
+            id: row.get("id"),
+            message_id: text("message_id"),
+            sender: text("sender"),
+            sender_device: text("sender_device"),
+            header: text("header"),
+            body: text("body"),
+            sent_at: row.get("sent_at"),
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct Messages {
     /// Oldest first.
@@ -177,8 +197,7 @@ pub async fn messages(
     };
     let (friend, group) = place.find(&state, &me).await?;
     let mut messages: Vec<Message> = sqlx::query(&format!(
-        "SELECT m.id, m.message_id, m.sender, m.sender_device, m.header, m.body,
-                EXTRACT(EPOCH FROM m.sent_at)::BIGINT AS sent_at
+        "SELECT {MESSAGE}
          FROM (SELECT $2::BYTEA AS friend, $3::BYTEA AS group_id) p
          LEFT JOIN chat_reads r
              ON r.user_id = $1 AND (r.friend = p.friend OR r.group_id = p.group_id)
@@ -195,18 +214,7 @@ pub async fn messages(
     .await
     .map_err(database_error)?
     .iter()
-    .map(|row| {
-        let text = |name: &str| hex(&row.get::<Vec<u8>, _>(name));
-        Message {
-            id: row.get("id"),
-            message_id: text("message_id"),
-            sender: text("sender"),
-            sender_device: text("sender_device"),
-            header: text("header"),
-            body: text("body"),
-            sent_at: row.get("sent_at"),
-        }
-    })
+    .map(Message::read)
     .collect();
     let more = messages.len() > PAGE as usize;
     messages.truncate(PAGE as usize);

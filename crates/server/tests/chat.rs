@@ -202,6 +202,9 @@ async fn news_comes_at_once_and_pages_go_back() {
     let path = format!("/v1/chat/messages?friend={}", ann.user);
     let (_, page) = get(&app, &ben, &path).await;
     assert_eq!(page["messages"].as_array().unwrap().len(), 40);
+    // The list of chats has the newest one of them.
+    let (_, listed) = get(&app, &ben, "/v1/chat").await;
+    assert_eq!(listed["chats"][0]["last"], page["messages"][39]);
     assert_eq!(page["more"], true);
     let oldest = page["messages"][0]["id"].as_i64().unwrap();
     let (_, page) = get(&app, &ben, &format!("{path}&before={oldest}")).await;

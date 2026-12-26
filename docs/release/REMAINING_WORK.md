@@ -48,10 +48,10 @@ sessions; the server enforces both (section 1.5).
 | 1. Shared work | 49 | 3 |
 | 2. Android | 28 | 4 |
 | 3. iOS (optional) | 7 | 3 |
-| 4. Web (option A / B) | 2 / 10 | 1 / 0 |
+| 4. Web (option A / B) | 2 / 10 | 1 / 1 |
 | 5. macOS and Windows | 10 | 5 |
 
-In total 106 items are done and 16 are open.
+In total 106 items are done and 17 are open.
 
 ### Left for the first release
 
@@ -624,7 +624,9 @@ mailbox and links only.
       address and reset the password, a known browser signs in by itself, and signing
       out frees the device's place (`docs/adr/0013-password-sign-in.md`,
       `crates/server/tests/logins.rs`, `apps/web-link/test/e2e.test.mjs`). The apps still
-      join by QR code or join request. Phone numbers are not taken: confirming one needs
+      join by QR code or join request, which only another app can approve: before they
+      are released they need this sign-in too, or an account made on the web cannot be
+      opened in them. Phone numbers are not taken: confirming one needs
       a paid SMS service. Before a release: set the mail settings on the live server.
 - [x] Nearby sharing between browsers at `/l/nearby`: anyone on the same internet
       connection, the account's devices and mutual contacts, or whoever types the same
@@ -642,13 +644,16 @@ mailbox and links only.
       and a history of what was sent and received, without file names
       (`docs/adr/0016-profile.md`, `crates/server/tests/profile.rs`,
       `apps/web-link/test/profile.test.mjs`).
-- [x] Chat between friends and in groups, with files, end-to-end encrypted. Two friends
-      with their chat open are connected directly, and go on without internet. A bell lists
-      what happened, and the system's notifications can be switched on while the page is
+- [x] Chat between friends and in groups, with files, end-to-end encrypted, in one list
+      with the last message of each. Two friends
+      with their chat open are connected directly, and go on without internet. A bell keeps
+      what happened, each a card that opens what it is about, and the system's notifications show while the page is
       open. Send and Receive show who is near on a radar, and each menu item has its own
       screen (`docs/adr/0017-chat.md`, `crates/server/tests/chat.rs`,
       `apps/web-link/test/people.test.mjs`). Not built: notifications once the page is
       closed (web push), and chat in the apps.
+- [ ] Download links on the web home page for Android, iPhone, Mac and Windows, with the
+      one for the visitor's own device first. Each goes in once that app is released.
 
 ## 5. macOS and Windows
 

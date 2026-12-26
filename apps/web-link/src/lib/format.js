@@ -18,3 +18,22 @@ export function timeLeft(seconds) {
   if (seconds < 60) return `${Math.max(1, Math.ceil(seconds))} s left`;
   return `${Math.ceil(seconds / 60)} min left`;
 }
+
+const clock = (at) => at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+/// Whole days from `at` until now, by the calendar.
+const daysAgo = (at) => {
+  const start = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  return Math.round((start(new Date()) - start(at)) / 86_400_000);
+};
+
+/// "Today, 18:25", or the date and the time.
+export const formatDay = (at) =>
+  `${daysAgo(at) === 0 ? "Today" : at.toLocaleDateString(undefined, { month: "long", day: "numeric" })}, ${clock(at)}`;
+
+/// When something was last said, for a list: the time, "Yesterday", the weekday or the date.
+export function ago(at) {
+  const days = daysAgo(at);
+  if (days <= 0) return clock(at);
+  if (days === 1) return "Yesterday";
+  return days < 7 ? at.toLocaleDateString(undefined, { weekday: "long" }) : at.toLocaleDateString();
+}

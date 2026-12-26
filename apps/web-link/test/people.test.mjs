@@ -21,13 +21,35 @@ const press = (browser, list, text, button) => waitFor(`${button} for ${text}`, 
   button.click();
   return true;
 })()`), 40);
-const choose = async (browser, list, text, label) => {
-  await press(browser, list, text, ".menu-button");
-  await waitFor(label, () => browser.evaluate(`(() => {
-    const item = [...document.querySelectorAll(".menu.placed button")].find((one) => one.textContent === ${JSON.stringify(label)});
-    item?.click();
-    return Boolean(item);
-  })()`));
+/// Open a chat from the list, by its name.
+const openChat = (browser, name) => waitFor(`the chat ${name}`, () => browser.evaluate(`(() => {
+  ${LOOK};
+  if (document.querySelector(".chat-head h2")?.textContent === ${JSON.stringify(name)}) return true;
+  if (!location.hash.startsWith("#people")) location.hash = "people";
+  ${row("chats", name)}?.querySelector("a").click();
+  return false;
+})()`), 40);
+/// The same, and what is known about it.
+const openInfo = async (browser, name) => {
+  await openChat(browser, name);
+  await browser.evaluate(`document.getElementById("chat-about") || document.getElementById("chat-info").click(), 0`);
+  await waitFor("the info", () => browser.evaluate(`Boolean(document.getElementById("chat-about"))`));
+};
+/// Press a button that asks to be pressed again.
+const twice = async (browser, find) => {
+  await browser.evaluate(`${find}.click()`);
+  await waitFor("the question", () => browser.evaluate(`${find}?.textContent === "Press again"`));
+  await browser.evaluate(`${find}.click()`);
+};
+/// Start a group with every friend.
+const startGroup = async (browser, name, friends) => {
+  await browser.evaluate(`document.getElementById("new-group").click()`);
+  await waitFor("the friends to choose from", () => browser.evaluate(`${LOOK}, document.querySelectorAll("#group-people .choice").length === ${friends}`), 40);
+  await browser.evaluate(`document.querySelectorAll("#group-people .choice").forEach((one) => one.click())`);
+  await waitFor("the next step", () => browser.evaluate(`Boolean(document.getElementById("group-next"))`));
+  await browser.evaluate(`document.getElementById("group-next").click()`);
+  await fill(browser, { "group-name": name }, "create-group");
+  await waitFor("the new group's chat", () => browser.evaluate(`location.hash.startsWith("#people/group:") && document.querySelector(".chat-head h2")?.textContent === ${JSON.stringify(name)}`), 40);
 };
 /// Send a small file to whoever the list of recipients calls `label`.
 async function send(browser, label, name, text) {
@@ -62,10 +84,10 @@ test("people and groups", { skip }, async (t) => {
     await see(ann, "requests", "has not accepted yet");
     // Ben's page notices by itself.
     await see(ben, "requests", `${annName}wants to be your friend`, true, "0");
-    assert.equal(await ann.evaluate(`${row("contacts", benName)} === undefined`), true);
+    assert.equal(await ann.evaluate(`${row("chats", benName)} === undefined`), true);
     await press(ben, "requests", annName, ".accept");
-    await see(ben, "contacts", annName);
-    await see(ann, "contacts", benName);
+    await see(ben, "chats", annName);
+    await see(ann, "chats", benName);
 
     await send(ann, benName, "hello.txt", "from ann");
     await see(ben, "inbox", "hello.txt");
@@ -97,17 +119,18 @@ test("people and groups", { skip }, async (t) => {
   await t.test("a group's file reaches everyone who joined", async () => {
     await fill(ann, { person: `${catName}@example.com` }, "ask");
     await press(cat, "requests", annName, ".accept");
-    await see(ann, "contacts", catName);
-    await waitFor("both to be offered", () => ann.evaluate(`${LOOK}, document.querySelectorAll("#group-form .choice").length === 2`));
-    await ann.evaluate(`document.querySelectorAll("#group-form .choice").forEach((chip) => chip.click())`);
-    await fill(ann, { "group-name": "Trip" }, "create-group");
-    await press(ben, "groups", "Trip", ".accept");
-    await press(cat, "groups", "Trip", ".accept");
-    await waitFor("both to have joined", () => ann.evaluate(`${LOOK}, Boolean(${row("groups", "Trip")}) && !${row("groups", "Trip")}.textContent.includes("has not joined yet")`), 40);
+    await see(ann, "chats", catName);
+    await startGroup(ann, "Trip", 2);
+    await press(ben, "requests", "Trip", ".accept");
+    await press(cat, "requests", "Trip", ".accept");
+    const about = () => `document.getElementById("chat-about")?.textContent`;
+    await openInfo(ann, "Trip");
+    await waitFor("both to have joined", () => ann.evaluate(`${LOOK}, !${about()}.includes("has not joined yet")`), 40);
 
     // Ben and Cat know each other only from the group.
-    await waitFor("Cat in Ben's group", () => ben.evaluate(`${LOOK}, ${row("groups", "Trip")}?.textContent.includes("${catName}") && !${row("groups", "Trip")}.textContent.includes("has not joined yet")`), 40);
-    assert.equal(await ben.evaluate(`${row("contacts", catName)} === undefined`), true);
+    await openInfo(ben, "Trip");
+    await waitFor("Cat in Ben's group", () => ben.evaluate(`${LOOK}, ${about()}.includes("${catName}") && !${about()}.includes("has not joined yet")`), 40);
+    assert.equal(await ben.evaluate(`${row("chats", catName)} === undefined`), true);
     await send(ben, "Trip (group)", "plan.txt", "everyone");
     for (const browser of [ann, cat]) {
       await see(browser, "inbox", `From ${benName}`);
@@ -119,31 +142,34 @@ test("people and groups", { skip }, async (t) => {
   await t.test("who leaves a group, or is removed, is out", async () => {
     // The owner takes Cat out and adds them again, with buttons in the group itself.
     const member = (name) => `document.querySelector('[data-member="${name}"]')`;
-    await ann.evaluate(`${member(catName)}.querySelector("button").click()`);
-    await waitFor("the question", () => ann.evaluate(`${member(catName)}.querySelector("button").textContent === "Press again"`));
-    await ann.evaluate(`${member(catName)}.querySelector("button").click()`);
+    await openInfo(ann, "Trip");
+    await twice(ann, `${member(catName)}?.querySelector(".remove-member")`);
     await waitFor("Cat to be out", () => ann.evaluate(`!${member(catName)}`), 40);
-    await see(cat, "groups", "Trip", false);
-    await press(ann, "groups", "Trip", ".add-members");
-    await press(ann, "groups", "Trip", ".choice");
-    await press(cat, "groups", "Trip", ".accept");
-    await waitFor("Cat to be back", () => cat.evaluate(`Boolean(${row("groups", "Trip")}?.querySelector(".send-group"))`), 40);
-
-    await choose(cat, "groups", "Trip", "Leave the group");
-    await see(cat, "groups", "Trip", false);
+    await see(cat, "chats", "Trip", false);
+    const inInfo = (selector) => waitFor(selector, () => ann.evaluate(`(() => {
+      const button = document.querySelector("#chat-about ${selector}");
+      button?.click();
+      return Boolean(button);
+    })()`));
+    await inInfo(".add-members");
+    await inInfo(".choice");
+    await press(cat, "requests", "Trip", ".accept");
+    await openInfo(cat, "Trip");
+    await twice(cat, `document.querySelector("#chat-about .leave-group")`);
+    await see(cat, "chats", "Trip", false);
     await waitFor("Cat to be gone", () => ann.evaluate(`${LOOK}, !${member(catName)}`), 40);
     await send(ann, "Trip (group)", "later.txt", "without cat");
     await see(ben, "inbox", "later.txt");
     await cat.evaluate(`document.getElementById("refresh").click()`);
     await waitFor("the check", () => cat.evaluate(`!document.getElementById("refresh").disabled`));
     assert.equal(await cat.evaluate(`${row("inbox", "later.txt")} === undefined`), true);
-    await choose(ann, "groups", "Trip", "Delete the group");
-    await see(ben, "groups", "Trip", false);
-    await press(ann, "contacts", benName, ".remove");
-    await waitFor("the question", () => ann.evaluate(`${row("contacts", benName)}.querySelector(".remove").textContent === "Press again"`));
-    await press(ann, "contacts", benName, ".remove");
-    await see(ann, "contacts", benName, false);
-    await see(ben, "contacts", annName, false);
+    await openInfo(ann, "Trip");
+    await twice(ann, `document.querySelector("#chat-about .delete-group")`);
+    await see(ben, "chats", "Trip", false);
+    await openInfo(ann, benName);
+    await twice(ann, `document.querySelector("#chat-about .remove")`);
+    await see(ann, "chats", benName, false);
+    await see(ben, "chats", annName, false);
   });
 
   await t.test("people who met nearby become friends with a press each", async () => {
@@ -185,18 +211,21 @@ test("people and groups", { skip }, async (t) => {
       field.dispatchEvent(new Event("input", { bubbles: true }));
       field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
     })()`);
-    await press(ann, "contacts", benName, ".chat-with");
-    await waitFor("the chat", () => ann.evaluate(`Boolean(document.getElementById("chat-text"))`));
+    await openChat(ann, benName);
     await write(ann, "Lunch at <b>noon</b>?");
     await said(ann, "Lunch at <b>noon</b>?");
-    // Ben hears of it, on the friend's row and under the bell.
-    await waitFor("one unread", () => ben.evaluate(`${row("contacts", annName)}?.querySelector(".count")?.textContent === "1"`), 40);
+    // Ben hears of it, in the list of chats and under the bell.
+    await waitFor("one unread", () => ben.evaluate(`${row("chats", annName)}?.querySelector(".count")?.textContent === "1"`), 40);
+    await see(ben, "chats", "Lunch at <b>noon</b>?");
     await ben.evaluate(`document.getElementById("notifications-button").click()`);
-    await see(ben, "notification-list", `${annName}: Lunch at`);
+    await see(ben, "notification-list", "Lunch at");
     assert.equal(await ben.evaluate(`document.getElementById("notification-list").textContent.includes("Signed in")`), false);
-    await press(ben, "contacts", annName, ".chat-with");
+    // Its card leads to the chat.
+    await ben.evaluate(`location.hash = "home"`);
+    await ben.evaluate(`document.querySelector("#notification-list .note-open").click()`);
+    await waitFor("the chat it is about", () => ben.evaluate(`location.hash.startsWith("#people/") && !document.getElementById("notifications")`));
     await said(ben, "Lunch at <b>noon</b>?");
-    await waitFor("nothing unread", () => ben.evaluate(`!document.querySelector("#contacts .count, .tabs .count")`), 40);
+    await waitFor("nothing unread", () => ben.evaluate(`!document.querySelector("#chats .count, .tabs .count")`), 40);
     await write(ben, "Yes! 🎉");
     await said(ann, "Yes! 🎉");
     // Both have the chat open, so they are connected, and need no server to go on.
@@ -234,38 +263,75 @@ test("people and groups", { skip }, async (t) => {
       return Boolean(button);
     })()`), 40);
     await saved(ben, "menu.txt", "the menu");
-    // The system's notifications, once they are switched on and the page is not in front.
+    // The system's notifications are on once the browser allows them, while the page is
+    // not in front.
     await ben.evaluate(`(() => {
       document.getElementById("chat-close").click();
       Notification.requestPermission = async () => "granted";
       Object.defineProperty(Notification, "permission", { get: () => "granted" });
-      ServiceWorkerRegistration.prototype.showNotification = async (title, { body }) => { window.told = title + ": " + body; };
+      ServiceWorkerRegistration.prototype.showNotification = async (title, { body, data }) => { window.told = title + ": " + body; window.leads = data.to; };
       document.hasFocus = () => false;
-      if (!document.getElementById("notifications")) document.getElementById("notifications-button").click();
     })()`);
-    await waitFor("the switch", () => ben.evaluate(`(() => {
-      const box = document.getElementById("system-notifications");
-      if (box && !box.checked) box.click();
-      return localStorage.getItem("sharely-notify") === "yes";
-    })()`));
     await way(ann, "Over the internet");
     await write(ann, "Did you see this?");
-    await waitFor("the notification", () => ben.evaluate(`window.told === ${JSON.stringify(`Sharely: ${annName}: Did you see this?`)}`), 60);
+    await waitFor("the notification", () => ben.evaluate(`window.told === ${JSON.stringify(`${annName}: Did you see this?`)}`), 60);
+    assert.equal(await ben.evaluate(`window.leads`), `people/${await ben.evaluate(`${row("chats", annName)}.dataset.chat`)}`);
+    // Messages can be switched off in the settings, and are then only under the bell.
+    const messages = (on) => waitFor(`messages ${on ? "on" : "off"}`, () => ben.evaluate(`(() => {
+      const box = document.getElementById("notify-messages");
+      if (box.checked !== ${on}) box.click();
+      return box.checked === ${on} && (localStorage.getItem("sharely-notify-messages") ?? "yes") === "${on ? "yes" : "no"}";
+    })()`));
+    await messages(false);
+    await write(ann, "A quiet one");
+    await see(ben, "chats", "A quiet one");
+    await waitFor("it under the bell", () => ben.evaluate(`document.getElementById("status").textContent.includes("A quiet one")`));
+    assert.deepEqual(await ben.evaluate(`[window.told.includes("quiet"), document.getElementById("toasts").textContent.includes("quiet")]`), [false, false]);
+    await messages(true);
+    // Pressing it, which the service worker reports, opens the chat.
+    await ben.evaluate(`navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { to: window.leads } }))`);
+    await waitFor("the chat", () => ben.evaluate(`document.querySelector(".chat-head h2")?.textContent === "${annName}"`));
+    // What was read stays under the bell, also after a reload, until it is cleared.
+    const bell = () => ben.evaluate(`document.getElementById("notifications-button").click()`);
+    const reload = async () => {
+      await ben.navigate("about:blank");
+      await ben.navigate(`${base}/l/dashboard#people`);
+      await see(ben, "chats", annName);
+      await bell();
+    };
+    await reload();
+    await see(ben, "notification-list", "A quiet one");
+    await bell();
+    await bell();
+    await waitFor("it to be read", () => ben.evaluate(`${row("notification-list", "A quiet one")}?.classList.contains("read")`));
+    assert.equal(await ben.evaluate(`JSON.stringify(localStorage).includes("A quiet one")`), false, "kept encrypted");
+    await reload();
+    await see(ben, "notification-list", "A quiet one");
+    await ben.evaluate(`document.getElementById("clear-notifications").click()`);
+    await waitFor("them to be gone", () => ben.evaluate(`document.querySelectorAll("#notification-list li").length === 0`));
+    await reload();
+    assert.equal(await ben.evaluate(`document.getElementById("notifications").textContent.includes("A quiet one")`), false);
+    // What cannot be sent stays in the chat, to be tried again.
+    await offline(cat);
+    await openChat(cat, annName);
+    await write(cat, "Anyone there?");
+    await waitFor("the failure", () => cat.evaluate(`document.querySelector(".message-failed")?.textContent.startsWith("Not sent.")`), 40);
+    await cat.evaluate(`window.fetch = window.online, document.querySelector(".message-failed button").click()`);
+    await waitFor("it to be sent", () => cat.evaluate(`!document.querySelector(".message-failed") && Boolean(document.querySelector('.message [aria-label="Sent"]'))`), 60);
     // The conversation is there after a reload.
     await ann.navigate("about:blank");
     await ann.navigate(`${base}/l/dashboard#people`);
-    await press(ann, "contacts", benName, ".chat-with");
+    await openChat(ann, benName);
     await said(ann, "Yes! 🎉");
     await said(ann, "menu.txt");
     // A group's chat reaches everyone in it, also those who are not friends.
-    await ann.evaluate(`document.querySelectorAll("#group-form .choice").forEach((chip) => chip.click())`);
-    await fill(ann, { "group-name": "Choir" }, "create-group");
-    await press(ben, "groups", "Choir", ".accept");
-    await press(cat, "groups", "Choir", ".accept");
-    await waitFor("both to have joined", () => ann.evaluate(`${LOOK}, ${row("groups", "Choir")}?.textContent.includes("has not joined yet") === false`), 40);
-    await press(ben, "groups", "Choir", ".chat-with");
-    await press(cat, "groups", "Choir", ".chat-with");
-    await waitFor("Ben's group chat", () => ben.evaluate(`document.querySelector(".chat-head h2")?.textContent === "Choir"`));
+    await startGroup(ann, "Choir", 2);
+    await press(ben, "requests", "Choir", ".accept");
+    await press(cat, "requests", "Choir", ".accept");
+    await openInfo(ann, "Choir");
+    await waitFor("both to have joined", () => ann.evaluate(`${LOOK}, !document.getElementById("chat-about").textContent.includes("has not joined yet")`), 40);
+    await openChat(ben, "Choir");
+    await openChat(cat, "Choir");
     await write(ben, "Rehearsal at six");
     await said(cat, "Rehearsal at six");
     assert.ok((await cat.evaluate(`document.getElementById("messages").textContent`)).includes(benName));

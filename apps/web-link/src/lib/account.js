@@ -6,7 +6,7 @@ import { api, getCrypto } from "./api.js";
 import { contactDevices, readContactCode, withChain } from "./contacts.js";
 import {
   accountDevices, approveJoin, callWasm, deviceIdentity, joinRequest, newAccount, newSeed, openShare, packChain,
-  readJoinRequest, resealOp, revokeDevice, sealShare, toHex,
+  resealOp, revokeDevice, sealShare, toHex,
 } from "./device.js";
 import {
   forgetSeed, loadAccount, loadContacts, loadSeed, loadVault, saveAccount, saveContacts, saveSeed, saveVault,
@@ -546,17 +546,6 @@ export async function removeDevice(session, id) {
   if (login?.vault && login.keyDevice === id) await holdKey(session, login.vault);
   return extendChain(session, "That device is no longer in the account.",
     (chain) => revokeDevice(wasm, session.seed, chain, hexToBytes(id)));
-}
-
-/// Read a join request, as `{ text, name, fingerprint }`. The text is kept as checked:
-/// editing the box afterwards does not change what is approved.
-export async function readRequest(session, typed) {
-  const { w: wasm } = await getCrypto();
-  const text = typed.trim();
-  const asked = readJoinRequest(wasm, text);
-  if (!asked) throw new Error("That is not a join request.");
-  if (asked.user !== session.user) throw new Error("That request is for another account.");
-  return { text, name: asked.name, fingerprint: asked.fingerprint };
 }
 
 export async function approveRequest(session, { text }) {

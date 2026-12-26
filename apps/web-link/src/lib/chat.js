@@ -28,7 +28,13 @@ export const hasChat = ({ people, groups }, key) =>
 export async function loadChats(session) {
   const { chats, stun_urls: stun } = await api("/v1/chat", { token: session.token });
   session.stun = stun;
-  return Object.fromEntries(chats.map((one) => [keyOf(one), one]));
+  const listed = {};
+  for (const one of chats) {
+    const key = keyOf(one);
+    // What was said last, for the list.
+    listed[key] = { newest: one.newest, unread: one.unread, last: one.last && await openMessage(session, key, one.last).catch(() => null) };
+  }
+  return listed;
 }
 
 /// The device that wrote a message, if it belongs to who the server says wrote it.

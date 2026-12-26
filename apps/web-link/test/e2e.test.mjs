@@ -140,7 +140,8 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
           }
           return false;
         }, 60);
-        assert.match(await browser.evaluate(`document.getElementById("status").textContent`), /Done/);
+        // The page says so a moment after the last byte is on the disk.
+        await waitFor("Done", () => browser.evaluate(`document.getElementById("status").textContent.includes("Done")`));
       } finally {
         await browser.close();
       }
@@ -276,7 +277,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
     });
   }
 
-  await t.test("an account made in the browser outlives a lost phone, notes included", async () => {
+  await t.test("a browser removes a lost phone, and its notes reach the devices that stay", async () => {
     const device = (name) => async (...args) => (await run(join(bin, "sharely"),
       [...args, "--server", base, "--database", join(work, `${name}.sqlite`)],
       { env: { ...process.env, HOSTNAME: name } })).stdout.trim();
@@ -284,62 +285,49 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
     const chrome = await openChrome();
     const click = (selector) => chrome.evaluate(`document.querySelector('${selector}').click()`);
     const text = (id) => chrome.evaluate(`document.getElementById("${id}").textContent`);
-    const shown = (id) => visible(chrome, `#${id}`);
     const status = (expected) => waitFor(expected, async () => {
       const said = await text("status");
       if (await chrome.evaluate(`document.getElementById("status").classList.contains("error")`)) assert.fail(said);
       return said.includes(expected) && said;
     });
     try {
-      await chrome.navigate(`${base}/l/dashboard`);
-      await createAccount(chrome, newUsername());
-      const user = /User ([0-9a-f]{64})/.exec(await text("account"))[1];
-      const add = async (name, cli) => {
-        const [, fingerprint, request] = /fingerprint=(.+)\n(sharely-join:\S+)/.exec(await cli("account", "join-request", "--user-id", user));
-        await chrome.evaluate(`document.getElementById("approve-request").value = "${request}"`);
-        await click("#check");
-        await waitFor("the request to be checked", () => shown("approve-code"));
-        // Approving waits for the start of the fingerprint the new device shows.
-        const type = (code) => chrome.evaluate(`(() => {
-          const field = document.getElementById("approve-code");
-          field.value = "${code}";
-          field.dispatchEvent(new Event("input", { bubbles: true }));
-        })()`);
-        const phase = () => chrome.evaluate(`document.querySelector(".fold").dataset.phase`);
-        await type(fingerprint.startsWith("0") ? "1111-1111" : "0000-0000");
-        await waitFor("the wrong code", async () => (await phase()) === "wrong");
-        assert.equal(await shown("approve"), false);
-        await type(fingerprint);
-        await waitFor("the tick", async () => (await phase()) === "tick" && shown("approve"));
-        assert.deepEqual([await text("approve-name"), await text("approve-fingerprint")], [name, fingerprint]);
-        await click("#approve");
-        const said = await status(`${name} was added.`);
-        assert.ok(!said.includes("could not"), said);
+      const user = /user_id=([0-9a-f]{64})/.exec(await phone("account", "create"))[1];
+      const add = async (by, name, cli) => {
+        const [, request] = /(sharely-join:\S+)/.exec(await cli("account", "join-request", "--user-id", user));
+        await by("account", "approve", request, "--yes");
         await cli("account", "join", "--user-id", user);
       };
+      await chrome.navigate(`${base}/l/dashboard`);
+      await press(chrome, "Use an account from the app");
+      await waitFor("the join form", () => visible(chrome, "#join"));
+      await fill(chrome, { user }, "join");
+      await waitFor("the join request", () => visible(chrome, "#request"));
+      await phone("account", "approve", await chrome.evaluate(`document.getElementById("request").value`), "--yes");
+      await click("#finish");
+      await status("Signed in.");
+      assert.equal(await chrome.evaluate(`document.getElementById("account-code").open`), false, "only the QR code is shown");
+      await add(phone, "tablet", tablet);
 
-      await add("phone", phone);
       const note = /[0-9a-f]{32}/.exec(await phone("docs", "new-note", "Shopping"))[0];
       await phone("docs", "write", note, "eggs");
       await phone("docs", "sync");
 
-      // The phone is lost: remove it, then add a tablet. Only the browser is left to
-      // pass on what the phone wrote.
-      const id = await chrome.evaluate(`document.querySelector("#devices [data-device]").dataset.device`);
-      await click("#devices button");
+      // The phone is lost, before the tablet looked.
+      const row = `[...document.querySelectorAll("#devices [data-device]")].find((one) => one.textContent.includes("phone"))`;
+      await click("#refresh");
+      await waitFor("the phone in the list", () => chrome.evaluate(`Boolean(${row})`));
+      await chrome.evaluate(`${row}.querySelector("button").click()`);
       await status("phone will be signed out");
-      await click("#devices button");
+      await chrome.evaluate(`${row}.querySelector("button").click()`);
       const removed = await status("phone was removed.");
       assert.ok(!removed.includes("could not"), removed);
-      assert.equal(await chrome.evaluate(`document.querySelector('[data-device="${id}"]')`), null);
+      assert.equal(await chrome.evaluate(`Boolean(${row})`), false);
       await assert.rejects(phone("docs", "sync"));
-
-      await add("tablet", tablet);
       await tablet("docs", "sync");
       assert.equal(await tablet("docs", "show", note), "eggs");
 
-      // The tablet is not told about the laptop, and still sends it its next edit.
-      await add("laptop", laptop);
+      // A device added later gets them too, and the next edit.
+      await add(tablet, "laptop", laptop);
       await tablet("docs", "write", note, "eggs and milk");
       await tablet("docs", "sync");
       await laptop("docs", "sync");
@@ -697,14 +685,20 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       await signIn(late, "another fine password");
 
       // It can also be changed from inside.
-      await late.evaluate(`document.getElementById("change-password").click()`);
+      const choose = (label) => waitFor(label, () => late.evaluate(`(() => {
+        const item = [...document.querySelectorAll(".menu.placed button")].find((one) => one.textContent === "${label}");
+        if (item) item.click();
+        else if (!document.querySelector(".menu")) document.querySelector("#sign-in-details .menu-button").click();
+        return Boolean(item);
+      })()`));
+      await choose("Change password");
       await waitFor("the form", () => has(late, "#login-form"));
       await fill(late, { "login-password": "a third good password" }, "save-login");
       await says(late, "Your password was changed.");
       // To a new email address, which has to be confirmed.
       const moved = `new-${emailOf(username)}`;
-      await waitFor("the buttons", () => has(late, "#change-contact"));
-      await late.evaluate(`document.getElementById("change-contact").click()`);
+      await waitFor("the form to go", async () => !(await has(late, "#login-form")));
+      await choose("Change email");
       await waitFor("the form", () => has(late, "#contact-form"));
       await fill(late, { "login-contact": moved }, "save-contact");
       await enterCode(late, "contact-form", "save-contact", moved);

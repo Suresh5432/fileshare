@@ -68,7 +68,7 @@ test("a profile shows its picture to friends, and counts what is sent and receiv
   await says(ben, "#total-received .total", "1 file");
   await says(ben, "#profile-history li", "Received");
   assert.match(await text(ann, "#profile-history li"), /^Sent · (2\.9|3\.0) MB/);
-  assert.ok(!(await text(ann, '[data-screen="profile"]')).includes("secret-name"));
+  assert.ok(!(await text(ann, '.views[data-screen="profile"]')).includes("secret-name"));
 
   await click(ann, "#profile-history .segmented button:last-of-type");
   await says(ann, "#profile-history", "Nothing here yet");
