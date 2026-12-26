@@ -9,8 +9,12 @@ import {
   readJoinRequest, resealOp, revokeDevice, sealShare, toHex,
 } from "./device.js";
 import {
-  forgetSeed, loadAccount, loadContacts, loadSeed, saveAccount, saveContacts, saveSeed,
+  forgetSeed, loadAccount, loadContacts, loadSeed, loadVault, saveAccount, saveContacts, saveSeed, saveVault,
 } from "./keys.js";
+import {
+  browserName, lockVault, newRecoveryCode, newSalt, newVault, openKey, passwordKeys, readContact, readName,
+  readNewPassword, readUsername, recoveryKeys, sealKey, unlockVault,
+} from "./login.js";
 import { openSink } from "./save.js";
 import { hexToBytes, sanitizeName } from "./sharely-link-core.js";
 
@@ -18,6 +22,9 @@ const CHUNK_SIZE = 1024 * 1024;
 /// Bytes the cipher adds to each chunk; the server counts ciphertext.
 const TAG_BYTES = 16;
 const CIPHER = 1;
+/// What the server allows without an account: the size of a file and its days.
+const GUEST_LINK_BYTES = 512 * 1024 * 1024;
+export const GUEST_DAYS = 3;
 
 const toBase64Url = (bytes) =>
   btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -40,63 +47,75 @@ export async function storedDevice() {
   };
 }
 
-function deviceName(typed) {
-  const name = typed.trim();
-  if (!name) throw new Error("Give this browser a name.");
-  return name;
+/// Everything the server stores for a login, around the device with this seed. `typed` is
+/// `{ contact, username, password }`.
+async function newLogin(typed, { seed, user }) {
+  const contact = readContact(typed.contact);
+  const username = readUsername(typed.username);
+  const password = readNewPassword(typed.password, [username, contact]);
+  const { w: wasm } = await getCrypto();
+  const salt = newSalt();
+  const vault = newVault();
+  const code = newRecoveryCode();
+  return {
+    vault,
+    code,
+    login: {
+      username,
+      contact,
+      salt,
+      vault_id: vault.id,
+      password: lockVault(wasm, vault, passwordKeys(wasm, salt, password)),
+      recovery: lockVault(wasm, vault, recoveryKeys(wasm, salt, code)),
+      sealed_key: sealKey(wasm, vault, seed, user),
+    },
+  };
 }
 
-/// Start an account with this browser as its first device. Returns its seed.
-export async function createAccount(typedName) {
-  const name = deviceName(typedName);
+/// Start an account with this browser as its first device. Returns the recovery code, to
+/// show once.
+export async function createAccount(typed) {
   const { w: wasm } = await getCrypto();
+  const name = browserName(navigator.userAgent);
   const seed = newSeed();
   const { user, entry } = newAccount(wasm, seed, name);
+  const { login, vault, code } = await newLogin(typed, { seed, user });
   // Stored first: an account whose only key was lost could never be used.
   await saveSeed(seed);
+  await saveVault(vault);
   await saveAccount({ device: deviceIdentity(wasm, seed).id, user, name, chain: [entry] });
   try {
-    await api("/v1/accounts", { method: "POST", json: { chain: [entry] } });
+    await api("/v1/accounts", { method: "POST", json: { chain: [entry], login } });
   } catch (error) {
     await forgetSeed();
     throw error;
   }
-  return seed;
+  return code;
 }
 
 /// Make this browser a device that waits to be let into an account.
-export async function askToJoin(typedUser, typedName) {
+export async function askToJoin(typedUser) {
   const user = typedUser.trim().toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(user)) throw new Error("An account ID is 64 hex characters.");
-  const name = deviceName(typedName);
+  const name = browserName(navigator.userAgent);
   const { w: wasm } = await getCrypto();
   const seed = newSeed();
   await saveSeed(seed);
   await saveAccount({ device: deviceIdentity(wasm, seed).id, user, name, chain: [] });
 }
 
-/// The seed of a device that was waiting, once the account lists it.
+/// Check that the account now lists the device that was waiting.
 export async function finishJoining() {
-  const [seed, account] = await Promise.all([loadSeed(), loadAccount()]);
+  const account = await loadAccount();
   if (!(await refreshDevices(account.user, account.device))) {
     throw new Error("Not approved yet. Approve the request on your other device, then try again.");
   }
-  return seed;
-}
-
-/// The seed to sign in with: the one typed, else the stored one.
-export async function chooseSeed(typedSeed) {
-  const typed = typedSeed.trim().toLowerCase();
-  if (typed && !/^[0-9a-f]{128}$/.test(typed)) throw new Error("A device seed is 128 hex characters.");
-  const seed = typed ? hexToBytes(typed) : await loadSeed();
-  if (!seed) throw new Error("Enter a device seed.");
-  return { seed, typed: Boolean(typed) };
 }
 
 export async function authenticate(seed) {
   const { w: wasm } = await getCrypto();
   const id = callWasm(wasm, "device_id", seed);
-  if (!id) throw new Error("That is not a device seed.");
+  if (!id) throw new Error("This browser's key is damaged.");
   const device = toHex(id);
   const { nonce } = await api("/v1/auth/challenge", { method: "POST", json: { device_id: device } });
   const signature = callWasm(wasm, "sign_auth", seed, hexToBytes(nonce), id);
@@ -106,6 +125,11 @@ export async function authenticate(seed) {
     json: { device_id: device, nonce, signature: toHex(signature) },
   });
   return { token: session.token, user: session.user_id, device, seed };
+}
+
+/// Sign in again before the session's token runs out, which it does after 15 minutes.
+export async function renew(session) {
+  session.token = (await authenticate(session.seed)).token;
 }
 
 /// Fetch the account's chain and return its active devices. The chain must be
@@ -119,6 +143,136 @@ async function refreshDevices(user, device) {
   if (!devices.some(({ id }) => id === device)) return null;
   await saveAccount({ device, user, chain });
   return devices;
+}
+
+// --- Username and password ----------------------------------------------------------
+
+/// Act as the device whose key is in the vault, to let others in and out. What it leaves
+/// in this browser's storage is for the caller to replace.
+async function keeperOf(vault, sealed) {
+  const { w: wasm } = await getCrypto();
+  const { seed, user } = openKey(wasm, vault, sealed);
+  const keeper = await authenticate(seed);
+  if (keeper.user !== user) throw new Error("The server answered for another account.");
+  await loadInbox(keeper);
+  return keeper;
+}
+
+/// Prove the password, or with `recovery` the recovery code. Returns who can let this
+/// browser in: `{ vault, keeper }`.
+export async function unlock(typedName, secret, { recovery = false } = {}) {
+  const name = readName(typedName);
+  const { w: wasm } = await getCrypto();
+  const { salt } = await api("/v1/auth/salt", { method: "POST", json: { name } });
+  const keys = (recovery ? recoveryKeys : passwordKeys)(wasm, salt, secret);
+  const opened = await api("/v1/auth/login", { method: "POST", json: { name, proof: keys.proof, recovery } });
+  const vault = unlockVault(wasm, opened.vault_id, opened.lock, keys);
+  return { vault, keeper: await keeperOf(vault, opened.sealed_key) };
+}
+
+/// Make this browser a device of the unlocked account. An error with `full` means the plan allows
+/// no more devices; it holds those that could go.
+export async function enter({ vault, keeper }, say) {
+  const { w: wasm } = await getCrypto();
+  const keep = async (seed, account) => {
+    await saveSeed(seed);
+    await saveVault(vault);
+    await saveAccount({ device: deviceIdentity(wasm, seed).id, user: keeper.user, ...account });
+  };
+  try {
+    // The browser that signed out last left its place, and files may wait there.
+    if ((await api("/v1/login/claim", { method: "POST", token: keeper.token })).claimed) {
+      await keep(keeper.seed, { chain: (await loadAccount(keeper.device)).chain });
+      return;
+    }
+    const seed = newSeed();
+    const name = browserName(navigator.userAgent, keeper.devices.map((device) => device.name));
+    const change = await approveRequest(keeper, { text: joinRequest(wasm, seed, name, hexToBytes(keeper.user)) });
+    await keep(seed, { chain: (await loadAccount(keeper.device)).chain });
+    await finishDeviceChange(keeper, change, "", say);
+  } catch (error) {
+    if (error.status !== 402) throw error;
+    throw Object.assign(new Error("This account has as many devices as its plan allows. Remove one to sign in here."),
+      { full: others(keeper) });
+  }
+}
+
+/// What the server holds for the account's login, or `null`.
+export const loginOf = (session) => api("/v1/login", { token: session.token });
+
+/// The account's login as this browser can use it: `null` without one, else its
+/// names, salt and `vault`, which is missing if this browser never had the password.
+export async function loadLogin(session) {
+  const [login, vault] = await Promise.all([loginOf(session), loadVault()]);
+  if (!login) return null;
+  const mine = vault?.id === login.vault_id ? vault : null;
+  // The device behind the password is gone: put this one there.
+  const lost = mine && !session.devices.some(({ id }) => id === login.key_device);
+  if (lost) await holdKey(session, mine);
+  return {
+    username: login.username, contact: login.contact, salt: login.salt, vault: mine, sealed: login.sealed_key,
+    keyDevice: lost ? session.device : login.key_device,
+  };
+}
+
+async function holdKey(session, vault) {
+  const { w: wasm } = await getCrypto();
+  await changeLogin(session, vault, { sealed_key: sealKey(wasm, vault, session.seed, session.user) });
+}
+
+const changeLogin = (session, vault, change) =>
+  api("/v1/login", { method: "PATCH", token: session.token, json: { vault_id: vault.id, ...change } });
+
+/// Give the account a password and names to sign in with, or new ones. Returns the
+/// recovery code.
+export async function setLogin(session, typed) {
+  const { login, vault, code } = await newLogin(typed, session);
+  await api("/v1/login", { method: "PUT", token: session.token, json: login });
+  await saveVault(vault);
+  return code;
+}
+
+/// Change the password. Returns a new recovery code if the old one had to go, which is
+/// when this browser does not hold the vault.
+export async function changePassword(session, { username, contact, salt, vault }, password) {
+  if (!vault) return setLogin(session, { username, contact, password });
+  const { w: wasm } = await getCrypto();
+  const keys = passwordKeys(wasm, salt, readNewPassword(password, [username, contact]));
+  await changeLogin(session, vault, { password: lockVault(wasm, vault, keys) });
+  return null;
+}
+
+/// Sign in with another email address or phone number from now on.
+export const changeContact = (session, { vault }, typed) =>
+  changeLogin(session, vault, { contact: readContact(typed) });
+
+export async function replaceRecoveryCode(session, { salt, vault }) {
+  const { w: wasm } = await getCrypto();
+  const code = newRecoveryCode();
+  await changeLogin(session, vault, { recovery: lockVault(wasm, vault, recoveryKeys(wasm, salt, code)) });
+  return code;
+}
+
+/// Leave the account so that its password can bring this browser back, and forget its
+/// key here. Returns whether the account no longer counts this browser.
+export async function signOut(session, say) {
+  let left = false;
+  try {
+    const login = await loadLogin(session);
+    if (login?.vault && login.keyDevice === session.device) {
+      await api("/v1/login/park", { method: "POST", token: session.token });
+      left = true;
+    } else if (login?.vault) {
+      // A device cannot remove itself; the one behind the password can.
+      const keeper = await keeperOf(login.vault, login.sealed);
+      await finishDeviceChange(keeper, await removeDevice(keeper, session.device), "", say);
+      left = true;
+    }
+  } catch {
+    // Offline, or already removed: this browser forgets the account all the same.
+  }
+  await forgetSeed();
+  return left;
 }
 
 // --- Contacts ---------------------------------------------------------------------
@@ -335,6 +489,9 @@ export async function finishDeviceChange(session, change, done, say) {
 
 export async function removeDevice(session, id) {
   const { w: wasm } = await getCrypto();
+  // The password must go on working without the device it leads to.
+  const login = await loadLogin(session);
+  if (login?.vault && login.keyDevice === id) await holdKey(session, login.vault);
   return extendChain(session, "That device is no longer in the account.",
     (chain) => revokeDevice(wasm, session.seed, chain, hexToBytes(id)));
 }
@@ -368,7 +525,7 @@ function chosenFile(file) {
 
 /// Encrypt and upload every chunk under `path`, then complete it. On failure the
 /// upload is deleted: unfinished, it would count against the plan until it expires.
-async function uploadChunks({ file, count }, { path, id, key, token }, { say, transfers }) {
+async function uploadChunks({ file, count }, { path, id, key, session }, { say, transfers }) {
   const cipher = await getCrypto();
   const transfer = transfers.start({ name: file.name, size: file.size, count, direction: "sent" });
   try {
@@ -379,14 +536,14 @@ async function uploadChunks({ file, count }, { path, id, key, token }, { say, tr
       const plain = new Uint8Array(await part.arrayBuffer());
       const sealed = cipher.encrypt(CIPHER, key, id, index, index + 1 === count, plain);
       if (typeof sealed === "number") throw new Error("The file could not be encrypted.");
-      await api(`${path}/chunks/${index}`, { method: "PUT", token, bytes: sealed });
+      await api(`${path}/chunks/${index}`, { method: "PUT", token: session.token, bytes: sealed });
     }
     await transfer.step(count);
-    await api(`${path}/complete`, { method: "POST", token, json: {} });
+    await api(`${path}/complete`, { method: "POST", token: session.token, json: {} });
     transfer.end();
   } catch (error) {
     transfer.end(error);
-    await api(path, { method: "DELETE", token }).catch(() => {});
+    await api(path, { method: "DELETE", token: session.token }).catch(() => {});
     throw error;
   }
 }
@@ -395,21 +552,25 @@ export const listLinks = (token) => api("/v1/links", { token });
 export const revokeLink = (token, id) => api(`/v1/links/${id}`, { method: "DELETE", token });
 
 /// Upload a file behind a new link, and return the link, key included. It lasts `days`,
-/// or until its first download when `once`.
-export async function createLink(token, file, { days, once }, show) {
+/// or until its first download when `once`. Without a session the server lends the link its
+/// own token, which is returned with it: whoever holds it can delete the link.
+export async function createLink(session, file, { days, once }, show) {
   const chosen = chosenFile(file);
-  const link = await api("/v1/links", {
+  if (!session && chosen.size > GUEST_LINK_BYTES) {
+    throw new Error("Without an account a file can be up to 500 MB. Sign in to share a larger one.");
+  }
+  const link = await api(session ? "/v1/links" : "/v1/guest/links", {
     method: "POST",
-    token,
+    token: session?.token,
     json: {
       size_bytes: chosen.size, chunk_size: CHUNK_SIZE, chunk_count: chosen.count, cipher: CIPHER,
       expires_days: days, ...(once && { max_downloads: 1 }),
     },
   });
   const key = crypto.getRandomValues(new Uint8Array(32));
-  await uploadChunks(chosen, { path: `/v1/links/${link.link_id}`, id: hexToBytes(link.link_id), key, token }, show);
+  await uploadChunks(chosen, { path: `/v1/links/${link.link_id}`, id: hexToBytes(link.link_id), key, session: session ?? link }, show);
   const name = toBase64Url(new TextEncoder().encode(chosen.file.name));
-  return `${location.origin}/l/${link.link_id}#k=${toBase64Url(key)}&n=${name}`;
+  return { id: link.link_id, token: link.token, url: `${location.origin}/l/${link.link_id}#k=${toBase64Url(key)}&n=${name}` };
 }
 
 /// Send a file to the contact with the key `to`, or to the account's other devices when
@@ -438,7 +599,7 @@ export async function send(session, file, to, show) {
   if (!header) throw new Error("The file could not be encrypted.");
   const path = `/v1/mailbox/shares/${toHex(id)}`;
   await api(path, { method: "PUT", token: session.token, json: { header: toHex(header), size_bytes: chosen.size } });
-  await uploadChunks(chosen, { path, id, key, token: session.token }, show);
+  await uploadChunks(chosen, { path, id, key, session }, show);
   return receivers;
 }
 

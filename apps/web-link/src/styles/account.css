@@ -41,11 +41,24 @@ body.app { display: block; place-items: normal; padding: 0 0 96px; }
 }
 .auth .card { max-width: 520px; justify-self: end; }
 .auth .card > h2 { margin-top: 0; font-size: 24px; }
-/* Coming back, signing in is the one thing to do. */
-#join-form[hidden] ~ #signin-form #signin { color: var(--on-gradient); background: var(--gradient); }
 .auth-art h2 { margin: 0 0 10px; font-size: clamp(30px, 4.4vw, 52px); line-height: 1.05; letter-spacing: -0.03em; }
 .auth-art .lead { margin: 0 0 var(--space-5); color: var(--muted); font-size: 18px; max-width: 30em; }
-#create { margin-top: 10px; }
+.auth .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: auto; margin-top: 16px; }
+.auth .segmented button { padding-inline: 8px; white-space: nowrap; }
+#guest-share { display: grid; gap: 14px; }
+#guest-share > * { min-width: 0; margin: 0; }
+#recovery h3 { margin: 0; }
+#recovery-code { display: block; margin-top: 10px; padding: 16px; border-radius: var(--radius-m); text-align: center; font-size: 17px; line-height: 1.7; overflow-wrap: anywhere; background: var(--field); border: 1px dashed var(--field-border); user-select: all; }
+
+/* A password with its "Show" button inside the field. */
+.password { position: relative; }
+.form .password input { padding-right: 76px; }
+.form .password button { position: absolute; inset: 0 6px 0 auto; width: auto; height: 36px; margin: auto 0; padding: 0 12px; border-radius: 10px; font-size: 13px; color: var(--muted); background: none; box-shadow: none; }
+.form .password button:hover { transform: none; color: var(--text); }
+
+/* A button that reads as a link. */
+button.link { width: auto; padding: 4px 0; font-size: 14px; font-weight: 600; color: var(--link, var(--primary)); background: none; box-shadow: none; }
+button.link:hover:not(:disabled) { transform: none; box-shadow: none; text-decoration: underline; }
 
 /* What the page says: a pile of messages. `#status` holds the latest for screen
    readers; the pile is what is seen. */

@@ -48,10 +48,10 @@ sessions; the server enforces both (section 1.5).
 | 1. Shared work | 49 | 3 |
 | 2. Android | 28 | 4 |
 | 3. iOS (optional) | 7 | 3 |
-| 4. Web (option A / B) | 2 / 5 | 1 / 0 |
+| 4. Web (option A / B) | 2 / 6 | 1 / 0 |
 | 5. macOS and Windows | 10 | 5 |
 
-In total 101 items are done and 16 are open.
+In total 102 items are done and 16 are open.
 
 ### Left for the first release
 
@@ -619,6 +619,12 @@ mailbox and links only.
       with a strict CSP. The page and the API share one origin, and chunks go through
       the server even when they are kept in S3, so no CORS is needed and no other
       site is allowed in.
+- [x] Sign-in to the web account with an email address, phone number or username and a
+      password, and sharing a file by link with no account. With a recovery code, automatic
+      sign-in in a known browser and sign-out that frees the device's place. The server
+      cannot open what it stores (`docs/adr/0013-password-sign-in.md`,
+      `crates/server/tests/logins.rs`, `apps/web-link/test/e2e.test.mjs`). The apps still
+      join by QR code or join request.
 
 ## 5. macOS and Windows
 

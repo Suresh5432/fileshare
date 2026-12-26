@@ -177,6 +177,10 @@ async fn main() -> Result<()> {
     {
         state = state.with_metrics_token(token);
     }
+    if env::var("SHARELY_GUEST_LINKS").is_ok_and(|value| value == "off") {
+        tracing::info!("sharing a file needs an account");
+        state = state.without_guest_links();
+    }
     // SHARELY_RATE_LIMITS=off is reported by the configuration check.
     if let Some(limits) = RateLimits::from_env() {
         tracing::info!(

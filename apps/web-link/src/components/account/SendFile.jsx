@@ -10,7 +10,7 @@ import { Slider } from "../Slider.jsx";
 import { Toggle } from "../Toggle.jsx";
 
 /// Where a file is dropped or browsed for. The input holds the file; `onPick` hears of it.
-function Dropzone({ input, onPick }) {
+export function Dropzone({ input, onPick }) {
   const [over, setOver] = useState(false);
   const hover = (event) => {
     event.preventDefault();
@@ -38,7 +38,7 @@ function Dropzone({ input, onPick }) {
   );
 }
 
-function Picked({ file }) {
+export function Picked({ file }) {
   if (!file) return null;
   return (
     <div className="picked" id="picked">
@@ -81,9 +81,9 @@ function Recipients({ select, options, target }) {
 const days = (count) => (count === 1 ? "1 day" : `${count} days`);
 
 /// How long a new link lasts. The plan sets the most.
-const LinkOptions = ({ lasts, once, most }) => (
+export const LinkOptions = ({ lasts, once, most }) => (
   <div className="link-options" role="group" aria-label="Link options">
-    <strong>For a link</strong>
+    <strong>Link options</strong>
     <Slider id="link-days" aria-label="Days the link lasts" input={lasts} min={1} max={most} text={days} />
     <Toggle id="link-once" ref={once} label="One download only" note="The link stops working once a download has started" />
   </div>
@@ -91,7 +91,7 @@ const LinkOptions = ({ lasts, once, most }) => (
 
 /// Ways to get a new link onto another device: a QR code to scan, the clipboard, and the
 /// system's share sheet where the browser has one.
-function NewLink({ created }) {
+export function NewLink({ created }) {
   const say = useSay();
   if (!created) return null;
   const { url, name } = created;

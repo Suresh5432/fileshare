@@ -33,16 +33,22 @@ requests (`docs/operations/RUNBOOK.md`). It has the same headers.
 
 ## Web account dashboard
 
-`dashboard.html` is served at `/l/dashboard`: join an account,
-or start one, add and remove its devices, exchange files with them and
-with contacts, and create and revoke links. The device seed is kept in IndexedDB, encrypted under a non-extractable AES key, and "Forget this device"
+`dashboard.html` is served at `/l/dashboard`: share a file by link without an
+account, or sign in or create an account, add and remove its devices, exchange files with them and
+with contacts, and create and revoke links. The device seed is kept in IndexedDB, encrypted under a non-extractable AES key, and signing out
 removes it. The page talks only to the server it came from.
 
-- **Joining.** The browser makes its own key and a join request, to scan as a QR code or
+- **Sharing without an account.** `#send-view` opens the page on it. The link can be deleted
+  while the page stays open (ADR 0013).
+- **Signing in.** With an email address, phone number or username. The password unlocks, in the browser, a sealed key with which the browser
+  adds itself to the account under a name it picks itself ("Chrome on Windows"); the server
+  can open none of it (ADR 0013). Once in, the browser opens the account by itself.
+  Signing out takes it off the account's devices. A recovery code, shown once, sets a new
+  password. When the plan's device limit is reached, the visitor picks one to remove.
+- **Joining from an app.** For an account made in an app, which has no password. The browser makes its own key and a join request, to scan as a QR code or
   paste on a device already in the account, which shows the same fingerprint before it
   approves.
-- **New accounts.** The browser can start an account as its first device. Its key is then
-  the only one, so the page asks for a second device soon.
+- **Setting a password.** Under "Sign-in", for an account that has none, or to change it.
 - **Adding and removing devices.** Before a join request can be approved, the user types
   the first two groups of the fingerprint from the new device's screen, and is then shown
   all of it to compare: eight characters alone could be imitated. The page signs the change to the device chain itself.
@@ -59,7 +65,7 @@ removes it. The page talks only to the server it came from.
   "Share…". That is how a file gets from the browser to a device with no account.
 - **Link options.** How many days a new link lasts, up to the plan's limit, and whether it
   works for one download only (`expires_days` and `max_downloads` of `POST /v1/links`).
-- **What cannot be undone.** Removing a device and forgetting this one take holding the
+- **What cannot be undone.** Removing a device and signing out take holding the
   button down, or pressing it twice, which also works from a keyboard.
 - **Transfers.** The page shows a transfer's progress, speed and time left, and can
   pause or cancel it between chunks. A cancelled upload is deleted from the server. The
@@ -83,7 +89,8 @@ removes it. The page talks only to the server it came from.
 - `src/pages/`: the pages. `src/entries/` starts each of them.
 - `src/components/`: what they are made of; `account/` holds the web account's sections.
 - `src/hooks/useAccount.js`: the web account's state and actions. The device's key stays
-  in a ref here, never in what React draws; a typed seed is read from its field once.
+  in a ref here, never in what React draws; a typed password is read from its field once.
+- `src/lib/login.js`: what a password and recovery code lock and unlock.
 - `src/lib/`: everything that works without React, which is what `test/link.test.mjs`
   runs in Node. `sharely-link-core.js` parses links and decrypts, `device.js` and
   `contacts.js` do what a device does, `account.js` talks to the server, `keys.js` stores

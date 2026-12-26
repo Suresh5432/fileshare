@@ -23,7 +23,8 @@ pub struct RetentionReport {
 }
 
 /// Delete everything past its lifetime. Expired mailbox shares take their chunks
-/// and recipient rows with them (foreign keys cascade), which releases quota.
+/// and recipient rows with them (foreign keys cascade), which releases quota. A guest
+/// link that was never finished goes early, as it takes up the space all guests share.
 pub async fn run_retention(pool: &PgPool) -> Result<RetentionReport, sqlx::Error> {
     let run = |sql: &'static str| async move {
         sqlx::query(sql)
@@ -35,7 +36,11 @@ pub async fn run_retention(pool: &PgPool) -> Result<RetentionReport, sqlx::Error
         relay_presence: run("DELETE FROM relay_presence WHERE expires_at <= now()").await?,
         relay_signals: run("DELETE FROM relay_signals WHERE expires_at <= now()").await?,
         mailbox_shares: run("DELETE FROM mailbox_shares WHERE expires_at <= now()").await?,
-        link_shares: run("DELETE FROM link_shares WHERE expires_at <= now()").await?,
+        link_shares: run("DELETE FROM link_shares
+             WHERE expires_at <= now()
+                OR (owner_id LIKE 'guest:%' AND completed_at IS NULL
+                    AND created_at < now() - interval '6 hours')")
+        .await?,
         clipboard_items: run("DELETE FROM clipboard_items WHERE expires_at <= now()").await?,
         auth_challenges: run("DELETE FROM auth_challenges WHERE expires_at <= now()").await?,
         auth_tokens: run("DELETE FROM auth_tokens WHERE expires_at <= now()").await?,

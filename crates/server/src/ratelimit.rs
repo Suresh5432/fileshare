@@ -346,7 +346,9 @@ fn class_of(request: &Request<Body>) -> Class {
     let sign_in = (path == "/v1/accounts" && request.method() == axum::http::Method::POST)
         || path.starts_with("/v1/auth/")
         // Unauthenticated and stored for a person to read: as strict as sign-in.
-        || path == "/v1/deletion-requests";
+        || path == "/v1/deletion-requests"
+        // Unauthenticated and reserves storage.
+        || path == "/v1/guest/links";
     if sign_in {
         Class::SignIn
     } else {
@@ -354,9 +356,13 @@ fn class_of(request: &Request<Body>) -> Class {
     }
 }
 
+/// The address a limited request counts against, for handlers with limits of their own.
+#[derive(Debug, Clone, Copy)]
+pub struct Client(pub(crate) IpAddr);
+
 pub(crate) async fn limit(
     State(limiter): State<Option<RateLimiter>>,
-    request: Request<Body>,
+    mut request: Request<Body>,
     next: Next,
 ) -> Response {
     let Some(limiter) = limiter else {
@@ -371,6 +377,7 @@ pub(crate) async fn limit(
         return next.run(request).await;
     };
     let (client, class) = (client_key(client), class_of(&request));
+    request.extensions_mut().insert(Client(client));
     let taken = match &limiter.shared {
         Some(pool) => limiter.take_shared(pool, client, class).await,
         None => limiter.take(client, class, Instant::now()),

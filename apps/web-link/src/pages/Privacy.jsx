@@ -20,11 +20,21 @@ export default function Privacy() {
 
       <h2>What the server holds</h2>
       <p>
-        An account has no name, email address or password. For each account the server
+        An account made on the web has an email address or phone number, a username and a
+        password. The server holds the address or number and the username, which you sign
+        in with, a value to check the password against and a locked copy of an account
+        key. It sends nothing to the address or number. The password and the recovery
+        code themselves are not sent to the server. An account made in an app has none
+        of these unless you add them. For each account the server also
         holds its devices' public keys and the names you gave the devices, sign-in
         tokens, the encrypted items waiting for your devices or for a share link, with
         their sizes and times, and the account's plan. While a device waits for a
         direct transfer, the server also holds its network addresses.
+      </p>
+      <p>
+        You can share a file by link without an account. The server then holds the
+        encrypted file, its size and times for up to three days, and counts how much
+        your network address has shared for up to a day.
       </p>
 
       <h2>Logs and limits</h2>

@@ -27,27 +27,47 @@ async function withKeys(mode, action) {
   }
 }
 
-export async function saveSeed(seed) {
-  const wrapping = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+async function seal(wrapping, plain) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, wrapping, seed));
-  await withKeys("readwrite", async (keys) => {
-    keys.put(wrapping, "wrapping");
-    keys.put({ iv, sealed }, "device");
-  });
+  return { iv, sealed: new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, wrapping, plain)) };
 }
 
-export async function loadSeed() {
-  const [wrapping, device] = await withKeys("readonly", (keys) =>
-    Promise.all([request(keys.get("wrapping")), request(keys.get("device"))]));
-  if (!wrapping || !device) return null;
+/// What `seal` made, stored under `name`, or `null` if there is none that opens.
+async function loadSealed(name) {
+  const [wrapping, box] = await withKeys("readonly", (keys) =>
+    Promise.all([request(keys.get("wrapping")), request(keys.get(name))]));
+  if (!wrapping || !box) return null;
   try {
-    const iv = Uint8Array.from(device.iv);
-    const sealed = Uint8Array.from(device.sealed);
-    return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv }, wrapping, sealed));
+    const iv = Uint8Array.from(box.iv);
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, wrapping, Uint8Array.from(box.sealed));
+    return { ...box, plain: new Uint8Array(plain) };
   } catch {
     return null;
   }
+}
+
+export async function saveSeed(seed) {
+  const wrapping = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  const device = await seal(wrapping, seed);
+  await withKeys("readwrite", async (keys) => {
+    keys.put(wrapping, "wrapping");
+    keys.put(device, "device");
+    // Sealed under the key just replaced.
+    keys.delete("vault");
+  });
+}
+
+export const loadSeed = async () => (await loadSealed("device"))?.plain ?? null;
+
+/// The vault behind the account's password (`login.js`), beside the seed.
+export async function saveVault({ id, key }) {
+  const wrapping = await withKeys("readonly", (keys) => request(keys.get("wrapping")));
+  const vault = { id, ...await seal(wrapping, key) };
+  await withKeys("readwrite", async (keys) => { keys.put(vault, "vault"); });
+}
+export async function loadVault() {
+  const vault = await loadSealed("vault");
+  return vault && { id: vault.id, key: vault.plain };
 }
 
 // The account this device is in: `{ device, user, chain }`. `chain` holds the

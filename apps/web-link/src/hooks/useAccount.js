@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as account from "../lib/account.js";
-import { forgetSeed, saveSeed } from "../lib/keys.js";
+import { forgetSeed, loadSeed } from "../lib/keys.js";
 import { billingReturn, isPaid } from "../lib/plan.js";
 import { createTransfers } from "../lib/transfers.js";
 
-const CLOSED = { open: false, id: null, devices: [], contacts: [], inbox: [], links: [], plan: null, created: null };
+const CLOSED = { open: false, id: null, devices: [], contacts: [], inbox: [], links: [], plan: null, created: null, login: null };
+/// Tokens last 15 minutes.
+const RENEW = 10 * 60 * 1000;
 const wait = (time) => new Promise((resolve) => { setTimeout(resolve, time); });
 
 /// The web account's state and everything that can be done with it. The session, which
@@ -14,7 +16,14 @@ export function useAccount(say) {
   // `undefined` until the browser's storage has been read.
   const [stored, setStored] = useState(undefined);
   const [view, setView] = useState(CLOSED);
+  // What stands between the visitor and the account: why opening it failed, a recovery
+  // code to write down, or the devices to choose from when there are too many.
+  const [gate, setGate] = useState({});
+  // The link made without an account, with what can delete it.
+  const [guestLink, setGuestLink] = useState(null);
   const session = useRef(null);
+  // An account whose password was right, until this browser has a place in it.
+  const unlocked = useRef(null);
   // Why the payment provider sent the user back here, until it has been dealt with.
   const returned = useRef(null);
   const change = useCallback((values) => setView((view) => ({ ...view, ...values })), []);
@@ -28,14 +37,31 @@ export function useAccount(say) {
       // Drop the parameter, so a reload or a bookmark does not repeat the message.
       history.replaceState(null, "", location.pathname);
       say(reason === "done"
-        ? "Payment finished. Sign in to see your plan here; the apps show it too."
+        ? "Payment finished. Opening your account…"
         : "The payment was cancelled. Your plan has not changed.");
     }
     showStored().catch(() => {
       setStored(null);
-      say("This browser does not allow storage, so it cannot keep a device key.", true);
+      say("This browser does not allow storage, so it cannot stay signed in.", true);
     });
   }, [say, showStored]);
+
+  // Keep the session going while the page is open, also after the computer slept.
+  useEffect(() => {
+    let renewed = Date.now();
+    const renew = () => {
+      const mine = session.current;
+      if (!mine || document.hidden || Date.now() - renewed < RENEW) return;
+      renewed = Date.now();
+      account.renew(mine).catch(() => { renewed = 0; });
+    };
+    const timer = setInterval(renew, 60 * 1000);
+    document.addEventListener("visibilitychange", renew);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", renew);
+    };
+  }, []);
 
   const actions = useMemo(() => {
     const show = { say, transfers };
@@ -75,19 +101,21 @@ export function useAccount(say) {
           return;
         }
         // Said once, so it does not cover what other buttons report.
-        if (attempt === 0) say("Signed in. Waiting for the payment to be confirmed…");
+        if (attempt === 0) say("Waiting for the payment to be confirmed…");
         await wait(3000);
       }
-      say("The payment is not confirmed yet. If you completed it, sign in again in a few minutes.");
+      say("The payment is not confirmed yet. If you completed it, reload this page in a few minutes.");
     };
 
-    /// Sign in and show the account. `accepted` runs once the seed has proved good, before
-    /// the page says so.
-    const open = async (seed, accepted = async () => {}) => {
+    const showLogin = async (mine = session.current) =>
+      update(mine, { login: await account.loadLogin(mine) });
+
+    /// Sign in with this browser's key and show the account.
+    const open = async (seed) => {
       say("Signing in…");
       session.current = await account.authenticate(seed);
-      await Promise.all([showPlan(), refresh(), showLinks()]);
-      await accepted();
+      await Promise.all([showPlan(), refresh().then(() => showLogin()), showLinks()]);
+      setGate({});
       change({ open: true, id: { user: session.current.user, device: session.current.device } });
       say("Signed in.");
       if (returned.current === "done") {
@@ -97,39 +125,110 @@ export function useAccount(say) {
       }
     };
 
+    /// Take a place in the unlocked account, or ask which device should give up its own.
+    /// The page opens the account once it is stored.
+    const enter = async () => {
+      try {
+        await account.enter(unlocked.current, say);
+      } catch (error) {
+        await forgetSeed();
+        if (error.full) setGate({ full: error.full });
+        throw error;
+      }
+      unlocked.current = null;
+      setGate({});
+      await showStored();
+    };
+
     return {
-      async create(name) {
-        const seed = await account.createAccount(name);
-        await showStored();
-        await open(seed);
-        say("Account created. Add a second device soon: if this browser's data is cleared, nothing else can open the account.");
+      /// Open the account this browser already belongs to.
+      async resume() {
+        try {
+          await open(await loadSeed());
+        } catch (error) {
+          session.current = null;
+          setGate({
+            problem: error.status === 401
+              ? "This browser was removed from the account. Forget it here to sign in again."
+              : "Your account could not be opened.",
+          });
+          throw error;
+        }
       },
-      async join(user, name) {
-        await account.askToJoin(user, name);
+      async create(typed) {
+        say("Creating your account…");
+        const code = await account.createAccount(typed);
+        setGate({ code });
+        await showStored();
+        say("Account created.");
+      },
+      async signIn(name, password) {
+        say("Checking your password…");
+        unlocked.current = await account.unlock(name, password);
+        await enter();
+      },
+      async recover(name, code, password) {
+        say("Checking your recovery code…");
+        const opened = await account.unlock(name, code, { recovery: true });
+        const login = await account.loginOf(opened.keeper);
+        await account.changePassword(opened.keeper, { ...login, vault: opened.vault }, password);
+        unlocked.current = opened;
+        await enter();
+      },
+      /// Remove a device from a full account, then sign in.
+      async makeRoom({ id }, fold) {
+        const { keeper } = unlocked.current;
+        const devices = await account.removeDevice(keeper, id);
+        await fold();
+        await account.finishDeviceChange(keeper, devices, "", say);
+        await enter();
+      },
+      /// Put the recovery code, or the choice of devices, away.
+      passGate() {
+        unlocked.current = null;
+        setGate({});
+      },
+      async setLogin(typed) {
+        const code = await account.setLogin(session.current, typed);
+        await showLogin();
+        say("You can now sign in with your password in any browser.");
+        return code;
+      },
+      async changePassword(login, password) {
+        const code = await account.changePassword(session.current, login, password);
+        await showLogin();
+        say("Your password was changed.");
+        return code;
+      },
+      async changeContact(login, typed) {
+        await account.changeContact(session.current, login, typed);
+        await showLogin();
+        say("Saved. Sign in with it from now on.");
+      },
+      replaceRecoveryCode: (login) => account.replaceRecoveryCode(session.current, login),
+
+      async join(user) {
+        await account.askToJoin(user);
         await showStored();
         say("");
       },
       async finishJoining() {
-        const seed = await account.finishJoining();
-        await showStored();
-        await open(seed);
-      },
-      async signIn(typed, accepted) {
-        const { seed, typed: isNew } = await account.chooseSeed(typed);
-        await open(seed, async () => {
-          if (isNew) await saveSeed(seed);
-          accepted();
-        });
+        await account.finishJoining();
         await showStored();
       },
+      /// Leave the account, if its password can bring this browser back; else only forget it.
       async forget() {
-        await forgetSeed();
+        const mine = session.current;
+        const left = mine ? await account.signOut(mine, say) : (await forgetSeed(), false);
         session.current = null;
+        // Together: an account that is closed but still stored would be opened again.
+        setStored(null);
         setView(CLOSED);
+        setGate({});
+        setGuestLink(null);
         // Forgetting the device forgets what it moved, too.
         transfers.clear();
-        await showStored();
-        say("This browser no longer has the device's key.");
+        say(left ? "Signed out." : "This browser forgot the account. If your other devices still list it, remove it there.");
       },
 
       refresh,
@@ -162,10 +261,21 @@ export function useAccount(say) {
       },
       async createLink(file, options) {
         const mine = session.current;
-        const url = await account.createLink(mine.token, file, options, show);
+        const { url } = await account.createLink(mine, file, options, show);
         update(mine, { created: { url, name: file.name } });
         say("Link ready. Copy it now: it cannot be shown again.");
         await showLinks(mine);
+      },
+      /// Share a file without an account. Its link can be deleted here while this page is open.
+      async shareAsGuest(file, options) {
+        const link = await account.createLink(null, file, options, show);
+        setGuestLink({ ...link, name: file.name });
+        say("Link ready. Copy it now: it cannot be shown again.");
+      },
+      async deleteGuestLink({ id, token }) {
+        await account.revokeLink(token, id);
+        setGuestLink(null);
+        say("The link was deleted.");
       },
       async revokeLink(id, fold) {
         await account.revokeLink(session.current.token, id);
@@ -228,5 +338,5 @@ export function useAccount(say) {
     };
   }, [say, transfers, change, showStored]);
 
-  return { stored, view, transfers, actions };
+  return { stored, gate, guestLink, view, transfers, actions };
 }

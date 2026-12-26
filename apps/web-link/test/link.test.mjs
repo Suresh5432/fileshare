@@ -395,3 +395,54 @@ test("a transfer that takes over the card lets a paused one carry on", async () 
   assert.equal(transfers.getState().card.result, "done");
   assert.deepEqual(transfers.getState().history.map(({ name }) => name), ["b.txt", "a.txt"]);
 });
+
+test("a password or a recovery code opens the vault, and nothing else does", async () => {
+  const login = await import("../src/lib/login.js");
+  const { w } = crypto;
+  const user = "ab".repeat(32);
+  const seed = newSeed();
+  const vault = login.newVault();
+  const code = login.newRecoveryCode();
+  const salt = login.newSalt();
+  const keys = login.passwordKeys(w, salt, "correct horse");
+  const byPassword = login.lockVault(w, vault, keys);
+  const byCode = login.lockVault(w, vault, login.recoveryKeys(w, salt, code));
+  const sealed = login.sealKey(w, vault, seed, user);
+
+  assert.deepEqual(login.unlockVault(w, vault.id, byPassword.sealed, keys), vault);
+  assert.equal(byPassword.proof, login.passwordKeys(w, salt, "correct horse").proof);
+  assert.notEqual(Buffer.from(keys.lock).toString("hex"), keys.proof, "the server is not given the lock");
+  const typed = ` ${code.toUpperCase().replaceAll("0", "O").replaceAll("1", "l").replaceAll("-", " ")} `;
+  assert.deepEqual(login.unlockVault(w, vault.id, byCode.sealed, login.recoveryKeys(w, salt, typed)), vault);
+  assert.throws(() => login.unlockVault(w, vault.id, byCode.sealed, keys), /damaged/);
+  assert.deepEqual(login.openKey(w, vault, sealed), { seed, user });
+  assert.throws(() => login.openKey(w, login.newVault(), sealed), /damaged/);
+  assert.throws(() => login.openKey(w, vault, byPassword.sealed), /damaged/, "a box for another purpose");
+});
+
+test("names, passwords and recovery codes are checked before use", async () => {
+  const { newRecoveryCode, readContact, readName, readNewPassword, readRecoveryCode, readUsername } = await import("../src/lib/login.js");
+  assert.equal(readUsername(" Ann.Lee-2 "), "ann.lee-2");
+  for (const bad of ["", "ab", "-ann", "ann@example.com", "12345", "a".repeat(31)]) assert.throws(() => readUsername(bad), /3 to 30/);
+  assert.equal(readContact(" Ann@Example.com "), "ann@example.com");
+  for (const same of ["+91 98765-43210", "+919876543210", "0091 (98765) 43210"]) assert.equal(readContact(same), "+919876543210");
+  assert.throws(() => readContact("98765 43210"), /country code/);
+  for (const bad of ["", "ann", "ann@example", "ann@@example.com", "ann@example..com"]) assert.throws(() => readContact(bad), /email address/);
+  assert.deepEqual(["Ann", "ANN@example.com", "+91 98765 43210"].map(readName), ["ann", "ann@example.com", "+919876543210"]);
+  assert.equal(readNewPassword("correct horse", ["ann", "+919876543210"]), "correct horse");
+  assert.throws(() => readNewPassword("short", ["ann"]), /at least 10/);
+  for (const weak of ["my-ANN-password", "aaaaaaaaaaaa", "x919876543210"]) assert.throws(() => readNewPassword(weak, ["ann", "+919876543210"]), /too easy/);
+  assert.match(newRecoveryCode(), /^([0-9a-hjkmnp-tv-z]{4}-){7}[0-9a-hjkmnp-tv-z]{4}$/);
+  assert.throws(() => readRecoveryCode("abcd-efgh"), /not a recovery code/);
+});
+
+test("a browser names itself after the browser and the system", async () => {
+  const { browserName } = await import("../src/lib/login.js");
+  const chrome = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
+  assert.equal(browserName(chrome), "Chrome on Linux");
+  assert.equal(browserName(chrome, ["Chrome on Linux", "Chrome on Linux 2"]), "Chrome on Linux 3");
+  assert.equal(browserName(`${chrome} Edg/140.0.0.0`.replace("X11; Linux x86_64", "Windows NT 10.0; Win64; x64")), "Edge on Windows");
+  assert.equal(browserName("Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 Version/19.0 Mobile/15E148 Safari/604.1"), "Safari on iPhone");
+  assert.equal(browserName("Mozilla/5.0 (Android 16; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0"), "Firefox on Android");
+  assert.equal(browserName("something else"), "Browser");
+});

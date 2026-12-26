@@ -97,7 +97,8 @@ definitions and the build being released.
 | Data | Collected | Why | Notes |
 |---|---|---|---|
 | Files, notes, clipboard | No, if Google's exception for end-to-end encrypted data applies | App functionality | The server holds only ciphertext |
-| User IDs | Yes, required | Account management | Random account id; no name, email or phone number |
+| User IDs | Yes, required | Account management | Random account id, and a username if one was set in the web account |
+| Email address or phone number | Yes, optional | Account management | Only for accounts given a password in the web account; used to sign in |
 | Device or other IDs | Yes, required | App functionality | Device ids and public keys |
 | Crash logs | Yes, optional | Diagnostics | Off by default, kept 30 days; see below |
 | Purchase history | Only with paid plans | Account management | Verified with Google Play |

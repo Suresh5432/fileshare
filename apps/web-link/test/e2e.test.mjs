@@ -7,11 +7,10 @@
 // and FIREFOX_BIN, and WebKitGTK (see webkit.py).
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { once } from "node:events";
-import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,14 +25,34 @@ const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const bin = join(process.env.CARGO_TARGET_DIR ?? join(repo, "target"), "debug");
 const run = promisify(execFile);
 
-/// The CLI has no keystore, so its database holds the seed as it is.
-function seedOf(database) {
-  const store = new DatabaseSync(database, { readOnly: true });
-  try {
-    return Buffer.from(store.prepare("SELECT sealed_seed FROM identity").get().sealed_seed).toString("hex");
-  } finally {
-    store.close();
-  }
+const newUsername = () => `user-${randomBytes(6).toString("hex")}`;
+const emailOf = (username) => `${username}@example.com`;
+const PASSWORD = "correct horse battery";
+
+/// Fill the fields with these ids and press the button with id `button`.
+const fill = (browser, fields, button) => browser.evaluate(`(() => {
+  for (const [id, value] of Object.entries(${JSON.stringify(fields)})) document.getElementById(id).value = value;
+  document.getElementById("${button}").click();
+})()`);
+const has = (browser, selector) => browser.evaluate(
+  `Boolean(document.querySelector('${selector}')?.getClientRects().length)`);
+/// Press the button that reads `label`.
+const press = (browser, label) => waitFor(label, () => browser.evaluate(`(() => {
+  const button = [...document.querySelectorAll("button")].find((one) => one.textContent === "${label}");
+  button?.click();
+  return Boolean(button);
+})()`));
+
+/// Make an account on the open account page. Returns its recovery code.
+async function createAccount(browser, username) {
+  await press(browser, "Create account");
+  await waitFor("the form", () => has(browser, "#create-form"));
+  await fill(browser, { contact: emailOf(username), username, password: PASSWORD }, "create");
+  await waitFor("the recovery code", () => has(browser, "#recovery-code"));
+  const code = await browser.evaluate(`document.getElementById("recovery-code").textContent`);
+  await browser.evaluate(`document.getElementById("recovery-saved").click()`);
+  await waitFor("the account", () => has(browser, "#dashboard"));
+  return code;
 }
 
 async function freePort() {
@@ -119,10 +138,9 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       const status = async (expected) => waitFor(expected, async () => (await text("#status")).includes(expected));
       try {
         await browser.navigate(`${base}/l/dashboard`);
+        await press(browser, "Use an account from the app");
         await waitFor("the join form", () => shown("#join"));
-        await browser.evaluate(`document.getElementById("user").value = "${user}"`);
-        await browser.evaluate(`document.getElementById("device-name").value = "${name} web"`);
-        await click("#join");
+        await fill(browser, { user }, "join");
         await waitFor("the join request", () => shown("#request"));
         await click("#finish");
         await status("Not approved yet");
@@ -137,9 +155,19 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
         assert.equal(await browser.evaluate(`document.getElementById("request-qr").hidden
           || document.getElementById("request-qr").getContext("2d").getImageData(16, 16, 1, 1).data[0]`), 0, "the QR code is drawn");
         const approval = await cli("account", "approve", request, "--yes");
-        assert.ok(approval.includes(`name=${name} web fingerprint=${await text("#fingerprint")}`), approval);
+        // The browser names itself.
+        const [, web, print] = /name=(\S+ on \S+) fingerprint=(\S+)/.exec(approval) ?? assert.fail(approval);
+        assert.equal(print, await text("#fingerprint"));
         await click("#finish");
         await status("Signed in.");
+
+        // An account from an app can be given a password.
+        if (name === "Chrome") {
+          await fill(browser, { "login-contact": `${newUsername()}@example.com`, "login-username": newUsername(), "login-password": PASSWORD }, "save-login");
+          await waitFor("the recovery code", () => shown("#recovery-code"));
+          await click("#recovery-saved");
+          await waitFor("the username", () => shown("#login-name"));
+        }
 
         const source = join(work, `for-${name}.bin`);
         const contents = randomBytes(1024 * 1024 + 77);
@@ -168,7 +196,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
         await click("#send");
         await status(`Sent from ${name}.bin`);
         const waiting = await cli("mailbox", "inbox");
-        const back = new RegExp(`share_id=([0-9a-f]{32}) from=${name} web `).exec(waiting)[1];
+        const back = new RegExp(`share_id=([0-9a-f]{32}) from=${web} `).exec(waiting)[1];
         const output = join(work, `received from ${name}`);
         await cli("mailbox", "receive", back, "--output", output);
         assert.deepEqual(await readFile(join(output, `from ${name}.bin`)),
@@ -176,9 +204,9 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
 
         // The friend knows this browser by its key; the browser does not know them yet.
         const { chain } = await (await fetch(`${base}/v1/accounts/${user}/chain`)).json();
-        const web = accountDevices(wasm, hexToBytes(user), packChain([]), packChain(chain))
-          .find((device) => device.name === `${name} web`);
-        const key = Buffer.concat([web.signing, web.encryption]).toString("hex");
+        const itself = accountDevices(wasm, hexToBytes(user), packChain([]), packChain(chain))
+          .find((device) => device.name === web);
+        const key = Buffer.concat([itself.signing, itself.encryption]).toString("hex");
         await friend("contact", "add", `${name} web`, key, "--verified");
         const letter = join(work, `from-a-friend-to-${name}.bin`);
         const words = randomBytes(5000);
@@ -215,7 +243,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
         const replied = join(work, `reply from ${name}`);
         await friend("mailbox", "receive", reply, "--output", replied);
         assert.equal((await readFile(join(replied, `from ${name}.bin`))).length, 1024 * 1024 + 10);
-        assert.equal(await cli("mailbox", "inbox").then((left) => left.includes(`from=${name} web`)), false,
+        assert.equal(await cli("mailbox", "inbox").then((left) => left.includes(`from=${web}`)), false,
           "a file for the friend does not go to the account's devices");
 
         await click(`li[data-contact="${friendUser}"] .menu-button`);
@@ -244,9 +272,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
     });
     try {
       await chrome.navigate(`${base}/l/dashboard`);
-      await waitFor("the create button", () => shown("create"));
-      await click("#create");
-      await status("Account created.");
+      await createAccount(chrome, newUsername());
       const user = /User ([0-9a-f]{64})/.exec(await text("account"))[1];
       const add = async (name, cli) => {
         const [, fingerprint, request] = /fingerprint=(.+)\n(sharely-join:\S+)/.exec(await cli("account", "join-request", "--user-id", user));
@@ -340,16 +366,10 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       await chrome.navigate(`${base}/l/dashboard?billing=cancelled`);
       await status("The payment was cancelled.");
       assert.equal(await chrome.evaluate("location.search"), "");
-      await chrome.evaluate(`document.getElementById("seed").value = "${seedOf(database)}"`);
-      await click("signin");
-      await status("Signed in.");
-      await waitFor("the device to be stored", () => shown("forget"));
+      await createAccount(chrome, newUsername());
       assert.ok(await shown("upgrade") && !(await shown("manage")));
 
       await click("upgrade");
-      await status("Payment finished.");
-      await waitFor("the stored device", () => shown("forget"));
-      await click("signin");
       await status("Your paid plan is active.");
       assert.match(await chrome.evaluate(`document.getElementById("plan").textContent`), /paid up to .*2030/);
       assert.ok(await shown("manage") && !(await shown("upgrade")));
@@ -358,21 +378,18 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       await status("not bought by card");
       await chrome.evaluate(`sessionStorage.byCard = "1"`);
       await click("manage");
-      await waitFor("the page to be left and reopened", async () =>
-        (await shown("signin")) && !(await shown("dashboard")));
-      assert.equal(await chrome.evaluate(`document.getElementById("status").textContent`), "");
+      await status("Signed in.");
     } finally {
       await chrome.close();
     }
   });
 
   await t.test("the dashboard signs in, remembers its key, and makes and revokes links", async () => {
-    const seed = seedOf(database);
-
     const chrome = await openChrome();
     const text = (id) => chrome.evaluate(`document.getElementById("${id}").textContent`);
     const opened = () => waitFor("the dashboard page", () => chrome.evaluate(
-      `document.readyState === "complete" && document.getElementById("signin-form")?.hidden === false`));
+      `document.readyState === "complete" && Boolean(document.getElementById("signin-form"))`));
+    const username = newUsername();
     const signedIn = () => waitFor("sign-in", async () => {
       const status = await text("status");
       if (await chrome.evaluate(`document.getElementById("status").classList.contains("error")`)) assert.fail(status);
@@ -381,10 +398,8 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
     try {
       await chrome.navigate(`${base}/l/dashboard`);
       await opened();
-      await chrome.evaluate(`document.getElementById("seed").value = "${seed}"`);
-      await chrome.evaluate(`document.getElementById("signin").click()`);
+      await createAccount(chrome, username);
       await signedIn();
-      assert.equal(await chrome.evaluate(`document.getElementById("seed").value`), "");
       // This server has no payment provider, so it shows the plan and sells nothing.
       assert.equal(await text("plan"), "Free plan");
       assert.match(await text("usage"), /Share links: \d+ of 3/);
@@ -394,23 +409,26 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
         opening.onerror = () => reject(opening.error);
         opening.onsuccess = () => {
           const keys = opening.result.transaction("keys").objectStore("keys");
-          const wrapping = keys.get("wrapping"), device = keys.get("device");
-          device.onsuccess = () => {
-            const hex = Array.from(device.result.sealed, (b) => b.toString(16).padStart(2, "0")).join("");
+          const [wrapping, device, vault] = ["wrapping", "device", "vault"].map((name) => keys.get(name));
+          vault.onsuccess = async () => {
             opening.result.close();
-            resolve({ extractable: wrapping.result.extractable, hex });
+            const open = ({ iv, sealed }) => crypto.subtle.decrypt({ name: "AES-GCM", iv }, wrapping.result, sealed);
+            const [seed, key] = await Promise.all([open(device.result), open(vault.result)]);
+            resolve({
+              extractable: wrapping.result.extractable, stored: [Object.keys(device.result), Object.keys(vault.result)].join(),
+              lengths: [seed.byteLength, key.byteLength],
+              plain: device.result.sealed.join().includes(new Uint8Array(seed).join()),
+            });
           };
         };
       })`);
-      assert.equal(kept.extractable, false);
-      assert.ok(!kept.hex.includes(seed), "the seed is stored encrypted");
+      assert.deepEqual(kept, {
+        extractable: false, stored: "iv,sealed,id,iv,sealed", lengths: [64, 32], plain: false,
+      }, "the keys are stored encrypted");
 
       // After a reload the stored key signs in, with nothing pasted.
       await chrome.navigate("about:blank");
       await chrome.navigate(`${base}/l/dashboard`);
-      await opened();
-      await waitFor("the stored device", () => chrome.evaluate(`document.getElementById("forget").hidden === false`));
-      await chrome.evaluate(`document.getElementById("signin").click()`);
       await signedIn();
 
       // An upload can be paused, and cancelling it leaves no unfinished link behind.
@@ -530,7 +548,8 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       await waitFor("the link to be revoked", () => chrome.evaluate(
         `![...document.querySelectorAll("#links li")].some((li) => li.textContent.includes("${id}"))`));
 
-      // Letting go early keeps the key; holding on forgets it.
+      // Letting go early changes nothing; holding on signs out.
+      const device = /device ([0-9a-f]{32})/.exec(await text("account"))[1];
       const point = (type) => chrome.evaluate(`document.getElementById("forget").dispatchEvent(
         new PointerEvent("${type}", { bubbles: true, button: 0 }))`);
       await point("pointerdown");
@@ -545,10 +564,132 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       await chrome.navigate("about:blank");
       await chrome.navigate(`${base}/l/dashboard`);
       await opened();
-      await chrome.evaluate(`document.getElementById("signin").click()`);
-      await waitFor("the seed prompt", async () => (await text("status")) === "Enter a device seed.");
+      await fill(chrome, { name: username, password: "wrong horse battery" }, "signin");
+      await waitFor("the refusal", async () => (await text("status")) === "wrong name or password");
+      await fill(chrome, { name: ` ${emailOf(username).toUpperCase()}`, password: PASSWORD }, "signin");
+      await signedIn();
+      assert.ok((await text("account")).endsWith(device), "the browser that signed out takes its place again");
     } finally {
       await chrome.close();
+    }
+  });
+
+  await t.test("in Chrome, a file is shared without an account", async () => {
+    const chrome = await openChrome();
+    try {
+      await chrome.navigate(`${base}/l/dashboard#send-view`);
+      await waitFor("the share form", () => has(chrome, "#guest-share #upload"));
+      assert.equal(await has(chrome, "#dashboard"), false);
+      await chrome.evaluate(`(() => {
+        const files = new DataTransfer();
+        files.items.add(new File(["from a guest"], "guest.txt"));
+        document.getElementById("file").files = files.files;
+        document.getElementById("upload").click();
+      })()`);
+      await waitFor("the link", () => has(chrome, "#created"));
+      const link = await chrome.evaluate(`document.getElementById("created").textContent`);
+      const output = join(work, "guest");
+      await run(join(bin, "sharely"), ["link", "open", link, "--output", output, "--server", base,
+        "--database", join(work, "guest.sqlite")]);
+      assert.equal(await readFile(join(output, "guest.txt"), "utf8"), "from a guest");
+      const about = `${base}/v1/public/links/${new URL(link).pathname.split("/").pop()}`;
+      assert.equal((await fetch(about)).status, 200);
+      await chrome.evaluate(`document.getElementById("delete-link").click()`);
+      await waitFor("the link to go", async () => (await fetch(about)).status === 404);
+    } finally {
+      await chrome.close();
+    }
+  });
+
+  await t.test("in Chrome, a password opens the account elsewhere, and outlives the browser it was made in", async () => {
+    const username = newUsername();
+    const windows = [];
+    const open = async () => {
+      const chrome = await openChrome();
+      windows.push(chrome);
+      await chrome.navigate(`${base}/l/dashboard`);
+      await waitFor("the sign-in form", () => has(chrome, "#signin-form"));
+      return chrome;
+    };
+    const signIn = async (chrome, password, name = username) => {
+      await fill(chrome, { name, password }, "signin");
+      await waitFor("the account", () => has(chrome, "#dashboard"));
+    };
+    const says = (chrome, words) => waitFor(words, () => chrome.evaluate(
+      `document.getElementById("status").textContent.includes(${JSON.stringify(words)})`));
+    const names = async (chrome) => {
+      await chrome.evaluate(`document.getElementById("refresh").click()`);
+      await waitFor("the refresh", () => chrome.evaluate(`!document.getElementById("refresh").disabled`));
+      return chrome.evaluate(`[...document.querySelectorAll("#devices .words")].map((one) => one.textContent.trim()).sort().join()`);
+    };
+    /// Press a "hold" button twice, as a keyboard does.
+    const confirm = async (chrome, selector) => {
+      for (let time = 0; time < 2; time += 1) {
+        await chrome.evaluate(`document.querySelector('${selector}').click()`);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    };
+    try {
+      const first = await open();
+      const code = await createAccount(first, username);
+      const second = await open();
+      await signIn(second, PASSWORD);
+      assert.equal(await names(second), "Chrome on Linux,Chrome on Linux 2 (this browser)");
+
+      // Signing out leaves the account.
+      await confirm(second, "#forget");
+      await says(second, "Signed out.");
+      assert.equal(await names(first), "Chrome on Linux (this browser)");
+      await signIn(second, PASSWORD);
+
+      // The first browser is lost. Its key was behind the password, which still works.
+      await confirm(second, "#devices button");
+      await says(second, "Chrome on Linux was removed.");
+      const third = await open();
+      await signIn(third, PASSWORD);
+
+      // The free plan has five places. A sixth browser can take one of them.
+      for (const place of [3, 4, 5]) {
+        const next = await open();
+        await signIn(next, PASSWORD);
+        if (place === 5) assert.equal((await names(next)).split(",").length, 5);
+      }
+      const late = await open();
+      await fill(late, { name: username, password: PASSWORD }, "signin");
+      await waitFor("the choice of devices", () => has(late, "#full button"));
+      await confirm(late, "#full li button");
+      await waitFor("the account", () => has(late, "#dashboard"));
+      assert.equal((await names(late)).split(",").length, 5);
+
+      // A forgotten password: the code sets another.
+      await confirm(late, "#forget");
+      await says(late, "Signed out.");
+      await press(late, "Forgot your password?");
+      await waitFor("the recovery form", () => has(late, "#recover-form"));
+      await fill(late, { name: emailOf(username), "old-code": code.toUpperCase(), password: "another fine password" }, "recover");
+      await waitFor("the account", () => has(late, "#dashboard"));
+      await confirm(late, "#forget");
+      await says(late, "Signed out.");
+      await fill(late, { name: username, password: PASSWORD }, "signin");
+      await says(late, "wrong name or password");
+      await signIn(late, "another fine password");
+
+      // It can also be changed from inside.
+      await late.evaluate(`document.getElementById("change-password").click()`);
+      await waitFor("the form", () => has(late, "#login-form"));
+      await fill(late, { "login-password": "a third good password" }, "save-login");
+      await says(late, "Your password was changed.");
+      const phone = `+91 98${String(randomInt(1e8)).padStart(8, "0")}`;
+      await waitFor("the buttons", () => has(late, "#change-contact"));
+      await late.evaluate(`document.getElementById("change-contact").click()`);
+      await waitFor("the form", () => has(late, "#contact-form"));
+      await fill(late, { "login-contact": phone }, "save-contact");
+      await says(late, "Sign in with it from now on.");
+      await confirm(late, "#forget");
+      await says(late, "Signed out.");
+      await signIn(late, "a third good password", phone.replace(" ", "-"));
+    } finally {
+      await Promise.all(windows.map((chrome) => chrome.close()));
     }
   });
 });

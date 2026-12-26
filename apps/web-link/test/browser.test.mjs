@@ -95,7 +95,7 @@ for (const viewport of viewports) {
     await chrome.navigate(`${base}/l/dashboard`);
     await waitFor("the dashboard", () => chrome.evaluate(
       `document.querySelector("h1")?.textContent === "Web account"
-        && !document.getElementById("join-form").hidden`));
+        && Boolean(document.getElementById("signin-form"))`));
     assert.equal(await chrome.evaluate(`document.getElementById("dashboard").hidden`), true);
     assert.equal(await chrome.evaluate(`document.getElementById("forget").hidden`), true);
     assert.equal(await chrome.evaluate(fits), true);

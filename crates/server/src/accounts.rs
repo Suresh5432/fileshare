@@ -6,7 +6,7 @@
 //!
 //! Login is challenge-response: the device asks for a nonce, signs it with its
 //! device key, and receives a 15-minute bearer token. Only a hash of the token is
-//! stored. There are no passwords.
+//! stored. A password only helps a new browser become a device (`logins`).
 
 use axum::{
     Json,
@@ -20,6 +20,7 @@ use proto::ChainEntry;
 use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, Postgres, Row, Transaction};
 
+use crate::logins::{self, NewLogin};
 use crate::{ApiError, AppState};
 
 pub const TOKEN_LIFETIME_SECONDS: i64 = 15 * 60;
@@ -250,12 +251,21 @@ async fn store_chain(
     Ok(())
 }
 
+#[derive(Debug, Deserialize)]
+pub struct NewAccount {
+    #[serde(flatten)]
+    pub chain: ChainBody,
+    /// A username and password from the start. The account must have one device, whose
+    /// key they seal.
+    pub login: Option<NewLogin>,
+}
+
 /// `POST /v1/accounts` with a chain starting at its genesis entry.
 pub async fn create_account(
     State(state): State<AppState>,
-    Json(body): Json<ChainBody>,
+    Json(body): Json<NewAccount>,
 ) -> ApiResult<(StatusCode, Json<AccountRecord>)> {
-    let chain = decode_chain(&body)?;
+    let chain = decode_chain(&body.chain)?;
     let set = verify_chain(&chain).map_err(|_| error(StatusCode::BAD_REQUEST, "invalid chain"))?;
     let limits = account_limits(&state.pool, &hex(&set.user_id)).await?;
     if set.active.len() > limits.max_active_devices {
@@ -288,6 +298,16 @@ pub async fn create_account(
         }
     }
     store_chain(&mut transaction, &chain, 0, &set).await?;
+    if let Some(login) = &body.login {
+        let mut devices = set.active.keys();
+        let (Some(device), None) = (devices.next(), devices.next()) else {
+            return Err(error(
+                StatusCode::BAD_REQUEST,
+                "an account with a login starts with one device",
+            ));
+        };
+        logins::store(&mut transaction, &set.user_id, device, login).await?;
+    }
     transaction.commit().await.map_err(database_error)?;
     Ok((
         StatusCode::CREATED,
@@ -669,8 +689,8 @@ pub async fn erase_account(
             "DELETE FROM billing_customers WHERE user_id = $1",
             Binding::UserHex,
         ),
-        // Chain entries, devices, tokens, push registrations, clipboard items and
-        // synced documents cascade from the account.
+        // Chain entries, devices, tokens, push registrations, clipboard items, the
+        // login and synced documents cascade from the account.
         ("DELETE FROM accounts WHERE user_id = $1", Binding::User),
     ];
     let mut last = 0;

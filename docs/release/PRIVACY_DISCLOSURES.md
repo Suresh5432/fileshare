@@ -22,6 +22,13 @@ advertising. The device's private keys are stored only sealed, under a key held 
 Android Keystore (StrongBox where available) or the iOS Keychain. That key is
 device-bound and excluded from backups and cloud sync.
 
+An account made in the web account has an email address or phone number, a username and a
+password; one made in an app can be given them there. The server stores the address or
+number and the username, hashes that check the password and the recovery code, and a
+device key sealed so that only one of the two opens it. Neither is sent to the server
+(ADR 0013). Nothing is sent to the address or number, and it is not confirmed; deleting the account deletes
+all of it. The apps do not ask for one.
+
 ## Network information
 
 LAN discovery uses UDP port 46821 and direct TCP connections. While a device waits to

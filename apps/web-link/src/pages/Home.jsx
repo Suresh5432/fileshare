@@ -7,8 +7,8 @@ import { ThemeToggle } from "../components/Theme.jsx";
 import { supportEmail } from "../lib/site.js";
 
 const STEPS = [
-  ["Choose a file", "Open the web account, give this browser a name, and drop a file in."],
-  ["Pick where it goes", "Send it straight to one of your devices or a contact, or make an encrypted link."],
+  ["Choose a file", "Open Sharely and drop a file in. Sharing a link needs no account."],
+  ["Pick where it goes", "Make an encrypted link, or sign in to send it straight to one of your devices or a contact."],
   ["It arrives", "Scan the link's QR code with a phone, or send the link in a message. It opens in the browser."],
 ];
 
@@ -46,12 +46,12 @@ function Hero() {
           before it leaves yours, and only the people you choose can open it.
         </p>
         <div className="hero-actions">
-          <Magnetic className="button" href="/l/dashboard">Get started</Magnetic>
+          <Magnetic className="button" href="/l/dashboard#send-view">Share a file</Magnetic>
           <Magnetic className="button ghost" href="#how">See how it works</Magnetic>
         </div>
         <ul className="trust">
           <li>End-to-end encrypted</li>
-          <li>No email address, no password</li>
+          <li>No account needed to share a link</li>
           <li>Opens in any browser</li>
         </ul>
       </div>
@@ -100,7 +100,7 @@ export default function Home() {
         <section className="wrap section">
           <div className="cta">
             <Decoded as="h2">Send your first file now</Decoded>
-            <p>Starting an account takes a name for this browser and nothing else. Anyone with a whole link can open its file, so share it only with the people it is for.</p>
+            <p>No account needed. Anyone with a whole link can open its file, so share it only with the people it is for.</p>
             <Magnetic className="button" href="/l/dashboard#send-view">Open Sharely</Magnetic>
           </div>
         </section>
