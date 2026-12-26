@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as account from "../lib/account.js";
+import { autosaves, isSaved, keepSaved, markSaved } from "../lib/autosave.js";
 import { forgetSeed, loadSeed } from "../lib/keys.js";
 import { billingReturn, isPaid } from "../lib/plan.js";
 import * as people from "../lib/people.js";
@@ -54,7 +55,7 @@ export function useAccount(say) {
     let renewed = Date.now();
     const renew = () => {
       const mine = session.current;
-      if (!mine || document.hidden || Date.now() - renewed < RENEW) return;
+      if (!mine || (document.hidden && !autosaves()) || Date.now() - renewed < RENEW) return;
       renewed = Date.now();
       account.renew(mine).catch(() => { renewed = 0; });
     };
@@ -68,6 +69,9 @@ export function useAccount(say) {
 
   const actions = useMemo(() => {
     const show = { say, transfers };
+    // Files being saved, and those this page has tried to.
+    const saving = new Set();
+    const tried = new Set();
     // The device may be forgotten while the server answers; its answer is then dropped.
     const update = (mine, values) => {
       if (session.current === mine) change(values);
@@ -77,7 +81,9 @@ export function useAccount(say) {
     const refresh = async () => {
       const mine = session.current;
       await people.loadPeople(mine);
-      const inbox = await people.nameInbox(mine, await account.loadInbox(mine));
+      const waiting = await people.nameInbox(mine, await account.loadInbox(mine));
+      keepSaved(waiting.map((share) => share.share_id));
+      const inbox = waiting.map((share) => ({ ...share, saved: isSaved(share.share_id) }));
       update(mine, { inbox });
       showPeople(mine);
       return inbox;
@@ -249,23 +255,36 @@ export function useAccount(say) {
         const inbox = await refresh();
         if (session.current !== mine) return;
         const news = [
-          ...inbox.filter(({ sender }) => sender).map((share) => [share.share_id, `${share.sender.name} sent you ${share.name ?? "a file"}.`]),
-          ...mine.people.filter(({ state }) => state === "asks").map((one) => [one.user_id, `${people.personName(one)} wants to share files with you.`]),
+          // One from someone unknown is noted too, so that adding them later is no news of it.
+          ...inbox.map((share) => [share.share_id, share.sender && `${share.sender.name} sent you ${share.name ?? "a file"}.`]),
+          ...mine.people.filter(({ state }) => state === "asks").map((one) => [one.user_id, `${people.personName(one)} wants to be your friend.`]),
           ...mine.groups.filter(({ accepted }) => !accepted).map((group) => [group.group_id, `You are invited to the group ${group.name}.`]),
         ];
         // What was there when the page opened is on it already.
-        if (mine.seen) for (const [id, text] of news) if (!seen.has(id)) say(text);
+        if (mine.seen) for (const [id, text] of news) if (text && !seen.has(id)) say(text);
         mine.seen = new Set(news.map(([id]) => id));
+        // One after another, and each tried once: what fails or is cancelled waits for a click.
+        for (const share of inbox) {
+          if (!autosaves() || session.current !== mine) return;
+          if (!share.sender || share.saved || tried.has(share.share_id)) continue;
+          await this.receive(share, async () => {}).catch((error) => say(error.message, true));
+        }
       },
       /// Save a waiting file. Returns whether it still waits for `remove`, as when the
       /// browser cannot tell that the download arrived.
       async receive(share, fold) {
-        const result = await account.receive(share, session.current, show);
+        const id = share.share_id;
+        if (saving.has(id)) throw new Error("That file is already being saved.");
+        saving.add(id);
+        tried.add(id);
+        const result = await account.receive(share, session.current, show).finally(() => saving.delete(id));
         if (!result) {
           say("");
           return false;
         }
         if (!result.onDisk) {
+          markSaved(id);
+          setView((view) => ({ ...view, inbox: view.inbox.map((one) => (one.share_id === id ? { ...one, saved: true } : one)) }));
           say(`${result.name} is in your downloads. Remove it from the inbox once you have it.`);
           return true;
         }
@@ -318,12 +337,12 @@ export function useAccount(say) {
       async askPerson(name) {
         const { username, state } = await people.askPerson(session.current, name);
         await refresh();
-        say(state === "friend" ? `You and ${username} can now share files.` : `We asked ${username}. You can share files once they accept.`);
+        say(state === "friend" ? `You and ${username} are friends now.` : `Friend request sent to ${username}. You can share files once they accept.`);
       },
       async acceptPerson(person) {
         await people.acceptPerson(session.current, person);
         await refresh();
-        say(`You and ${people.personName(person)} can now share files.`);
+        say(`You and ${people.personName(person)} are friends now.`);
       },
       async dropPerson(person, fold) {
         await people.dropPerson(session.current, person.user_id);
@@ -411,7 +430,7 @@ export function useAccount(say) {
     if (!view.open) return undefined;
     let looking = false;
     const look = async () => {
-      if (looking || document.hidden) return;
+      if (looking || (document.hidden && !autosaves())) return;
       looking = true;
       // The next look tries again.
       await actions.look().catch(() => {});

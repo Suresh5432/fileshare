@@ -125,14 +125,20 @@ test("browsers nearby", { skip: !databaseUrl && "TEST_DATABASE_URL is not set" }
 
     await Promise.all([a, b].map((browser) => browser.navigate(`${base}/l/nearby`)));
     await Promise.all([me(a), me(b)]);
-    await Promise.all([choose(a, "My people"), choose(b, "My people")]);
+    await Promise.all([choose(a, "My friends"), choose(b, "My friends")]);
     await waitFor("one another", async () => (await rows(a)).length === 1 && (await rows(b)).length === 1);
-    assert.match((await rows(a))[0], /Your device$/);
+    assert.match((await rows(a))[0], /\(you\)Your device · /);
     await pick(a, "own.bin", 5000);
     await press(a, "Your device", ".send-nearby");
     await press(b, "own.bin", ".accept");
     await received(b, "own.bin", 5000);
     assert.ok(!(await b.evaluate(`document.body.textContent`)).includes("not verified"));
+    // Between known devices it can go without a click; a stranger's file still asks (above).
+    await b.evaluate(`document.getElementById("autosave").click()`);
+    await waitFor("the first transfer to end", () => a.evaluate(`!document.querySelector(".send-nearby").disabled`));
+    await pick(a, "unasked.bin", 6000);
+    await press(a, "Your device", ".send-nearby");
+    await received(b, "unasked.bin", 6000);
   });
 
   for (const [name, open] of [["Firefox", openFirefox], ["WebKit", openWebKit]]) {

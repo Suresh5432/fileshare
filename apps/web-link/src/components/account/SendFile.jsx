@@ -142,7 +142,7 @@ export function SendFile({ view: { id, devices, contacts, groups, plan, created 
           <label htmlFor="send-to">Send to</label>
           <Recipients select={select} options={options} target={target} />
         </div>
-        <p className="note" id="send-to-nobody" hidden={!nobody}>Create a link to send this to anyone. To send straight to a device or a person, <a href="#people">add a device or a person</a> first.</p>
+        <p className="note" id="send-to-nobody" hidden={!nobody}>Create a link to send this to anyone. To send straight to a device or a person, <a href="#people">add a device or a friend</a> first.</p>
         <LinkOptions lasts={lasts} once={once} most={plan?.usage.share_expiry_days ?? 7} />
         <div className="send-buttons">
           <ActionButton id="send" hidden={nobody} action={() => actions.send(input.current.files[0], select.current.value)}>Send</ActionButton>

@@ -33,6 +33,7 @@ export function useNearby(say) {
       const mine = await account.authenticate(await loadSeed());
       await loadPeople(mine);
       await account.loadInbox(mine);
+      mine.username = (await account.loginOf(mine))?.username;
       session.current = mine;
       renewed.current = Date.now();
       return true;

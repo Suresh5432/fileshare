@@ -61,7 +61,7 @@ test("people and groups", { skip }, async (t) => {
     await fill(ann, { person: benName }, "ask");
     await see(ann, "requests", "has not accepted yet");
     // Ben's page notices by itself.
-    await see(ben, "requests", `${annName}wants to share files with you`, true, "0");
+    await see(ben, "requests", `${annName}wants to be your friend`, true, "0");
     assert.equal(await ann.evaluate(`${row("contacts", benName)} === undefined`), true);
     await press(ben, "requests", annName, ".accept");
     await see(ben, "contacts", annName);
@@ -78,6 +78,22 @@ test("people and groups", { skip }, async (t) => {
     assert.ok(!(await readdir(ann.downloads)).includes("no-thanks.txt"));
   });
 
+  await t.test("files are saved without asking once that is switched on", async () => {
+    // Even where the browser has a save dialog, a file that was accepted needs none.
+    await ann.evaluate(`window.showSaveFilePicker = () => { throw new Error("asked"); }, document.getElementById("autosave").click()`);
+    await send(ben, annName, "by-itself.txt", "no click");
+    await ann.evaluate(LOOK);
+    await saved(ann, "by-itself.txt", "no click");
+    await see(ann, "inbox", "in your downloads");
+    await press(ann, "inbox", "by-itself.txt", ".done");
+    await see(ann, "inbox", "by-itself.txt", false);
+    await ann.evaluate(`document.getElementById("autosave").click()`);
+    await send(ben, annName, "asks-again.txt", "wait");
+    await see(ann, "inbox", "asks-again.txt");
+    assert.ok(!(await readdir(ann.downloads)).includes("asks-again.txt"));
+    await press(ann, "inbox", "asks-again.txt", ".decline");
+  });
+
   await t.test("a group's file reaches everyone who joined", async () => {
     await fill(ann, { person: `${catName}@example.com` }, "ask");
     await press(cat, "requests", annName, ".accept");
@@ -87,10 +103,10 @@ test("people and groups", { skip }, async (t) => {
     await fill(ann, { "group-name": "Trip" }, "create-group");
     await press(ben, "groups", "Trip", ".accept");
     await press(cat, "groups", "Trip", ".accept");
-    await waitFor("both to have joined", () => ann.evaluate(`${LOOK}, Boolean(${row("groups", "Trip")}) && !${row("groups", "Trip")}.textContent.includes("invited:")`), 40);
+    await waitFor("both to have joined", () => ann.evaluate(`${LOOK}, Boolean(${row("groups", "Trip")}) && !${row("groups", "Trip")}.textContent.includes("has not joined yet")`), 40);
 
     // Ben and Cat know each other only from the group.
-    await waitFor("Cat in Ben's group", () => ben.evaluate(`${LOOK}, ${row("groups", "Trip")}?.textContent.includes("${catName}") && !${row("groups", "Trip")}.textContent.includes("invited:")`), 40);
+    await waitFor("Cat in Ben's group", () => ben.evaluate(`${LOOK}, ${row("groups", "Trip")}?.textContent.includes("${catName}") && !${row("groups", "Trip")}.textContent.includes("has not joined yet")`), 40);
     assert.equal(await ben.evaluate(`${row("contacts", catName)} === undefined`), true);
     await send(ben, "Trip (group)", "plan.txt", "everyone");
     for (const browser of [ann, cat]) {
@@ -101,9 +117,21 @@ test("people and groups", { skip }, async (t) => {
   });
 
   await t.test("who leaves a group, or is removed, is out", async () => {
+    // The owner takes Cat out and adds them again, with buttons in the group itself.
+    const member = (name) => `document.querySelector('[data-member="${name}"]')`;
+    await ann.evaluate(`${member(catName)}.querySelector("button").click()`);
+    await waitFor("the question", () => ann.evaluate(`${member(catName)}.querySelector("button").textContent === "Press again"`));
+    await ann.evaluate(`${member(catName)}.querySelector("button").click()`);
+    await waitFor("Cat to be out", () => ann.evaluate(`!${member(catName)}`), 40);
+    await see(cat, "groups", "Trip", false);
+    await press(ann, "groups", "Trip", ".add-members");
+    await press(ann, "groups", "Trip", ".choice");
+    await press(cat, "groups", "Trip", ".accept");
+    await waitFor("Cat to be back", () => cat.evaluate(`Boolean(${row("groups", "Trip")}?.querySelector(".send-group"))`), 40);
+
     await choose(cat, "groups", "Trip", "Leave the group");
     await see(cat, "groups", "Trip", false);
-    await waitFor("Cat to be gone", () => ann.evaluate(`${LOOK}, !${row("groups", "Trip")}.textContent.includes("${catName}")`), 40);
+    await waitFor("Cat to be gone", () => ann.evaluate(`${LOOK}, !${member(catName)}`), 40);
     await send(ann, "Trip (group)", "later.txt", "without cat");
     await see(ben, "inbox", "later.txt");
     await cat.evaluate(`document.getElementById("refresh").click()`);
@@ -111,8 +139,38 @@ test("people and groups", { skip }, async (t) => {
     assert.equal(await cat.evaluate(`${row("inbox", "later.txt")} === undefined`), true);
     await choose(ann, "groups", "Trip", "Delete the group");
     await see(ben, "groups", "Trip", false);
-    await choose(ann, "contacts", benName, "Remove");
+    await press(ann, "contacts", benName, ".remove");
+    await waitFor("the question", () => ann.evaluate(`${row("contacts", benName)}.querySelector(".remove").textContent === "Press again"`));
+    await press(ann, "contacts", benName, ".remove");
     await see(ann, "contacts", benName, false);
     await see(ben, "contacts", annName, false);
+  });
+
+  await t.test("people who met nearby become friends with a press each", async () => {
+    // Ann and Ben are no friends any more.
+    await Promise.all([ann, ben].map((browser) => browser.navigate(`${base}/l/nearby`)));
+    const here = (browser, name, text) => waitFor(`${name}: ${text}`, () => browser.evaluate(
+      `Boolean(${row("nearby-list", name)}?.textContent.includes(${JSON.stringify(text)}))`), 40);
+    await here(ann, benName, "Not your friend yet · Chrome on Linux");
+    await here(ben, annName, "Not your friend yet");
+    await ann.evaluate(`(() => {
+      const files = new DataTransfer();
+      files.items.add(new File(["met"], "met.txt"));
+      const input = document.getElementById("file");
+      input.files = files.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`);
+    await press(ann, "nearby-list", benName, ".send-nearby");
+    await press(ben, "offers", "met.txt", ".accept");
+    await saved(ben, "met.txt", "met");
+    // Both are asked, and the one who presses second accepts.
+    await see(ben, "met", annName);
+    await press(ann, "met", benName, ".befriend");
+    await see(ann, "met", "Friend request sent");
+    await see(ben, "met", "wants to be your friend");
+    await press(ben, "met", annName, ".befriend");
+    await here(ben, annName, "Friend · Chrome on Linux");
+    await here(ann, benName, "Friend · Chrome on Linux");
+    await waitFor("nothing left to ask", () => ann.evaluate(`!document.getElementById("met")`));
   });
 });

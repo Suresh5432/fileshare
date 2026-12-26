@@ -24,6 +24,11 @@ at that moment. They wait up to the plan's days for someone who is away. The inb
 file's name and size, and nothing is downloaded until it is accepted. Declining reports it
 as fetched, so the server can delete it.
 
+A file that was accepted goes to the browser's downloads without a dialog, unless it is over
+1 GiB, which is better written straight to its place. A switch, off at first and kept in the
+browser, saves files from own devices and connected people without asking while the page is
+open, here and on the Nearby page. Files from anyone else always ask.
+
 A plan limits the devices one upload is for, so a file for more is encrypted and uploaded
 once for every such set of devices, each counting against the quota. Someone who joins a
 group later does not get earlier files.

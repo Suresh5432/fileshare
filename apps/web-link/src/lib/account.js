@@ -15,7 +15,7 @@ import {
   browserName, lockVault, newSalt, newVault, openKey, passwordKeys, readCode, readContact, readName,
   likelyContact, readNewPassword, readUsername, sealKey, unlockVault,
 } from "./login.js";
-import { openSink } from "./save.js";
+import { openReceived } from "./save.js";
 import { hexToBytes, sanitizeName } from "./sharely-link-core.js";
 
 export const CHUNK_SIZE = 1024 * 1024;
@@ -450,10 +450,10 @@ export async function receive(share, session, { say, transfers }) {
       const whole = typeof plain !== "number" && plain.length > 0 && plain.length <= opened.chunkSize
         && (isLast || plain.length === opened.chunkSize);
       if (!whole) throw new Error("The file is damaged and was not saved.");
-      sink ??= await openSink(name);
+      sink ??= await openReceived(name, share.size_bytes);
       await sink.write(plain);
     }
-    sink ??= await openSink(name);
+    sink ??= await openReceived(name, share.size_bytes);
     const onDisk = await sink.finish();
     sink = null;
     transfer.end();

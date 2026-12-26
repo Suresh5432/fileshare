@@ -634,7 +634,8 @@ mailbox and links only.
       and the apps do not find each other yet, and it has not been tried on real phones.
 - [x] Adding a person by username or email address, with a request they accept, and
       groups a file can be sent to at once. The inbox names each file and lets the
-      person accept or decline it (`docs/adr/0015-people-and-groups.md`,
+      person accept or decline it, or saves files from friends by itself if they choose. Two
+      people who shared a file nearby can become friends with a press each (`docs/adr/0015-people-and-groups.md`,
       `crates/server/tests/people.rs`, `apps/web-link/test/people.test.mjs`). The apps
       do not have requests or shared groups yet.
 

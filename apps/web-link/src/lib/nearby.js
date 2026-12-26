@@ -10,7 +10,9 @@ import { contactDevices } from "./contacts.js";
 import { openShare, sealShare, toHex } from "./device.js";
 import { answer, call, listen, save, sendOver } from "./direct.js";
 import { browserName } from "./login.js";
-import { openSink } from "./save.js";
+import { autosaves } from "./autosave.js";
+import { askPerson, loadPeople } from "./people.js";
+import { openReceived } from "./save.js";
 import { hexToBytes, parseLink, sanitizeName } from "./sharely-link-core.js";
 
 const OFFER_TIME = 2 * 60 * 1000;
@@ -98,9 +100,9 @@ export async function readFile({ session, sender }, { id: hex, size, key, name, 
 // --- The page's state ---------------------------------------------------------------
 
 /// `getSession()` resolves to the signed-in session with a fresh token, or null.
-export function createNearby({ say, transfers, getSession, open = openSink }) {
+export function createNearby({ say, transfers, getSession, open = openReceived }) {
   const label = `${pick(FIRST)} ${pick(SECOND)}`;
-  const start = { status: "off", me: null, network: true, room: null, peers: [], offers: [] };
+  const start = { status: "off", me: null, network: true, room: null, peers: [], offers: [], met: [] };
   let state = start;
   const listeners = new Set();
   const set = (change) => {
@@ -175,34 +177,64 @@ export function createNearby({ say, transfers, getSession, open = openSink }) {
     // Only a header proves who sent it; without one it comes from someone unverified.
     const file = await readFile({ session: place.session, sender: peer.sender }, message);
     if (!file) return;
-    const name = message.header ? peer.name : peer.label;
+    const name = message.header ? peer.name : peer.username ?? peer.label;
     const job = follow({ ...peer, name }, message.id);
     job.stopped.catch(() => {
       if (!state.offers.some(({ id }) => id === message.id)) return;
       drop(message.id);
       job.end();
     });
-    set({ offers: [...state.offers, { id: message.id, peer, name, verified: Boolean(message.header), file, job }] });
+    const offer = { id: message.id, peer, name, verified: Boolean(message.header), file, job };
+    set({ offers: [...state.offers, offer] });
+    // Not awaited: other messages arrive meanwhile. A large file needs a click for its dialog.
+    if (offer.verified && autosaves()) accept(offer).catch((error) => say(error.message, true));
   }
 
   async function show(listed) {
     const { w: wasm } = await getCrypto();
-    const peers = listed.map(({ peer_id: id, name, public_key: key, device_id: device }) => {
+    const { session } = place;
+    const find = (device) => (device && session ? findSender(wasm, session, device) : null);
+    // Someone who became a friend meanwhile is not among this browser's contacts yet.
+    if (session && listed.some(({ device_id: device }) => device && !find(device))) {
+      await getSession().then(loadPeople).catch(() => {});
+    }
+    const peers = listed.map(({ peer_id: id, name, public_key: key, device_id: device, username, friend }) => {
       const before = state.peers.find((peer) => peer.id === id);
-      const sender = device && place.session ? findSender(wasm, place.session, device) : null;
-      const text = [...name].slice(0, 60).join("");
+      const sender = find(device);
+      const label = [...name].slice(0, 60).join("");
+      const own = sender ? !sender.contact : Boolean(username) && username === session?.username;
       return {
-        id, key: before?.key ?? key, label: text, sender, sending: before?.sending ?? null,
-        name: !sender ? text : sender.contact ? `${sender.name} · ${sender.device.name}` : sender.name,
-        kind: !sender ? "stranger" : sender.contact ? "contact" : "own",
+        id, key: before?.key ?? key, label, username, friend, sender, sending: before?.sending ?? null,
+        name: own ? (username ? `${username} (you)` : sender.name) : sender?.name ?? username ?? label,
+        // What it runs on, where the name does not say so.
+        device: username || (sender && !own) ? sender?.device.name ?? label : null,
+        kind: own ? "own" : sender ? "contact" : "stranger",
       };
     });
+    // Who became a friend needs no asking any more.
+    const relation = (one) => peers.find(({ username }) => username === one.username)?.friend ?? one.friend;
+    const met = state.met.map((one) => ({ ...one, friend: relation(one) })).filter(({ friend }) => friend !== "friend");
     // Whoever left before a transfer began will not answer any more.
     for (const { id } of state.offers.filter(({ peer }) => !peers.some((one) => one.id === peer.id))) jobs.get(id)?.stop(new Error("gone"));
     for (const job of jobs.values()) {
       if (job.asking && !peers.some((one) => one.id === job.peer.id)) job.stop(new Error(`${job.peer.name} left.`));
     }
-    set({ peers });
+    set({ peers, met });
+  }
+
+  /// After a file went between them, suggest adding someone who is no friend yet.
+  function meet({ username }) {
+    const peer = state.peers.find((one) => one.username === username);
+    if (!username || !place?.session?.username || !peer || peer.kind !== "stranger" || peer.friend === "friend") return;
+    set({ met: [...state.met.filter((one) => one.username !== username), { username, friend: peer.friend }] });
+  }
+
+  /// Ask someone to be a friend, or accept if they asked first.
+  async function befriend(username) {
+    const { state: friend } = await askPerson(await getSession(), username);
+    const same = (one) => (one.username === username ? { ...one, friend } : one);
+    set({ peers: state.peers.map(same), met: state.met.map(same).filter((one) => one.friend !== "friend") });
+    say(friend === "friend" ? `You and ${username} are friends now.` : `Friend request sent to ${username}.`);
   }
 
   async function arrive({ mode, room }) {
@@ -213,7 +245,8 @@ export function createNearby({ say, transfers, getSession, open = openSink }) {
       method: "POST",
       token: session?.token,
       json: {
-        name: `${label} · ${browserName(navigator.userAgent)}`,
+        // The server adds the username of whoever is signed in.
+        name: `${session?.username ? "" : `${label} · `}${browserName(navigator.userAgent)}`,
         public_key: pair.open,
         network: mode === "anyone",
         ...(mode === "room" && { room }),
@@ -243,7 +276,7 @@ export function createNearby({ say, transfers, getSession, open = openSink }) {
           keys = new Map();
           version = "";
           got = [];
-          set({ status: "on", network: arrived.network });
+          set({ status: "on", me: arrived.session?.username ?? label, network: arrived.network });
         }
         const news = await api("/v1/nearby/news", { method: "POST", token: place.token, json: { version, got } });
         if (search !== mine) return;
@@ -334,6 +367,7 @@ export function createNearby({ say, transfers, getSession, open = openSink }) {
         await job.next("saved");
       }
       say(`Sent ${file.name} to ${peer.name}.`);
+      meet(peer);
     } catch (error) {
       transfer?.end(error);
       await giveUp(job, error);
@@ -346,7 +380,7 @@ export function createNearby({ say, transfers, getSession, open = openSink }) {
     }
   }
 
-  /// Take a file. The place to save it is asked for first, while the click still counts.
+  /// Take a file. A place for a large one is asked for first, while the click still counts.
   async function accept({ id, name: from, file, job, peer }) {
     drop(id);
     const { ice, session } = place;
@@ -354,7 +388,7 @@ export function createNearby({ say, transfers, getSession, open = openSink }) {
     let transfer = null;
     let connection = null;
     try {
-      sink = await open(file.name);
+      sink = await open(file.name, file.size);
       await Promise.race([job.tell({ t: "yes" }), job.stopped]);
       say(`Connecting to ${from}…`);
       // The sender decides: data over the direct connection, or else a link.
@@ -390,6 +424,7 @@ export function createNearby({ say, transfers, getSession, open = openSink }) {
       transfer.end();
       transfer = null;
       say(onDisk ? `Saved ${file.name}.` : `${file.name} is in your downloads.`);
+      meet(peer);
     } catch (error) {
       transfer?.end(error);
       await giveUp(job, error);
@@ -413,12 +448,15 @@ export function createNearby({ say, transfers, getSession, open = openSink }) {
       leave();
       const mine = {};
       search = mine;
-      set({ status: "joining", me: label, room: options.room ?? null });
+      set({ status: "joining", room: options.room ?? null });
       return run(mine, options);
     },
     leave,
     send,
     accept,
+    befriend,
+    /// Stop suggesting someone as a friend.
+    forget: ({ username }) => set({ met: state.met.filter((one) => one.username !== username) }),
     async decline({ id, job }) {
       drop(id);
       job.end();

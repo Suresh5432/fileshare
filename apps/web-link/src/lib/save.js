@@ -30,6 +30,13 @@ function newPiece() {
   };
 }
 
+/// Up to this size a received file goes to the downloads without a dialog. A larger one is
+/// better written straight to its place: gathered first, it takes up the disk twice.
+const ASK_ABOVE = 1024 * 1024 * 1024;
+
+/// Open a place for a file someone sent, which was already accepted.
+export const openReceived = (name, size) => openSink(name, document, size > ASK_ABOVE ? window : null);
+
 /// `finish` resolves to whether the file is known to be on disk. A browser does not
 /// report what became of a download, so that route resolves to false.
 export async function openSink(name, doc = document, win = globalThis.window) {

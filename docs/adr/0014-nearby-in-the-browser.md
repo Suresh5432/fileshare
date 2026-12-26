@@ -13,12 +13,16 @@ stops asking for news):
   without an account. Everyone behind one address counts, so an office, a café or a mobile
   network that shares addresses shows strangers, and the page says so. One device on IPv4
   and another on IPv6 do not find each other this way.
-- **My people**: the account's other devices, and contacts, on any network. Contacts are
+- **My friends**: the account's other devices, friends (ADR 0015) and contacts, on any network. Contacts are
   shown only when each has the other, and only they learn the device id.
 - **Room code**: six characters, about a billion codes. Works on different networks.
 
 Someone signed in is visible to their own people in every mode. The server learns the ids of
 a visitor's contacts' devices while the page is open.
+
+Whoever is signed in is shown by username, which the server adds, so it cannot be made up;
+others get a random name. After a file went between two people who are signed in, the page
+offers to add the other as a friend. The two still have to agree.
 
 `nearby_peers` and `nearby_messages` (migration 0020) are unlogged tables. The address and
 the room code are kept only as hashes under the server's URL key. An

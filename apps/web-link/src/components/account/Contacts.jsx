@@ -4,6 +4,7 @@ import { contactKey } from "../../lib/account.js";
 import { personName } from "../../lib/people.js";
 import { ActionButton } from "../ActionButton.jsx";
 import { Form } from "../Form.jsx";
+import { HoldButton } from "../HoldButton.jsx";
 import { Heart } from "../Heart.jsx";
 import { Menu } from "../Menu.jsx";
 import { Grip, Row, Rows } from "../Rows.jsx";
@@ -14,19 +15,20 @@ function Contact({ contact, index, count, sorted, actions, onSendTo }) {
   const { name } = contact;
   const key = contactKey(contact);
   return (
-    <Row data-contact={key} text={`${name} `} grip={sorted && <Grip name={name} />}>
+    <Row data-contact={key} text={<strong>{name}</strong>} grip={sorted && <Grip name={name} />}>
       {(fold) => (
         <>
+          <button type="button" className="send-contact" onClick={() => onSendTo(key)}>Send</button>
+          <HoldButton className="ghost remove" aria-label={`Remove ${name}`} action={() => actions.removeContact(contact, fold)}
+            onArm={() => say(`Press again to remove ${name}. You will not be able to send each other files until one of you adds the other again.`)}>Remove</HoldButton>
           <Heart on={Boolean(contact.favourite)} label={`${name} is a favourite`} onToggle={() => actions.favourContact(contact, !contact.favourite)} />
           <Menu label={`More for ${name}`} items={[
-            { label: "Send a file", action: () => onSendTo(key) },
             { label: contact.user ? "Copy account ID" : "Copy device key", action: async () => {
               await navigator.clipboard.writeText(key);
               say(`${name}'s code was copied.`);
             } },
             { label: "Move up", disabled: !sorted || index === 0, action: () => actions.moveContact(index, index - 1) },
             { label: "Move down", disabled: !sorted || index === count - 1, action: () => actions.moveContact(index, index + 1) },
-            { label: "Remove", danger: true, action: () => actions.removeContact(contact, fold) },
           ]} />
         </>
       )}
@@ -39,7 +41,7 @@ const Requests = ({ people, actions }) => (
   <Rows id="requests" still>
     {people.filter(({ state }) => state !== "friend").map((person) => (
       <Row key={person.user_id} data-person={personName(person)} text={
-        <><strong>{personName(person)}</strong><small>{person.state === "asks" ? "wants to share files with you" : "has not accepted yet"}</small></>}>
+        <><strong>{personName(person)}</strong><small>{person.state === "asks" ? "wants to be your friend" : "has not accepted yet"}</small></>}>
         {(fold) => (
           <>
             {person.state === "asks" && <ActionButton className="accept" action={() => actions.acceptPerson(person)}>Accept</ActionButton>}
@@ -68,12 +70,17 @@ export function Contacts({ contacts, people, actions, onSendTo }) {
     code.current.value = "";
   };
   return (
-    <section className="panel half" id="contacts-view">
+    <section className="panel half" id="people">
       <div className="panel-head">
-        <h2>People</h2>
-        <Search label="Search contacts" hidden={contacts.length === 0} onSearch={setWanted} />
+        <h2>Friends</h2>
+        <Search label="Search friends" hidden={contacts.length === 0} onSearch={setWanted} />
       </div>
-      <p id="contacts-empty" className="meta" hidden={contacts.length > 0}>Add someone once, then send each other files whenever you like.</p>
+      <p id="contacts-empty" className="meta" hidden={contacts.length > 0}>Add a friend once, then send each other files whenever you like.</p>
+      <Form id="ask-form" buttonId="ask" button="Add friend" action={ask}>
+        <label htmlFor="person">Add a friend</label>
+        <input id="person" ref={person} autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="Their username or email address" />
+        <p className="note">They get a request. Once they accept, you can both send files.</p>
+      </Form>
       <Requests people={people} actions={actions} />
       <Rows id="contacts" still onMove={actions.moveContact} data-empty={contacts.length > 0 ? "Nobody by that name." : undefined}>
         {found.map((contact, index) => (
@@ -81,11 +88,6 @@ export function Contacts({ contacts, people, actions, onSendTo }) {
             actions={actions} onSendTo={onSendTo} />
         ))}
       </Rows>
-      <Form id="ask-form" buttonId="ask" button="Send request" action={ask}>
-        <label htmlFor="person">Add a person</label>
-        <input id="person" ref={person} autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="Their username or email address" />
-        <p className="note">They have to accept before either of you can send files.</p>
-      </Form>
       <details>
       <summary>Add by account ID instead</summary>
       <div className="form">

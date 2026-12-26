@@ -221,3 +221,62 @@ async fn a_group_holds_who_accepted_and_its_owner_decides() {
     assert_eq!(delete(&app, &owner, path).await, StatusCode::NO_CONTENT);
     assert_eq!(list(&app, &owner).await["groups"], json!([]));
 }
+
+/// Appear in a room of the Nearby page: the token there.
+async fn nearby(app: &Router, token: Option<&str>, name: &str, room: &str) -> String {
+    let body =
+        json!({ "name": name, "room": room, "public_key": format!("04{}", "ab".repeat(64)) });
+    let (status, value) = call(app, Method::POST, "/v1/nearby", token, Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{value}");
+    value["token"].as_str().unwrap().to_owned()
+}
+
+async fn sees(app: &Router, token: &str) -> Value {
+    let body = Some(json!({ "version": "" }));
+    let (_, news) = call(app, Method::POST, "/v1/nearby/news", Some(token), body).await;
+    news["peers"].clone()
+}
+
+#[tokio::test]
+async fn nearby_shows_usernames_and_who_is_a_friend() {
+    let Some(app) = app().await else { return };
+    let (ann, ben) = (someone(&app, "ann").await, someone(&app, "ben").await);
+    let room: String = crypto::random_key()[..6]
+        .iter()
+        .map(|byte| char::from(b'P' + byte % 11))
+        .collect();
+    let a = nearby(&app, Some(&ann.token), "Chrome", &room).await;
+    let b = nearby(&app, Some(&ben.token), "Chrome", &room).await;
+    let seen = sees(&app, &a).await;
+    assert_eq!(seen[0]["username"], json!(ben.name));
+    assert_eq!(seen[0]["friend"], Value::Null);
+    assert_eq!(seen[0]["device_id"], Value::Null);
+
+    post(&app, &ann, "/v1/people", json!({ "name": ben.name })).await;
+    assert_eq!(sees(&app, &a).await[0]["friend"], "asked");
+    assert_eq!(sees(&app, &b).await[0]["friend"], "asks");
+    assert_eq!(sees(&app, &b).await[0]["device_id"], Value::Null);
+    // Once friends, each learns the other's device, without arriving again.
+    let path = format!("/v1/people/{}/accept", ann.user);
+    post(&app, &ben, &path, json!({})).await;
+    for token in [&a, &b] {
+        let seen = sees(&app, token).await;
+        assert_eq!(seen.as_array().unwrap().len(), 1);
+        assert_eq!(seen[0]["friend"], "friend");
+        assert!(seen[0]["device_id"].is_string());
+    }
+
+    // Whoever is not signed in has no username, whatever they call themselves.
+    delete(&app, &ann, format!("/v1/people/{}", ben.user)).await;
+    let guest = nearby(&app, None, &ben.name, &room).await;
+    assert_eq!(sees(&app, &guest).await.as_array().unwrap().len(), 2);
+    let seen = sees(&app, &a).await;
+    let named: Vec<&Value> = seen
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|one| &one["username"])
+        .filter(|name| !name.is_null())
+        .collect();
+    assert_eq!(named, [&json!(ben.name)]);
+}

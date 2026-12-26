@@ -266,9 +266,10 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
         assert.equal(await cli("mailbox", "inbox").then((left) => left.includes(`from=${web}`)), false,
           "a file for the friend does not go to the account's devices");
 
-        await click(`li[data-contact="${friendUser}"] .menu-button`);
-        await waitFor("the menu", () => shown(".menu.placed"));
-        await click(".menu .danger");
+        // Pressed twice, as a keyboard does.
+        await click(`li[data-contact="${friendUser}"] .remove`);
+        await waitFor("the question", async () => (await text(`li[data-contact="${friendUser}"] .remove`)) === "Press again");
+        await click(`li[data-contact="${friendUser}"] .remove`);
         await waitFor("the contact to go", async () => !(await shown(`li[data-contact="${friendUser}"]`)));
       } finally {
         await browser.close();
@@ -519,9 +520,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       })()`);
       await search("ca");
       await waitFor("the found contact", async () => (await names()) === "Cat");
-      await click("#contacts .menu-button");
-      await waitFor("the menu", () => chrome.evaluate(`Boolean(document.querySelector(".menu.placed"))`));
-      await click(".menu button");
+      await click("#contacts .send-contact");
       assert.equal(await chrome.evaluate(`document.getElementById("send-to").selectedOptions[0].label`), "Cat");
       await search("");
       await waitFor("all contacts", async () => (await names()) === "Ann,Cat,Ben");
@@ -654,12 +653,12 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       await createAccount(first, username);
       const second = await open();
       await signIn(second, PASSWORD);
-      assert.equal(await names(second), "Chrome on Linux,Chrome on Linux 2 (this browser)");
+      assert.equal(await names(second), `${username}Chrome on Linux,${username}Chrome on Linux 2 · this browser`);
 
       // Signing out leaves the account.
       await confirm(second, "#forget");
       await says(second, "Signed out.");
-      assert.equal(await names(first), "Chrome on Linux (this browser)");
+      assert.equal(await names(first), `${username}Chrome on Linux · this browser`);
       await signIn(second, PASSWORD);
 
       // The first browser is lost. Its key was behind the password, which still works.

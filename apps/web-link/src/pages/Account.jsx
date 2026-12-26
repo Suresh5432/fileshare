@@ -67,8 +67,8 @@ export default function Account() {
             {view.open && <SendFile view={view} target={target} actions={actions} />}
             <Inbox view={view} actions={actions} />
             <RecentTransfers transfers={transfers} />
-            <Devices view={view} actions={actions} />
             <Contacts contacts={view.contacts} people={view.people} actions={actions} onSendTo={sendTo} />
+            <Devices view={view} actions={actions} />
             <Groups view={view} actions={actions} onSendTo={sendTo} />
             <Password login={view.login} actions={actions} />
             <Settings plan={view.plan} actions={actions} />
