@@ -160,9 +160,9 @@ export function useAccount(say) {
         showPeople(mine);
         say(`Sent ${file.name} to ${receivers}.`);
       },
-      async createLink(file) {
+      async createLink(file, options) {
         const mine = session.current;
-        const url = await account.createLink(mine.token, file, show);
+        const url = await account.createLink(mine.token, file, options, show);
         update(mine, { created: { url, name: file.name } });
         say("Link ready. Copy it now: it cannot be shown again.");
         await showLinks(mine);
@@ -182,6 +182,11 @@ export function useAccount(say) {
         await account.removeContact(session.current, contact);
         await fold();
         await refresh();
+      },
+      favourContact(contact, favourite) {
+        account.favourContact(session.current, contact, favourite)
+          .catch(() => say("The favourite could not be saved.", true));
+        showPeople();
       },
       moveContact(from, to) {
         const contacts = [...session.current.contacts];

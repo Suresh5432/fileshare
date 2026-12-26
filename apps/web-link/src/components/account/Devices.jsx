@@ -2,22 +2,17 @@ import { useRef, useState } from "react";
 import { useSay } from "../../hooks/useMessages.jsx";
 import { ActionButton } from "../ActionButton.jsx";
 import { CodeFold } from "../CodeFold.jsx";
+import { HoldButton } from "../HoldButton.jsx";
 import { Row, Rows } from "../Rows.jsx";
 
 function Device({ device, actions }) {
   const say = useSay();
-  const [sure, setSure] = useState(false);
-  const remove = async (fold) => {
-    if (sure) {
-      await actions.removeDevice(device, fold);
-      return;
-    }
-    setSure(true);
-    say(`${device.name} will be signed out and cannot be added again with the same key. What it already received stays on it.`);
-  };
   return (
     <Row data-device={device.id} text={`${device.name} `}>
-      {(fold) => <ActionButton action={() => remove(fold)}>{sure ? "Remove for good" : "Remove"}</ActionButton>}
+      {(fold) => (
+        <HoldButton action={() => actions.removeDevice(device, fold)} onArm={() => say(
+          `${device.name} will be signed out and cannot be added again with the same key. What it already received stays on it.`)}>Hold to remove</HoldButton>
+      )}
     </Row>
   );
 }

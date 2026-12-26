@@ -6,6 +6,8 @@ import { useSay } from "../../hooks/useMessages.jsx";
 import { ActionButton } from "../ActionButton.jsx";
 import { SendIcon } from "../Icons.jsx";
 import { Qr } from "../Qr.jsx";
+import { Slider } from "../Slider.jsx";
+import { Toggle } from "../Toggle.jsx";
 
 /// Where a file is dropped or browsed for. The input holds the file; `onPick` hears of it.
 function Dropzone({ input, onPick }) {
@@ -48,10 +50,15 @@ function Picked({ file }) {
 
 /// The recipients as faces that spread apart, and as a list. Both make the same choice,
 /// which the list holds.
-function Recipients({ select, options }) {
+function Recipients({ select, options, target }) {
   const [chosen, setChosen] = useState(null);
   // The list keeps its choice while people come and go; follow it.
   useEffect(() => setChosen(select.current.value), [select, options]);
+  useEffect(() => {
+    if (!target) return;
+    select.current.value = target.key;
+    setChosen(target.key);
+  }, [select, target]);
   return (
     <>
       <div id="people-stack" className="people" role="group" aria-label="Send to">
@@ -70,6 +77,17 @@ function Recipients({ select, options }) {
     </>
   );
 }
+
+const days = (count) => (count === 1 ? "1 day" : `${count} days`);
+
+/// How long a new link lasts. The plan sets the most.
+const LinkOptions = ({ lasts, once, most }) => (
+  <div className="link-options" role="group" aria-label="Link options">
+    <strong>For a link</strong>
+    <Slider id="link-days" aria-label="Days the link lasts" input={lasts} min={1} max={most} text={days} />
+    <Toggle id="link-once" ref={once} label="One download only" note="The link stops working once a download has started" />
+  </div>
+);
 
 /// Ways to get a new link onto another device: a QR code to scan, the clipboard, and the
 /// system's share sheet where the browser has one.
@@ -99,13 +117,17 @@ function NewLink({ created }) {
   );
 }
 
-export function SendFile({ view: { id, devices, contacts, created }, actions }) {
+export function SendFile({ view: { id, devices, contacts, plan, created }, target, actions }) {
   const input = useRef(null);
   const select = useRef(null);
+  const lasts = useRef(null);
+  const once = useRef(null);
   const [file, setFile] = useState(null);
+  // Favourites first, each group in the order of the contacts.
+  const people = [...contacts].sort((a, b) => Boolean(b.favourite) - Boolean(a.favourite));
   const options = [
     ...(devices.some((device) => device.id !== id?.device) ? [{ value: "", label: "My other devices" }] : []),
-    ...contacts.map((contact) => ({ value: contactKey(contact), label: contact.name })),
+    ...people.map((contact) => ({ value: contactKey(contact), label: contact.name })),
   ];
   const nobody = options.length === 0;
   return (
@@ -117,12 +139,15 @@ export function SendFile({ view: { id, devices, contacts, created }, actions }) 
         <Picked file={file} />
         <div className="form" id="send-to-row" hidden={nobody}>
           <label htmlFor="send-to">Send to</label>
-          <Recipients select={select} options={options} />
+          <Recipients select={select} options={options} target={target} />
         </div>
         <p className="note" id="send-to-nobody" hidden={!nobody}>Create a link to send this to anyone. To send straight to a device or a person, <a href="#people">add a device or a contact</a> first.</p>
+        <LinkOptions lasts={lasts} once={once} most={plan?.usage.share_expiry_days ?? 7} />
         <div className="send-buttons">
           <ActionButton id="send" hidden={nobody} action={() => actions.send(input.current.files[0], select.current.value)}>Send</ActionButton>
-          <ActionButton id="upload" className="ghost" action={() => actions.createLink(input.current.files[0])}>Create encrypted link</ActionButton>
+          <ActionButton id="upload" className="ghost" action={() => actions.createLink(input.current.files[0], {
+            days: Number(lasts.current.value), once: once.current.checked,
+          })}>Create encrypted link</ActionButton>
         </div>
       </div>
       <p id="created" hidden={!created}>{created?.url}</p>

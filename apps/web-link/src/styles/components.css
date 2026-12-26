@@ -78,7 +78,7 @@ button:disabled { opacity: 0.6; cursor: progress; }
 /* Quieter actions. */
 .ghost, a.button.ghost,
 #forget, #refresh, #join, #signin, #check, #manage, #share-link,
-#devices button, #contacts button, #links button, #inbox .done {
+#devices button, #links button, #inbox .done {
   color: var(--text);
   background: var(--track);
   box-shadow: inset 0 0 0 1px var(--field-border);
@@ -86,7 +86,7 @@ button:disabled { opacity: 0.6; cursor: progress; }
 .ghost:hover:not(:disabled), a.button.ghost:hover,
 #forget:hover, #refresh:hover:not(:disabled), #join:hover:not(:disabled), #signin:hover:not(:disabled), #check:hover:not(:disabled),
 #manage:hover:not(:disabled), #share-link:hover:not(:disabled),
-#devices button:hover:not(:disabled), #contacts button:hover:not(:disabled),
+#devices button:hover:not(:disabled),
 #links button:hover:not(:disabled), #inbox .done:hover:not(:disabled) {
   box-shadow: inset 0 0 0 1px var(--primary), 0 8px 20px rgb(66 99 255 / 18%);
 }

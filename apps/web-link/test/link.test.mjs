@@ -333,10 +333,12 @@ test("the plan section words the server's figures", () => {
 });
 
 test("the web account words a file's badge and the time left", async () => {
-  const { badge, timeLeft } = await import("../src/lib/format.js");
+  const { badge, day, timeLeft } = await import("../src/lib/format.js");
   assert.equal(badge("holiday.jpeg"), "JPEG");
   assert.equal(badge("clip", "video/mp4"), "VID");
   assert.equal(badge("README"), "FILE");
+  assert.equal(day("2030-01-02 12:00:00.123456+00"), new Date(Date.UTC(2030, 0, 2, 12)).toLocaleDateString());
+  assert.equal(day("later"), "later");
   assert.equal(timeLeft(0.2), "1 s left");
   assert.equal(timeLeft(90), "2 min left");
   assert.equal(timeLeft(Infinity), "");

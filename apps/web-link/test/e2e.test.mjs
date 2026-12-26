@@ -218,7 +218,9 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
         assert.equal(await cli("mailbox", "inbox").then((left) => left.includes(`from=${name} web`)), false,
           "a file for the friend does not go to the account's devices");
 
-        await click(`li[data-contact="${friendUser}"] button`);
+        await click(`li[data-contact="${friendUser}"] .menu-button`);
+        await waitFor("the menu", () => shown(".menu.placed"));
+        await click(".menu .danger");
         await waitFor("the contact to go", async () => !(await shown(`li[data-contact="${friendUser}"]`)));
       } finally {
         await browser.close();
@@ -460,6 +462,41 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       await waitFor("the refresh", () => chrome.evaluate(`!document.getElementById("refresh").disabled`));
       assert.equal(await names(), "Ann,Cat,Ben");
 
+      // A favourite comes first among the people to send to, and stays one.
+      const click = (selector) => chrome.evaluate(`document.querySelector('${selector}').click()`);
+      const people = () => chrome.evaluate(
+        `Array.from(document.getElementById("send-to").options, ({ label }) => label).filter((label) => label !== "My other devices").join()`);
+      await click("#contacts li:last-child .heart");
+      await waitFor("the favourite", async () => (await people()) === "Ben,Ann,Cat");
+      await click("#refresh");
+      await waitFor("the refresh", () => chrome.evaluate(`!document.getElementById("refresh").disabled`));
+      assert.equal(await people(), "Ben,Ann,Cat");
+      assert.equal(await names(), "Ann,Cat,Ben");
+
+      // Searching narrows the contacts, and the menu acts on the one it belongs to.
+      const search = (text) => chrome.evaluate(`(() => {
+        const field = document.querySelector(".search input");
+        field.value = "${text}";
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      })()`);
+      await search("ca");
+      await waitFor("the found contact", async () => (await names()) === "Cat");
+      await click("#contacts .menu-button");
+      await waitFor("the menu", () => chrome.evaluate(`Boolean(document.querySelector(".menu.placed"))`));
+      await click(".menu button");
+      assert.equal(await chrome.evaluate(`document.getElementById("send-to").selectedOptions[0].label`), "Cat");
+      await search("");
+      await waitFor("all contacts", async () => (await names()) === "Ann,Cat,Ben");
+
+      // A link for one day and one download.
+      await chrome.evaluate(`(() => {
+        const days = document.getElementById("link-days");
+        days.value = "1";
+        days.dispatchEvent(new Event("input", { bubbles: true }));
+        document.getElementById("link-once").click();
+      })()`);
+      assert.equal(await chrome.evaluate(`document.querySelector(".slider-bubble").textContent`), "1 day");
+
       // Two chunks from the browser, opened by the CLI.
       await chrome.evaluate(`(() => {
         const bytes = new Uint8Array(1024 * 1024 + 10).map((_, i) => i * 7);
@@ -476,7 +513,11 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
         const qr = document.getElementById("created-qr");
         return !document.getElementById("created-tools").hidden && !qr.hidden && qr.width > 100;
       })()`), true);
+      const about = await (await fetch(`${base}/v1/public/links/${new URL(created).pathname.split("/").pop()}`)).json();
+      const left = new Date(about.expires_at.replace(" ", "T").replace(/([+-]\d\d)$/, "$1:00")) - Date.now();
+      assert.ok(left > 23 * 3600_000 && left <= 24 * 3600_000 + 60_000, about.expires_at);
       await cli("link", "open", created, "--output", output);
+      await assert.rejects(cli("link", "open", created, "--output", join(work, "again")), "one download only");
       const saved = await readFile(join(output, "from-browser.bin"));
       assert.deepEqual(saved, Buffer.from(new Uint8Array(1024 * 1024 + 10).map((_, i) => i * 7)));
 
@@ -486,10 +527,18 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       assert.ok(!(await text("links")).includes("pending"), "the cancelled upload was deleted");
       await chrome.evaluate(`[...document.querySelectorAll("#links li")]
         .find((li) => li.textContent.includes("${id}")).querySelector("button").click()`);
-      await waitFor("the link to be revoked", async () =>
-        (await fetch(`${base}/v1/public/links/${id}`)).status === 404);
+      await waitFor("the link to be revoked", () => chrome.evaluate(
+        `![...document.querySelectorAll("#links li")].some((li) => li.textContent.includes("${id}"))`));
 
-      await chrome.evaluate(`document.getElementById("forget").click()`);
+      // Letting go early keeps the key; holding on forgets it.
+      const point = (type) => chrome.evaluate(`document.getElementById("forget").dispatchEvent(
+        new PointerEvent("${type}", { bubbles: true, button: 0 }))`);
+      await point("pointerdown");
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await point("pointerup");
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      assert.equal(await chrome.evaluate(`document.getElementById("forget").hidden`), false);
+      await point("pointerdown");
       await waitFor("the key to be forgotten", () => chrome.evaluate(
         `document.getElementById("forget").hidden && document.getElementById("dashboard").hidden`));
       assert.equal(await text("history-list"), "", "the names of moved files are forgotten too");

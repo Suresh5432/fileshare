@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { day } from "../../lib/format.js";
 import { formatBytes } from "../../lib/sharely-link-core.js";
 import { ActionButton } from "../ActionButton.jsx";
 import { Row, Rows } from "../Rows.jsx";
@@ -24,7 +25,7 @@ function WaitingFile({ share, actions }) {
 }
 
 const SharedLink = ({ link, actions }) => (
-  <Row text={`${link.link_id} · ${formatBytes(link.size_bytes)} · ${link.completed ? "ready" : "pending"} `}>
+  <Row text={`${link.link_id} · ${formatBytes(link.size_bytes)} · ${link.completed ? "ready" : "pending"}${link.max_downloads === 1 ? " · one download" : ""} · until ${day(link.expires_at)} `}>
     {(fold) => <ActionButton action={() => actions.revokeLink(link.link_id, fold)}>Revoke</ActionButton>}
   </Row>
 );

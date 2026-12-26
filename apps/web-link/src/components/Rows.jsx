@@ -3,16 +3,17 @@ import { flushSync } from "react-dom";
 import { collapse, reorderable, swipeable } from "../lib/gestures.js";
 
 /// A list whose rows swipe open and, given `onMove(from, to)`, can be reordered by a Grip.
-export function Rows({ onMove, children, ...rest }) {
+/// `still` rows do not swipe, as their buttons are in a menu.
+export function Rows({ onMove, still, children, ...rest }) {
   const list = useRef(null);
   const move = useRef(onMove);
   useEffect(() => { move.current = onMove; });
   useEffect(() => {
-    const stop = swipeable(list.current);
+    const stop = still ? undefined : swipeable(list.current);
     // The gesture measures the new order at once, so it is drawn at once.
     if (move.current) reorderable(list.current, (from, to) => flushSync(() => move.current(from, to)));
     return stop;
-  }, []);
+  }, [still]);
   return <ul ref={list} className="list" {...rest}>{children}</ul>;
 }
 

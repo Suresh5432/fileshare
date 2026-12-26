@@ -13,6 +13,8 @@ export const LockIcon = () => <Line><rect x="5" y="11" width="14" height="9" rx=
 export const LinkIcon = () => <Line><path d="M9.5 14.5 14.5 9.5" /><path d="M11 6.5 13 4.6a4.2 4.2 0 0 1 6 6L17 12.5" /><path d="M13 17.5 11 19.4a4.2 4.2 0 0 1-6-6L7 11.5" /></Line>;
 export const BrowserIcon = () => <Line><rect x="3" y="5" width="18" height="14" rx="3" /><path d="M3 9.5h18M6.5 7.3h.01" /></Line>;
 export const PauseIcon = () => <Line><circle cx="12" cy="12" r="8.5" /><path d="M10 9v6M14 9v6" /></Line>;
+export const SearchIcon = () => <Line><circle cx="11" cy="11" r="6" /><path d="m15.5 15.5 4 4" /></Line>;
+export const MoreIcon = () => <Line width={3}><path d="M6 12h.01M12 12h.01M18 12h.01" /></Line>;
 export const HubIcon = () => <Line width={2.4}><path d="M7 8h11l-3.5-3.5M17 16H6l3.5 3.5" /></Line>;
 export const ThemeIcon = () => <Line><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" /></Line>;
 

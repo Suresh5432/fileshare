@@ -183,6 +183,13 @@ export async function removeContact(session, contact) {
   await saveContacts(session.user, contacts.filter((one) => contactKey(one) !== contactKey(contact)));
 }
 
+/// Mark a contact as a favourite, or no longer.
+export function favourContact(session, contact, favourite) {
+  session.contacts = session.contacts.map((one) => (
+    contactKey(one) === contactKey(contact) ? { ...one, favourite } : one));
+  return saveContacts(session.user, session.contacts);
+}
+
 /// Keep the contacts in the order they were moved to.
 export function orderContacts(session, contacts) {
   session.contacts = contacts;
@@ -387,13 +394,17 @@ async function uploadChunks({ file, count }, { path, id, key, token }, { say, tr
 export const listLinks = (token) => api("/v1/links", { token });
 export const revokeLink = (token, id) => api(`/v1/links/${id}`, { method: "DELETE", token });
 
-/// Upload a file behind a new link, and return the link, key included.
-export async function createLink(token, file, show) {
+/// Upload a file behind a new link, and return the link, key included. It lasts `days`,
+/// or until its first download when `once`.
+export async function createLink(token, file, { days, once }, show) {
   const chosen = chosenFile(file);
   const link = await api("/v1/links", {
     method: "POST",
     token,
-    json: { size_bytes: chosen.size, chunk_size: CHUNK_SIZE, chunk_count: chosen.count, cipher: CIPHER },
+    json: {
+      size_bytes: chosen.size, chunk_size: CHUNK_SIZE, chunk_count: chosen.count, cipher: CIPHER,
+      expires_days: days, ...(once && { max_downloads: 1 }),
+    },
   });
   const key = crypto.getRandomValues(new Uint8Array(32));
   await uploadChunks(chosen, { path: `/v1/links/${link.link_id}`, id: hexToBytes(link.link_id), key, token }, show);

@@ -51,12 +51,16 @@ removes it. The page talks only to the server it came from.
 - **Trust.** The account's device chain must match the account ID and extend the chain
   the browser verified last time. Files are accepted only from, and sent only to,
   devices on it or on a contact's.
-- **Contacts.** In the order the user drags them to. Added by account ID or device key, the codes the apps show, and kept in
+- **Contacts.** In the order the user drags them to, favourites first where a file is sent. Added by account ID or device key, the codes the apps show, and kept in
   this browser only. An account contact's chain is verified and extended like the
   account's own. A file from anyone else is listed but cannot be opened.
 - **New links.** A new link is shown once, as text and as a QR code holding the whole
   of it, key included, with "Copy link" and, where the browser has a share sheet,
   "Share…". That is how a file gets from the browser to a device with no account.
+- **Link options.** How many days a new link lasts, up to the plan's limit, and whether it
+  works for one download only (`expires_days` and `max_downloads` of `POST /v1/links`).
+- **What cannot be undone.** Removing a device and forgetting this one take holding the
+  button down, or pressing it twice, which also works from a keyboard.
 - **Transfers.** The page shows a transfer's progress, speed and time left, and can
   pause or cancel it between chunks. A cancelled upload is deleted from the server. The
   list of recent transfers lives in the open page only, so no file names are kept.
@@ -87,6 +91,8 @@ removes it. The page talks only to the server it came from.
 - `src/lib/gestures.js`: rows that fold away, swipe open or lift to be reordered.
   Movement is off for visitors who ask for reduced motion, and no action depends on a
   gesture.
+- `src/styles/micro.css`: the small interactions: toggle, slider, menu, search, hold to
+  confirm, gliding tabs, placeholders. Each has its component in `src/components/`.
 - `src/styles/`: the design system. Colours, type and spacing are in `tokens.css`. Light
   and dark follow the system unless `theme.js` has a choice stored. The
   Content-Security-Policy allows no `style` attributes in the HTML and no outside fonts or

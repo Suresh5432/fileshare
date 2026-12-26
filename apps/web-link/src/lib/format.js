@@ -5,6 +5,13 @@ export function badge(name, type = "") {
   return type.startsWith("image/") ? "IMG" : type.startsWith("video/") ? "VID" : "FILE";
 }
 
+/// The day in a server's timestamp, such as "2030-01-01 00:00:00+00", as the visitor
+/// writes dates.
+export function day(timestamp) {
+  const date = new Date(timestamp.replace(" ", "T").replace(/([+-]\d\d)$/, "$1:00"));
+  return Number.isNaN(date.getTime()) ? timestamp : date.toLocaleDateString();
+}
+
 /// Time left, in words short enough to sit beside a speed.
 export function timeLeft(seconds) {
   if (!Number.isFinite(seconds)) return "";

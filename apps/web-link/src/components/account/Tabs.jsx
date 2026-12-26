@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useGlide } from "../../hooks/useGlide.js";
 import { DevicesIcon, HomeIcon, ReceiveIcon, SendIcon, SettingsIcon } from "../Icons.jsx";
 
 const TABS = [
@@ -12,6 +13,7 @@ const TABS = [
 /// The menu, marking the section in view.
 export function Tabs({ shown }) {
   const [current, setCurrent] = useState("home");
+  const row = useGlide('[aria-current="true"]', current);
   useEffect(() => {
     if (!shown || typeof IntersectionObserver !== "function") return undefined;
     const inView = new Set();
@@ -31,7 +33,7 @@ export function Tabs({ shown }) {
     return () => seen.disconnect();
   }, [shown]);
   return (
-    <nav className="tabs" aria-label="Account">
+    <nav ref={row} className="tabs" aria-label="Account">
       {TABS.map(([id, label, Icon]) => (
         <a key={id} href={`#${id}`} aria-current={current === id ? "true" : undefined} onClick={() => setCurrent(id)}>
           <Icon />{label}

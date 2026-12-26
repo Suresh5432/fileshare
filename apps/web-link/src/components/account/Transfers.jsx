@@ -3,6 +3,7 @@ import { badge } from "../../lib/format.js";
 import { formatBytes } from "../../lib/sharely-link-core.js";
 import { Check } from "../Icons.jsx";
 import { Odometer } from "../Odometer.jsx";
+import { Segmented } from "../Segmented.jsx";
 
 const NOTHING = { card: null, history: [] };
 const useTransfers = (transfers) =>
@@ -50,11 +51,7 @@ export function RecentTransfers({ transfers }) {
           <h2>Recent transfers</h2>
           <p className="meta">Since you opened this page. The list is not saved, so no file names are left behind.</p>
         </div>
-        <div className="segmented" role="group" aria-label="Show">
-          {Object.entries(FILTERS).map(([value, label]) => (
-            <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>
-          ))}
-        </div>
+        <Segmented label="Show" choices={FILTERS} value={filter} onChoose={setFilter} />
       </div>
       <p id="history-empty" className="empty" hidden={rows.length > 0}>Nothing sent or received yet.</p>
       <ul id="history-list" className="list">

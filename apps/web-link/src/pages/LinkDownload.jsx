@@ -1,14 +1,12 @@
 import { useEffect, useState } from "react";
 import { Check } from "../components/Icons.jsx";
+import { day } from "../lib/format.js";
 import { describeLink, downloadLink, failureText } from "../lib/download.js";
 import { LinkError, formatBytes, parseLink } from "../lib/sharely-link-core.js";
 
 const CHECKING = { phase: "checking", name: "Shared file", detail: "Checking the link…" };
 
-function available({ size_bytes: size, expires_at: until }) {
-  const expires = new Date(until);
-  return `${formatBytes(size)} · available until ${Number.isNaN(expires.getTime()) ? until : expires.toLocaleDateString()}`;
-}
+const available = ({ size_bytes: size, expires_at: until }) => `${formatBytes(size)} · available until ${day(until)}`;
 
 /// What the page's address leads to: a file to download, or why there is none.
 async function openLink() {
@@ -47,6 +45,7 @@ export default function LinkDownload() {
 
   const download = async () => {
     setState("busy");
+    setProgress(0);
     setStatus({ text: "Preparing…", error: false });
     try {
       await downloadLink({
@@ -66,17 +65,24 @@ export default function LinkDownload() {
     }
   };
 
+  const waiting = page.phase === "checking" ? " waiting" : "";
+  const ready = page.phase === "ready";
   return (
     <main className={`card${status.error ? " is-error" : ""}${state === "done" ? " is-done" : ""}`} aria-live="polite">
       <p className="brand"><a href="/">Sharely</a></p>
       <div id="state-icon" className="state-icon" aria-hidden="true">{status.error ? "!" : "↗"}<Check /></div>
-      <h1 id="name">{page.name}</h1>
-      <p id="meta" className="meta">{page.detail}</p>
+      <h1 id="name" className={`handoff${waiting}`}>{page.name}</h1>
+      <p id="meta" className={`meta handoff${waiting}`}>{page.detail}</p>
 
-      <button id="download" type="button" hidden={page.phase !== "ready"} disabled={state !== "idle"} onClick={download}>Download</button>
-
-      <div id="progress" className="progress" hidden={progress === null}>
-        <div id="bar" className="bar" style={progress === null ? undefined : { width: `${Math.round(progress * 100)}%` }} />
+      {waiting && <div className="handoff block waiting" aria-hidden="true" />}
+      {/* The button is the progress bar while the file downloads. */}
+      <div className="morph" hidden={!ready}>
+        <button id="download" type="button" className={{ busy: "is-bar", done: "is-done" }[state]} hidden={!ready}
+          disabled={state !== "idle"} onClick={download}>{state === "done" ? "Downloaded" : "Download"}</button>
+        <div id="progress" className={`progress${state === "busy" ? "" : " leaving"}`} hidden={progress === null}
+          role="progressbar" aria-label="Download" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((progress ?? 0) * 100)}>
+          <div id="bar" className="bar" style={progress === null ? undefined : { width: `${Math.round(progress * 100)}%` }} />
+        </div>
       </div>
       <p id="status" className={`status${status.error ? " error" : ""}`}>{status.text}</p>
 

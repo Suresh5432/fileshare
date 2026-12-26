@@ -1,6 +1,7 @@
 import { Carousel } from "../components/Carousel.jsx";
 import { Decoded } from "../components/Decoded.jsx";
 import { BrowserIcon, DevicesIcon, LinkIcon, LockIcon, PauseIcon } from "../components/Icons.jsx";
+import { Magnetic } from "../components/Magnetic.jsx";
 import { Scene } from "../components/Scene.jsx";
 import { ThemeToggle } from "../components/Theme.jsx";
 import { supportEmail } from "../lib/site.js";
@@ -45,8 +46,8 @@ function Hero() {
           before it leaves yours, and only the people you choose can open it.
         </p>
         <div className="hero-actions">
-          <a className="button" href="/l/dashboard">Get started</a>
-          <a className="button ghost" href="#how">See how it works</a>
+          <Magnetic className="button" href="/l/dashboard">Get started</Magnetic>
+          <Magnetic className="button ghost" href="#how">See how it works</Magnetic>
         </div>
         <ul className="trust">
           <li>End-to-end encrypted</li>
@@ -100,7 +101,7 @@ export default function Home() {
           <div className="cta">
             <Decoded as="h2">Send your first file now</Decoded>
             <p>Starting an account takes a name for this browser and nothing else. Anyone with a whole link can open its file, so share it only with the people it is for.</p>
-            <a className="button" href="/l/dashboard#send-view">Open Sharely</a>
+            <Magnetic className="button" href="/l/dashboard#send-view">Open Sharely</Magnetic>
           </div>
         </section>
       </main>

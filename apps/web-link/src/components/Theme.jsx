@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { changeTheme, getTheme, isDark, subscribeTheme } from "../lib/theme.js";
 import { ThemeIcon } from "./Icons.jsx";
+import { Segmented } from "./Segmented.jsx";
 
 export function ThemeToggle() {
   return (
@@ -15,12 +16,5 @@ const CHOICES = { system: "System", light: "Light", dark: "Dark" };
 
 export function ThemeChoice() {
   const theme = useSyncExternalStore(subscribeTheme, getTheme, () => "system");
-  return (
-    <div className="segmented" role="group" aria-label="Theme">
-      {Object.entries(CHOICES).map(([value, label]) => (
-        <button key={value} type="button" aria-pressed={theme === value}
-          onClick={(event) => changeTheme(value, event.currentTarget)}>{label}</button>
-      ))}
-    </div>
-  );
+  return <Segmented label="Theme" choices={CHOICES} value={theme} onChoose={(value, event) => changeTheme(value, event.currentTarget)} />;
 }
