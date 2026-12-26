@@ -17,8 +17,8 @@ traffic after private beta.
 | Billing reconciliation | Entitlement mismatch or retry backlog | Inspect provider events and subscriptions |
 
 An outside monitor is the watcher to rely on. For `sharely.shop` it is UptimeRobot's
-free plan, on the owner's account: every 5 minutes it requests `/readyz`, `/privacy`,
-`/support`, `/account/delete` and `/l/dashboard`, and emails the account's address
+free plan, on the owner's account: every 5 minutes it requests `/`, `/readyz`,
+`/privacy`, `/support`, `/account/delete` and `/l/dashboard`, and emails the account's address
 when one fails. It does not read `/metrics`, and the free plan does not watch the
 certificate's expiry.
 
