@@ -76,6 +76,9 @@ test("a profile shows its picture to friends, and counts what is sent and receiv
   await says(ann, "#sent-files", "secret-name.bin");
   await says(ben, "#received-files", "secret-name.bin");
   await listed();
+  // Home lists it too, though it moved before this page was opened.
+  assert.match(await text(ann, "#history-list li"), new RegExp(`secret-name\\.bin.*Sent to ${benName}.*Complete`));
+  assert.match(await text(ben, "#history-list li"), new RegExp(`secret-name\\.bin.*Received from ${annName}.*Complete`));
   assert.equal(await ann.evaluate(`Object.keys(localStorage).some((key) => key.startsWith("sharely-files-"))
     && !JSON.stringify(localStorage).includes("secret-name")`), true);
   await waitFor("Clear history", () => ann.evaluate(pressInMenu("#sent-files", "Clear history")), 40);
