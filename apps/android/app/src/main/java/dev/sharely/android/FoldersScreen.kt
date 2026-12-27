@@ -3,7 +3,9 @@ package dev.sharely.android
 import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -19,7 +21,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 
 /** Folders of files kept on all of the account's devices. */
 @Composable
-fun FoldersScreen(sharely: Sharely) {
+fun FoldersScreen(sharely: Sharely, onBack: () -> Unit) {
     val context = LocalContext.current
     val foldersViewModel: FoldersViewModel = viewModel(
         factory = FoldersViewModel.factory(context, sharely),
@@ -50,10 +52,11 @@ fun FoldersScreen(sharely: Sharely) {
         }
     }
 
-    ScreenColumn {
+    Column(Modifier.fillMaxSize()) {
+    TopLine("My folders", onBack)
+    Page {
         val current = state.current
         if (current == null) {
-            SectionTitle("Folders")
             Row {
                 OutlinedTextField(
                     value = state.newTitle,
@@ -67,13 +70,11 @@ fun FoldersScreen(sharely: Sharely) {
                     onClick = foldersViewModel::create,
                 ) { Text("Create") }
             }
-            if (state.folders.isEmpty()) Text("No folders yet.", style = MaterialTheme.typography.bodySmall)
-            state.folders.forEach { folder ->
-                OutlinedButton(
-                    onClick = { foldersViewModel.open(folder) },
-                    enabled = !state.busy,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(folder.title.ifBlank { "Untitled" }) }
+            if (state.folders.isEmpty()) Hint("No folders yet.")
+            RowsCard(state.folders) { folder ->
+                LinkRow(folder.title.ifBlank { "Untitled" }, Icons.Folder, Tint.violet, Tint.violetInk) {
+                    if (!state.busy) foldersViewModel.open(folder)
+                }
             }
         } else {
             SectionTitle(current.title.ifBlank { "Untitled" })
@@ -143,6 +144,7 @@ fun FoldersScreen(sharely: Sharely) {
                 color = if (state.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
     }
 
     state.removing?.let { file ->

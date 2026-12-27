@@ -2,14 +2,19 @@ package dev.sharely.android
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
@@ -19,13 +24,12 @@ import java.io.File
 
 /** Links anyone can open in a browser; the key is only in the link. */
 @Composable
-fun LinksScreen(sharely: Sharely) {
+fun LinksScreen(sharely: Sharely, chosen: PickedFile?, scanned: String?, onScannedTaken: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val linksViewModel: LinksViewModel = viewModel(factory = LinksViewModel.factory(context, sharely))
     val state = linksViewModel.state
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         linksViewModel.setPicked(uri)
-        if (uri != null) linksViewModel.showMessage("Chosen: ${context.displayName(uri)}")
     }
     val saver = rememberLauncherForActivityResult(SaveReceivedFile()) { uri ->
         val opened = state.opened ?: return@rememberLauncherForActivityResult
@@ -34,10 +38,29 @@ fun LinksScreen(sharely: Sharely) {
 
     androidx.compose.runtime.LaunchedEffect(linksViewModel) { linksViewModel.refresh() }
 
-    ScreenColumn {
-        SectionTitle("New link")
-        WideButton("Choose file", enabled = !state.busy) { picker.launch(arrayOf("*/*")) }
-        Row {
+    androidx.compose.runtime.LaunchedEffect(chosen) {
+        if (chosen != null) linksViewModel.setPicked(chosen.uri)
+    }
+    androidx.compose.runtime.LaunchedEffect(scanned) {
+        if (scanned != null) {
+            linksViewModel.setOpenUrl(scanned)
+            onScannedTaken()
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+    TopLine("Links", onBack)
+    Page {
+        Heading("Make a link")
+        Column(Modifier.fillMaxWidth().card()) {
+            val picked = state.picked?.let { uri -> remember(uri) { context.pickedFile(uri) } }
+            CardRow(
+                picked?.name ?: "Choose a file", picked?.let { formatBytes(it.size.toULong()) } ?: "Anyone with the link can open it, no app needed",
+                onClick = { picker.launch(arrayOf("*/*")) }, enabled = !state.busy,
+                start = { if (picked != null) FilePicture(picked) else Badge(Icons.Add, ButtonBlue, MaterialTheme.shapes.extraSmall) },
+            ) { Drawing(Icons.Next, 18.dp) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedTextField(
                 value = state.expiresDays,
                 onValueChange = { linksViewModel.setExpiresDays(it.filter(Char::isDigit)) },
@@ -72,9 +95,8 @@ fun LinksScreen(sharely: Sharely) {
             }
         }
 
-        SectionTitle("Your links")
-        WideButton("Refresh", enabled = !state.busy) { linksViewModel.refresh() }
-        if (state.links.isEmpty()) Text("No live links.", style = MaterialTheme.typography.bodySmall)
+        Heading("My links", "Refresh") { linksViewModel.refresh() }
+        if (state.links.isEmpty()) Hint("No links yet.")
         state.links.forEach { link ->
             androidx.compose.runtime.key(link.linkId.toHex()) {
                 SwipeToDelete(enabled = !state.busy, onDelete = { linksViewModel.requestDelete(link) }) {
@@ -90,7 +112,7 @@ fun LinksScreen(sharely: Sharely) {
             }
         }
 
-        SectionTitle("Open a link")
+        Heading("Open a link")
         OutlinedTextField(
             value = state.openUrl,
             onValueChange = linksViewModel::setOpenUrl,
@@ -107,8 +129,9 @@ fun LinksScreen(sharely: Sharely) {
             }
         }
         state.message?.let { message ->
-            Text(message, color = if (state.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            Hint(message, state.isError)
         }
+    }
     }
 
     state.deleting?.let { link ->

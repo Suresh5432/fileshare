@@ -106,9 +106,28 @@ private fun about(chat: ChatInfo): String {
     }
 }
 
+/** The time today, the day before that. */
+private fun lastTime(unix: Long) = dayName(unix).let { if (it == "Today") clock(unix) else if (it == "Yesterday") it else DateFormat.getDateInstance(DateFormat.SHORT).format(Date(unix * 1000)) }
+
+/** How many messages wait, in a red pill; nothing for none. */
+@Composable
+fun Unread(count: UInt, modifier: Modifier = Modifier) {
+    if (count == 0u) return
+    Text(
+        if (count > 99u) "99+" else count.toString(),
+        color = Color.White,
+        style = MaterialTheme.typography.labelSmall,
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color(0xFFC62647))
+            .padding(horizontal = 7.dp, vertical = 2.dp)
+            .semantics { contentDescription = "$count unread" },
+    )
+}
+
 /** Chats with friends and in groups. [open] is the key of the one on the screen. */
 @Composable
-fun ChatsScreen(open: String?, onOpen: (String?) -> Unit) {
+fun ChatsScreen(open: String?, onSignIn: () -> Unit, onOpen: (String?) -> Unit) {
     val context = LocalContext.current
     val vm: ChatsViewModel = viewModel(key = "chats")
     val chats by Chats.list.collectAsState()
@@ -120,58 +139,58 @@ fun ChatsScreen(open: String?, onOpen: (String?) -> Unit) {
         BackHandler { onOpen(null) }
         Room(vm, chat, onBack = { onOpen(null) })
     } else {
-        ChatListPane(vm, onOpen)
+        ChatListPane(vm, onSignIn, onOpen)
     }
 }
 
 @Composable
-private fun ChatListPane(vm: ChatsViewModel, onOpen: (String) -> Unit) {
+private fun ChatListPane(vm: ChatsViewModel, onSignIn: () -> Unit, onOpen: (String) -> Unit) {
+    var search by remember { mutableStateOf("") }
     val chats by Chats.list.collectAsState()
     var dialog by remember { mutableStateOf("") }
     val known = chats
-    ScreenColumn {
-        SectionTitle("Chats")
-        if (known == null) {
-            Text("To chat with friends, sign in or create an account on the Account tab.")
-        } else {
-            Row {
-                TextButton(onClick = { dialog = "new" }) { Text("New group") }
-                TextButton(onClick = { dialog = "find" }) { Text("Find a group") }
-                TextButton(onClick = { dialog = "settings" }) { Text("Settings") }
+    Column(Modifier.fillMaxSize()) {
+        TopLine("Chats") {
+            if (known != null) {
+                Pill("New group", Icons.Add) { dialog = "new" }
+                IconAction(Icons.Settings, "Chat settings", { dialog = "settings" })
             }
-            if (known.chats.isEmpty()) Text("No chats yet. Add a friend on the People tab, or start a group.")
-            known.chats.forEach { chat ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .glass(MaterialTheme.shapes.medium)
-                        .clickable { onOpen(chat.key) }
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+        }
+        Page {
+            if (known == null) {
+                InfoCard {
+                    Hint("Sign in to chat with friends and share files with them.")
+                    WideButton("Sign in or create an account", onClick = onSignIn)
+                }
+                return@Page
+            }
+            if (known.chats.size > 4 || search.isNotEmpty()) {
+                OutlinedTextField(
+                    search, { search = it },
+                    placeholder = { Text("Search") },
+                    leadingIcon = { Drawing(Icons.Search) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (known.chats.isEmpty()) Hint("No chats yet. Add a friend under People, or start a group.")
+            RowsCard(known.chats.filter { it.name.contains(search.trim(), ignoreCase = true) }) { chat ->
+                CardRow(
+                    chat.name, inWords(chat.last), { onOpen(chat.key) },
+                    start = { Face(chat.avatar, chat.name, 50.dp, online = chat.online) },
                 ) {
-                    Face(chat.avatar, chat.name, online = chat.online)
-                    Column(Modifier.weight(1f)) {
-                        Text(chat.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(inWords(chat.last), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    if (chat.muted) Text("🔕", Modifier.semantics { contentDescription = "Muted" })
-                    if (chat.unread > 0u) {
-                        Text(
-                            if (chat.unread > 99u) "99+" else chat.unread.toString(),
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(Color(0xFFD92D57))
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                                .semantics { contentDescription = "${chat.unread} unread" },
-                        )
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        chat.last?.let { Text(lastTime(it.atUnix), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (chat.muted) Text("🔕", Modifier.semantics { contentDescription = "Muted" }, style = MaterialTheme.typography.labelMedium)
+                            Unread(chat.unread)
+                        }
                     }
                 }
             }
+            Pill("Find a public group", Icons.Search, strong = false) { dialog = "find" }
+            StatusLine(vm.state)
         }
-        StatusLine(vm.state)
     }
     when (dialog) {
         "new" -> NewGroupDialog(vm, onOpen) { dialog = "" }
@@ -280,20 +299,17 @@ private fun Room(vm: ChatsViewModel, chat: ChatInfo, onBack: () -> Unit) {
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                TextButton(enabled = !vm.state.busy, onClick = { picker.launch(arrayOf("*/*")) }) {
-                    Text("📎", Modifier.semantics { contentDescription = "Send a file" })
-                }
-                TextButton(onClick = { tray = true }) {
-                    Text("😊", Modifier.semantics { contentDescription = "Stickers and emoji" })
-                }
+                IconAction(Icons.Clip, "Send a file", { picker.launch(arrayOf("*/*")) }, enabled = !vm.state.busy)
+                IconAction(Icons.Smile, "Stickers and emoji", { tray = true })
                 OutlinedTextField(
                     value = vm.drafts[key].orEmpty(),
                     onValueChange = { vm.drafts[key] = it },
                     placeholder = { Text("Message") },
                     maxLines = 5,
+                    shape = RoundedCornerShape(24.dp),
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(enabled = !vm.state.busy && vm.drafts[key].orEmpty().isNotBlank(), onClick = {
+                IconAction(Icons.Send, "Send", enabled = !vm.state.busy && vm.drafts[key].orEmpty().isNotBlank(), onClick = {
                     val text = vm.drafts[key].orEmpty()
                     vm.act(context, "Sending…") {
                         io { Sharely.get(context).client.sendChatText(key, text) }
@@ -301,7 +317,7 @@ private fun Room(vm: ChatsViewModel, chat: ChatInfo, onBack: () -> Unit) {
                         if (vm.drafts[key] == text) vm.drafts.remove(key)
                         null
                     }
-                }) { Text("Send") }
+                })
             }
         } else {
             Text(
@@ -334,18 +350,18 @@ private fun RoomHeader(vm: ChatsViewModel, chat: ChatInfo, onBack: () -> Unit) {
     fun client() = Sharely.get(context).client
 
     Row(
-        Modifier.fillMaxWidth().glass(MaterialTheme.shapes.medium).padding(8.dp),
+        Modifier.fillMaxWidth().card().padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        TextButton(onClick = onBack) { Text("‹", Modifier.semantics { contentDescription = "Back to chats" }, style = MaterialTheme.typography.titleLarge) }
+        IconAction(Icons.Back, "Back to chats", onBack)
         Face(chat.avatar, chat.name, online = chat.online)
         Column(Modifier.weight(1f)) {
             Text(chat.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(about(chat), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Box {
-            TextButton(onClick = { menu = true }) { Text("⋮", Modifier.semantics { contentDescription = "Chat menu" }, style = MaterialTheme.typography.titleLarge) }
+            IconAction(Icons.More, "Chat menu", { menu = true })
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 @Composable
                 fun choice(label: String, action: () -> Unit) = DropdownMenuItem(text = { Text(label) }, onClick = {

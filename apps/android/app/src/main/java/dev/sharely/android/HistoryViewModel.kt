@@ -8,11 +8,15 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import uniffi.sharely_ffi.BackgroundSendInfo
 import uniffi.sharely_ffi.TransferRecord
 
 data class HistoryUiState(
     val transfers: List<TransferRecord> = emptyList(),
+    /** Files on their way to the server while the user does something else. */
+    val uploads: List<BackgroundSendInfo> = emptyList(),
     val busy: Boolean = false,
     val message: String? = null,
     val isError: Boolean = false,
@@ -23,6 +27,13 @@ class HistoryRepository(context: Context, private val sharely: Sharely) {
     private val appContext = context.applicationContext
 
     suspend fun transfers(): List<TransferRecord> = io { sharely.client.transferHistory(HISTORY_LIMIT) }
+
+    suspend fun uploads(): List<BackgroundSendInfo> = io { sharely.client.backgroundSends() }
+    suspend fun resumeUploads() = io { sharely.client.resumeBackgroundSends() }
+    suspend fun cancelUpload(send: BackgroundSendInfo) = io {
+        sharely.client.cancelBackgroundSend(send.shareId)
+        sharely.cancelBackgroundWork(send.shareId, send.chunkCount)
+    }
 
     suspend fun forget(id: Long) {
         io { sharely.client.deleteTransfer(id) }
@@ -46,15 +57,34 @@ class HistoryViewModel(private val repository: HistoryRepository) : ViewModel() 
     var state by mutableStateOf(HistoryUiState())
         private set
 
-    fun refresh() = perform("Loading…") {
-        state = state.copy(transfers = repository.transfers())
+    fun refresh() = perform(null) {
+        state = state.copy(transfers = repository.transfers(), uploads = repository.uploads())
         null
     }
 
-    fun forget(transfer: TransferRecord) = perform("Forgetting…") {
+    fun forget(transfer: TransferRecord) = perform(null) {
         repository.forget(transfer.id)
         state = state.copy(transfers = state.transfers.filterNot { it.id == transfer.id })
         null
+    }
+
+    suspend fun watchUploads() {
+        while (state.uploads.isNotEmpty()) {
+            delay(2_000)
+            runCatching { repository.uploads() }.onSuccess { state = state.copy(uploads = it) }
+        }
+    }
+
+    fun resumeUploads() = perform("Uploading…") {
+        repository.resumeUploads()
+        state = state.copy(uploads = repository.uploads())
+        null
+    }
+
+    fun cancelUpload(send: BackgroundSendInfo) = perform("Cancelling…") {
+        repository.cancelUpload(send)
+        state = state.copy(uploads = repository.uploads())
+        "Cancelled. Nobody gets that file."
     }
 
     fun clear() = perform("Clearing…") {
@@ -68,7 +98,7 @@ class HistoryViewModel(private val repository: HistoryRepository) : ViewModel() 
         "Saved."
     }
 
-    private fun perform(progress: String, action: suspend () -> String?) {
+    private fun perform(progress: String?, action: suspend () -> String?) {
         if (state.busy) return
         state = state.copy(busy = true, message = progress, isError = false)
         viewModelScope.launch {

@@ -1,0 +1,70 @@
+package dev.sharely.android
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.lifecycle.ViewModel
+
+/** The four places along the bottom. */
+enum class Tab(val label: String, val icon: ImageVector) {
+    HOME("Home", Icons.Home),
+    CHATS("Chats", Icons.Chat),
+    PEOPLE("People", Icons.People),
+    ME("Me", Icons.Me),
+}
+
+/** Screens that open over them and go back. */
+enum class Screen { SELECT, SEND_TO, SENDING, RECEIVE, HISTORY, LINKS, FOLDERS, NOTES, DEVICES, ACCOUNT, CONTACTS }
+
+/** Where the user is; it outlives a turn of the phone. */
+class Navigation : ViewModel() {
+    var tab by mutableStateOf(Tab.HOME)
+        private set
+
+    /** The chat on the Chats tab. */
+    var chat by mutableStateOf<String?>(null)
+
+    /** Which files the Select files screen opens with. */
+    var kind by mutableStateOf(Kind.IMAGES)
+
+    /** A Sharely link that was scanned, for the Links screen. */
+    var scannedLink by mutableStateOf<String?>(null)
+
+    /** Someone's code that was scanned, for the contacts screen. */
+    var scannedCode by mutableStateOf<String?>(null)
+
+    private val over = mutableStateListOf<Screen>()
+    val screen: Screen? get() = over.lastOrNull()
+
+    fun show(tab: Tab) {
+        over.clear()
+        this.tab = tab
+    }
+
+    fun open(screen: Screen) {
+        over.remove(screen)
+        over.add(screen)
+    }
+
+    /** Open [screen] and forget the ones passed on the way, so that back leads to the tab. */
+    fun replaceAll(screen: Screen) {
+        over.clear()
+        over.add(screen)
+    }
+
+    fun back() {
+        over.removeLastOrNull()
+    }
+
+    fun openChat(key: String) {
+        chat = key
+        show(Tab.CHATS)
+    }
+
+    fun select(kind: Kind) {
+        this.kind = kind
+        open(Screen.SELECT)
+    }
+}

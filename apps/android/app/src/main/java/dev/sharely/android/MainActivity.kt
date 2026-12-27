@@ -1,5 +1,15 @@
 package dev.sharely.android
 
+import androidx.activity.compose.BackHandler
+import androidx.activity.viewModels
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -10,27 +20,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ScrollableTabRow
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.Lifecycle
@@ -42,14 +44,13 @@ import uniffi.sharely_ffi.ChatList
 import uniffi.sharely_ffi.PersonState
 
 class MainActivity : ComponentActivity() {
-    private var sharedFile by mutableStateOf<Uri?>(null)
-    private var selectedTab by mutableIntStateOf(0)
     private var showWelcome by mutableStateOf(false)
-    private var openChat by mutableStateOf<String?>(null)
+    private val navigation: Navigation by viewModels()
+    private val selection: Selection by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // The ribbon runs under the system bars; the screens keep clear of them.
+        // The page's colour runs under the system bars; the screens keep clear of them.
         enableEdgeToEdge()
         val currentHandler = Thread.getDefaultUncaughtExceptionHandler()
         if (currentHandler !is CrashHandler) {
@@ -58,7 +59,6 @@ class MainActivity : ComponentActivity() {
         val sharely = Sharely.get(this)
         if (sharely.backgroundDocumentSyncEnabled) DocumentSyncWorker.enable(this)
         val openError = sharely.openError
-        sharedFile = sharedFileUri(intent)
         // Not again when the activity is made anew, for example as the phone turns.
         if (savedInstanceState == null) follow(intent)
         showWelcome = !getSharedPreferences("sharely", MODE_PRIVATE).getBoolean("welcome_complete", false)
@@ -97,89 +97,122 @@ class MainActivity : ComponentActivity() {
                         }
                         return@Box
                     }
+                    LaunchedEffect(Unit) { Myself.refresh(this@MainActivity) }
                     Column {
-                        // The selected tab sits in a pill that glides to the next one.
-                        ScrollableTabRow(
-                            selectedTabIndex = selectedTab,
-                            modifier = Modifier
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                                .glass(RoundedCornerShape(50)),
-                            containerColor = Color.Transparent,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            edgePadding = 6.dp,
-                            indicator = { positions ->
-                                Box(
-                                    Modifier
-                                        .tabIndicatorOffset(positions[selectedTab])
-                                        .fillMaxHeight()
-                                        .padding(horizontal = 4.dp, vertical = 6.dp)
-                                        .clip(RoundedCornerShape(50))
-                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
-                                )
-                            },
-                            divider = {},
-                        ) {
-                            TABS.forEachIndexed { index, title ->
-                                Tab(selected = selectedTab == index, onClick = { selectedTab = index }, text = {
-                                    val chats by Chats.list.collectAsState()
-                                    val waiting = chats?.let { waitingOn(index, it) } ?: 0
-                                    Text(if (waiting > 0) "$title ($waiting)" else title)
-                                })
-                            }
-                        }
-                        val requests by IncomingFiles.requests.collectAsState()
-                        requests.firstOrNull()?.takeIf { selectedTab != INBOX_TAB }?.let { request ->
-                            Row(
-                                Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text("${request.senderName} wants to send you a file", modifier = Modifier.weight(1f))
-                                TextButton(onClick = { selectedTab = INBOX_TAB }) { Text("Open") }
-                            }
-                        }
-                        val news by Chats.notice.collectAsState()
-                        news?.let { notice ->
-                            LaunchedEffect(notice) {
-                                delay(NOTICE_MILLIS)
-                                Chats.notice.value = null
-                            }
-                            Row(
-                                Modifier
-                                    .padding(horizontal = 12.dp, vertical = 4.dp)
-                                    .glass(MaterialTheme.shapes.medium)
-                                    .padding(start = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(notice.title, style = MaterialTheme.typography.titleSmall)
-                                    Text(notice.text, maxLines = 2)
-                                }
-                                TextButton(onClick = {
-                                    Chats.notice.value = null
-                                    openChat = notice.chat ?: openChat
-                                    selectedTab = if (notice.chat == null) PEOPLE_TAB else CHATS_TAB
-                                }) { Text("Open") }
-                                TextButton(onClick = { Chats.notice.value = null }) { Text("Dismiss") }
-                            }
-                        }
-                        fun showChat(key: String) {
-                            openChat = key
-                            selectedTab = CHATS_TAB
-                        }
-                        when (selectedTab) {
-                            0 -> NearbyScreen(sharely, sharedFile)
-                            1 -> InboxScreen(sharely)
-                            CHATS_TAB -> ChatsScreen(openChat) { openChat = it }
-                            PEOPLE_TAB -> PeopleScreen(sharely, ::showChat)
-                            4 -> LinksScreen(sharely)
-                            5 -> ClipboardScreen(sharely)
-                            6 -> NotesScreen(sharely)
-                            7 -> FoldersScreen(sharely)
-                            8 -> HistoryScreen(sharely)
-                            9 -> SettingsScreen(sharely)
-                            else -> AccountScreen(sharely)
-                        }
+                        Notices()
+                        Box(Modifier.weight(1f)) { Where(sharely) }
+                        if (navigation.screen == null && (navigation.tab != Tab.CHATS || navigation.chat == null)) BottomBar()
                     }
+                }
+            }
+        }
+    }
+
+    /** The screen the user is on. */
+    @Composable
+    private fun Where(sharely: Sharely) {
+        val back = navigation::back
+        val scanState = rememberActionState()
+        val scan = rememberQrScanner(scanState, ::scanned)
+        LaunchedEffect(scanState.outcome) { scanState.message?.let { toast(it) } }
+        BackHandler(navigation.screen != null || navigation.tab != Tab.HOME) {
+            if (navigation.screen != null) back() else navigation.show(Tab.HOME)
+        }
+        when (navigation.screen) {
+            Screen.SELECT -> SelectScreen(selection, navigation.kind, { navigation.kind = it }, back) { navigation.open(Screen.SEND_TO) }
+            Screen.SEND_TO -> SendToScreen(
+                sharely, selection, back,
+                onSending = { navigation.replaceAll(Screen.SENDING) },
+                onLink = { navigation.open(Screen.LINKS) },
+                onScan = scan,
+                onSignIn = { navigation.open(Screen.ACCOUNT) },
+            )
+            Screen.SENDING -> SendingScreen(back, navigation::openChat)
+            Screen.RECEIVE -> ReceiveScreen(sharely, back)
+            Screen.HISTORY -> HistoryScreen(sharely, back)
+            Screen.LINKS -> LinksScreen(sharely, selection.files.firstOrNull(), navigation.scannedLink, { navigation.scannedLink = null }, back)
+            Screen.FOLDERS -> FoldersScreen(sharely, back)
+            Screen.NOTES -> NotesScreen(sharely, back)
+            Screen.DEVICES -> AccountScreen(sharely, devicesOnly = true, onBack = back)
+            Screen.ACCOUNT -> AccountScreen(sharely, devicesOnly = false, onBack = back)
+            Screen.CONTACTS -> ContactsScreen(sharely, navigation.scannedCode, { navigation.scannedCode = null }, back)
+            null -> when (navigation.tab) {
+                Tab.HOME -> HomeScreen(sharely, navigation::select, navigation::open, scan)
+                Tab.CHATS -> ChatsScreen(navigation.chat, { navigation.open(Screen.ACCOUNT) }) { navigation.chat = it }
+                Tab.PEOPLE -> PeopleScreen(navigation::openChat, { navigation.open(Screen.CONTACTS) }, scan) { navigation.open(Screen.ACCOUNT) }
+                Tab.ME -> MeScreen(navigation::open)
+            }
+        }
+    }
+
+    /** A QR code: a Sharely link, a web page of Sharely, or someone's code. */
+    private fun scanned(text: String) {
+        val server = Sharely.get(this).serverUrl?.let { Uri.parse(it).host }
+        val address = Uri.parse(text)
+        when {
+            address.scheme == "https" && address.host == server && address.path?.startsWith("/l/nearby") == true ->
+                startActivity(Intent(Intent.ACTION_VIEW, address))
+            address.scheme == "https" && Regex("/l/[0-9a-f]{32}").matches(address.path.orEmpty()) -> {
+                navigation.scannedLink = text
+                navigation.open(Screen.LINKS)
+            }
+            Regex("[0-9a-fA-F]{64}|[0-9a-fA-F]{128}").matches(text) -> {
+                navigation.scannedCode = text
+                navigation.open(Screen.CONTACTS)
+            }
+            else -> toast("That is not a Sharely code.")
+        }
+    }
+
+    /** What just happened, on top of any screen: a sender who waits, a message, a request. */
+    @Composable
+    private fun Notices() {
+        val requests by IncomingFiles.requests.collectAsState()
+        requests.firstOrNull()?.takeIf { navigation.screen != Screen.RECEIVE }?.let { request ->
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).card()) {
+                CardRow("${request.senderName} wants to send you a file", start = { Badge(Icons.Receive, Tint.green, MaterialTheme.shapes.extraSmall, tint = Tint.greenInk) }) {
+                    Pill("Open") { navigation.open(Screen.RECEIVE) }
+                }
+            }
+        }
+        val news by Chats.notice.collectAsState()
+        news?.let { notice ->
+            LaunchedEffect(notice) {
+                delay(NOTICE_MILLIS)
+                Chats.notice.value = null
+            }
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).card()) {
+                CardRow(notice.title, notice.text, {
+                    Chats.notice.value = null
+                    notice.chat?.let(navigation::openChat) ?: navigation.show(Tab.PEOPLE)
+                }, start = { Face(null, notice.title, 40.dp) }) {
+                    IconAction(Icons.Close, "Dismiss", { Chats.notice.value = null })
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun BottomBar() {
+        val chats by Chats.list.collectAsState()
+        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(vertical = 6.dp)) {
+            Tab.entries.forEach { tab ->
+                val on = navigation.tab == tab
+                val ink = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable(role = Role.Tab) { navigation.show(tab) }
+                        .semantics { selected = on }
+                        .padding(vertical = 6.dp),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Drawing(tab.icon, 24.dp, ink)
+                        Text(tab.label, color = ink, style = MaterialTheme.typography.labelMedium)
+                    }
+                    Unread(chats?.let { waitingOn(tab, it) } ?: 0u, Modifier.offset(x = 16.dp, y = (-4).dp))
                 }
             }
         }
@@ -188,21 +221,23 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        sharedFile = sharedFileUri(intent)
         follow(intent)
     }
 
-    /** Go where a notification, or a file shared with the app, leads. */
+    /** Go where a notification, or files shared with the app, lead. */
     private fun follow(intent: Intent?) {
+        val shared = sharedFiles(intent)
         val chat = intent?.getStringExtra(EXTRA_OPEN_CHAT)
         when {
-            sharedFile != null -> selectedTab = 0
-            chat != null -> {
-                openChat = chat
-                selectedTab = CHATS_TAB
+            shared.isNotEmpty() -> {
+                selection.files.clear()
+                selection.add(shared.mapNotNull { runCatching { pickedFile(it) }.getOrNull() })
+                navigation.show(Tab.HOME)
+                navigation.open(Screen.SEND_TO)
             }
-            intent?.getBooleanExtra(EXTRA_OPEN_PEOPLE, false) == true -> selectedTab = PEOPLE_TAB
-            intent?.getBooleanExtra(EXTRA_OPEN_INBOX, false) == true -> selectedTab = INBOX_TAB
+            chat != null -> navigation.openChat(chat)
+            intent?.getBooleanExtra(EXTRA_OPEN_PEOPLE, false) == true -> navigation.show(Tab.PEOPLE)
+            intent?.getBooleanExtra(EXTRA_OPEN_INBOX, false) == true -> navigation.open(Screen.RECEIVE)
         }
     }
 
@@ -219,17 +254,19 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Unread messages for the Chats tab; requests and invitations for the People tab. */
-    private fun waitingOn(tab: Int, chats: ChatList): Int = when (tab) {
-        CHATS_TAB -> chats.chats.filterNot { it.muted }.sumOf { it.unread.toInt() }
-        PEOPLE_TAB -> chats.people.people.count { it.state == PersonState.ASKS } + chats.people.groups.count { !it.accepted }
-        else -> 0
+    private fun waitingOn(tab: Tab, chats: ChatList): UInt = when (tab) {
+        Tab.CHATS -> chats.chats.filterNot { it.muted }.sumOf { it.unread }
+        Tab.PEOPLE -> (chats.people.people.count { it.state == PersonState.ASKS } + chats.people.groups.count { !it.accepted }).toUInt()
+        else -> 0u
     }
 
-    private fun sharedFileUri(intent: Intent?): Uri? = when {
-        intent?.action != Intent.ACTION_SEND -> null
-        intent.type == null -> null
-        else -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-            ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+    private fun sharedFiles(intent: Intent?): List<Uri> = when (intent?.action) {
+        Intent.ACTION_SEND -> listOfNotNull(
+            IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri,
+        )
+        Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+        else -> emptyList()
     }
 
     companion object {
@@ -238,11 +275,7 @@ class MainActivity : ComponentActivity() {
         /** The key of the chat a notification is about. */
         const val EXTRA_OPEN_CHAT = "open_chat"
         const val EXTRA_OPEN_PEOPLE = "open_people"
-        private const val INBOX_TAB = 1
-        private const val CHATS_TAB = 2
-        private const val PEOPLE_TAB = 3
         private const val NOTICE_MILLIS = 8_000L
         private const val REQUEST_POLL_MILLIS = 5_000L
-        private val TABS = listOf("Nearby", "Inbox", "Chats", "People", "Links", "Clipboard", "Notes", "Folders", "History", "Settings", "Account")
     }
 }

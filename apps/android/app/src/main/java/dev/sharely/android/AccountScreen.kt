@@ -1,7 +1,11 @@
 package dev.sharely.android
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -11,6 +15,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -28,12 +33,14 @@ import uniffi.sharely_ffi.JoinRequestInfo
 import uniffi.sharely_ffi.UsageInfo
 
 @Composable
-fun AccountScreen(sharely: Sharely) {
+fun AccountScreen(sharely: Sharely, devicesOnly: Boolean, onBack: () -> Unit) {
     val context = LocalContext.current
     val accountVm: AccountViewModel = viewModel(key = "account", factory = AccountViewModel.factory(context, sharely))
     val repository = accountVm.repository
     val scope = rememberCoroutineScope()
     val state = rememberActionState()
+    var view by remember { mutableIntStateOf(0) }
+    var advanced by remember { mutableStateOf(false) }
     var serverUrl by remember { mutableStateOf(repository.serverUrl()) }
     var account by remember { mutableStateOf<AccountInfo?>(null) }
     var plan by remember { mutableStateOf<EntitlementInfo?>(null) }
@@ -93,24 +100,11 @@ fun AccountScreen(sharely: Sharely) {
         }
     }
 
-    ScreenColumn {
-        SectionTitle("Server")
-        OutlinedTextField(
-            value = serverUrl,
-            onValueChange = { serverUrl = it },
-            label = { Text("Server address") },
-            placeholder = { Text("https://sharely.example.org") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        WideButton("Save server", enabled = !state.busy && serverUrl.isNotBlank()) {
-            scope.perform(state, "Checking the address…") {
-                repository.connect(serverUrl)
-                "Server saved."
-            }
-        }
-        Text("This device's fingerprint: $fingerprint", style = MaterialTheme.typography.bodySmall)
-
+    Column(Modifier.fillMaxSize()) {
+    TopLine(if (devicesOnly) "My devices" else "Account and settings", onBack)
+    if (!devicesOnly) Column(Modifier.padding(horizontal = 16.dp)) { Segments(listOf("Account", "Settings"), view) { view = it } }
+    if (view == 1) return@Column SettingsScreen(sharely)
+    Page {
         val current = account
         if (current == null && (left == AccountStatus.DELETED || left == AccountStatus.REMOVED)) {
             InfoCard {
@@ -134,6 +128,8 @@ fun AccountScreen(sharely: Sharely) {
         }
         if (current == null) {
             SignInSection(sharely, scope, state) { account = it }
+            Heading("Advanced", if (advanced) "Hide" else "Show") { advanced = !advanced }
+            if (advanced) {
             SectionTitle("Without a password")
             Text("Create a new account with this device only. You can add a password later.")
             WideButton("Create without a password", enabled = !state.busy) {
@@ -180,29 +176,32 @@ fun AccountScreen(sharely: Sharely) {
                     }
                 }
             }
+        SectionTitle("Server")
+        OutlinedTextField(
+            value = serverUrl,
+            onValueChange = { serverUrl = it },
+            label = { Text("Server address") },
+            placeholder = { Text("https://sharely.example.org") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        WideButton("Save server", enabled = !state.busy && serverUrl.isNotBlank()) {
+            scope.perform(state, "Checking the address…") {
+                repository.connect(serverUrl)
+                "Server saved."
+            }
+        }
+        Text("This device's fingerprint: $fingerprint", style = MaterialTheme.typography.bodySmall)
+
+            }
         } else {
+            if (!devicesOnly) {
             ProfileSection(sharely) {
                 account = null
                 state.show("You are signed out.", success = true)
             }
-            SectionTitle("Account")
-            val userIdHex = current.userId.toHex()
-            InfoCard {
-                Text("Account ID", style = MaterialTheme.typography.titleSmall)
-                Text(userIdHex, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = { context.copyText("Sharely account ID", userIdHex) }) { Text("Copy") }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(enabled = !state.busy, onClick = {
-                    scope.perform(state, "Refreshing…") {
-                        try {
-                            account = repository.refreshAccount()
-                        } finally {
-                            reloadAccount()
-                        }
-                        "Device list is up to date."
-                    }
-                }) { Text("Refresh") }
+            Heading("Plan and usage")
+            Row {
                 TextButton(enabled = !state.busy, onClick = {
                     scope.perform(state, "Loading usage…") {
                         usage = repository.usage()
@@ -229,7 +228,42 @@ fun AccountScreen(sharely: Sharely) {
 
             PlanSection(accountVm, state)
 
-            SectionTitle("Devices")
+            Heading("Advanced", if (advanced) "Hide" else "Show") { advanced = !advanced }
+            if (advanced) {
+            
+            val userIdHex = current.userId.toHex()
+            InfoCard {
+                Text("Account ID", style = MaterialTheme.typography.titleSmall)
+                Text(userIdHex, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { context.copyText("Sharely account ID", userIdHex) }) { Text("Copy") }
+            }
+        SectionTitle("Server")
+        OutlinedTextField(
+            value = serverUrl,
+            onValueChange = { serverUrl = it },
+            label = { Text("Server address") },
+            placeholder = { Text("https://sharely.example.org") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        WideButton("Save server", enabled = !state.busy && serverUrl.isNotBlank()) {
+            scope.perform(state, "Checking the address…") {
+                repository.connect(serverUrl)
+                "Server saved."
+            }
+        }
+        Text("This device's fingerprint: $fingerprint", style = MaterialTheme.typography.bodySmall)
+
+            SectionTitle("Delete account")
+            Text(
+                "Deletes the account and everything it stored on the server. " +
+                    "Contacts, received files and notes stay on this device.",
+            )
+            TextButton(enabled = !state.busy, onClick = { deleting = true }) { Text("Delete account…") }
+            }
+            } else {
+            val userIdHex = current.userId.toHex()
+            Heading("Devices")
             current.devices.forEach { device ->
                 InfoCard {
                     Text(
@@ -244,7 +278,7 @@ fun AccountScreen(sharely: Sharely) {
             }
 
             SectionTitle("Add a device")
-            Text("1. On the new device, open Account, tap Scan account ID and scan this:")
+            Text("1. On the new device, open Account, choose Advanced, tap Scan account ID and scan this:")
             QrImage(userIdHex)
             Text("2. Make the join request there, then scan the code it shows:")
             WideButton("Scan join request", enabled = !state.busy) { scanJoinRequest() }
@@ -277,14 +311,20 @@ fun AccountScreen(sharely: Sharely) {
                 }
             }
 
-            SectionTitle("Delete account")
-            Text(
-                "Deletes the account and everything it stored on the server. " +
-                    "Contacts, received files and notes stay on this device.",
-            )
-            TextButton(enabled = !state.busy, onClick = { deleting = true }) { Text("Delete account…") }
+                OutlinedButton(enabled = !state.busy, onClick = {
+                    scope.perform(state, "Refreshing…") {
+                        try {
+                            account = repository.refreshAccount()
+                        } finally {
+                            reloadAccount()
+                        }
+                        "Device list is up to date."
+                    }
+                }) { Text("Refresh") }
+            }
         }
         StatusLine(state)
+    }
     }
 
     if (deleting) {

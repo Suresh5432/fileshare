@@ -42,7 +42,6 @@ fun SettingsScreen(sharely: Sharely) {
     }
 
     ScreenColumn {
-        SectionTitle("Settings")
         InfoCard {
             Text("Nearby receiving", style = MaterialTheme.typography.titleSmall)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -51,7 +50,7 @@ fun SettingsScreen(sharely: Sharely) {
                 })
                 Text("  Accept only from my devices and contacts")
             }
-            Text("This is the default for the Nearby receive control. You can change it there for an individual session.", style = MaterialTheme.typography.bodySmall)
+            Text("When it is off, anyone on the same Wi-Fi can send to you while the Receive screen is open.", style = MaterialTheme.typography.bodySmall)
         }
         InfoCard {
             Text("Transfer notifications", style = MaterialTheme.typography.titleSmall)
@@ -72,7 +71,7 @@ fun SettingsScreen(sharely: Sharely) {
         InfoCard {
             Text("Server", style = MaterialTheme.typography.titleSmall)
             Text(state.serverUrl ?: "Not configured")
-            Text("Change the server address from Account settings.", style = MaterialTheme.typography.bodySmall)
+            Text("You can change it under Account.", style = MaterialTheme.typography.bodySmall)
         }
         InfoCard {
             Text("Background notes and folders", style = MaterialTheme.typography.titleSmall)
@@ -118,6 +117,6 @@ fun SettingsScreen(sharely: Sharely) {
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-        Text("Sharely keeps received files private until you save a copy.")
+        if (Build.VERSION.SDK_INT >= 29) Hint("Received files are saved in Downloads, in the folder Sharely.")
     }
 }

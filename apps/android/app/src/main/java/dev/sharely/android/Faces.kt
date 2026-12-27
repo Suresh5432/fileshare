@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +35,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import uniffi.sharely_ffi.ProfileInfo
 import uniffi.sharely_ffi.StickerPicture
 import uniffi.sharely_ffi.avatarPicture
 import uniffi.sharely_ffi.stickerPicture
@@ -59,6 +63,21 @@ fun stickerImage(sticker: StickerPicture): ImageBitmap? {
     sticker.picture?.let { return decode(it) }
     val id = sticker.id ?: return null
     return drawn["sticker $id"] ?: stickerPicture(id)?.let(::decode)?.also { drawn["sticker $id"] = it }
+}
+
+/** The user's own picture, once the server has said which. */
+@Composable
+fun myFace(): UShort? = Myself.profile.collectAsState().value?.avatar
+
+/** Who the user is to others, asked for once and again after a change. */
+object Myself {
+    private val known = MutableStateFlow<ProfileInfo?>(null)
+    val profile: StateFlow<ProfileInfo?> = known
+
+    suspend fun refresh(context: Context) {
+        val client = Sharely.get(context).client
+        known.value = io { client.ownAccount()?.let { runCatching { client.profile() }.getOrDefault(known.value) } }
+    }
 }
 
 /** Someone's picture, or the first letter of their name while they have none. */

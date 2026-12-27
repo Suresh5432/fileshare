@@ -170,7 +170,7 @@ object Chats {
         if (news.chat != null) intent.putExtra(MainActivity.EXTRA_OPEN_CHAT, news.chat)
         else intent.putExtra(MainActivity.EXTRA_OPEN_PEOPLE, true)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_sharely_mark)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(news.title)
             .setContentText(news.text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(news.text))
@@ -199,7 +199,7 @@ object Chats {
 }
 
 /** Put a received file in Downloads/Sharely. Before Android 10 it stays in the app. */
-private fun Context.addToDownloads(file: File, mediaType: String) {
+fun Context.addToDownloads(file: File, mediaType: String) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
     val values = ContentValues().apply {
         put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)

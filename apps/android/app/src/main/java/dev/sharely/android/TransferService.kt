@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.net.wifi.WifiManager
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.CoroutineScope
@@ -22,6 +23,8 @@ import uniffi.sharely_ffi.TransferListener
 import uniffi.sharely_ffi.TransferProgress
 import uniffi.sharely_ffi.TransferWatch
 import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -42,6 +45,7 @@ class TransferService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_CANCEL) {
             watches.forEach { it.cancel() }
+            Outgoing.stopAll()
             if (running.get() == 0) stopSelf()
             return START_NOT_STICKY
         }
@@ -50,9 +54,23 @@ class TransferService : Service() {
         startForeground(NOTIFICATION_ID, notification("Preparing transfer…"))
         running.incrementAndGet()
         active.incrementAndGet()
-        val watch = TransferWatch(ProgressNotifier(if (operation == OP_MAILBOX) "Downloading" else "Receiving"))
+        if (operation == OP_SEND) {
+            scope.launch {
+                try {
+                    Outgoing.run(this@TransferService, ::update)
+                } finally {
+                    finished()
+                }
+            }
+            return START_NOT_STICKY
+        }
+        val watch = TransferWatch(ProgressNotifier(if (operation == OP_MAILBOX) "Downloading" else "Receiving", operation == OP_NEARBY))
         watches.add(watch)
         scope.launch {
+            if (operation == OP_NEARBY) {
+                leaving = false
+                nearby = watch
+            }
             try {
                 val directory = File(filesDir, "received").apply {
                     check(isDirectory || mkdirs()) { "Could not create the received-files folder." }
@@ -61,11 +79,10 @@ class TransferService : Service() {
                     OP_NEARBY -> {
                         val knownOnly = intent?.getBooleanExtra(EXTRA_KNOWN_ONLY, true) ?: true
                         val deviceId = ByteArray(16).also(SecureRandom()::nextBytes)
-                        update("Waiting for a sender on the local network…")
-                        withMulticastLock {
-                            if (knownOnly) sharelyReceiveKnown(directory, deviceId, watch)
-                            else sharelyReceiveAny(directory, deviceId, watch)
-                        }
+                        waiting.value = true
+                        // File after file, until the user has enough: a sender may bring several.
+                        withMulticastLock { receiveNearby(directory, deviceId, knownOnly, watch) }
+                        null
                     }
                     OP_MAILBOX -> {
                         val shareId = intent?.getByteArrayExtra(EXTRA_SHARE_ID)
@@ -78,37 +95,62 @@ class TransferService : Service() {
                         Sharely.get(this@TransferService).client
                             .receiveFileOverInternet(directory.absolutePath, INTERNET_ACCEPT_SECONDS, watch)
                     }
-                    OP_INTERNET_SEND -> {
-                        val source = intent?.getStringExtra(EXTRA_SOURCE) ?: error("The file to send is missing.")
-                        val deviceId = intent?.getByteArrayExtra(EXTRA_DEVICE_ID) ?: error("The device to send to is missing.")
-                        update("Waiting for the other device to accept…")
-                        try {
-                            Sharely.get(this@TransferService).client
-                                .sendFileOverInternet(source, CHUNK_SIZE, deviceId, INTERNET_WAIT_SECONDS.toUInt(), watch)
-                        } finally {
-                            File(source).parentFile?.deleteRecursively()
-                        }
-                    }
                     else -> error("Unknown transfer operation.")
                 }
-                // The core saved it under the sender's file name, made safe.
-                val file = if (operation == OP_INTERNET_SEND) null else File(summary.path)
-                result(operation, summary, file, null)
+                if (summary != null) result(operation, summary, keep(summary), null)
             } catch (error: SharelyException.Cancelled) {
                 result(operation, null, null, error.userMessage(), cancelled = true)
             } catch (error: Exception) {
                 result(operation, null, null, error.userMessage())
             } finally {
-                active.decrementAndGet()
                 watches.remove(watch)
-                watch.close()
-                if (running.decrementAndGet() == 0) {
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf()
+                if (nearby === watch) {
+                    nearby = null
+                    waiting.value = false
                 }
+                watch.close()
+                finished()
             }
         }
         return START_NOT_STICKY
+    }
+
+    private fun finished() {
+        active.decrementAndGet()
+        if (running.decrementAndGet() == 0) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
+    }
+
+    /** The core saved it under the sender's file name, made safe; the user finds it in Downloads. */
+    private fun keep(summary: ShareSummary): File {
+        val file = File(summary.path)
+        runCatching { addToDownloads(file, summary.mediaType) }
+        return file
+    }
+
+    /** Until the user leaves or stops it, or it fails time and again. */
+    private fun receiveNearby(directory: File, deviceId: ByteArray, knownOnly: Boolean, watch: TransferWatch) {
+        var failures = 0
+        while (!leaving) {
+            arriving = false
+            update("Ready to receive from nearby devices")
+            val began = SystemClock.elapsedRealtime()
+            try {
+                val one = if (knownOnly) sharelyReceiveKnown(directory, deviceId, watch)
+                else sharelyReceiveAny(directory, deviceId, watch)
+                result(OP_NEARBY, one, keep(one), null)
+                failures = 0
+            } catch (error: SharelyException.Cancelled) {
+                throw error
+            } catch (error: Exception) {
+                // One sender who is refused or drops out does not end it for the next.
+                failures = if (SystemClock.elapsedRealtime() - began < 1_000) failures + 1 else 0
+                if (failures == 3) throw error
+                result(OP_NEARBY, null, null, error.userMessage())
+            }
+        }
     }
 
     private fun sharelyReceiveKnown(directory: File, deviceId: ByteArray, watch: TransferWatch): ShareSummary =
@@ -121,10 +163,11 @@ class TransferService : Service() {
      * Shows a receive's progress in the notification and tells the open screens,
      * at most a few times a second.
      */
-    private inner class ProgressNotifier(private val verb: String) : TransferListener {
+    private inner class ProgressNotifier(private val verb: String, private val nearby: Boolean) : TransferListener {
         @Volatile private var lastShown = 0L
 
         override fun progress(progress: TransferProgress) {
+            if (nearby) arriving = true
             val now = System.currentTimeMillis()
             val finished = progress.chunksDone == progress.chunkCount
             if (!finished && progress.chunksDone != 0u && now - lastShown < 250) return
@@ -180,6 +223,13 @@ class TransferService : Service() {
         })
     }
 
+    /** Android 15 ends transfers in the background after some hours. */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        watches.forEach { it.cancel() }
+        Outgoing.stopAll()
+        stopSelf()
+    }
+
     override fun onDestroy() {
         // A receive still blocked in the client stops at its next chunk.
         watches.forEach { it.cancel() }
@@ -208,8 +258,7 @@ class TransferService : Service() {
         const val OP_NEARBY = "nearby"
         const val OP_MAILBOX = "mailbox"
         const val OP_INTERNET = "internet"
-        const val OP_INTERNET_SEND = "internet_send"
-        const val EXTRA_SOURCE = "source"
+        const val OP_SEND = "send"
 
         /** The sender is already waiting when this device accepts. */
         private const val INTERNET_ACCEPT_SECONDS = 120u
@@ -219,8 +268,27 @@ class TransferService : Service() {
         /** Whether a transfer is running: a screen that was away may have missed its result. */
         val isRunning: Boolean get() = active.get() > 0
 
+        private val waiting = MutableStateFlow(false)
+
+        /** Whether this phone is there for nearby devices to send to. */
+        val isWaiting: StateFlow<Boolean> = waiting
+
         private const val CHANNEL_ID = "transfers"
         private const val NOTIFICATION_ID = 41
+
+        @Volatile private var nearby: TransferWatch? = null
+
+        /** A nearby sender's file is coming in. */
+        @Volatile private var arriving = false
+
+        /** Stop waiting once that file is here. */
+        @Volatile private var leaving = false
+
+        /** No longer wait for nearby devices. A file that is coming in still does. */
+        fun stopWaiting() {
+            leaving = true
+            if (!arriving) runCatching { nearby?.cancel() }
+        }
 
         /** Cancel the running transfers. Chunks already received are kept. */
         fun cancel(context: Context) {
@@ -240,17 +308,6 @@ class TransferService : Service() {
                 .putExtra(EXTRA_KNOWN_ONLY, knownOnly)
             shareId?.let { intent.putExtra(EXTRA_SHARE_ID, it) }
             launch(context, intent)
-        }
-
-        /** Send [source] to a device over the internet; its directory is deleted afterwards. */
-        fun sendOverInternet(context: Context, source: File, deviceId: ByteArray) {
-            launch(
-                context,
-                Intent(context, TransferService::class.java)
-                    .putExtra(EXTRA_OPERATION, OP_INTERNET_SEND)
-                    .putExtra(EXTRA_SOURCE, source.absolutePath)
-                    .putExtra(EXTRA_DEVICE_ID, deviceId),
-            )
         }
 
         private fun launch(context: Context, intent: Intent) {

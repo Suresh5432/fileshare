@@ -1,5 +1,6 @@
 package dev.sharely.android
 
+import androidx.compose.foundation.layout.RowScope
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -87,22 +88,12 @@ private fun Context.friendsAmongContacts(client: SharelyClient): List<FoundPerso
 }
 
 @Composable
-private fun PersonRow(avatar: UShort?, name: String, detail: String?, buttons: @Composable () -> Unit) {
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Face(avatar, name)
-            Column(Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.titleSmall)
-                detail?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            }
-        }
-        Row { buttons() }
-    }
-}
+private fun PersonRow(avatar: UShort?, name: String, detail: String?, onClick: (() -> Unit)? = null, buttons: @Composable RowScope.() -> Unit) =
+    CardRow(name, detail, onClick, start = { Face(avatar, name, 44.dp) }) { buttons() }
 
 /** Friends, requests, groups and who is blocked: the top of the People tab. */
 @Composable
-fun FriendsSection(onOpenChat: (String) -> Unit) {
+fun FriendsSection(onOpenChat: (String) -> Unit, onSignIn: () -> Unit) {
     val context = LocalContext.current
     val vm: ChatsViewModel = viewModel(key = "chats")
     val state = vm.state
@@ -118,8 +109,10 @@ fun FriendsSection(onOpenChat: (String) -> Unit) {
     LaunchedEffect(Unit) { runCatching { Chats.refresh(context) } }
     val chats = known
     if (chats == null) {
-        SectionTitle("Friends")
-        Text("To add friends and chat with them, sign in or create an account on the Account tab.")
+        InfoCard {
+            Hint("Sign in to add friends, chat with them and send to them anywhere.")
+            WideButton("Sign in or create an account", onClick = onSignIn)
+        }
         return
     }
     val client = Sharely.get(context).client
@@ -136,36 +129,22 @@ fun FriendsSection(onOpenChat: (String) -> Unit) {
     val asks = people.people.filter { it.state == PersonState.ASKS }
     val invited = people.groups.filter { !it.accepted }
     if (asks.isNotEmpty() || invited.isNotEmpty()) {
-        SectionTitle("Waiting for your answer")
-        InfoCard {
-            asks.forEach { one ->
-                PersonRow(one.avatar, one.name, "Wants to be your friend") {
-                    TextButton(enabled = !state.busy, onClick = { act("Accepting…", "${one.name} is your friend now.") { client.acceptPerson(one.userId) } }) { Text("Accept") }
-                    TextButton(enabled = !state.busy, onClick = { act("Declining…") { client.removePerson(one.userId) } }) { Text("Decline") }
-                }
+        Heading("Waiting for your answer")
+        RowsCard(asks) { one ->
+            PersonRow(one.avatar, one.name, "Wants to be your friend") {
+                Pill("Accept", enabled = !state.busy) { act("Accepting…", "${one.name} is your friend now.") { client.acceptPerson(one.userId) } }
+                IconAction(Icons.Close, "Decline ${one.name}", { act("Declining…") { client.removePerson(one.userId) } }, enabled = !state.busy)
             }
-            invited.forEach { group ->
-                PersonRow(null, group.name, "Invites you to this group") {
-                    TextButton(enabled = !state.busy, onClick = { act("Joining…", "You joined ${group.name}.") { client.joinGroup(group.groupId) } }) { Text("Join") }
-                    TextButton(enabled = !state.busy, onClick = { act("Declining…") { client.leaveGroup(group.groupId, null) } }) { Text("Decline") }
-                }
+        }
+        RowsCard(invited) { group ->
+            PersonRow(null, group.name, "Invites you to this group") {
+                Pill("Join", enabled = !state.busy) { act("Joining…", "You joined ${group.name}.") { client.joinGroup(group.groupId) } }
+                IconAction(Icons.Close, "Decline ${group.name}", { act("Declining…") { client.leaveGroup(group.groupId, null) } }, enabled = !state.busy)
             }
         }
     }
 
-    SectionTitle("Friends")
     InfoCard {
-        people.people.filter { it.state == PersonState.FRIEND }.forEach { one ->
-            PersonRow(one.avatar, one.name, if (one.blocked) "Blocked" else "Friend") {
-                TextButton(onClick = { onOpenChat(one.userId) }) { Text("Chat") }
-                TextButton(enabled = !state.busy, onClick = { removing = one.userId to one.name }) { Text("Remove") }
-            }
-        }
-        people.people.filter { it.state == PersonState.ASKED }.forEach { one ->
-            PersonRow(one.avatar, one.name, "Has not answered yet") {
-                TextButton(enabled = !state.busy, onClick = { act("Taking it back…") { client.removePerson(one.userId) } }) { Text("Take back") }
-            }
-        }
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
@@ -180,59 +159,69 @@ fun FriendsSection(onOpenChat: (String) -> Unit) {
                 if (answer == PersonState.FRIEND) "You are friends now." else "Request sent. You can send to each other once they accept."
             }
         }
-        CheckRow("Let others find me by my email address", people.findable) { on -> act("Saving…") { client.setFindable(on) } }
+    }
+    StatusLine(state)
+
+    val friends = people.people.filter { it.state == PersonState.FRIEND }
+    val asked = people.people.filter { it.state == PersonState.ASKED }
+    Heading("Friends")
+    if (friends.isEmpty() && asked.isEmpty()) Hint("No friends yet. Add one above.")
+    RowsCard(friends + asked) { one ->
+        if (one.state == PersonState.ASKED) {
+            PersonRow(one.avatar, one.name, "Has not answered yet") {
+                Pill("Take back", strong = false, enabled = !state.busy) { act("Taking it back…") { client.removePerson(one.userId) } }
+            }
+        } else {
+            val online = chats.chats.any { it.key == one.userId && it.online }
+            PersonRow(one.avatar, one.name, if (one.blocked) "Blocked" else if (online) "Online" else "Friend", { onOpenChat(one.userId) }) {
+                Pill("Chat", strong = false) { onOpenChat(one.userId) }
+                IconAction(Icons.Close, "Remove ${one.name}", { removing = one.userId to one.name }, enabled = !state.busy)
+            }
+        }
     }
 
-    SectionTitle("Friends from your contacts")
-    InfoCard {
-        val known = people.people.map { it.userId }.toSet()
-        val news = found?.filter { it.userId !in known }
-        if (!mayRead) {
+    Heading("Groups", "New group") { dialog = "new" }
+    RowsCard(people.groups.filter { it.accepted }) { group ->
+        val joined = group.members.count { it.accepted }
+        PersonRow(
+            null, group.name,
+            "$joined joined" + (if (group.public) " · Public" else "") + if (group.isAdmin) " · You are the admin" else "",
+            { onOpenChat("group:${group.groupId}") },
+        ) { Pill("Members", strong = false) { members = group } }
+    }
+    Pill("Find a public group", Icons.Search, strong = false) { dialog = "find" }
+
+    Heading("From your contacts")
+    val already = people.people.map { it.userId }.toSet()
+    val news = found?.filter { it.userId !in already }
+    if (!mayRead) {
+        InfoCard {
             Text(
                 "Sharely can look which of your contacts use it. It sends the email addresses in your contacts to " +
                     "your Sharely server, which compares them and does not keep them. While you allow it, it looks again once a day when you open this tab.",
+                style = MaterialTheme.typography.bodySmall,
             )
             WideButton("Find friends from contacts") { permission.launch(Manifest.permission.READ_CONTACTS) }
-        } else if (news.isNullOrEmpty()) {
-            Text(if (found == null) "Looking through your contacts…" else "None of your other contacts use Sharely yet.")
-        } else {
-            news.forEach { one ->
-                PersonRow(one.avatar, one.username, one.contact) {
-                    TextButton(enabled = !state.busy, onClick = { act("Asking…", "Request sent.") { client.askPerson(one.username) } }) { Text("Add friend") }
-                }
+        }
+    } else if (news.isNullOrEmpty()) {
+        Hint(if (found == null) "Looking through your contacts…" else "None of your other contacts use Sharely yet.")
+    } else {
+        RowsCard(news) { one ->
+            PersonRow(one.avatar, one.username, one.contact) {
+                Pill("Add", strong = false, enabled = !state.busy) { act("Asking…", "Request sent.") { client.askPerson(one.username) } }
             }
         }
     }
-
-    SectionTitle("Groups")
-    InfoCard {
-        people.groups.filter { it.accepted }.forEach { group ->
-            val joined = group.members.count { it.accepted }
-            PersonRow(
-                null, group.name,
-                "$joined joined" + (if (group.public) " · Public" else "") + if (group.isAdmin) " · You are the admin" else "",
-            ) {
-                TextButton(onClick = { onOpenChat("group:${group.groupId}") }) { Text("Chat") }
-                TextButton(onClick = { members = group }) { Text("Members") }
-            }
-        }
-        Row {
-            TextButton(onClick = { dialog = "new" }) { Text("New group") }
-            TextButton(onClick = { dialog = "find" }) { Text("Find a group") }
-        }
-    }
+    CheckRow("Let others find me by my email address", people.findable) { on -> act("Saving…") { client.setFindable(on) } }
 
     if (people.blocked.isNotEmpty()) {
-        SectionTitle("Blocked")
-        InfoCard {
-            people.blocked.forEach { one ->
-                PersonRow(one.avatar, one.name, null) {
-                    TextButton(enabled = !state.busy, onClick = { act("Unblocking…") { client.setBlocked(one.userId, false) } }) { Text("Unblock") }
-                }
+        Heading("Blocked")
+        RowsCard(people.blocked) { one ->
+            PersonRow(one.avatar, one.name, null) {
+                Pill("Unblock", strong = false, enabled = !state.busy) { act("Unblocking…") { client.setBlocked(one.userId, false) } }
             }
         }
     }
-    StatusLine(state)
 
     removing?.let { (user, who) ->
         ConfirmDialog(
