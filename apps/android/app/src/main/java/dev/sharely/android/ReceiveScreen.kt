@@ -150,19 +150,6 @@ fun ReceiveScreen(sharely: Sharely, openedAt: Long, onClose: () -> Unit, onAll: 
                 if (Build.VERSION.SDK_INT >= 29 && arrived.any { it.inDownloads }) Hint("Saved by itself in Downloads, in the folder Sharely")
             }
 
-            state.stranger?.let { stranger ->
-                InfoCard {
-                    Text("Do you know who sent it?", style = MaterialTheme.typography.titleMedium)
-                    Text("Check that the other device shows the same code. Then you can save them as a contact:")
-                    Text(stranger.fingerprint, fontWeight = FontWeight.Bold)
-                    OutlinedTextField(state.strangerName, vm::setStrangerName, label = { Text("Their name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Row {
-                        TextButton(enabled = state.strangerName.isNotBlank(), onClick = { vm.saveStranger() }) { Text("Codes match, save") }
-                        TextButton(onClick = vm::forgetStranger) { Text("Not now") }
-                    }
-                }
-            }
-
             Column(Modifier.fillMaxWidth().card()) {
                 CardRow(
                     "Only from people I know",

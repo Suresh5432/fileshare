@@ -23,8 +23,6 @@ final class Incoming: ObservableObject {
     @Published private(set) var waiting = false
     @Published private(set) var moving: Moving?
     @Published var arrived: [Arrived] = []
-    /// The other end of a transfer nobody vouched for.
-    @Published var stranger: ShareSummary?
     @Published private(set) var problem: String?
     private var watch: TransferWatch?
     private var leaving = false
@@ -83,7 +81,6 @@ final class Incoming: ObservableObject {
                 problem = nil
                 let from = summary.peerContactName ?? (knownOnly ? "one of your devices" : "a device nearby")
                 arrived.insert(Arrived(url: URL(fileURLWithPath: summary.path), from: from), at: 0)
-                if !knownOnly && summary.peerContactName == nil { stranger = summary }
             } catch {
                 if watch.isCancelled() {
                     // Stopped by hand or by iOS in the background; the screen starts it again.
@@ -119,7 +116,6 @@ struct ReceiveView: View {
     @AppStorage(AppSettings.knownDevicesOnlyKey) private var knownOnly = true
     @State private var inbox: [MailboxEntry] = []
     @State private var requests = DirectRequests.waiting
-    @State private var name = ""
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
@@ -165,7 +161,6 @@ struct ReceiveView: View {
             ForEach(requests) { request in offer(request) }
             waitingFiles
             arrivedFiles
-            strangerPart
             Card {
                 Toggle(isOn: $knownOnly) {
                     VStack(alignment: .leading, spacing: 3) {
@@ -278,28 +273,6 @@ struct ReceiveView: View {
         nav.send(at: .to)
     }
 
-    @ViewBuilder
-    private var strangerPart: some View {
-        if let stranger = incoming.stranger {
-            Card {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Do you know who sent it?").font(.headline)
-                    Text("Check that the other device shows the same code. Then you can save them as a contact:").font(.footnote)
-                    Text(stranger.peerFingerprint).bold().textSelection(.enabled)
-                    TextField("Their name", text: $name).textFieldStyle(.roundedBorder)
-                    HStack {
-                        Button("Codes match, save") { save(stranger) }
-                            .buttonStyle(PillStyle(strong: true))
-                            .disabled(state.busy || name.trimmingCharacters(in: .whitespaces).isEmpty)
-                        Button("Not now") { incoming.stranger = nil }.buttonStyle(PillStyle())
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
-            }
-        }
-    }
-
     private func look() async {
         guard sharely.serverUrl != nil else { return }
         do {
@@ -341,18 +314,6 @@ struct ReceiveView: View {
             inbox.removeAll { $0.shareId == entry.shareId }
             got(summary, from: entry.senderName ?? "a device")
             return "Received."
-        }
-    }
-
-    private func save(_ stranger: ShareSummary) {
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        state.perform("Saving…") {
-            let contact = try await sharely.call {
-                try $0.savePeerAsContact(deviceId: stranger.peerDeviceId, name: name, verified: true)
-            }
-            incoming.stranger = nil
-            self.name = ""
-            return "\(contact.name) is in your contacts now."
         }
     }
 }

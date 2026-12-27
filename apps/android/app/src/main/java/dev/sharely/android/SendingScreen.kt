@@ -71,17 +71,10 @@ fun SendingScreen(onClose: () -> Unit, onChat: (String) -> Unit, onInvite: () ->
                         HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.outlineVariant)
                         SentRow(one)
                     }
-                    sending.unchecked[to.id]?.let {
-                        HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                        Column(Modifier.padding(14.dp)) {
-                            Text("Check who got it", style = MaterialTheme.typography.titleSmall)
-                            Text("The other device should show the same code:")
-                            Text(it, fontWeight = FontWeight.Bold)
-                        }
-                    }
                 }
             }
-            if (sending.unchecked.isEmpty()) {
+            // Nobody can vouch for a device that is not known.
+            if (people.none { it is Receiver.Nearby && it.trust == Trust.Anyone }) {
                 Hint("🔒 Only you and ${if (people.size > 1) "the people you chose" else if (sending.to is Receiver.MyDevices) "your devices" else sending.to.name} can open these files")
             }
         }

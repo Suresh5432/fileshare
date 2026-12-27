@@ -191,8 +191,7 @@ fun SendToScreen(sharely: Sharely, selection: Selection, onBack: () -> Unit, onS
             title = { Text("Send to a device you do not know?") },
             text = {
                 Text(
-                    "Sharely cannot check whose device this is. Send only if the person is beside you. " +
-                        "Afterwards you can compare a code on both screens.",
+                    "Sharely cannot check whose device this is. Send only if the person is beside you.",
                 )
             },
             confirmButton = {

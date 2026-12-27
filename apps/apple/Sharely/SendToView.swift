@@ -43,7 +43,7 @@ struct SendToView: View {
             Button("Send") { send(nearby(peer)) }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("Sharely cannot check whose device this is. Send only if the person is beside you. Afterwards you can compare a code on both screens.")
+            Text("Sharely cannot check whose device this is. Send only if the person is beside you.")
         }
     }
 

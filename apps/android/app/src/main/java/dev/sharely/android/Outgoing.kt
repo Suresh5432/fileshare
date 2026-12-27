@@ -96,8 +96,6 @@ data class Sending(
     val files: List<OutgoingFile>,
     val bytesPerSecond: Long = 0,
     val running: Boolean = true,
-    /** The fingerprints of devices nobody checked, by the receiver's id. */
-    val unchecked: Map<String, String> = emptyMap(),
 ) {
     val people get() = files.map { it.to }.distinctBy { it.id }
 
@@ -261,7 +259,7 @@ object Outgoing {
             is Trust.Contact -> client.sendFileToContact(path, CHUNK_SIZE, share, address, trust.id, watch)
             Trust.Anyone -> client.sendFile(path, CHUNK_SIZE, share, address, watch)
         }
-        val summary = if (current.value?.files?.none { it.to.id == to.id && it.stage == Stage.SENT } == true) {
+        if (current.value?.files?.none { it.to.id == to.id && it.stage == Stage.SENT } == true) {
             sendTo(to.address)
         } else {
             val until = SystemClock.elapsedRealtime() + LOOK_AGAIN_MILLIS
@@ -272,7 +270,6 @@ object Outgoing {
             }
             sendTo(address ?: error("${to.name} is no longer waiting for files. Ask them to tap Receive again."))
         }
-        if (to.trust == Trust.Anyone) current.update { it?.copy(unchecked = it.unchecked + (to.id to summary.peerFingerprint)) }
     }
 
     /** Turns chunks into bytes and a speed, a few times a second. */

@@ -131,6 +131,11 @@ enum Receiver {
         }
     }
 
+    var isStranger: Bool {
+        if case .nearby(_, _, _, _, .anyone) = self { return true }
+        return false
+    }
+
     /// The same for the same receiver, however often it is looked up.
     var id: String {
         switch self {
@@ -179,8 +184,6 @@ final class Outgoing: ObservableObject {
     @Published private(set) var files: [OutgoingFile] = []
     @Published private(set) var running = false
     @Published private(set) var bytesPerSecond: UInt64 = 0
-    /// The fingerprints of devices nobody checked, by the receiver's id.
-    @Published private(set) var unchecked: [String: String] = [:]
     private var watch: TransferWatch?
 
     var people: [Receiver] {
@@ -200,7 +203,6 @@ final class Outgoing: ObservableObject {
     /// False if something is still on its way.
     func start(_ picked: [PickedFile], to receiver: Receiver) -> Bool {
         guard !picked.isEmpty, !running else { return false }
-        unchecked = [:]
         files = picked.enumerated().map { OutgoingFile(id: $0.offset, file: $0.element, to: receiver) }
         run()
         return true
@@ -282,11 +284,10 @@ final class Outgoing: ObservableObject {
             defer { try? FileManager.default.removeItem(at: copy.deletingLastPathComponent()) }
             let size = PickedFile.size(of: copy)
             change(id) { $0.file.size = size ?? $0.file.size }
-            let said = try await Sharely.shared.wait { try Self.deliver($0, copy.path, to, again, watch) }
-            if let code = said.unchecked { unchecked[to.id] = code }
+            let note = try await Sharely.shared.wait { try Self.deliver($0, copy.path, to, again, watch) }
             change(id) {
                 $0.stage = .sent
-                $0.note = said.note
+                $0.note = note
             }
             // Someone else may still have to get the same one, now or by an invitation.
             if case .file(let url) = next.file.source, let kept = SharedFiles.shared.sentButKept(url) {
@@ -310,17 +311,17 @@ final class Outgoing: ObservableObject {
     /// Blocks until the file is there, or handed to the uploader.
     private nonisolated static func deliver(
         _ client: SharelyClient, _ path: String, _ to: Receiver, _ again: Bool, _ watch: TransferWatch
-    ) throws -> (note: String?, unchecked: String?) {
+    ) throws -> String? {
         let staging = Sharely.directory("mailbox-staging").path
         switch to {
         case .chat(_, _, let key):
             try client.sendChatFile(key: key, sourcePath: path, chunkSize: chunkSize, watch: watch)
-            return (nil, nil)
+            return nil
         case .direct(_, let device):
             _ = try client.sendFileOverInternet(
                 sourcePath: path, chunkSize: chunkSize, deviceId: device, timeoutSeconds: DirectRequests.senderWaits, watch: watch
             )
-            return (nil, nil)
+            return nil
         case .contact(let contact):
             _ = try client.sendToContactInBackground(
                 sourcePath: path, chunkSize: chunkSize, contactId: contact.contactId, stagingDirectory: staging
@@ -344,14 +345,13 @@ final class Outgoing: ObservableObject {
                     sourcePath: path, chunkSize: chunkSize, shareId: share, peerAddress: address, contactId: id, watch: watch
                 )
             case .anyone:
-                let summary = try client.sendFile(
+                _ = try client.sendFile(
                     sourcePath: path, chunkSize: chunkSize, shareId: share, peerAddress: address, watch: watch
                 )
-                return (nil, summary.peerFingerprint)
             }
-            return (nil, nil)
+            return nil
         }
-        return ("Uploading in the background", nil)
+        return "Uploading in the background"
     }
 
     /// Where a nearby device waits now: it makes ready anew after each file.

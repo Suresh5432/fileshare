@@ -12,21 +12,15 @@ import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import uniffi.sharely_ffi.MailboxEntry
-import uniffi.sharely_ffi.ShareSummary
 
 /** A file that came while the Receive screen was open. */
 data class Arrived(val file: File, val name: String, val mediaType: String, val from: String, val at: Long, val inDownloads: Boolean)
-
-/** The other end of a transfer nobody vouched for. */
-data class Stranger(val deviceId: ByteArray, val fingerprint: String)
 
 data class ReceiveUiState(
     val knownOnly: Boolean = true,
     val arrived: List<Arrived> = emptyList(),
     /** Files that wait on the server. */
     val inbox: List<MailboxEntry> = emptyList(),
-    val stranger: Stranger? = null,
-    val strangerName: String = "",
     /** A file the user accepted is on its way: from the inbox, or straight from a device. */
     val fetching: Boolean = false,
     val message: String? = null,
@@ -86,25 +80,12 @@ class ReceiveViewModel(private val context: Context, private val sharely: Sharel
         }
         val summary = intent.toShareSummary() ?: return
         val path = intent.getStringExtra(TransferService.EXTRA_FILE) ?: return
-        val checked = summary.peerContactName != null || !nearby || state.knownOnly
-        val from = summary.peerContactName ?: if (checked) "one of your devices" else "a device nearby"
+        val from = summary.peerContactName ?: if (!nearby || state.knownOnly) "one of your devices" else "a device nearby"
         state = state.copy(
             arrived = listOf(Arrived(File(path), summary.fileName.ifEmpty { File(path).name }, summary.mediaType, from, System.currentTimeMillis(), intent.getBooleanExtra(TransferService.EXTRA_SAVED, true))) + state.arrived,
             inbox = state.inbox.filterNot { it.shareId.contentEquals(summary.shareId) },
-            stranger = if (checked) state.stranger else stranger(summary),
             message = null,
         )
-    }
-
-    private fun stranger(summary: ShareSummary) = Stranger(summary.peerDeviceId, summary.peerFingerprint)
-
-    fun setStrangerName(name: String) { state = state.copy(strangerName = name) }
-    fun forgetStranger() { state = state.copy(stranger = null, strangerName = "") }
-
-    fun saveStranger() = perform {
-        val stranger = state.stranger ?: return@perform
-        val contact = io { sharely.client.savePeerAsContact(stranger.deviceId, state.strangerName.trim(), true) }
-        state = state.copy(stranger = null, strangerName = "", message = "${contact.name} is in your contacts now.", isError = false)
     }
 
     private fun perform(action: suspend () -> Unit) {

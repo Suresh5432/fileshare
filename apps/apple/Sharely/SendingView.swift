@@ -76,7 +76,8 @@ struct SendingView: View {
         }
         Heading(text: "Details") { Button("View all") { nav.steps.append(.history) } }
         ForEach(people, id: \.id) { one in part(one) }
-        if outgoing.unchecked.isEmpty {
+        // Nobody can vouch for a device that is not known.
+        if !people.contains(where: \.isStranger) {
             Label("Only you and \(whom(people)) can open these files", systemImage: "lock.fill")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -115,16 +116,6 @@ struct SendingView: View {
             ForEach(files) { one in
                 Divider().padding(.horizontal, 14)
                 row(one)
-            }
-            if let code = outgoing.unchecked[to.id] {
-                Divider().padding(.horizontal, 14)
-                VStack(spacing: 6) {
-                    Text("Check who got it").font(.headline)
-                    Text("The other device should show the same code:").font(.subheadline)
-                    Text(code).bold().textSelection(.enabled)
-                }
-                .multilineTextAlignment(.center)
-                .padding(16)
             }
         }
     }
