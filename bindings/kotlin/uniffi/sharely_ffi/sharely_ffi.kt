@@ -13029,7 +13029,7 @@ data class ShareLinkInfo (
     , 
     /**
      * The full link, key included. The server does not know it. The device that made the
-     * link keeps it; on others there is none.
+     * link keeps it, sealed with its key; on others there is none.
      */
     var `url`: kotlin.String?
     , 

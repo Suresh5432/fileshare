@@ -9998,7 +9998,7 @@ public struct ShareLinkInfo: Equatable, Hashable {
     public var linkId: Data
     /**
      * The full link, key included. The server does not know it. The device that made the
-     * link keeps it; on others there is none.
+     * link keeps it, sealed with its key; on others there is none.
      */
     public var url: String?
     /**
@@ -10019,7 +10019,7 @@ public struct ShareLinkInfo: Equatable, Hashable {
     public init(linkId: Data, 
         /**
          * The full link, key included. The server does not know it. The device that made the
-         * link keeps it; on others there is none.
+         * link keeps it, sealed with its key; on others there is none.
          */url: String?, 
         /**
          * The file's name, known where `url` is.
