@@ -75,7 +75,9 @@ class HistoryViewModel(private val repository: HistoryRepository) : ViewModel() 
         private set
 
     fun refresh() = perform(null) {
-        state = state.copy(transfers = repository.transfers(), uploads = repository.uploads())
+        val transfers = repository.transfers()
+        val uploads = repository.uploads()
+        state = state.copy(transfers = transfers, uploads = uploads)
         null
     }
 
@@ -118,13 +120,15 @@ class HistoryViewModel(private val repository: HistoryRepository) : ViewModel() 
 
     fun resumeUploads() = perform("Uploading…") {
         repository.resumeUploads()
-        state = state.copy(uploads = repository.uploads())
+        val uploads = repository.uploads()
+        state = state.copy(uploads = uploads)
         null
     }
 
     fun cancelUpload(send: BackgroundSendInfo) = perform("Cancelling…") {
         repository.cancelUpload(send)
-        state = state.copy(uploads = repository.uploads())
+        val uploads = repository.uploads()
+        state = state.copy(uploads = uploads)
         "Cancelled. Nobody gets that file."
     }
 

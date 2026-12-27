@@ -92,13 +92,16 @@ struct ConnectionView: View {
         let moving = files.filter { $0.status == .moving || $0.status == .waiting }
         let done = files.filter { $0.status == .done }.count
         let speed = moving.reduce(UInt64(0)) { $0 + $1.bytesPerSecond }
+        let held = !moving.isEmpty && moving.allSatisfy(\.paused)
+        let status = held ? "Paused" : "Files are on their way"
+        let symbol = held ? "pause.fill" : "square.and.arrow.up"
         ConnectedCard(
             from: [Party(name: "You", avatar: myself.profile?.avatar)],
             to: people.map { Party(name: $0.name, avatar: $0.avatar) },
-            moving: !moving.isEmpty, symbol: moving.isEmpty ? "checkmark" : "square.and.arrow.up",
-            status: moving.isEmpty ? "Connected to \(namesOf(people.map(\.name)))" : "Files are on their way",
+            moving: !moving.isEmpty && !held, symbol: moving.isEmpty ? "checkmark" : symbol,
+            status: moving.isEmpty ? "Connected to \(namesOf(people.map(\.name)))" : status,
             items: "\(done) of \(files.count)", size: formatBytes(files.reduce(UInt64(0)) { $0 + $1.sizeBytes }),
-            speed: moving.isEmpty ? "–" : speed > 0 ? "\(formatBytes(speed))/s" : "…"
+            speed: moving.isEmpty || held ? "–" : speed > 0 ? "\(formatBytes(speed))/s" : "…"
         ) { EmptyView() }
         if action.busy || action.isError { StatusLine(state: action) }
         if let id = state.connection { invitation(id, state.connectionUrl) }

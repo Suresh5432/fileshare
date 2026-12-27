@@ -112,6 +112,16 @@ final class Rooms: ObservableObject {
     func cancel(_ file: String) { rooms?.cancel(fileId: file) }
 
     func connect(_ peer: String) { attempt { try $0.connect(peerId: peer) } }
+    /// Say yes to someone who asks, and show the connection once it stands.
+    func answer(_ peer: String) {
+        connect(peer)
+        Task {
+            for _ in 0..<40 {
+                if connected { return Navigator.shared.open(.connection, in: .home) }
+                try? await Task.sleep(nanoseconds: 250_000_000)
+            }
+        }
+    }
     func join(_ id: String) { attempt { try $0.joinConnection(id: id) } }
     func again(_ file: String) { attempt { _ = try $0.sendAgain(fileId: file) } }
 
@@ -237,7 +247,7 @@ struct RoomQuestions: View {
         let peers = rooms.state?.peers ?? []
         ForEach(peers.filter { $0.link == .asks }, id: \.id) { peer in
             question("\(peer.name) wants to connect", nil, "Then files go both ways without asking each time, until one of you leaves.") {
-                Button("Connect") { rooms.connect(peer.id) }.buttonStyle(PillStyle(strong: true))
+                Button("Connect") { rooms.answer(peer.id) }.buttonStyle(PillStyle(strong: true))
                 Button("Decline") { rooms.disconnect(peer.id) }.buttonStyle(PillStyle())
             }
         }

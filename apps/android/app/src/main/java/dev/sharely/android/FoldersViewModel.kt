@@ -201,7 +201,8 @@ class FoldersViewModel(private val repository: FoldersRepository) : ViewModel() 
     fun openFile(file: FolderFile) {
         val folder = state.current ?: return
         perform(if (repository.isAvailable(file)) "Opening…" else "Downloading and decrypting…") {
-            state = state.copy(fileToOpen = repository.fetch(folder.docId, file.path))
+            val fileToOpen = repository.fetch(folder.docId, file.path)
+            state = state.copy(fileToOpen = fileToOpen)
             null
         }
     }
@@ -215,7 +216,8 @@ class FoldersViewModel(private val repository: FoldersRepository) : ViewModel() 
     fun saveCopy(file: FolderFile) {
         val folder = state.current ?: return
         perform(if (repository.isAvailable(file)) "Opening…" else "Downloading and decrypting…") {
-            state = state.copy(fileToSave = repository.fetch(folder.docId, file.path))
+            val fileToSave = repository.fetch(folder.docId, file.path)
+            state = state.copy(fileToSave = fileToSave)
             null
         }
     }
@@ -275,10 +277,8 @@ class FoldersViewModel(private val repository: FoldersRepository) : ViewModel() 
     private suspend fun reload() {
         val folders = repository.listFolders()
         val current = state.current
-        state = state.copy(
-            folders = folders,
-            files = if (current == null) emptyList() else repository.listFiles(current.docId),
-        )
+        val files = if (current == null) emptyList() else repository.listFiles(current.docId)
+        state = state.copy(folders = folders, files = files)
     }
 
     fun isAvailable(file: FolderFile): Boolean = repository.isAvailable(file)

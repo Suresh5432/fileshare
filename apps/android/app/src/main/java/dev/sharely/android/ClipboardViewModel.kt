@@ -47,7 +47,8 @@ class ClipboardViewModel(private val repository: ClipboardRepository) : ViewMode
 
     suspend fun load() {
         try {
-            state = state.copy(enabled = repository.enabled())
+            val enabled = repository.enabled()
+            state = state.copy(enabled = enabled)
         } catch (error: Exception) {
             state = state.copy(enabled = false, message = error.userMessage(), isError = true)
         }

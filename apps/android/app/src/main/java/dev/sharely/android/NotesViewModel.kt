@@ -141,7 +141,8 @@ class NotesViewModel(private val repository: NotesRepository) : ViewModel() {
     }
 
     private suspend fun reload() {
-        state = state.copy(notes = repository.listNotes())
+        val notes = repository.listNotes()
+        state = state.copy(notes = notes)
     }
 
     private fun perform(progress: String, action: suspend () -> String?) {

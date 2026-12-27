@@ -44,7 +44,7 @@ private const val RETRY_MILLIS = 5_000L
 
 /** While this screen is open, the phone is there for nearby devices to send to. */
 @Composable
-fun ReceiveScreen(sharely: Sharely, openedAt: Long, onClose: () -> Unit, onAll: () -> Unit, onPassOn: (List<PickedFile>) -> Unit) {
+fun ReceiveScreen(sharely: Sharely, openedAt: Long, onClose: () -> Unit, onConnected: () -> Unit, onAll: () -> Unit, onPassOn: (List<PickedFile>) -> Unit) {
     val context = LocalContext.current
     val vm: ReceiveViewModel = viewModel(factory = ReceiveViewModel.factory(context, sharely))
     val state = vm.state
@@ -122,7 +122,7 @@ fun ReceiveScreen(sharely: Sharely, openedAt: Long, onClose: () -> Unit, onAll: 
             }
             state.message?.let { Hint(it, state.isError) }
             AskAboutFile()
-            RoomQuestions()
+            RoomQuestions(onConnected)
 
             requests.forEach { request ->
                 InfoCard {

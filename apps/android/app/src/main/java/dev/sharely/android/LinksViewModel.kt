@@ -92,7 +92,8 @@ class LinksViewModel(private val repository: LinksRepository) : ViewModel() {
     fun refresh() {
         if (!repository.serverConfigured()) return
         perform("Loading links…") {
-            state = state.copy(links = repository.links())
+            val links = repository.links()
+            state = state.copy(links = links)
             null
         }
     }

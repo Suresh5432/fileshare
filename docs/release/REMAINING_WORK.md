@@ -168,7 +168,10 @@ These are not counted in the table above. Done so far:
 - [x] **The account's history from all devices** (size, direction and time: the server knows
       no names), and **a QR code read from a saved picture**.
 
-The iPhone parts of these were compiled by CI only, and none was tried on a phone yet.
+The iPhone parts of these were compiled by CI only. On an Android phone (2026-12-28), with
+a browser on the other side: nearby files both ways, the shared connection, pause, chats,
+reactions, declining, text size and background, links and the account history. Not tried
+on a phone: stickers, invitations, and a QR code from a picture.
 
 ## Audit findings to fix (2026-12-22)
 

@@ -12,6 +12,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -335,6 +336,7 @@ private fun Room(vm: ChatsViewModel, chat: ChatInfo, onBack: () -> Unit) {
         // Newest at the bottom, and it stays in view as more come.
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth().then(ChatLook.background?.let { Modifier.clip(RoundedCornerShape(22.dp)).background(it) } ?: Modifier),
+            contentPadding = PaddingValues(if (ChatLook.background == null) 0.dp else 10.dp),
             reverseLayout = true,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {

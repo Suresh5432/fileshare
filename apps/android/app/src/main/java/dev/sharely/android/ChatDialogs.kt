@@ -163,7 +163,7 @@ internal fun ChatSettingsDialog(vm: ChatsViewModel, onDismiss: () -> Unit) {
                 client.setChatSettings(now)
                 client.setChatShown(seen, online)
             }
-            "Saved."
+            null
         }
     }) {
         CheckRow("Save files automatically", now.saveFiles) { settings = now.copy(saveFiles = it) }
