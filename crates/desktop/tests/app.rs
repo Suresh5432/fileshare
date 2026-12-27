@@ -207,6 +207,26 @@ fn nearby() -> std::sync::MutexGuard<'static, ()> {
     NEARBY.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Stops a receive when its test fails. It would otherwise wait for a sender for ever, and
+/// the test with it, without a word about what went wrong.
+struct StopOnFailure<'a>(&'a Computer, &'a str);
+
+impl Drop for StopOnFailure<'_> {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            return;
+        }
+        // The receive may be only about to begin, when there is nothing to cancel yet.
+        for _ in 0..20 {
+            let _ = self
+                .0
+                .app
+                .call("cancel_transfer", &json!({ "transfer": self.1 }));
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+}
+
 /// Waiting for a sender must not hold up the rest of the app.
 #[test]
 fn the_app_stays_usable_while_it_waits_for_a_sender() {
@@ -214,6 +234,7 @@ fn the_app_stays_usable_while_it_waits_for_a_sender() {
     let pc = Computer::new("waiting");
     let other_key = Computer::new("other").call("status", json!({}))["device"]["key"].clone();
     std::thread::scope(|scope| {
+        let _stop = StopOnFailure(&pc, "wait");
         let receive = scope.spawn(|| {
             pc.app
                 .call("receive_nearby", &json!({ "transfer": "wait" }))
@@ -440,6 +461,7 @@ fn a_file_goes_straight_to_a_nearby_computer() {
     let photo = mac.file("photo.jpg", &[9; 300_000]);
     pc.call("set_known_only", json!({ "knownOnly": false }));
     std::thread::scope(|scope| {
+        let _stop = StopOnFailure(&pc, "near");
         let receive = scope.spawn(|| {
             pc.app
                 .call("receive_nearby", &json!({ "transfer": "near" }))
