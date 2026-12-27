@@ -1,5 +1,5 @@
-import { useState, useSyncExternalStore } from "react";
-import { badge } from "../../lib/format.js";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { badge, formatDay } from "../../lib/format.js";
 import { formatBytes } from "../../lib/sharely-link-core.js";
 import { Check } from "../Icons.jsx";
 import { Odometer } from "../Odometer.jsx";
@@ -40,20 +40,29 @@ export function TransferCard({ transfers }) {
 const FILTERS = { all: "All", sent: "Sent", received: "Received" };
 const RESULTS = { done: "Complete", failed: "Failed", cancelled: "Cancelled" };
 
-export function RecentTransfers({ transfers, kept }) {
+/// When the page was loaded: what the browser kept from before is older.
+const OPENED = Date.now();
+const BEFORE = 10;
+
+/// What moved since the page was opened and, with an account, the newest of what this browser
+/// kept from before (`files`, which `onShow` loads).
+export function RecentTransfers({ transfers, kept, files = [], onShow }) {
   const { history } = useTransfers(transfers);
   const [filter, setFilter] = useState("all");
-  const rows = history.filter(({ direction }) => filter === "all" || direction === filter);
+  useEffect(() => { onShow?.().catch(() => {}); }, [onShow]);
+  const fits = ({ direction }) => filter === "all" || direction === filter;
+  const rows = history.filter(fits);
+  const before = files.filter((one) => one.at < OPENED && fits(one)).slice(0, BEFORE);
   return (
     <section className="panel" id="history">
       <div className="panel-head">
         <div>
           <h2>Recent transfers</h2>
-          <p className="meta">Since you opened this page. {kept ? <>Everything before is under <a href="/l/dashboard#send-view">Send</a> and <a href="/l/dashboard#receive">Receive</a> in your account.</> : "The list is not saved, so no file names are left behind."}</p>
+          <p className="meta">{kept ? <>What you sent and received in this browser. The full lists are under <a href="/l/dashboard#send-view">Send</a> and <a href="/l/dashboard#receive">Receive</a>. Files moved with the phone app or another browser are not listed here.</> : "Since you opened this page. The list is not saved, so no file names are left behind."}</p>
         </div>
         <Segmented label="Show" choices={FILTERS} value={filter} onChoose={setFilter} />
       </div>
-      <p id="history-empty" className="empty" hidden={rows.length > 0}>Nothing sent or received yet.</p>
+      <p id="history-empty" className="empty" hidden={rows.length + before.length > 0}>Nothing sent or received yet.</p>
       <ul id="history-list" className="list">
         {rows.map(({ id, name, size, direction, result, at }) => (
           <li key={id}>
@@ -62,6 +71,15 @@ export function RecentTransfers({ transfers, kept }) {
               <span>{FILTERS[direction]} · {formatBytes(size)} · {at.toLocaleTimeString()}</span>
             </div>
             <span className={`pill ${result}`}>{RESULTS[result]}</span>
+          </li>
+        ))}
+        {before.map(({ id, name, size, direction, who, at }) => (
+          <li key={`before-${id}`} className="before">
+            <div>
+              <strong>{name}</strong>
+              <span>{direction === "sent" ? "Sent to" : "Received from"} {who ?? "a link"} · {formatBytes(size)} · {formatDay(new Date(at))}</span>
+            </div>
+            <span className="pill done">{RESULTS.done}</span>
           </li>
         ))}
       </ul>
