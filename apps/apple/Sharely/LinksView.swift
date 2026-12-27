@@ -16,7 +16,7 @@ struct LinksView: View {
     @State private var opened: URL?
 
     var body: some View {
-        Form {
+        GlassForm {
             SharedFilesSection(picked: $picked)
             Section("New link") {
                 Button("Choose file") { picking = true }.disabled(state.busy)

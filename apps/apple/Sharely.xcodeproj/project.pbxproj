@@ -30,6 +30,7 @@
 		A10000000000000000000122 /* CrashReports.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000172 /* CrashReports.swift */; };
 		A10000000000000000000123 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000173 /* SettingsView.swift */; };
 		A10000000000000000000124 /* WelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000174 /* WelcomeView.swift */; };
+		A10000000000000000000149 /* Glass.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000199 /* Glass.swift */; };
 		A10000000000000000000125 /* SharedFolder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000175 /* SharedFolder.swift */; };
 		A10000000000000000000126 /* SharedFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000176 /* SharedFiles.swift */; };
 		A20000000000000000000001 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000011 /* ShareViewController.swift */; };
@@ -78,6 +79,7 @@
 		A10000000000000000000172 /* CrashReports.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrashReports.swift; sourceTree = "<group>"; };
 		A10000000000000000000173 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		A10000000000000000000174 /* WelcomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeView.swift; sourceTree = "<group>"; };
+		A10000000000000000000199 /* Glass.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glass.swift; sourceTree = "<group>"; };
 		A10000000000000000000175 /* SharedFolder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedFolder.swift; sourceTree = "<group>"; };
 		A10000000000000000000176 /* SharedFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedFiles.swift; sourceTree = "<group>"; };
 		A20000000000000000000010 /* ShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -166,6 +168,7 @@
 				A10000000000000000000172 /* CrashReports.swift */,
 				A10000000000000000000173 /* SettingsView.swift */,
 				A10000000000000000000174 /* WelcomeView.swift */,
+				A10000000000000000000199 /* Glass.swift */,
 				A10000000000000000000175 /* SharedFolder.swift */,
 				A10000000000000000000176 /* SharedFiles.swift */,
 				A10000000000000000000177 /* BackgroundWork.swift */,
@@ -283,6 +286,7 @@
 				A10000000000000000000122 /* CrashReports.swift in Sources */,
 				A10000000000000000000123 /* SettingsView.swift in Sources */,
 				A10000000000000000000124 /* WelcomeView.swift in Sources */,
+				A10000000000000000000149 /* Glass.swift in Sources */,
 				A10000000000000000000125 /* SharedFolder.swift in Sources */,
 				A10000000000000000000126 /* SharedFiles.swift in Sources */,
 				A10000000000000000000127 /* BackgroundWork.swift in Sources */,

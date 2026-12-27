@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -30,7 +31,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -66,6 +66,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -149,7 +150,8 @@ fun StatusLine(state: ActionState) {
     }
 }
 
-private val SuccessGreen = Color(0xFF2E7D32)
+private val SuccessGreen = Color(0xFF0A7D56)
+private val SuccessGreenDark = Color(0xFF5FE0B0)
 
 /**
  * Colour only for the answer. Done: the circle closes and the tick draws itself.
@@ -161,7 +163,7 @@ fun OutcomeMark(error: Boolean, replay: Int) {
     LaunchedEffect(replay, error) {
         drawn.animateTo(1f, tween(durationMillis = if (error) 350 else 650, easing = LinearEasing))
     }
-    val color = if (error) MaterialTheme.colorScheme.error else SuccessGreen
+    val color = if (error) MaterialTheme.colorScheme.error else if (isSystemInDarkTheme()) SuccessGreenDark else SuccessGreen
     val onColor = MaterialTheme.colorScheme.onError
     Canvas(modifier = Modifier.size(20.dp)) {
         val t = drawn.value
@@ -203,18 +205,16 @@ fun OutcomeMark(error: Boolean, replay: Int) {
 
 @Composable
 fun SectionTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleMedium)
+    Text(text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
 }
 
 @Composable
 fun InfoCard(content: @Composable ColumnScope.() -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            content = content,
-        )
-    }
+    Column(
+        modifier = Modifier.fillMaxWidth().glass(MaterialTheme.shapes.medium).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        content = content,
+    )
 }
 
 /**
@@ -244,6 +244,7 @@ fun WideButton(
                 started = state?.busy == true
             },
             enabled = enabled && !working,
+            colors = ButtonDefaults.buttonColors(containerColor = ButtonBlue, contentColor = Color.White),
             modifier = Modifier.width(width).height(48.dp),
             contentPadding = if (working) PaddingValues(0.dp) else ButtonDefaults.ContentPadding,
         ) {
@@ -353,7 +354,7 @@ fun SwipeToDelete(enabled: Boolean, onDelete: () -> Unit, content: @Composable (
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(MaterialTheme.shapes.medium)
                         .background(MaterialTheme.colorScheme.error.copy(alpha = 0.35f + 0.65f * pulled))
                         .padding(horizontal = 24.dp),
                     contentAlignment = Alignment.CenterEnd,

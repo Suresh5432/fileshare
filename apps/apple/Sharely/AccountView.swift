@@ -25,7 +25,7 @@ struct AccountView: View {
     @State private var scanningRequest = false
 
     var body: some View {
-        Form {
+        GlassForm {
             Section("Server") {
                 TextField("https://sharely.example.org", text: $serverUrl)
                     .textInputAutocapitalization(.never)
@@ -225,7 +225,7 @@ struct AccountView: View {
                         Text(line.title).font(.headline)
                         Text(line.detail).foregroundStyle(line.limitReached ? Color.red : Color.primary)
                         ProgressView(value: min(max(line.fraction, 0), 1))
-                            .tint(line.limitReached ? Color.red : Color.accentColor)
+                            .tint(line.limitReached ? Color.red : Color.sharely)
                         Text(line.rules).font(.footnote).foregroundStyle(.secondary)
                         if line.limitReached {
                             Text(line.explanation).font(.footnote).foregroundStyle(.red)

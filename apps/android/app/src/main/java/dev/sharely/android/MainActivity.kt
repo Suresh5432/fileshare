@@ -5,17 +5,18 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ScrollableTabRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
@@ -29,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.Lifecycle
@@ -44,6 +46,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The ribbon runs under the system bars; the screens keep clear of them.
+        enableEdgeToEdge()
         val currentHandler = Thread.getDefaultUncaughtExceptionHandler()
         if (currentHandler !is CrashHandler) {
             Thread.setDefaultUncaughtExceptionHandler(CrashHandler(applicationContext, currentHandler))
@@ -71,14 +75,14 @@ class MainActivity : ComponentActivity() {
                 runCatching { io { sharely.flushCrashReports() } }
                 runCatching { io { sharely.registerPush() } }
             }
-            MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
+            SharelyTheme {
+                Box(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
                     if (openError != null) {
                         StartupProblem(openError) {
                             sharely.eraseThisDevice()
                             recreate()
                         }
-                        return@Surface
+                        return@Box
                     }
                     if (showWelcome) {
                         WelcomeScreen {
@@ -86,12 +90,18 @@ class MainActivity : ComponentActivity() {
                                 .edit().putBoolean("welcome_complete", true).apply()
                             showWelcome = false
                         }
-                        return@Surface
+                        return@Box
                     }
                     Column {
                         // The selected tab sits in a pill that glides to the next one.
                         ScrollableTabRow(
                             selectedTabIndex = selectedTab,
+                            modifier = Modifier
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .glass(RoundedCornerShape(50)),
+                            containerColor = Color.Transparent,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            edgePadding = 6.dp,
                             indicator = { positions ->
                                 Box(
                                     Modifier
@@ -99,7 +109,7 @@ class MainActivity : ComponentActivity() {
                                         .fillMaxHeight()
                                         .padding(horizontal = 4.dp, vertical = 6.dp)
                                         .clip(RoundedCornerShape(50))
-                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
                                 )
                             },
                             divider = {},

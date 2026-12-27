@@ -65,10 +65,12 @@ async fn asset(uri: axum::http::Uri) -> Response {
         Some("html") => "text/html",
         Some("js") => "text/javascript",
         Some("css") => "text/css",
+        Some("svg") => "image/svg+xml",
+        Some("webp") => "image/webp",
         _ => "application/octet-stream",
     };
     // The same policy as the app's window, apart from where calls go.
-    let policy = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'";
+    let policy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'";
     match std::fs::read(file) {
         Ok(contents) => (
             [

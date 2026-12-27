@@ -8,7 +8,7 @@ struct HistoryView: View {
     @State private var clearing = false
 
     var body: some View {
-        List {
+        GlassForm {
             Text("What this device sent and received. Kept only on this device.").font(.footnote)
             if transfers.isEmpty { Text("Nothing sent or received yet.").font(.footnote) }
             ForEach(transfers, id: \.id) { transfer in
@@ -66,7 +66,7 @@ private struct TransferRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: transfer.direction == .sent ? "arrow.up.circle" : "arrow.down.circle")
-                .foregroundStyle(transfer.succeeded ? Color.accentColor : Color.red)
+                .foregroundStyle(transfer.succeeded ? Color.sharely : Color.red)
             VStack(alignment: .leading, spacing: 2) {
                 Text(transfer.fileName.isEmpty ? "Unknown file" : transfer.fileName).lineLimit(1)
                 Text(summary).font(.caption).foregroundStyle(.secondary)

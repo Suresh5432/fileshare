@@ -12,7 +12,7 @@ struct SettingsView: View {
     @AppStorage(AppSettings.crashReportingKey) private var crashReporting = false
 
     var body: some View {
-        Form {
+        GlassForm {
             Section {
                 Toggle("Accept only from my devices and contacts", isOn: $knownDevicesOnly)
             } header: {

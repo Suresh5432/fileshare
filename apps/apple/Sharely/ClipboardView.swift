@@ -10,7 +10,7 @@ struct ClipboardView: View {
     @State private var lastReceived: String?
 
     var body: some View {
-        Form {
+        GlassForm {
             Section {
                 Toggle("Sync the clipboard with my devices", isOn: Binding(
                     get: { enabled == true },

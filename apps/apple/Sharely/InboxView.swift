@@ -18,7 +18,7 @@ struct InboxView: View {
     @State private var canceling: BackgroundSendInfo?
 
     var body: some View {
-        Form {
+        GlassForm {
             if !requests.isEmpty {
                 Section {
                     ForEach(requests) { request in

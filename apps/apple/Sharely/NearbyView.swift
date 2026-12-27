@@ -25,7 +25,7 @@ struct NearbyView: View {
     @State private var peerName = ""
 
     var body: some View {
-        Form {
+        GlassForm {
             SharedFilesSection(picked: $picked)
             Section("Send to a nearby device") {
                 Button("Choose file") { picking = true }.disabled(state.busy)

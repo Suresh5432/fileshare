@@ -3,4 +3,7 @@
     <color name="sharely_teal">#20C7B7</color>
     <color name="sharely_sky">#83D9FF</color>
     <color name="sharely_icon_paper">#F3FAFF</color>
+    <color name="sharely_blue">#2C46D4</color>
+    <!-- Shown for the moment before the first screen is drawn; see Glass.kt. -->
+    <color name="sharely_background">#E9EDFF</color>
 </resources>

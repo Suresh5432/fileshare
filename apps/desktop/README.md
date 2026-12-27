@@ -61,6 +61,9 @@ Run one at a time: only one program on a computer can wait for nearby senders.
 
 ## Things to know
 
+- The look is the website's: colours, glass and ribbon come from
+  `apps/web-link/src/styles/tokens.css`, and `ribbon.webp` and `logo.svg` are copies of its
+  files. Light and dark follow the system.
 - A transfer keeps its client busy until it ends, and a nearby receive while it waits, so
   `Desktop` opens the database three times: for the screens, transfers and nearby receives.
 - `desktop.yml`'s builds have no update address, so they never look for updates.
