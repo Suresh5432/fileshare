@@ -32,6 +32,7 @@
 		A10000000000000000000124 /* WelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000174 /* WelcomeView.swift */; };
 		A10000000000000000000149 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000199 /* Theme.swift */; };
 		A10000000000000000000399 /* Connected.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000499 /* Connected.swift */; };
+		A10000000000000000000398 /* RecentPeople.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000498 /* RecentPeople.swift */; };
 		A10000000000000000000307 /* SendingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000407 /* SendingView.swift */; };
 		A10000000000000000000306 /* SelectView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000406 /* SelectView.swift */; };
 		A10000000000000000000305 /* MeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000405 /* MeView.swift */; };
@@ -95,6 +96,7 @@
 		A10000000000000000000174 /* WelcomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeView.swift; sourceTree = "<group>"; };
 		A10000000000000000000199 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		A10000000000000000000499 /* Connected.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Connected.swift; sourceTree = "<group>"; };
+		A10000000000000000000498 /* RecentPeople.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentPeople.swift; sourceTree = "<group>"; };
 		A10000000000000000000407 /* SendingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendingView.swift; sourceTree = "<group>"; };
 		A10000000000000000000406 /* SelectView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelectView.swift; sourceTree = "<group>"; };
 		A10000000000000000000405 /* MeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeView.swift; sourceTree = "<group>"; };
@@ -198,6 +200,7 @@
 				A10000000000000000000174 /* WelcomeView.swift */,
 				A10000000000000000000199 /* Theme.swift */,
 				A10000000000000000000499 /* Connected.swift */,
+				A10000000000000000000498 /* RecentPeople.swift */,
 				A10000000000000000000407 /* SendingView.swift */,
 				A10000000000000000000406 /* SelectView.swift */,
 				A10000000000000000000405 /* MeView.swift */,
@@ -330,6 +333,7 @@
 				A10000000000000000000124 /* WelcomeView.swift in Sources */,
 				A10000000000000000000149 /* Theme.swift in Sources */,
 				A10000000000000000000399 /* Connected.swift in Sources */,
+				A10000000000000000000398 /* RecentPeople.swift in Sources */,
 				A10000000000000000000307 /* SendingView.swift in Sources */,
 				A10000000000000000000306 /* SelectView.swift in Sources */,
 				A10000000000000000000305 /* MeView.swift in Sources */,

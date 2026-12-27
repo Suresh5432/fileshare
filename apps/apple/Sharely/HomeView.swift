@@ -6,6 +6,7 @@ struct HomeView: View {
     @ObservedObject private var outgoing = Outgoing.shared
     @ObservedObject private var chats = Chats.shared
     @State private var recent: [TransferRecord] = []
+    @State private var contacts: [ContactInfo] = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -20,13 +21,20 @@ struct HomeView: View {
             Page {
                 categories
                 if outgoing.running, let to = outgoing.to { onItsWay(to) }
-                Heading(text: "Recent") {
+                let people = RecentPerson.among(recent, chats.list?.chats ?? [], contacts)
+                if !people.isEmpty {
+                    Heading("Recent people")
+                    RecentPeople(people: people) { one in
+                        if let chat = one.chat { nav.openChat(chat.key) } else { nav.select(.images) }
+                    }
+                }
+                Heading(text: "Recent files") {
                     if !recent.isEmpty { NavigationLink("See all", value: Place.history) }
                 }
                 if recent.isEmpty {
                     Card { Hint("What you send and receive shows here.").padding(.vertical, 26) }
                 } else {
-                    Rows(recent) { transfer in
+                    Rows(Array(recent.prefix(3))) { transfer in
                         NavigationLink(value: Place.history) { TransferRow(transfer: transfer) }.buttonStyle(.plain)
                     }
                 }
@@ -98,7 +106,8 @@ struct HomeView: View {
     }
 
     private func load() async {
-        if let some = try? await Sharely.shared.call({ try $0.transferHistory(limit: 3) }) { recent = some }
+        if let some = try? await Sharely.shared.call({ try $0.transferHistory(limit: 200) }) { recent = some }
+        if let some = try? await Sharely.shared.call({ try $0.listContacts() }) { contacts = some }
     }
 
     private static var space: String? {

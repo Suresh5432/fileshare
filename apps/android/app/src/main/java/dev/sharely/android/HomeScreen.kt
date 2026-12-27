@@ -36,18 +36,22 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.io.File
+import uniffi.sharely_ffi.ContactInfo
 import uniffi.sharely_ffi.TransferDirection
 import uniffi.sharely_ffi.TransferRecord
 
 /** The first screen: what to send, what went before, and the two big buttons. */
 @Composable
-fun HomeScreen(sharely: Sharely, onKind: (Kind) -> Unit, onOpen: (Screen) -> Unit, onScan: () -> Unit) {
+fun HomeScreen(sharely: Sharely, onKind: (Kind) -> Unit, onOpen: (Screen) -> Unit, onScan: () -> Unit, onChat: (String) -> Unit) {
     val context = LocalContext.current
     val sending by Outgoing.sending.collectAsState()
     val changes by Chats.changes.collectAsState()
+    val chats by Chats.list.collectAsState()
     var recent by remember { mutableStateOf<List<TransferRecord>?>(null) }
+    var contacts by remember { mutableStateOf<List<ContactInfo>>(emptyList()) }
     LaunchedEffect(changes, sending?.running) {
-        runCatching { io { sharely.client.transferHistory(4u) } }.onSuccess { recent = it }
+        runCatching { io { sharely.client.transferHistory(200u) } }.onSuccess { recent = it }
+        runCatching { io { sharely.client.listContacts() } }.onSuccess { contacts = it }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -81,7 +85,12 @@ fun HomeScreen(sharely: Sharely, onKind: (Kind) -> Unit, onOpen: (Screen) -> Uni
                 }
             }
             val before = recent.orEmpty()
-            Heading("Recent", if (before.isEmpty()) null else "See all") { onOpen(Screen.HISTORY) }
+            val people = remember(recent, chats, contacts) { recentPeople(before, chats, contacts) }
+            if (people.isNotEmpty()) {
+                Heading("Recent people")
+                RecentPeople(people) { one -> if (one.chat == null) onKind(Kind.IMAGES) else onChat(one.chat.key) }
+            }
+            Heading("Recent files", if (before.isEmpty()) null else "See all") { onOpen(Screen.HISTORY) }
             if (before.isEmpty()) {
                 Box(Modifier.fillMaxWidth().card().padding(vertical = 26.dp)) { Hint(if (recent == null) "…" else "What you send and receive shows here.") }
             } else {

@@ -154,7 +154,7 @@ class MainActivity : ComponentActivity() {
             Screen.ACCOUNT -> AccountScreen(sharely, devicesOnly = false, onBack = back)
             Screen.CONTACTS -> ContactsScreen(sharely, navigation.scannedCode, { navigation.scannedCode = null }, back)
             null -> when (navigation.tab) {
-                Tab.HOME -> HomeScreen(sharely, navigation::select, navigation::open, scan)
+                Tab.HOME -> HomeScreen(sharely, navigation::select, navigation::open, scan, navigation::openChat)
                 Tab.CHATS -> ChatsScreen(navigation.chat, { navigation.open(Screen.ACCOUNT) }) { navigation.chat = it }
                 Tab.PEOPLE -> PeopleScreen(navigation::openChat, { navigation.open(Screen.CONTACTS) }, scan) { navigation.open(Screen.ACCOUNT) }
                 Tab.ME -> MeScreen(navigation::open)
