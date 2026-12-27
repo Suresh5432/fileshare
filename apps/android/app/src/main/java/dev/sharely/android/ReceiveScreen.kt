@@ -67,6 +67,7 @@ fun ReceiveScreen(sharely: Sharely, onClose: () -> Unit) {
         vm.listen()
     }
 
+    StayLit(waiting || state.fetching)
     Column(Modifier.fillMaxSize()) {
         TopLine("Receive", onClose, close = true)
         Page {

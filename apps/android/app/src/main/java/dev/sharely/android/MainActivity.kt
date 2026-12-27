@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -258,7 +259,15 @@ class MainActivity : ComponentActivity() {
         else -> 0u
     }
 
-    private fun sharedFiles(intent: Intent?): List<Uri> = when (intent?.action) {
+    /**
+     * Files another app shares. Only what that app may read itself: with a path or an
+     * address of Sharely's own it could have the user send Sharely's private files.
+     */
+    private fun sharedFiles(intent: Intent?): List<Uri> = sharedAddresses(intent).filter {
+        it.scheme == ContentResolver.SCHEME_CONTENT && it.authority?.substringAfterLast('@') != "$packageName.files"
+    }
+
+    private fun sharedAddresses(intent: Intent?): List<Uri> = when (intent?.action) {
         Intent.ACTION_SEND -> listOfNotNull(
             IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
                 ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri,

@@ -25,6 +25,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -270,3 +272,13 @@ enum class Kind(val label: String, val icon: ImageVector, val color: Color, val 
 
 @Composable
 fun KindBadge(kind: Kind) = Badge(kind.icon, kind.color, RoundedCornerShape(13.dp), 48.dp)
+
+/** The screen stays lit while [on]: a phone that sleeps drops off the Wi-Fi. */
+@Composable
+fun StayLit(on: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(view, on) {
+        view.keepScreenOn = on
+        onDispose { view.keepScreenOn = false }
+    }
+}

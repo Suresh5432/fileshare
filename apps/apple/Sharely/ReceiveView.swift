@@ -124,6 +124,7 @@ struct ReceiveView: View {
         .tint(Color.sharely)
         .onAppear { incoming.start() }
         .onDisappear { incoming.leave() }
+        .stayLit(incoming.waiting)
         .onChange(of: phase) { now in if now == .active { incoming.start() } }
         .onChange(of: knownOnly) { _ in incoming.again() }
         .task { await look() }

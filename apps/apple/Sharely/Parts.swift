@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 /// A white symbol on colour, or a coloured one on a soft patch.
@@ -220,4 +221,13 @@ enum Kind: String, CaseIterable, Identifiable {
 struct KindBadge: View {
     let kind: Kind
     var body: some View { Badge(symbol: kind.symbol, back: kind.color) }
+}
+
+extension View {
+    /// The screen stays lit while `on`: a phone that sleeps drops its transfer.
+    func stayLit(_ on: Bool) -> some View {
+        onAppear { UIApplication.shared.isIdleTimerDisabled = on }
+            .onChange(of: on) { now in UIApplication.shared.isIdleTimerDisabled = now }
+            .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+    }
 }

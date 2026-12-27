@@ -28,6 +28,7 @@ struct SendingView: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden()
+        .stayLit(outgoing.running)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Close") { nav.over = nil } }
             ToolbarItem(placement: .primaryAction) {

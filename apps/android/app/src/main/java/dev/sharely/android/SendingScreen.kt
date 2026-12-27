@@ -37,6 +37,7 @@ fun SendingScreen(onClose: () -> Unit, onChat: (String) -> Unit) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) Outgoing.add(context, uris.map(context::pickedFile))
     }
+    StayLit(sending?.running == true)
     Column(Modifier.fillMaxSize()) {
         val title = when {
             sending == null -> "Nothing to send"
