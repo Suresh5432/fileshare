@@ -22,6 +22,8 @@ struct StartupProblemView: View {
             Spacer()
         }
         .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Ribbon())
         .alert("Start over?", isPresented: $confirming) {
             Button("Erase and start over", role: .destructive) {
                 erasing = true

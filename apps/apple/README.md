@@ -39,6 +39,9 @@ builds the app for the simulator (`xcodebuild -target Sharely -sdk iphonesimulat
 background transfer, StoreKit and signed-launch integration remain external
 execution work.
 
+`Glass.swift` holds the look, after the website's: the ribbon behind every screen, `GlassForm`
+for its panes and the app's colours, light and dark with the system.
+
 ## Share extension
 
 `ShareExtension` is its own target and program. It copies shared files into the app group

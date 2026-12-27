@@ -26,7 +26,7 @@ struct PeopleView: View {
     @State private var scanningVerify = false
 
     var body: some View {
-        Form {
+        GlassForm {
             Section {
                 Text("Let the other person scan this on their People tab:")
                 QrImage(text: accountId ?? deviceKey)

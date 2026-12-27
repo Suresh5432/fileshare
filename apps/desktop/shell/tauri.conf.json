@@ -9,7 +9,7 @@
       { "title": "Sharely", "visible": false, "width": 960, "height": 720, "minWidth": 640, "minHeight": 480 }
     ],
     "security": {
-      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src ipc: http://ipc.localhost"
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src ipc: http://ipc.localhost"
     }
   },
   "bundle": {

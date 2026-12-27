@@ -17,10 +17,10 @@ struct WelcomeView: View {
             }
             .padding(24)
         }
+        .background(Ribbon())
         .safeAreaInset(edge: .bottom) {
             Button(action: done) { Text("Get started").frame(maxWidth: .infinity) }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+                .buttonStyle(GlassButtonStyle())
                 .padding(24)
                 .background(.bar)
         }
@@ -29,12 +29,15 @@ struct WelcomeView: View {
 
     private func point(_ symbol: String, _ title: String, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 16) {
-            Image(systemName: symbol).font(.title2).foregroundStyle(Color.accentColor).frame(width: 32)
+            Image(systemName: symbol).font(.title2).foregroundStyle(Color.sharely).frame(width: 32)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline)
                 Text(text).foregroundStyle(.secondary)
             }
         }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 }

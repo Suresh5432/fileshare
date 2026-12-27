@@ -15,6 +15,7 @@ struct SharelyApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .tint(Color.sharely)
                 .task {
                     // Hand unfinished mailbox sends to the uploader again, with
                     // fresh URLs.
