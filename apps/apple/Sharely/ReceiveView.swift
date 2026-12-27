@@ -9,11 +9,19 @@ final class Incoming: ObservableObject {
         let id = UUID()
         let url: URL
         let from: String
+        let at = Date()
+    }
+
+    /// How far the file is that is coming in. The sender tells its name at the end.
+    struct Moving {
+        let done: UInt64
+        let total: UInt64
+        let bytesPerSecond: UInt64
+        var fraction: Double { total == 0 ? 0 : min(1, Double(done) / Double(total)) }
     }
 
     @Published private(set) var waiting = false
-    /// How far the file that is coming in is, from 0 to 1.
-    @Published private(set) var progress: Double?
+    @Published private(set) var moving: Moving?
     @Published var arrived: [Arrived] = []
     /// The other end of a transfer nobody vouched for.
     @Published var stranger: ShareSummary?
@@ -29,7 +37,7 @@ final class Incoming: ObservableObject {
         Task {
             await listen()
             waiting = false
-            progress = nil
+            moving = nil
             watch = nil
             // The rule changed, or the screen was opened again, while it stopped.
             if !leaving && problem == nil { start() }
@@ -39,12 +47,12 @@ final class Incoming: ObservableObject {
     /// No longer wait. A file that is coming in still does.
     func leave() {
         leaving = true
-        if progress == nil { watch?.cancel() }
+        if moving == nil { watch?.cancel() }
     }
 
     /// Wait anew, by a changed rule.
     func again() {
-        if progress == nil { watch?.cancel() }
+        if moving == nil { watch?.cancel() }
     }
 
     func cancel() { watch?.cancel() }
@@ -55,10 +63,13 @@ final class Incoming: ObservableObject {
         let folder = Sharely.directory("received").path
         var failures = 0
         while !leaving {
-            progress = nil
+            moving = nil
             let knownOnly = AppSettings.knownDevicesOnly
             var extraTime: ExtraTime?
-            let watch = TransferWatch(listener: Fraction { [weak self] part in self?.progress = part })
+            let watch = TransferWatch(listener: Meter { [weak self] done, total, speed in
+                guard let self else { return }
+                self.moving = Moving(done: done, total: total, bytesPerSecond: speed ?? self.moving?.bytesPerSecond ?? 0)
+            })
             self.watch = watch
             let began = Date()
             do {
@@ -92,21 +103,15 @@ final class Incoming: ObservableObject {
     }
 }
 
-private final class Fraction: TransferListener, @unchecked Sendable {
-    private let tell: @MainActor (Double) -> Void
-    init(_ tell: @escaping @MainActor (Double) -> Void) { self.tell = tell }
-
-    func progress(progress: TransferProgress) {
-        let (tell, part) = (tell, progress.fraction)
-        Task { @MainActor in tell(part) }
-    }
-}
-
 /// What arrives: from devices nearby, from the inbox and straight over the internet.
 struct ReceiveView: View {
     private let sharely = Sharely.shared
     @ObservedObject private var nav = Navigator.shared
     @ObservedObject private var incoming = Incoming.shared
+    @ObservedObject private var chats = Chats.shared
+    @ObservedObject private var myself = Myself.shared
+    /// The list outlives the screen; only what came since it was opened is news.
+    @State private var openedAt = Date()
     @StateObject private var state = ActionState()
     @AppStorage(AppSettings.knownDevicesOnlyKey) private var knownOnly = true
     @State private var inbox: [MailboxEntry] = []
@@ -117,9 +122,17 @@ struct ReceiveView: View {
     var body: some View {
         NavigationStack {
             page
-                .navigationTitle("Receive")
+                .navigationTitle(connected ? "Connected" : "Receive")
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { nav.over = nil } } }
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Close") { nav.over = nil } }
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        if !arrived.isEmpty {
+                            Button { passOn() } label: { Label("Send to more", systemImage: "plus").labelStyle(.titleAndIcon) }
+                                .buttonStyle(PillStyle(strong: true))
+                        }
+                    }
+                }
         }
         .tint(Color.sharely)
         .onAppear { incoming.start() }
@@ -134,17 +147,12 @@ struct ReceiveView: View {
 
     private var page: some View {
         Page {
-            Card { Radar(looking: incoming.waiting).padding(8) }
-            Text(incoming.waiting ? "Ready to receive" : "Not waiting").font(.title2.bold())
-            Hint("On the other phone, tap Send, pick files and tap your picture. Both need the same Wi-Fi, and Sharely open.")
-            if let progress = incoming.progress {
-                Card {
-                    CardRow(title: "Receiving", detail: "\(Int(progress * 100)) %", progress: progress) {
-                        Badge(symbol: "tray.and.arrow.down", back: Color(hex: 0xDFF5E8), ink: Color(hex: 0x0B6B38))
-                    } end: {
-                        Button { incoming.cancel() } label: { Image(systemName: "xmark") }.accessibilityLabel("Stop receiving")
-                    }
-                }
+            if connected {
+                transfer
+            } else {
+                Card { Radar(looking: incoming.waiting).padding(8) }
+                Text(incoming.waiting ? "Ready to receive" : "Not waiting").font(.title2.bold())
+                Hint("On the other phone, tap Send, pick files and tap your picture. Both need the same Wi-Fi, and Sharely open.")
             }
             if let problem = incoming.problem { Hint(problem, isError: true) }
             if !incoming.waiting { Button("Try again") { incoming.start() }.buttonStyle(PillStyle()) }
@@ -199,20 +207,72 @@ struct ReceiveView: View {
         }
     }
 
+    private var arrived: [Incoming.Arrived] { incoming.arrived.filter { $0.at >= openedAt } }
+    private var connected: Bool { incoming.moving != nil || !arrived.isEmpty }
+
+    private func sender(_ name: String) -> Party {
+        Party(name: name.prefix(1).uppercased() + name.dropFirst(), avatar: chats.list?.people.people.first { $0.name == name }?.avatar)
+    }
+
+    /// Who sends to the user, and how far it is.
+    private var transfer: some View {
+        let now = incoming.moving
+        let here = arrived.reduce(UInt64(0)) { $0 + (PickedFile.size(of: $1.url) ?? 0) }
+        let speed = now.map { $0.bytesPerSecond > 0 ? "\(formatBytes($0.bytesPerSecond))/s" : "…" }
+        return ConnectedCard(
+            from: [arrived.first.map { sender($0.from) } ?? Party(name: "Sender")],
+            to: [Party(name: "You", avatar: myself.profile?.avatar)],
+            moving: now != nil,
+            symbol: now == nil ? "checkmark" : "square.and.arrow.down",
+            status: now == nil ? "Received. Ready for more files" : "Receiving files",
+            items: "\(arrived.count + (now == nil ? 0 : 1))",
+            size: now.map { "\(formatBytes($0.done)) / \(formatBytes($0.total))" } ?? formatBytes(here),
+            speed: speed ?? "Done"
+        ) { EmptyView() }
+    }
+
     @ViewBuilder
     private var arrivedFiles: some View {
-        if !incoming.arrived.isEmpty {
-            Heading("Just arrived")
-            Rows(incoming.arrived) { one in
-                CardRow(
-                    title: one.url.lastPathComponent,
-                    detail: "From \(one.from)" + (PickedFile.size(of: one.url).map { " · \(formatBytes($0))" } ?? "")
-                ) { KindBadge(kind: Kind.of(name: one.url.lastPathComponent)) } end: {
-                    ShareLink(item: one.url) { Text("Save") }.buttonStyle(PillStyle())
+        if connected {
+            Heading(text: "Details") { NavigationLink("View all") { HistoryView().navigationTitle("Files") } }
+            if let now = incoming.moving {
+                Card {
+                    FileRow(
+                        name: "Receiving a file", strong: formatBytes(now.done), detail: " / \(formatBytes(now.total))", progress: now.fraction
+                    ) {
+                        Badge(symbol: "tray.and.arrow.down", back: Color(hex: 0xDFF5E8), ink: Color(hex: 0x0B6B38), size: 60)
+                    } end: {
+                        Button { incoming.cancel() } label: { Image(systemName: "xmark") }.accessibilityLabel("Stop receiving")
+                    }
                 }
             }
-            Hint("Tap Save to keep a file in Photos or Files, or to pass it on.")
+            ForEach(senders, id: \.self) { from in
+                let files = arrived.filter { $0.from == from }
+                Card {
+                    PartyLine(party: sender(from), at: files.first?.at ?? Date())
+                    ForEach(files) { one in
+                        Divider().padding(.horizontal, 14)
+                        FileRow(name: one.url.lastPathComponent, detail: PickedFile.size(of: one.url).map(formatBytes) ?? "") {
+                            FilePicture(file: PickedFile(one.url), size: 60)
+                        } end: {
+                            ShareLink(item: one.url) { Text("Save") }.buttonStyle(PillStyle())
+                        }
+                    }
+                }
+            }
+            if !arrived.isEmpty { Hint("Tap Save to keep a file in Photos or Files, or to pass it on.") }
         }
+    }
+
+    private var senders: [String] {
+        var seen = Set<String>()
+        return arrived.map(\.from).filter { seen.insert($0).inserted }
+    }
+
+    /// The files that came, for more people.
+    private func passOn() {
+        Selection.shared.files = arrived.map { PickedFile($0.url) }
+        nav.send(at: .to)
     }
 
     @ViewBuilder

@@ -12,6 +12,8 @@ struct SendFlow: View {
                     switch step {
                     case .to: SendToView()
                     case .sending: SendingView()
+                    case .invite: SendToView(invite: true)
+                    case .history: HistoryView().navigationTitle("Files")
                     }
                 }
         }
@@ -291,12 +293,13 @@ struct Thumbnail: View {
 /// A chosen file in a list: its small picture, or the symbol of its kind.
 struct FilePicture: View {
     let file: PickedFile
+    var size: CGFloat = 46
 
     var body: some View {
         if case .photo(let asset, _) = file.source {
-            Thumbnail(asset: asset).frame(width: 46, height: 46).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            Thumbnail(asset: asset).frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         } else {
-            KindBadge(kind: file.kind)
+            KindBadge(kind: file.kind, size: size)
         }
     }
 }

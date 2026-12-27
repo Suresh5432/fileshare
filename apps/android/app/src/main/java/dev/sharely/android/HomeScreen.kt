@@ -73,7 +73,7 @@ fun HomeScreen(sharely: Sharely, onKind: (Kind) -> Unit, onOpen: (Screen) -> Uni
             sending?.takeIf { it.running }?.let { now ->
                 Column(Modifier.fillMaxWidth().card()) {
                     CardRow(
-                        "Sending to ${now.to.name}", "${now.sent} of ${now.files.size} files",
+                        "Sending to ${namesOf(now.people.map { it.name })}", "${now.sent} of ${now.files.size} files",
                         onClick = { onOpen(Screen.SENDING) },
                         progress = if (now.total == 0L) 0f else (now.done.toFloat() / now.total).coerceIn(0f, 1f),
                         start = { Face(now.to.avatar, now.to.name, 44.dp) },
@@ -125,9 +125,11 @@ private fun Category(label: String, icon: ImageVector, color: Color, modifier: M
 fun TransferRow(transfer: TransferRecord, onClick: (() -> Unit)? = null, end: @Composable () -> Unit = {}) {
     val sent = transfer.direction == TransferDirection.SENT
     val name = transfer.fileName.ifEmpty { "Unknown file" }
+    // The app's own copy can be gone while the list still remembers the file.
+    val gone = !sent && transfer.succeeded && transfer.path?.let { !File(it).isFile } == true
     CardRow(
         name,
-        if (transfer.succeeded) describe(transfer) else "${if (sent) "Not sent" else "Not received"}: ${transfer.error ?: "unknown error"}",
+        if (gone) "No longer in the app · ${describe(transfer)}" else if (transfer.succeeded) describe(transfer) else "${if (sent) "Not sent" else "Not received"}: ${transfer.error ?: "unknown error"}",
         onClick,
         isError = !transfer.succeeded,
         start = {

@@ -15,7 +15,7 @@ import uniffi.sharely_ffi.MailboxEntry
 import uniffi.sharely_ffi.ShareSummary
 
 /** A file that came while the Receive screen was open. */
-data class Arrived(val file: File, val name: String, val mediaType: String, val from: String)
+data class Arrived(val file: File, val name: String, val mediaType: String, val from: String, val at: Long, val inDownloads: Boolean)
 
 /** The other end of a transfer nobody vouched for. */
 data class Stranger(val deviceId: ByteArray, val fingerprint: String)
@@ -89,7 +89,7 @@ class ReceiveViewModel(private val context: Context, private val sharely: Sharel
         val checked = summary.peerContactName != null || !nearby || state.knownOnly
         val from = summary.peerContactName ?: if (checked) "one of your devices" else "a device nearby"
         state = state.copy(
-            arrived = listOf(Arrived(File(path), summary.fileName.ifEmpty { File(path).name }, summary.mediaType, from)) + state.arrived,
+            arrived = listOf(Arrived(File(path), summary.fileName.ifEmpty { File(path).name }, summary.mediaType, from, System.currentTimeMillis(), intent.getBooleanExtra(TransferService.EXTRA_SAVED, true))) + state.arrived,
             inbox = state.inbox.filterNot { it.shareId.contentEquals(summary.shareId) },
             stranger = if (checked) state.stranger else stranger(summary),
             message = null,

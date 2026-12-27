@@ -20,4 +20,20 @@ final class SharedFiles: ObservableObject {
         SharedFolder.remove(file)
         refresh()
     }
+
+    /// The same, but the file stays for as long as iOS keeps temporary ones. Returns where,
+    /// or nil if it was not one of these.
+    func sentButKept(_ file: URL) -> URL? {
+        guard files.contains(file) else { return nil }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let target = folder.appendingPathComponent(file.lastPathComponent)
+        defer { sent(file) }
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try FileManager.default.moveItem(at: file, to: target)
+            return target
+        } catch {
+            return nil
+        }
+    }
 }

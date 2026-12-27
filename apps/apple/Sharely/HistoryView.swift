@@ -143,7 +143,7 @@ struct TransferRow: View {
     var body: some View {
         CardRow(
             title: name,
-            detail: transfer.succeeded ? summary : "\(sent ? "Not sent" : "Not received"): \(transfer.error ?? "unknown error")",
+            detail: transfer.succeeded ? (gone ? "No longer in the app · " : "") + summary : "\(sent ? "Not sent" : "Not received"): \(transfer.error ?? "unknown error")",
             isError: !transfer.succeeded
         ) { KindBadge(kind: Kind.of(name: name)) } end: {
             if saves, let saved {
@@ -155,6 +155,9 @@ struct TransferRow: View {
             }
         }
     }
+
+    /// The list remembers a received file that is not there any more.
+    private var gone: Bool { !sent && transfer.succeeded && transfer.path != nil && saved == nil }
 
     /// A received file that is still where it was saved.
     private var saved: URL? {

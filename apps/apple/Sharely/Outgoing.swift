@@ -12,7 +12,7 @@ struct PickedFile: Identifiable, Equatable {
     let name: String
     /// Photos does not tell it before the picture is copied out.
     var size: UInt64?
-    let source: Source
+    var source: Source
 
     static func == (one: PickedFile, other: PickedFile) -> Bool { one.id == other.id && one.size == other.size }
 
@@ -131,6 +131,18 @@ enum Receiver {
         }
     }
 
+    /// The same for the same receiver, however often it is looked up.
+    var id: String {
+        switch self {
+        case .nearby(_, _, let device, _, _): return "nearby-\(device.hex)"
+        case .chat(_, _, let key): return "chat-\(key)"
+        case .contact(let contact): return "contact-\(contact.contactId.hex)"
+        case .contacts(let group): return "contacts-\(group.groupId.hex)"
+        case .myDevices: return "mine"
+        case .direct(_, let device): return "direct-\(device.hex)"
+        }
+    }
+
     var avatar: UInt16? {
         switch self {
         case .nearby(_, let avatar, _, _, _), .chat(_, let avatar, _): return avatar
@@ -139,11 +151,15 @@ enum Receiver {
     }
 }
 
+/// One file for one receiver.
 struct OutgoingFile: Identifiable {
     enum Stage { case waiting, sending, sent, failed, stopped }
 
     let id: Int
     var file: PickedFile
+    let to: Receiver
+    /// When it was asked for.
+    var at = Date()
     var stage = Stage.waiting
     var done: UInt64 = 0
     var note: String?
@@ -159,13 +175,23 @@ struct OutgoingFile: Identifiable {
 final class Outgoing: ObservableObject {
     static let shared = Outgoing()
 
-    @Published private(set) var to: Receiver?
+    /// Those of one receiver go before those of the next.
     @Published private(set) var files: [OutgoingFile] = []
     @Published private(set) var running = false
     @Published private(set) var bytesPerSecond: UInt64 = 0
-    /// The other device's fingerprint, when nobody checked who it is.
-    @Published private(set) var unchecked: String?
+    /// The fingerprints of devices nobody checked, by the receiver's id.
+    @Published private(set) var unchecked: [String: String] = [:]
     private var watch: TransferWatch?
+
+    var people: [Receiver] {
+        var seen = Set<String>()
+        return files.map(\.to).filter { seen.insert($0.id).inserted }
+    }
+
+    /// Whose turn it is, or was last.
+    var to: Receiver? {
+        (files.first { $0.stage == .sending } ?? files.first { $0.stage == .waiting } ?? files.last)?.to
+    }
 
     var sent: Int { files.filter { $0.stage == .sent }.count }
     var total: UInt64 { files.reduce(0) { $0 + ($1.file.size ?? 0) } }
@@ -174,24 +200,40 @@ final class Outgoing: ObservableObject {
     /// False if something is still on its way.
     func start(_ picked: [PickedFile], to receiver: Receiver) -> Bool {
         guard !picked.isEmpty, !running else { return false }
-        to = receiver
-        unchecked = nil
-        files = picked.enumerated().map { OutgoingFile(id: $0.offset, file: $0.element) }
+        unchecked = [:]
+        files = picked.enumerated().map { OutgoingFile(id: $0.offset, file: $0.element, to: receiver) }
         run()
         return true
     }
 
-    /// More files for the same receiver.
+    /// More files for everyone who gets some.
     func add(_ picked: [PickedFile]) {
-        guard to != nil else { return }
+        more(people.flatMap { to in picked.map { ($0, to) } })
+    }
+
+    /// The same files for one more receiver. False if they get them already.
+    func invite(_ receiver: Receiver) -> Bool {
+        guard !files.isEmpty, !people.contains(where: { $0.id == receiver.id }) else { return false }
+        let going = files.filter { $0.stage != .stopped }
+        var seen = Set<String>()
+        let wanted = (going.isEmpty ? files : going).map(\.file).filter { seen.insert($0.id).inserted }
+        more(wanted.map { ($0, receiver) })
+        return true
+    }
+
+    private func more(_ new: [(PickedFile, Receiver)]) {
+        guard !new.isEmpty else { return }
         let first = (files.map(\.id).max() ?? -1) + 1
-        files += picked.enumerated().map { OutgoingFile(id: first + $0.offset, file: $0.element) }
+        let all = files + new.enumerated().map { OutgoingFile(id: first + $0.offset, file: $0.element.0, to: $0.element.1) }
+        var order: [String] = []
+        for one in all where !order.contains(one.to.id) { order.append(one.to.id) }
+        files = order.flatMap { id in all.filter { $0.to.id == id } }
         run()
     }
 
     func retry() {
         for at in files.indices where files[at].stage == .failed || files[at].stage == .stopped {
-            files[at] = OutgoingFile(id: files[at].id, file: files[at].file)
+            files[at] = OutgoingFile(id: files[at].id, file: files[at].file, to: files[at].to)
         }
         run()
     }
@@ -227,10 +269,9 @@ final class Outgoing: ObservableObject {
     }
 
     private func send(_ next: OutgoingFile) async {
-        guard let to else { return }
-        let id = next.id
-        let again = sent > 0
-        let watch = TransferWatch(listener: Meter { [weak self] done, speed in
+        let (id, to) = (next.id, next.to)
+        let again = files.contains { $0.to.id == to.id && $0.stage == .sent }
+        let watch = TransferWatch(listener: Meter { [weak self] done, _, speed in
             self?.change(id) { if $0.stage == .sending { $0.done = min(done, $0.file.size ?? done) } }
             if let speed { self?.bytesPerSecond = speed }
         })
@@ -242,12 +283,15 @@ final class Outgoing: ObservableObject {
             let size = PickedFile.size(of: copy)
             change(id) { $0.file.size = size ?? $0.file.size }
             let said = try await Sharely.shared.wait { try Self.deliver($0, copy.path, to, again, watch) }
-            if let code = said.unchecked { unchecked = code }
+            if let code = said.unchecked { unchecked[to.id] = code }
             change(id) {
                 $0.stage = .sent
                 $0.note = said.note
             }
-            if case .file(let url) = next.file.source { SharedFiles.shared.sent(url) }
+            // Someone else may still have to get the same one, now or by an invitation.
+            if case .file(let url) = next.file.source, let kept = SharedFiles.shared.sentButKept(url) {
+                for at in files.indices where files[at].file.id == next.file.id { files[at].file.source = .file(kept) }
+            }
         } catch {
             let stopped = watch.isCancelled()
             change(id) {
@@ -318,13 +362,13 @@ final class Outgoing: ObservableObject {
 
 /// Turns a transfer's progress into bytes and a speed, a few times a second.
 final class Meter: TransferListener, @unchecked Sendable {
-    private let tell: @MainActor (UInt64, UInt64?) -> Void
+    private let tell: @MainActor (UInt64, UInt64, UInt64?) -> Void
     private let lock = NSLock()
     private var began: Date?
     private var from: UInt64 = 0
     private var shown = Date.distantPast
 
-    init(_ tell: @escaping @MainActor (UInt64, UInt64?) -> Void) { self.tell = tell }
+    init(_ tell: @escaping @MainActor (UInt64, UInt64, UInt64?) -> Void) { self.tell = tell }
 
     func progress(progress: TransferProgress) {
         lock.lock()
@@ -344,7 +388,7 @@ final class Meter: TransferListener, @unchecked Sendable {
         let moved = progress.bytesDone > from ? progress.bytesDone - from : 0
         lock.unlock()
         let speed = took < 0.1 ? nil : UInt64(Double(moved) / took)
-        let (tell, done) = (tell, progress.bytesDone)
-        Task { @MainActor in tell(done, speed) }
+        let (tell, done, total) = (tell, progress.bytesDone, progress.totalBytes)
+        Task { @MainActor in tell(done, total, speed) }
     }
 }

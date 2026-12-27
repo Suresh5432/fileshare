@@ -29,6 +29,11 @@ import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
+/** How far a file is that this phone receives. The sender tells its name at the end. */
+data class Incoming(val done: Long, val total: Long, val bytesPerSecond: Long) {
+    val fraction: Float get() = if (total <= 0) 0f else (done.toFloat() / total).coerceIn(0f, 1f)
+}
+
 /**
  * Owns receives, and sends over the internet, so they continue when the activity is
  * backgrounded. The notification shows a receive's progress and can cancel either.
@@ -97,7 +102,7 @@ class TransferService : Service() {
                     }
                     else -> error("Unknown transfer operation.")
                 }
-                if (summary != null) result(operation, summary, keep(summary), null)
+                if (summary != null) deliver(operation, summary)
             } catch (error: SharelyException.Cancelled) {
                 result(operation, null, null, error.userMessage(), cancelled = true)
             } catch (error: Exception) {
@@ -124,10 +129,10 @@ class TransferService : Service() {
     }
 
     /** The core saved it under the sender's file name, made safe; the user finds it in Downloads. */
-    private fun keep(summary: ShareSummary): File {
+    private fun deliver(operation: String, summary: ShareSummary) {
         val file = File(summary.path)
-        runCatching { addToDownloads(file, summary.mediaType) }
-        return file
+        val saved = runCatching { addToDownloads(file, summary.mediaType) }.isSuccess
+        result(operation, summary, file, null, saved = saved)
     }
 
     /** Until the user leaves or stops it, or it fails time and again. */
@@ -140,7 +145,7 @@ class TransferService : Service() {
             try {
                 val one = if (knownOnly) sharelyReceiveKnown(directory, deviceId, watch)
                 else sharelyReceiveAny(directory, deviceId, watch)
-                result(OP_NEARBY, one, keep(one), null)
+                deliver(OP_NEARBY, one)
                 failures = 0
             } catch (error: SharelyException.Cancelled) {
                 throw error
@@ -160,25 +165,33 @@ class TransferService : Service() {
         Sharely.get(this).client.receiveFile(directory.absolutePath, deviceId, watch)
 
     /**
-     * Shows a receive's progress in the notification and tells the open screens,
+     * Shows a receive's progress in the notification and on the open screens,
      * at most a few times a second.
      */
     private inner class ProgressNotifier(private val verb: String, private val nearby: Boolean) : TransferListener {
-        @Volatile private var lastShown = 0L
+        private var lastShown = 0L
+        private var began = 0L
+        private var from = 0L
 
         override fun progress(progress: TransferProgress) {
             if (nearby) arriving = true
-            val now = System.currentTimeMillis()
+            val now = SystemClock.elapsedRealtime()
+            val done = progress.bytesDone.toLong()
+            // One notifier hears of file after file. What was here already took no time.
+            if (began == 0L || done < from || incoming.value == null) {
+                began = now
+                from = done
+            }
             val finished = progress.chunksDone == progress.chunkCount
             if (!finished && progress.chunksDone != 0u && now - lastShown < 250) return
             lastShown = now
-            val percent = (progress.fraction * 100).toInt().coerceIn(0, 100)
-            val text = "$verb: ${formatBytes(progress.bytesDone)} of ${formatBytes(progress.totalBytes)}"
-            update(text, percent)
-            sendBroadcast(Intent(ACTION_PROGRESS).setPackage(packageName).apply {
-                putExtra(EXTRA_PERCENT, percent)
-                putExtra(EXTRA_TEXT, text)
-            })
+            val total = progress.totalBytes.toLong()
+            val took = now - began
+            incoming.value = Incoming(done, total, if (took < 100) 0 else (done - from) * 1000 / took)
+            update(
+                "$verb: ${formatBytes(progress.bytesDone)} of ${formatBytes(progress.totalBytes)}",
+                (progress.fraction * 100).toInt().coerceIn(0, 100),
+            )
         }
     }
 
@@ -205,12 +218,14 @@ class TransferService : Service() {
             .build()
     }
 
-    private fun result(operation: String, summary: ShareSummary?, file: File?, error: String?, cancelled: Boolean = false) {
+    private fun result(operation: String, summary: ShareSummary?, file: File?, error: String?, cancelled: Boolean = false, saved: Boolean = true) {
+        incoming.value = null
         sendBroadcast(Intent(ACTION_RESULT).setPackage(packageName).apply {
             putExtra(EXTRA_OPERATION, operation)
             putExtra(EXTRA_FILE, file?.absolutePath)
             putExtra(EXTRA_ERROR, error)
             putExtra(EXTRA_CANCELLED, cancelled)
+            putExtra(EXTRA_SAVED, saved)
             summary?.let {
                 putExtra(EXTRA_SHARE_ID, it.shareId)
                 putExtra(EXTRA_CHUNKS, it.chunkCount.toInt())
@@ -239,10 +254,8 @@ class TransferService : Service() {
 
     companion object {
         const val ACTION_RESULT = "dev.sharely.android.TRANSFER_RESULT"
-        const val ACTION_PROGRESS = "dev.sharely.android.TRANSFER_PROGRESS"
         private const val ACTION_CANCEL = "dev.sharely.android.TRANSFER_CANCEL"
-        const val EXTRA_PERCENT = "percent"
-        const val EXTRA_TEXT = "text"
+        const val EXTRA_SAVED = "saved"
         const val EXTRA_CANCELLED = "cancelled"
         const val EXTRA_OPERATION = "operation"
         const val EXTRA_KNOWN_ONLY = "known_only"
@@ -268,6 +281,10 @@ class TransferService : Service() {
         /** Whether a transfer is running: a screen that was away may have missed its result. */
         val isRunning: Boolean get() = active.get() > 0
 
+        private val incoming = MutableStateFlow<Incoming?>(null)
+
+        /** The file that arrives now. */
+        val arrivingFile: StateFlow<Incoming?> = incoming
         private val waiting = MutableStateFlow(false)
 
         /** Whether this phone is there for nearby devices to send to. */

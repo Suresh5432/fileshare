@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,6 +43,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** The top of every screen: its name, a way back where there is one, and what it offers. */
@@ -217,12 +220,13 @@ fun Segments(choices: List<String>, chosen: Int, onChoose: (Int) -> Unit) {
     }
 }
 
-/** Blue figures under a card's picture, for example "Speed 28 MB/s". */
+/** Blue figures under a card's picture, for example "Speed 28 MB/s". The one at [wide] needs more room. */
 @Composable
-fun Figures(vararg figures: Pair<String, String>) {
-    Row(Modifier.fillMaxWidth().background(ButtonBlue).padding(vertical = 12.dp)) {
-        figures.forEach { (label, value) ->
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+fun Figures(vararg figures: Pair<String, String>, wide: Int = -1) {
+    Row(Modifier.fillMaxWidth().background(ButtonBlue).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        figures.forEachIndexed { at, (label, value) ->
+            if (at > 0) Box(Modifier.width(1.dp).height(30.dp).background(Color.White.copy(alpha = 0.35f)))
+            Column(Modifier.weight(if (at == wide) 1.5f else 1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(label, color = Color.White, style = MaterialTheme.typography.bodySmall)
                 Text(value, color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
             }
@@ -271,7 +275,7 @@ enum class Kind(val label: String, val icon: ImageVector, val color: Color, val 
 }
 
 @Composable
-fun KindBadge(kind: Kind) = Badge(kind.icon, kind.color, RoundedCornerShape(13.dp), 48.dp)
+fun KindBadge(kind: Kind, size: Dp = 48.dp) = Badge(kind.icon, kind.color, RoundedCornerShape(13.dp), size)
 
 /** The screen stays lit while [on]: a phone that sleeps drops off the Wi-Fi. */
 @Composable

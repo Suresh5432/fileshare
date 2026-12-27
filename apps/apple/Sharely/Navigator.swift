@@ -11,8 +11,8 @@ enum Over: String, Identifiable {
     var id: String { rawValue }
 }
 
-/// The steps of sending after choosing files.
-enum Step: Hashable { case to, sending }
+/// The steps of sending after choosing files, and what opens over the last one.
+enum Step: Hashable { case to, sending, invite, history }
 
 /// Where the user is.
 @MainActor

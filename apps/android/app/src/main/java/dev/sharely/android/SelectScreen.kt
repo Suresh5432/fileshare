@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 
@@ -261,8 +262,8 @@ private fun Thumbnail(file: PickedFile, onNone: @Composable () -> Unit = {}) {
 
 /** A file in a list: its small picture, or a drawing of its kind. */
 @Composable
-fun FilePicture(file: PickedFile) {
+fun FilePicture(file: PickedFile, size: Dp = 48.dp) {
     val kind = Kind.of(file.type)
-    if (kind != Kind.IMAGES && kind != Kind.VIDEOS) return KindBadge(kind)
-    Box(Modifier.size(48.dp).clip(RoundedCornerShape(13.dp))) { Thumbnail(file) { KindBadge(kind) } }
+    if (kind != Kind.IMAGES && kind != Kind.VIDEOS) return KindBadge(kind, size)
+    Box(Modifier.size(size).clip(RoundedCornerShape(13.dp))) { Thumbnail(file) { KindBadge(kind, size) } }
 }

@@ -29,6 +29,7 @@ object Icons {
     val Folder = lines("M3 6h6l2 2h10v11H3z")
     val Send = lines("M21 3L3 11l7 3 3 7z", "M21 3L10 14")
     val Receive = lines("M12 4v11", "M7 11l5 5 5-5", "M5 20h14")
+    val Upload = lines("M12 15V4", "M7 9l5-5 5 5", "M4 15v5h16v-5")
     val Up = lines("M12 20V6", "M6 12l6-6 6 6")
     val Home = lines("M4 11l8-7 8 7v9H4z")
     val Chat = lines("M4 5h16v11H9l-5 4z")

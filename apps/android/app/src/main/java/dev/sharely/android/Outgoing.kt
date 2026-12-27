@@ -35,6 +35,9 @@ sealed interface Receiver {
     val name: String
     val avatar: UShort? get() = null
 
+    /** The same for the same receiver, however often it is looked up. */
+    val id: String
+
     /** A device on this network that waits for files. [device] is what it calls itself while it waits. */
     data class Nearby(
         override val name: String,
@@ -42,16 +45,27 @@ sealed interface Receiver {
         val device: ByteArray,
         val address: String,
         val trust: Trust,
-    ) : Receiver
+    ) : Receiver { override val id get() = "nearby-${device.toHex()}" }
 
     /** A friend or a group; it shows in their chat. */
-    data class InChat(override val name: String, override val avatar: UShort?, val key: String) : Receiver
-    data class ToContact(val contact: ContactInfo) : Receiver { override val name get() = contact.name }
-    data class ToContacts(val group: RecipientGroupInfo) : Receiver { override val name get() = group.name }
-    data object MyDevices : Receiver { override val name get() = "My other devices" }
+    data class InChat(override val name: String, override val avatar: UShort?, val key: String) : Receiver { override val id get() = "chat-$key" }
+    data class ToContact(val contact: ContactInfo) : Receiver {
+        override val name get() = contact.name
+        override val id get() = "contact-${contact.contactId.toHex()}"
+    }
+
+    data class ToContacts(val group: RecipientGroupInfo) : Receiver {
+        override val name get() = group.name
+        override val id get() = "contacts-${group.groupId.toHex()}"
+    }
+
+    data object MyDevices : Receiver {
+        override val name get() = "My other devices"
+        override val id get() = "mine"
+    }
 
     /** Straight to one device over the internet, past the server. */
-    data class Direct(override val name: String, val device: ByteArray) : Receiver
+    data class Direct(override val name: String, val device: ByteArray) : Receiver { override val id get() = "direct-${device.toHex()}" }
 }
 
 /** Whom a nearby device has to prove to be. */
@@ -63,9 +77,13 @@ sealed interface Trust {
 
 enum class Stage { WAITING, SENDING, SENT, FAILED, STOPPED }
 
+/** One file for one receiver. */
 data class OutgoingFile(
     val id: Int,
     val file: PickedFile,
+    val to: Receiver,
+    /** When it was asked for, in milliseconds. */
+    val at: Long = System.currentTimeMillis(),
     val stage: Stage = Stage.WAITING,
     val done: Long = 0,
     val note: String? = null,
@@ -73,14 +91,18 @@ data class OutgoingFile(
     val fraction: Float get() = if (stage == Stage.SENT) 1f else if (file.size <= 0) 0f else (done.toFloat() / file.size).coerceIn(0f, 1f)
 }
 
+/** Never without files. Those of one receiver go before those of the next. */
 data class Sending(
-    val to: Receiver,
     val files: List<OutgoingFile>,
     val bytesPerSecond: Long = 0,
     val running: Boolean = true,
-    /** The other device's fingerprint, when nobody checked who it is. */
-    val unchecked: String? = null,
+    /** The fingerprints of devices nobody checked, by the receiver's id. */
+    val unchecked: Map<String, String> = emptyMap(),
 ) {
+    val people get() = files.map { it.to }.distinctBy { it.id }
+
+    /** Whose turn it is, or was last. */
+    val to: Receiver get() = (files.firstOrNull { it.stage == Stage.SENDING } ?: files.firstOrNull { it.stage == Stage.WAITING } ?: files.last()).to
     val sent get() = files.count { it.stage == Stage.SENT }
     val failed get() = files.count { it.stage == Stage.FAILED }
     val total get() = files.sumOf { it.file.size }
@@ -103,17 +125,33 @@ object Outgoing {
     @Synchronized
     fun start(context: Context, files: List<PickedFile>, to: Receiver): Boolean {
         if (files.isEmpty() || current.value?.running == true) return false
-        current.value = Sending(to, files.mapIndexed { at, file -> OutgoingFile(at, file) })
+        current.value = Sending(files.mapIndexed { at, file -> OutgoingFile(at, file, to) })
         TransferService.start(context, TransferService.OP_SEND)
         return true
     }
 
-    /** More files for the same receiver, or the ones that failed again. */
+    /** More files for everyone who gets some. */
     @Synchronized
     fun add(context: Context, files: List<PickedFile>) {
         val now = current.value ?: return
-        val first = (now.files.maxOfOrNull { it.id } ?: -1) + 1
-        current.value = now.copy(files = now.files + files.mapIndexed { at, file -> OutgoingFile(first + at, file) }, running = true)
+        more(context, now, now.people.flatMap { to -> files.map { it to to } })
+    }
+
+    /** The same files for one more receiver. False if [to] gets them already. */
+    @Synchronized
+    fun invite(context: Context, to: Receiver): Boolean {
+        val now = current.value ?: return false
+        if (now.people.any { it.id == to.id }) return false
+        val wanted = now.files.filter { it.stage != Stage.STOPPED }.ifEmpty { now.files }
+        more(context, now, wanted.map { it.file }.distinctBy { it.uri }.map { it to to })
+        return true
+    }
+
+    private fun more(context: Context, now: Sending, files: List<Pair<PickedFile, Receiver>>) {
+        val first = now.files.maxOf { it.id } + 1
+        val new = files.mapIndexed { at, (file, to) -> OutgoingFile(first + at, file, to) }
+        val order = (now.files + new).map { it.to.id }.distinct()
+        current.value = now.copy(files = (now.files + new).sortedBy { order.indexOf(it.to.id) }, running = true)
         if (!now.running) TransferService.start(context, TransferService.OP_SEND)
     }
 
@@ -123,7 +161,7 @@ object Outgoing {
         if (now.running) return
         current.value = now.copy(
             running = true,
-            files = now.files.map { if (it.stage == Stage.FAILED || it.stage == Stage.STOPPED) OutgoingFile(it.id, it.file) else it },
+            files = now.files.map { if (it.stage == Stage.FAILED || it.stage == Stage.STOPPED) OutgoingFile(it.id, it.file, it.to) else it },
         )
         TransferService.start(context, TransferService.OP_SEND)
     }
@@ -176,7 +214,7 @@ object Outgoing {
                 copy = context.copyToCache(file.file.uri)
                 // A provider need not tell the size beforehand.
                 if (file.file.size <= 0) copy.length().let { size -> change(file.id) { it.copy(file = it.file.copy(size = size)) } }
-                note = send(context, client, copy, watch)
+                note = send(context, client, copy, file.to, watch)
             } catch (_: SharelyException.Cancelled) {
                 stage = Stage.STOPPED
             } catch (error: Exception) {
@@ -190,9 +228,9 @@ object Outgoing {
         }
     }
 
-    private fun send(context: Context, client: SharelyClient, copy: File, watch: TransferWatch): String? {
+    private fun send(context: Context, client: SharelyClient, copy: File, to: Receiver, watch: TransferWatch): String? {
         val path = copy.absolutePath
-        when (val to = current.value?.to ?: return null) {
+        when (to) {
             is Receiver.Nearby -> sendNearby(context, client, path, to, watch)
             is Receiver.InChat -> client.sendChatFile(to.key, path, CHUNK_SIZE, watch)
             is Receiver.Direct -> client.sendFileOverInternet(path, CHUNK_SIZE, to.device, INTERNET_WAIT_SECONDS.toUInt(), watch)
@@ -218,7 +256,7 @@ object Outgoing {
             is Trust.Contact -> client.sendFileToContact(path, CHUNK_SIZE, share, address, trust.id, watch)
             Trust.Anyone -> client.sendFile(path, CHUNK_SIZE, share, address, watch)
         }
-        val summary = if (current.value?.files?.none { it.stage == Stage.SENT } == true) {
+        val summary = if (current.value?.files?.none { it.to.id == to.id && it.stage == Stage.SENT } == true) {
             sendTo(to.address)
         } else {
             val until = SystemClock.elapsedRealtime() + LOOK_AGAIN_MILLIS
@@ -229,7 +267,7 @@ object Outgoing {
             }
             sendTo(address ?: error("${to.name} is no longer waiting for files. Ask them to tap Receive again."))
         }
-        if (to.trust == Trust.Anyone) current.update { it?.copy(unchecked = summary.peerFingerprint) }
+        if (to.trust == Trust.Anyone) current.update { it?.copy(unchecked = it.unchecked + (to.id to summary.peerFingerprint)) }
     }
 
     /** Turns chunks into bytes and a speed, a few times a second. */

@@ -16,7 +16,7 @@ enum class Tab(val label: String, val icon: ImageVector) {
 }
 
 /** Screens that open over them and go back. */
-enum class Screen { SELECT, SEND_TO, SENDING, RECEIVE, HISTORY, LINKS, FOLDERS, NOTES, DEVICES, ACCOUNT, CONTACTS }
+enum class Screen { SELECT, SEND_TO, SENDING, INVITE, RECEIVE, HISTORY, LINKS, FOLDERS, NOTES, DEVICES, ACCOUNT, CONTACTS }
 
 /** Where the user is; it outlives a turn of the phone. */
 class Navigation : ViewModel() {
@@ -35,6 +35,10 @@ class Navigation : ViewModel() {
     /** Someone's code that was scanned, for the contacts screen. */
     var scannedCode by mutableStateOf<String?>(null)
 
+    /** When the Receive screen was opened, in milliseconds; coming back to it is not opening it. */
+    var receivingSince = 0L
+        private set
+
     private val over = mutableStateListOf<Screen>()
     val screen: Screen? get() = over.lastOrNull()
 
@@ -44,6 +48,7 @@ class Navigation : ViewModel() {
     }
 
     fun open(screen: Screen) {
+        if (screen == Screen.RECEIVE) receivingSince = System.currentTimeMillis()
         over.remove(screen)
         over.add(screen)
     }

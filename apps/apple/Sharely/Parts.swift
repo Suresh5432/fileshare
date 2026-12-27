@@ -155,8 +155,10 @@ struct Figures: View {
     let figures: [(String, String)]
 
     var body: some View {
-        HStack {
-            ForEach(figures, id: \.0) { label, value in
+        HStack(spacing: 4) {
+            ForEach(Array(figures.enumerated()), id: \.offset) { at, figure in
+                let (label, value) = figure
+                if at > 0 { Rectangle().fill(.white.opacity(0.35)).frame(width: 1, height: 30) }
                 VStack(spacing: 2) {
                     Text(label).font(.caption)
                     Text(value).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.7)
@@ -220,7 +222,8 @@ enum Kind: String, CaseIterable, Identifiable {
 
 struct KindBadge: View {
     let kind: Kind
-    var body: some View { Badge(symbol: kind.symbol, back: kind.color) }
+    var size: CGFloat = 46
+    var body: some View { Badge(symbol: kind.symbol, back: kind.color, size: size) }
 }
 
 extension View {

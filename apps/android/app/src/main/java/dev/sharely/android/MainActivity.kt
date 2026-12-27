@@ -126,8 +126,26 @@ class MainActivity : ComponentActivity() {
                 onScan = scan,
                 onSignIn = { navigation.open(Screen.ACCOUNT) },
             )
-            Screen.SENDING -> SendingScreen(back, navigation::openChat)
-            Screen.RECEIVE -> ReceiveScreen(sharely, back)
+            Screen.INVITE -> SendToScreen(
+                sharely, selection, back,
+                onSending = back,
+                onLink = {
+                    Outgoing.sending.value?.files?.firstOrNull()?.let {
+                        selection.files.clear()
+                        selection.files.add(it.file)
+                    }
+                    navigation.open(Screen.LINKS)
+                },
+                onScan = scan,
+                onSignIn = { navigation.open(Screen.ACCOUNT) },
+                invite = true,
+            )
+            Screen.SENDING -> SendingScreen(back, navigation::openChat, { navigation.open(Screen.INVITE) }) { navigation.open(Screen.HISTORY) }
+            Screen.RECEIVE -> ReceiveScreen(sharely, navigation.receivingSince, back, onAll = { navigation.open(Screen.HISTORY) }) { files ->
+                selection.files.clear()
+                selection.files.addAll(files)
+                navigation.open(Screen.SEND_TO)
+            }
             Screen.HISTORY -> HistoryScreen(sharely, back)
             Screen.LINKS -> LinksScreen(sharely, selection.files.firstOrNull(), navigation.scannedLink, { navigation.scannedLink = null }, back)
             Screen.FOLDERS -> FoldersScreen(sharely, back)

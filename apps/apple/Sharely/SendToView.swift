@@ -1,7 +1,9 @@
 import SwiftUI
 
 /// People nearby on a radar, then friends, groups and the user's own devices: one tap sends.
+/// To `invite` is to send them the files that are on their way already.
 struct SendToView: View {
+    var invite = false
     private let sharely = Sharely.shared
     @ObservedObject private var nav = Navigator.shared
     @ObservedObject private var chats = Chats.shared
@@ -16,6 +18,7 @@ struct SendToView: View {
     @State private var unreachable: String?
     @State private var showsDirect = false
 
+    private var verb: String { invite ? "Invite" : "Send" }
     private var friends: [ChatInfo] { (chats.list?.chats ?? []).filter { $0.canWrite && !$0.blocked } }
 
     var body: some View {
@@ -23,15 +26,15 @@ struct SendToView: View {
             Card { Radar(peers: peers, looking: true, pick: pick).padding(8) }
             Hint(peers.isEmpty
                 ? "Looking for people nearby. Ask them to open Sharely and tap Receive, on the same Wi-Fi."
-                : "Tap a picture to send.")
+                : invite ? "Tap a picture to send them the same files." : "Tap a picture to send.")
             if let problem = problem ?? unreachable { Hint(problem, isError: true) }
-            if outgoing.running { Button("See what is being sent") { nav.steps = [.sending] }.buttonStyle(PillStyle()) }
+            if !invite && outgoing.running { Button("See what is being sent") { nav.steps = [.sending] }.buttonStyle(PillStyle()) }
             friendsPart
             mine
             contactsPart
             other
         }
-        .navigationTitle("Send to")
+        .navigationTitle(invite ? "Invite people" : "Send to")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .navigationBarTrailing) { ScanButton() } }
         .task { await load() }
@@ -53,7 +56,7 @@ struct SendToView: View {
                 CardRow(title: chat.name, detail: about(chat, others)) {
                     Face(avatar: chat.avatar, name: chat.name, size: 44, online: chat.online)
                 } end: {
-                    Button("Send") { send(.chat(name: chat.name, avatar: chat.avatar, key: chat.key)) }
+                    Button(verb) { send(.chat(name: chat.name, avatar: chat.avatar, key: chat.key)) }
                         .buttonStyle(PillStyle())
                         .disabled(others == 0)
                 }
@@ -82,7 +85,7 @@ struct SendToView: View {
             Card {
                 CardRow(title: "My other devices", detail: devices.map(\.name).joined(separator: ", ")) {
                     Badge(symbol: "laptopcomputer.and.iphone", back: Kind.files.color, size: 44, round: true)
-                } end: { Button("Send") { send(.myDevices) }.buttonStyle(PillStyle()) }
+                } end: { Button(verb) { send(.myDevices) }.buttonStyle(PillStyle()) }
             }
         }
     }
@@ -96,7 +99,7 @@ struct SendToView: View {
             Heading("Contacts")
             Rows(rest.map { Receiver.contact($0) } + groups.map { Receiver.contacts($0) }) { to in
                 CardRow(title: to.name) { Face(avatar: nil, name: to.name, size: 44) } end: {
-                    Button("Send") { send(to) }.buttonStyle(PillStyle())
+                    Button(verb) { send(to) }.buttonStyle(PillStyle())
                 }
             }
         }
@@ -124,7 +127,7 @@ struct SendToView: View {
                     Hint("They have to accept each file within \(DirectRequests.senderWaits / 60) minutes; keep Sharely open meanwhile. If the two devices cannot connect directly, a public relay passes on the encrypted data. It sees both internet addresses, not the file.")
                     ForEach(Array(direct.enumerated()), id: \.offset) { _, to in
                         CardRow(title: to.name) { Face(avatar: nil, name: to.name, size: 38) } end: {
-                            Button("Send") { send(to) }.buttonStyle(PillStyle())
+                            Button(verb) { send(to) }.buttonStyle(PillStyle())
                         }
                     }
                 }
@@ -173,6 +176,10 @@ struct SendToView: View {
     }
 
     private func send(_ to: Receiver) {
+        if invite {
+            if outgoing.invite(to) { nav.steps = [.sending] } else { problem = "\(to.name) gets these files already." }
+            return
+        }
         if outgoing.start(Selection.shared.files, to: to) {
             Selection.shared.files = []
             nav.steps = [.sending]
@@ -182,7 +189,7 @@ struct SendToView: View {
     }
 
     private func makeLink() {
-        guard let file = Selection.shared.files.first else { return }
+        guard let file = invite ? outgoing.files.first?.file : Selection.shared.files.first else { return }
         if case .file(let url) = file.source {
             nav.linkFile = url
             nav.open(.links, in: .home)

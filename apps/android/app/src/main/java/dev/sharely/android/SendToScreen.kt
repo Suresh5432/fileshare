@@ -33,9 +33,13 @@ import uniffi.sharely_ffi.RecipientGroupInfo
 /** Everyone files can go to who is not in a chat. */
 private class Others(val devices: List<AccountDeviceInfo>, val contacts: List<ContactInfo>, val groups: List<RecipientGroupInfo>)
 
-/** People nearby on a radar, then friends, groups and the user's own devices: one tap sends. */
+/**
+ * People nearby on a radar, then friends, groups and the user's own devices: one tap sends.
+ * With [invite] the files on their way go to them too, without it the chosen ones.
+ */
 @Composable
-fun SendToScreen(sharely: Sharely, selection: Selection, onBack: () -> Unit, onSending: () -> Unit, onLink: () -> Unit, onScan: () -> Unit, onSignIn: () -> Unit) {
+fun SendToScreen(sharely: Sharely, selection: Selection, onBack: () -> Unit, onSending: () -> Unit, onLink: () -> Unit, onScan: () -> Unit, onSignIn: () -> Unit, invite: Boolean = false) {
+    val send = if (invite) "Invite" else "Send"
     val context = LocalContext.current
     val chats by Chats.list.collectAsState()
     val sending by Outgoing.sending.collectAsState()
@@ -80,6 +84,10 @@ fun SendToScreen(sharely: Sharely, selection: Selection, onBack: () -> Unit, onS
     }
 
     fun send(to: Receiver) {
+        if (invite) {
+            if (Outgoing.invite(context, to)) onSending() else problem = "${to.name} gets these files already."
+            return
+        }
         if (Outgoing.start(context, selection.files.toList(), to)) {
             selection.files.clear()
             onSending()
@@ -93,17 +101,17 @@ fun SendToScreen(sharely: Sharely, selection: Selection, onBack: () -> Unit, onS
     }
 
     Column(Modifier.fillMaxSize()) {
-        TopLine("Send to", onBack) { Pill("Scan", Icons.Scan, onClick = onScan) }
+        TopLine(if (invite) "Invite people" else "Send to", onBack) { Pill("Scan", Icons.Scan, onClick = onScan) }
         Page {
             Column(Modifier.fillMaxWidth().card().padding(8.dp)) {
                 Radar(peers, chats, looking = true, onPick = ::send)
             }
             Hint(
                 if (peers.isEmpty()) "Looking for people nearby. Ask them to open Sharely and tap Receive, on the same Wi-Fi."
-                else "Tap a picture to send.",
+                else if (invite) "Tap a picture to send them the same files." else "Tap a picture to send.",
             )
             (problem ?: unreachable)?.let { Hint(it, isError = true) }
-            if (sending?.running == true) Pill("See what is being sent", Icons.Up, strong = false, onClick = onSending)
+            if (!invite && sending?.running == true) Pill("See what is being sent", Icons.Up, strong = false, onClick = onSending)
 
             val friends = chats?.chats.orEmpty().filter { it.canWrite && !it.blocked }
             if (friends.isNotEmpty()) {
@@ -119,7 +127,7 @@ fun SendToScreen(sharely: Sharely, selection: Selection, onBack: () -> Unit, onS
                             else -> "Gets it when they are back"
                         },
                         start = { Face(chat.avatar, chat.name, 44.dp, online = chat.online) },
-                    ) { Pill("Send", strong = false, enabled = joined != 0) { send(Receiver.InChat(chat.name, chat.avatar, chat.key)) } }
+                    ) { Pill(send, strong = false, enabled = joined != 0) { send(Receiver.InChat(chat.name, chat.avatar, chat.key)) } }
                 }
             } else if (chats == null) {
                 Column(Modifier.fillMaxWidth().card()) {
@@ -134,7 +142,7 @@ fun SendToScreen(sharely: Sharely, selection: Selection, onBack: () -> Unit, onS
                     CardRow(
                         "My other devices", known.devices.joinToString { it.name },
                         start = { Badge(Icons.Phone, Kind.FILES.color, CircleShape, 44.dp) },
-                    ) { Pill("Send", strong = false) { send(Receiver.MyDevices) } }
+                    ) { Pill(send, strong = false) { send(Receiver.MyDevices) } }
                 }
             }
             // A friend is among the contacts too.
@@ -144,7 +152,7 @@ fun SendToScreen(sharely: Sharely, selection: Selection, onBack: () -> Unit, onS
                 Heading("Contacts")
                 RowsCard(contacts.map(Receiver::ToContact) + known?.groups.orEmpty().map(Receiver::ToContacts)) { to ->
                     CardRow(to.name, if (to is Receiver.ToContacts) "Contact group" else null, start = { Face(null, to.name, 44.dp) }) {
-                        Pill("Send", strong = false) { send(to) }
+                        Pill(send, strong = false) { send(to) }
                     }
                 }
             }
@@ -168,7 +176,7 @@ fun SendToScreen(sharely: Sharely, selection: Selection, onBack: () -> Unit, onS
                                 "connect directly, a public relay passes on the encrypted data. It sees both internet addresses, not the file.",
                         )
                         straight.forEach { to ->
-                            CardRow(to.name, start = { Face(null, to.name, 38.dp) }) { Pill("Send", strong = false) { send(to) } }
+                            CardRow(to.name, start = { Face(null, to.name, 38.dp) }) { Pill(send, strong = false) { send(to) } }
                         }
                     }
                 }

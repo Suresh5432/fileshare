@@ -89,7 +89,7 @@ struct HomeView: View {
         Card {
             Button { nav.send(at: .sending) } label: {
                 CardRow(
-                    title: "Sending to \(to.name)", detail: "\(outgoing.sent) of \(outgoing.files.count) files",
+                    title: "Sending to \(namesOf(outgoing.people.map(\.name)))", detail: "\(outgoing.sent) of \(outgoing.files.count) files",
                     progress: outgoing.total == 0 ? 0 : Double(outgoing.done) / Double(outgoing.total)
                 ) { Face(avatar: to.avatar, name: to.name) } end: { Forward() }
             }

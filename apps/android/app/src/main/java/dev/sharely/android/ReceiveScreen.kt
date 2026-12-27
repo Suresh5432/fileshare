@@ -4,15 +4,18 @@ import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -30,18 +33,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
+import uniffi.sharely_ffi.ChatList
 
 private const val RETRY_MILLIS = 5_000L
 
 /** While this screen is open, the phone is there for nearby devices to send to. */
 @Composable
-fun ReceiveScreen(sharely: Sharely, onClose: () -> Unit) {
+fun ReceiveScreen(sharely: Sharely, openedAt: Long, onClose: () -> Unit, onAll: () -> Unit, onPassOn: (List<PickedFile>) -> Unit) {
     val context = LocalContext.current
     val vm: ReceiveViewModel = viewModel(factory = ReceiveViewModel.factory(context, sharely))
     val state = vm.state
     val waiting by TransferService.isWaiting.collectAsState()
     val requests by IncomingFiles.requests.collectAsState()
     val chats by Chats.list.collectAsState()
+    val incoming by TransferService.arrivingFile.collectAsState()
+    // The list outlives the screen; only what came since it was opened is news.
+    val arrived = state.arrived.filter { it.at >= openedAt }
+    val connected = incoming != null || arrived.isNotEmpty()
     // It only shows the progress outside the app, so receiving works without it too.
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
@@ -69,19 +77,26 @@ fun ReceiveScreen(sharely: Sharely, onClose: () -> Unit) {
 
     StayLit(waiting || state.fetching)
     Column(Modifier.fillMaxSize()) {
-        TopLine("Receive", onClose, close = true)
-        Page {
-            Column(Modifier.fillMaxWidth().card().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Radar(emptyList(), chats, looking = waiting, onPick = {})
+        TopLine(if (connected) "Connected" else "Receive", onClose, close = true) {
+            if (arrived.isNotEmpty()) Pill("Send to more", Icons.Add) {
+                onPassOn(arrived.map { PickedFile(Uri.fromFile(it.file), it.name, it.file.length(), it.mediaType) })
             }
-            Text(
-                if (waiting) "Ready to receive" else "Getting ready…",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            )
-            Hint("On the other phone, tap Send, pick files and tap your picture. Both need the same Wi-Fi.")
-            ReceiveProgress(waiting || state.fetching)
+        }
+        Page {
+            if (connected) {
+                Transfer(incoming, arrived, chats)
+            } else {
+                Column(Modifier.fillMaxWidth().card().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Radar(emptyList(), chats, looking = waiting, onPick = {})
+                }
+                Text(
+                    if (waiting) "Ready to receive" else "Getting ready…",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
+                Hint("On the other phone, tap Send, pick files and tap your picture. Both need the same Wi-Fi.")
+            }
             state.message?.let { Hint(it, state.isError) }
 
             requests.forEach { request ->
@@ -104,16 +119,35 @@ fun ReceiveScreen(sharely: Sharely, onClose: () -> Unit) {
                     ) { Pill("Save", strong = false, enabled = !state.fetching && entry.senderName != null) { vm.fetch(entry) } }
                 }
             }
-            if (state.arrived.isNotEmpty()) {
-                Heading("Just arrived")
-                RowsCard(state.arrived) { one ->
-                    CardRow(
-                        one.name, "From ${one.from} · ${formatBytes(one.file.length().toULong())}",
-                        onClick = { context.openReceived(one.file, one.name) },
-                        start = { KindBadge(Kind.of(one.mediaType)) },
-                    ) { Pill("Open", strong = false) { context.openReceived(one.file, one.name) } }
+            if (connected) {
+                Heading("Details", "View all", onAll)
+                incoming?.let { now ->
+                    Column(Modifier.fillMaxWidth().card()) {
+                        FileRow(
+                            "Receiving a file",
+                            strong = formatBytes(now.done.toULong()),
+                            detail = " / ${formatBytes(now.total.toULong())}",
+                            progress = now.fraction,
+                            picture = { Badge(Icons.Receive, Tint.green, MaterialTheme.shapes.extraSmall, 60.dp, Tint.greenInk) },
+                        ) { IconAction(Icons.Close, "Stop receiving", { TransferService.cancel(context) }) }
+                    }
                 }
-                if (Build.VERSION.SDK_INT >= 29) Hint("Saved in Downloads, in the folder Sharely")
+                arrived.groupBy { it.from }.forEach { (from, files) ->
+                    Column(Modifier.fillMaxWidth().card()) {
+                        PartyLine(sender(from, chats), files.first().at)
+                        files.forEach { one ->
+                            HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                            FileRow(
+                                one.name,
+                                strong = null,
+                                detail = formatBytes(one.file.length().toULong()) + if (one.inDownloads) "" else " · Could not be put in Downloads. It is kept in the app; save a copy under View all.",
+                                isError = !one.inDownloads,
+                                picture = { FilePicture(PickedFile(Uri.fromFile(one.file), one.name, one.file.length(), one.mediaType), 60.dp) },
+                            ) { Box(Modifier.padding(end = 8.dp)) { Pill("Open", strong = false) { context.openReceived(one.file, one.name) } } }
+                        }
+                    }
+                }
+                if (Build.VERSION.SDK_INT >= 29 && arrived.any { it.inDownloads }) Hint("Saved by itself in Downloads, in the folder Sharely")
             }
 
             state.stranger?.let { stranger ->
@@ -140,6 +174,29 @@ fun ReceiveScreen(sharely: Sharely, onClose: () -> Unit) {
         }
     }
 }
+
+/** Who sends to the user, and how far it is. */
+@Composable
+private fun Transfer(incoming: Incoming?, arrived: List<Arrived>, chats: ChatList?) {
+    val bytes = arrived.sumOf { it.file.length() }
+    ConnectedCard(
+        from = listOf(arrived.firstOrNull()?.let { sender(it.from, chats) } ?: Party("Sender", null)),
+        to = listOf(Party("You", myFace())),
+        moving = incoming != null,
+        icon = if (incoming == null) Icons.Done else Icons.Receive,
+        status = if (incoming == null) "Received. Ready for more files" else "Receiving files",
+        items = if (incoming == null) "${arrived.size}" else "${arrived.size + 1}",
+        size = if (incoming == null) formatBytes(bytes.toULong()) else "${formatBytes(incoming.done.toULong())} / ${formatBytes(incoming.total.toULong())}",
+        speed = when {
+            incoming == null -> "Done"
+            incoming.bytesPerSecond > 0 -> "${formatBytes(incoming.bytesPerSecond.toULong())}/s"
+            else -> "…"
+        },
+    )
+}
+
+private fun sender(name: String, chats: ChatList?) =
+    Party(name.replaceFirstChar(Char::uppercase), chats?.people?.people?.firstOrNull { it.name == name }?.avatar)
 
 /** Show a received file in the app the phone has for it. */
 fun Context.openReceived(file: java.io.File, name: String) {
