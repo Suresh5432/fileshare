@@ -143,12 +143,44 @@ fun ChatsScreen(open: String?, onSignIn: () -> Unit, onOpen: (String?) -> Unit) 
     }
 }
 
+/** Chats kept at the top of the list, on this phone only. */
+private class Favourites(context: android.content.Context) {
+    private val preferences = context.getSharedPreferences("sharely", android.content.Context.MODE_PRIVATE)
+    var keys by mutableStateOf(preferences.getStringSet("favourite_chats", null).orEmpty().toSet())
+        private set
+
+    fun toggle(key: String) {
+        keys = if (key in keys) keys - key else keys + key
+        preferences.edit().putStringSet("favourite_chats", keys).apply()
+    }
+}
+
+/** Asks once, when there is something to be told about; later it is under Settings. */
+@Composable
+private fun AskForNotices() {
+    val context = LocalContext.current
+    val ask = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(Unit) {
+        if (android.os.Build.VERSION.SDK_INT < 33) return@LaunchedEffect
+        val permission = android.Manifest.permission.POST_NOTIFICATIONS
+        val preferences = context.getSharedPreferences("sharely", android.content.Context.MODE_PRIVATE)
+        val granted = context.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (granted || preferences.getBoolean("asked_for_notices", false)) return@LaunchedEffect
+        preferences.edit().putBoolean("asked_for_notices", true).apply()
+        ask.launch(permission)
+    }
+}
+
 @Composable
 private fun ChatListPane(vm: ChatsViewModel, onSignIn: () -> Unit, onOpen: (String) -> Unit) {
     var search by remember { mutableStateOf("") }
     val chats by Chats.list.collectAsState()
     var dialog by remember { mutableStateOf("") }
     val known = chats
+    val context = LocalContext.current
+    val favourites = remember { Favourites(context) }
+    var only by remember { mutableStateOf(0) }
+    if (known != null) AskForNotices()
     Column(Modifier.fillMaxSize()) {
         TopLine("Chats") {
             if (known != null) {
@@ -174,9 +206,22 @@ private fun ChatListPane(vm: ChatsViewModel, onSignIn: () -> Unit, onOpen: (Stri
                 )
             }
             if (known.chats.isEmpty()) Hint("No chats yet. Add a friend under People, or start a group.")
-            RowsCard(known.chats.filter { it.name.contains(search.trim(), ignoreCase = true) }) { chat ->
+            if (known.chats.isNotEmpty()) Segments(listOf("All", "Unread", "Groups"), only) { only = it }
+            val shown = known.chats
+                .filter { it.name.contains(search.trim(), ignoreCase = true) }
+                .filter { only == 0 || (if (only == 1) it.unread > 0u else it.group != null) }
+                .sortedByDescending { it.key in favourites.keys }
+            if (shown.isEmpty() && known.chats.isNotEmpty()) {
+                Hint(if (search.isNotBlank()) "No chat with that name here." else if (only == 1) "Everything is read." else "No groups yet.")
+            }
+            RowsCard(shown) { chat ->
+                val favourite = chat.key in favourites.keys
                 CardRow(
-                    chat.name, inWords(chat.last), { onOpen(chat.key) },
+                    if (favourite) "♥ ${chat.name}" else chat.name, inWords(chat.last), { onOpen(chat.key) },
+                    onHold = {
+                        favourites.toggle(chat.key)
+                        vm.state.show(if (favourite) "${chat.name} is no favourite any more." else "${chat.name} stays at the top now.")
+                    },
                     start = { Face(chat.avatar, chat.name, 50.dp, online = chat.online) },
                 ) {
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -188,6 +233,7 @@ private fun ChatListPane(vm: ChatsViewModel, onSignIn: () -> Unit, onOpen: (Stri
                     }
                 }
             }
+            if (known.chats.isNotEmpty()) Hint("Hold a chat to keep it at the top.")
             Pill("Find a public group", Icons.Search, strong = false) { dialog = "find" }
             StatusLine(vm.state)
         }

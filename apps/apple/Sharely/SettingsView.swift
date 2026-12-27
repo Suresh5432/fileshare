@@ -6,6 +6,7 @@ struct SettingsView: View {
     @AppStorage(AppSettings.backgroundDocumentSyncKey) private var backgroundDocumentSync = false
     @AppStorage(AppSettings.receiveByItselfKey) private var receiveByItself = false
     @AppStorage(AppSettings.pushKey) private var push = true
+    @AppStorage(AppSettings.lookKey) private var look = ""
     @State private var notificationsAllowed: Bool?
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var phase
@@ -13,6 +14,14 @@ struct SettingsView: View {
 
     var body: some View {
         CardForm {
+            Section("Look") {
+                Picker("Look", selection: $look) {
+                    Text("As the phone").tag("")
+                    Text("Light").tag("light")
+                    Text("Dark").tag("dark")
+                }
+                .pickerStyle(.segmented)
+            }
             Section {
                 Toggle("Accept only from my devices and contacts", isOn: $knownDevicesOnly)
             } header: {
@@ -59,6 +68,12 @@ struct SettingsView: View {
                 Text("Crash reporting")
             } footer: {
                 Text("Off by default. If you turn it on and Sharely crashes, the next launch sends the kind of crash, the positions in the program's code, the app version, the day, and your account and device IDs to Sharely's own server, when you have an account. No third-party crash service is used. Reports are kept for 30 days and deleted with your account. File contents, keys, message text and contacts are never included.")
+            }
+            if let server = Sharely.shared.serverUrl.flatMap({ URL(string: $0) }) {
+                Section {
+                    Link("Help and support", destination: server.appendingPathComponent("support"))
+                    Link("Privacy", destination: server.appendingPathComponent("privacy"))
+                }
             }
             Section {
                 Text("Version \(version)")

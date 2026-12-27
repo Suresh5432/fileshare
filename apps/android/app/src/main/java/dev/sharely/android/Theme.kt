@@ -1,5 +1,7 @@
 package dev.sharely.android
 
+import android.app.Activity
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -12,6 +14,13 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -80,10 +89,45 @@ val ButtonBlue = Color(0xFF3F57EF)
 val SendBlue = Brush.linearGradient(listOf(Color(0xFF4F68FA), Color(0xFF3347DD)))
 val ReceiveGreen = Brush.linearGradient(listOf(Color(0xFF15854A), Color(0xFF0B6B38)))
 
-/** Sharely's colours and shapes, light or dark with the system. */
+/** Light, dark, or as the phone is: what the user chose in the settings. */
+object Look {
+    private const val KEY = "look"
+    val names = listOf("As the phone", "Light", "Dark")
+
+    /** The place in [names]; null until it is read. */
+    private var chosen by mutableStateOf<Int?>(null)
+
+    private fun preferences(context: Context) = context.getSharedPreferences("sharely", Context.MODE_PRIVATE)
+
+    fun of(context: Context): Int = chosen ?: preferences(context).getInt(KEY, 0)
+
+    fun choose(context: Context, at: Int) {
+        chosen = at
+        preferences(context).edit().putInt(KEY, at).apply()
+    }
+
+    @Composable
+    fun isDark(): Boolean = when (of(LocalContext.current)) {
+        1 -> false
+        2 -> true
+        else -> isSystemInDarkTheme()
+    }
+}
+
+/** Sharely's colours and shapes, light or dark as chosen. */
 @Composable
 fun SharelyTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors, shapes = CardShapes) {
+    val dark = Look.isDark()
+    val view = LocalView.current
+    // The clock and battery at the top have to stand out from the page.
+    SideEffect {
+        val window = (view.context as? Activity)?.window ?: return@SideEffect
+        WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
+    }
+    MaterialTheme(colorScheme = if (dark) DarkColors else LightColors, shapes = CardShapes) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() }
         }
