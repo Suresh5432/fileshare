@@ -9,7 +9,15 @@ final class Incoming: ObservableObject {
         let id = UUID()
         let url: URL
         let from: String
+        /// Whether the Files app shows it too.
+        let inFiles: Bool
         let at = Date()
+
+        init(_ summary: ShareSummary, from: String) {
+            url = URL(fileURLWithPath: summary.path)
+            self.from = from
+            inFiles = Sharely.showInFiles(summary.path)
+        }
     }
 
     /// How far the file is that is coming in. The sender tells its name at the end.
@@ -25,6 +33,9 @@ final class Incoming: ObservableObject {
     @Published var arrived: [Arrived] = []
     @Published private(set) var problem: String?
     private var watch: TransferWatch?
+    /// What this device calls itself while it waits. The same all the while, so a sender with
+    /// several files knows it again, and this device its own.
+    let device = randomBytes(16)
     private var leaving = false
 
     func start() {
@@ -56,8 +67,7 @@ final class Incoming: ObservableObject {
     func cancel() { watch?.cancel() }
 
     private func listen() async {
-        // The same all the while, so a sender with several files knows this device again.
-        let device = randomBytes(16)
+        let device = self.device
         let folder = Sharely.directory("received").path
         var failures = 0
         while !leaving {
@@ -80,7 +90,7 @@ final class Incoming: ObservableObject {
                 failures = 0
                 problem = nil
                 let from = summary.peerContactName ?? (knownOnly ? "one of your devices" : "a device nearby")
-                arrived.insert(Arrived(url: URL(fileURLWithPath: summary.path), from: from), at: 0)
+                arrived.insert(Arrived(summary, from: from), at: 0)
             } catch {
                 if watch.isCancelled() {
                     // Stopped by hand or by iOS in the background; the screen starts it again.
@@ -253,12 +263,15 @@ struct ReceiveView: View {
                         FileRow(name: one.url.lastPathComponent, detail: PickedFile.size(of: one.url).map(formatBytes) ?? "") {
                             FilePicture(file: PickedFile(one.url), size: 60)
                         } end: {
-                            ShareLink(item: one.url) { Text("Save") }.buttonStyle(PillStyle())
+                            ShareLink(item: one.url) { Text("Share") }.buttonStyle(PillStyle())
                         }
                     }
                 }
             }
-            if !arrived.isEmpty { Hint("Tap Save to keep a file in Photos or Files, or to pass it on.") }
+            if arrived.contains(where: \.inFiles) { Hint("Saved by itself in the Files app, in the folder Sharely") }
+            if arrived.contains(where: { !$0.inFiles }) {
+                Hint("Not every file could be put in the Files app. Tap Share to save it.", isError: true)
+            }
         }
     }
 
@@ -287,7 +300,7 @@ struct ReceiveView: View {
     }
 
     private func got(_ summary: ShareSummary, from: String) {
-        incoming.arrived.insert(.init(url: URL(fileURLWithPath: summary.path), from: from), at: 0)
+        incoming.arrived.insert(.init(summary, from: from), at: 0)
     }
 
     private func accept(_ request: DirectRequest) {

@@ -37,7 +37,7 @@ fun recentPeople(history: List<TransferRecord>, chats: ChatList?, contacts: List
             }?.userId?.toHex()
             val chat = chats?.chats?.firstOrNull { it.key == account }
                 ?: chats?.chats?.filter { it.name == transfer.peerName }?.singleOrNull()
-            RecentPerson(chat?.name ?: transfer.peerName ?: "Unknown device", transfer.atUnix, chat)
+            RecentPerson(chat?.name ?: transfer.peerName ?: "Unknown", transfer.atUnix, chat)
         }
         .filter { it.chat?.blocked != true }
         .distinctBy { it.chat?.key ?: it.name }

@@ -84,6 +84,7 @@ class TransferService : Service() {
                     OP_NEARBY -> {
                         val knownOnly = intent?.getBooleanExtra(EXTRA_KNOWN_ONLY, true) ?: true
                         val deviceId = ByteArray(16).also(SecureRandom()::nextBytes)
+                        nearbyId = deviceId
                         waiting.value = true
                         // File after file, until the user has enough: a sender may bring several.
                         withMulticastLock { receiveNearby(directory, deviceId, knownOnly, watch) }
@@ -286,6 +287,10 @@ class TransferService : Service() {
 
         /** The file that arrives now. */
         val arrivingFile: StateFlow<Incoming?> = incoming
+        /** What this phone calls itself while it waits, or did last. */
+        @Volatile
+        var nearbyId: ByteArray? = null
+            private set
         private val waiting = MutableStateFlow(false)
 
         /** Whether this phone is there for nearby devices to send to. */

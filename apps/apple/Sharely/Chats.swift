@@ -106,12 +106,12 @@ final class Chats: ObservableObject {
         }
     }
 
-    /// Save a file of a chat in the app; from there it can go to Files or Photos.
+    /// Save a file of a chat in the app and in Files; from there it can go to Photos.
     func receive(_ share: Data, _ get: @escaping (SharelyClient, String) throws -> ShareSummary) async throws {
         guard arriving.insert(share).inserted else { return }
         defer { arriving.remove(share) }
         let folder = Sharely.directory("received").path
-        _ = try await Sharely.shared.call { try get($0, folder) }
+        _ = try await Sharely.shared.call { Sharely.showInFiles(try get($0, folder).path) }
         changes += 1
     }
 

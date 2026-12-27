@@ -69,7 +69,9 @@ fun SendToScreen(sharely: Sharely, selection: Selection, onBack: () -> Unit, onS
             var missed = 0
             while (true) {
                 val found = try {
-                    io { context.withMulticastLock { sharely.client.discoverPeers(900u) } }.also { unreachable = null }
+                    io { context.withMulticastLock { sharely.client.discoverPeers(900u) } }
+                        // It may still be waiting for files itself.
+                        .filterNot { it.deviceId.contentEquals(TransferService.nearbyId) }.also { unreachable = null }
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {

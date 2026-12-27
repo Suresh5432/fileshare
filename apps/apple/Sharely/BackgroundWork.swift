@@ -97,7 +97,7 @@ final class BackgroundWork: @unchecked Sendable {
         for entry in waiting where !isStopped {
             let sender = entry.senderName ?? ""
             if AppSettings.receiveByItself || fromChats.contains(entry.shareId), let file = try receive(entry) {
-                Notices.show(id: entry.shareId.hex, title: "Received \(file) from \(sender)", text: "It is in History.")
+                Notices.show(id: entry.shareId.hex, title: "Received \(file) from \(sender)", text: "It is in the Files app, in the folder Sharely.")
             } else if !announced.contains(entry.shareId.hex) {
                 announced.insert(entry.shareId.hex)
                 Notices.show(
@@ -128,6 +128,7 @@ final class BackgroundWork: @unchecked Sendable {
                     shareId: entry.shareId, outputDirectory: Sharely.directory("received").path, watch: watch
                 )
             }
+            Sharely.showInFiles(summary.path)
             return URL(fileURLWithPath: summary.path).lastPathComponent
         } catch let error as SharelyError {
             // Out of time or offline: the next run goes on, so say nothing yet.

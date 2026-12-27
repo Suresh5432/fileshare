@@ -6,7 +6,9 @@ This document describes the launch data disclosures for the Sharely prototype.
 
 Selected files are copied to app-private storage for active Android sends and removed
 from the temporary copy after sending. Received files are stored in the app-private
-`files/received` directory. Share payloads are application-encrypted; the blind server
+`files/received` directory, and a copy is saved for the user: in Downloads, in the
+folder Sharely, on Android 10 and later, and in the Files app, under On My iPhone,
+Sharely, on iPhone. Share payloads are application-encrypted; the blind server
 does not receive plaintext content.
 
 If Android directory sync is enabled, Sharely retains read access to the folder chosen

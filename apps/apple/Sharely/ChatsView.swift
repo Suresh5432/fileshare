@@ -389,7 +389,7 @@ struct RoomView: View {
             try await chats.receive(share) { client, folder in
                 try client.receiveChatFile(sender: message.sender, shareId: share, outputDirectory: folder, watch: nil)
             }
-            return "Saved. Tap the file to save it in Files or Photos."
+            return "Saved in the Files app, in the folder Sharely."
         }
     }
 }

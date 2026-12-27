@@ -25,7 +25,7 @@ struct RecentPerson: Identifiable {
             }
             if chat?.blocked == true { continue }
             let person = RecentPerson(
-                name: chat?.name ?? transfer.peerName ?? "Unknown device",
+                name: chat?.name ?? transfer.peerName ?? "Unknown",
                 at: Date(timeIntervalSince1970: TimeInterval(transfer.atUnix)), chat: chat
             )
             if seen.insert(person.id).inserted { people.append(person) }

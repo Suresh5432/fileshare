@@ -154,6 +154,8 @@ struct SendToView: View {
         while !Task.isCancelled {
             do {
                 let found = try await sharely.wait { try $0.discoverPeers(timeoutMs: 900) }
+                    // It may still be waiting for files itself.
+                    .filter { $0.deviceId != Incoming.shared.device }
                 missed = found.isEmpty ? missed + 1 : 0
                 if !found.isEmpty || missed > 2 { peers = found }
                 unreachable = nil

@@ -106,6 +106,34 @@ final class Sharely: @unchecked Sendable {
         }
     }
 
+    /// Put a copy of a received file where the Files app shows it: On My iPhone, Sharely. It
+    /// takes no more room until one of the two is changed. False if that failed; the app has
+    /// the file all the same.
+    @discardableResult
+    static func showInFiles(_ path: String) -> Bool {
+        let source = URL(fileURLWithPath: path)
+        let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let stem = source.deletingPathExtension().lastPathComponent
+        let ending = source.pathExtension.isEmpty ? "" : ".\(source.pathExtension)"
+        var target = folder.appendingPathComponent(source.lastPathComponent)
+        var number = 2
+        while FileManager.default.fileExists(atPath: target.path) {
+            target = folder.appendingPathComponent("\(stem) \(number)\(ending)")
+            number += 1
+        }
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: source, to: target)
+        } catch {
+            return false
+        }
+        // As the app's own copy, it stays out of backups.
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? target.setResourceValues(values)
+        return true
+    }
+
     /// A folder in Application Support, created and kept out of backups.
     static func directory(_ name: String) -> URL {
         var url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
