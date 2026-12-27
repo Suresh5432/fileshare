@@ -35,11 +35,13 @@ jobs:
       # The same debug key each time, so a newer test build installs over an older one.
       - uses: actions/cache@v6
         with:
-          path: ~/.android/debug.keystore
+          path: /home/runner/.android/debug.keystore
           key: android-debug-keystore
-      - run: ./gradlew assembleDebug
+      - run: mkdir -p "$ANDROID_USER_HOME" && ./gradlew assembleDebug
         working-directory: apps/android
         env:
+          # Where Gradle keeps the debug key; it would pick ~/.config/.android here.
+          ANDROID_USER_HOME: /home/runner/.android
           SHARELY_DEFAULT_SERVER: ${{ vars.SHARELY_DEFAULT_SERVER }}
           SHARELY_ANDROID_VERSION_CODE: ${{ github.run_number }}
       # For trying the app on a phone; not for the store (android-signed-release.yml).
