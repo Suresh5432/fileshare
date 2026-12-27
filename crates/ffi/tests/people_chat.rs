@@ -254,7 +254,7 @@ fn friends_write_react_and_send_files() {
 
     // Files are saved as they come, those that waited before only when asked for.
     let source = server.file("plan.txt", b"the plan");
-    mia.send_chat_file(to_leo.key.clone(), source.clone(), 65536)
+    mia.send_chat_file(to_leo.key.clone(), source.clone(), 65536, None)
         .unwrap();
     let saved = server.folder("leo-files");
     assert!(leo.chat_files_to_save().unwrap().is_empty());
@@ -277,7 +277,7 @@ fn friends_write_react_and_send_files() {
     let now = file(&leo).file.unwrap();
     assert_eq!(now.saved_path, Some(received.path));
     assert!(now.waiting_share.is_none());
-    mia.send_chat_file(to_leo.key.clone(), source.clone(), 65536)
+    mia.send_chat_file(to_leo.key.clone(), source.clone(), 65536, None)
         .unwrap();
     let alone = leo.chat_files_to_save().unwrap();
     assert_eq!(alone.len(), 1);
@@ -292,7 +292,7 @@ fn friends_write_react_and_send_files() {
     })
     .unwrap();
     assert!(only_chat(&leo).muted);
-    mia.send_chat_file(to_leo.key.clone(), source, 65536)
+    mia.send_chat_file(to_leo.key.clone(), source, 65536, None)
         .unwrap();
     assert!(leo.chat_files_to_save().unwrap().is_empty());
 
@@ -384,7 +384,7 @@ fn groups_are_private_public_or_for_the_admin_to_write_in() {
     let invited = leo.people().unwrap().groups.remove(0);
     assert_eq!((invited.name.as_str(), invited.accepted), ("Club", false));
     refused(
-        mia.send_chat_file(key.clone(), server.file("a.txt", b"a"), 1024),
+        mia.send_chat_file(key.clone(), server.file("a.txt", b"a"), 1024, None),
         "Nobody else",
     );
     leo.join_group(club.clone()).unwrap();
@@ -392,8 +392,13 @@ fn groups_are_private_public_or_for_the_admin_to_write_in() {
         .unwrap();
     zoe.join_group(club.clone()).unwrap();
     // Leo and Zoe are not friends, but reach each other here.
-    leo.send_chat_file(key.clone(), server.file("b.txt", b"for the club"), 1024)
-        .unwrap();
+    leo.send_chat_file(
+        key.clone(),
+        server.file("b.txt", b"for the club"),
+        1024,
+        None,
+    )
+    .unwrap();
     assert!(zoe.people().is_ok());
     assert_eq!(
         zoe.list_contacts().unwrap().len(),
@@ -452,7 +457,7 @@ fn a_profile_has_a_picture_and_totals() {
     assert!(mia.set_avatar(Some(400)).is_err());
     let chat = only_chat(&leo);
     assert_eq!(chat.avatar, Some(26));
-    leo.send_chat_file(chat.key, server.file("c.txt", b"count me"), 1024)
+    leo.send_chat_file(chat.key, server.file("c.txt", b"count me"), 1024, None)
         .unwrap();
     // It is counted beside the transfer.
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
@@ -515,4 +520,33 @@ fn news_is_told_once() {
     let invited = "You are invited to Hikers.".into();
     assert_eq!(told(&leo), [("Group invitation".into(), invited)]);
     assert_eq!(told(&leo), []);
+}
+
+#[test]
+fn someone_met_is_named_by_their_account() {
+    let Some(server) = start() else { return };
+    let (mia, leo) = (server.account("mia"), server.account("leo"));
+    let (mine, theirs) = (mia.device_info().device_id, leo.device_info().device_id);
+    let nobody = vec![9; 16];
+
+    // Her own device is nobody she met, and neither is one without an account.
+    let met = mia
+        .people_met(vec![theirs.clone(), mine, nobody, vec![1, 2]])
+        .unwrap();
+    assert_eq!(met.len(), 1);
+    assert_eq!(met[0].device_id, theirs);
+    assert_eq!(met[0].name, server.username("leo"));
+    let leo_id = leo.people().unwrap();
+    assert!(leo_id.people.is_empty());
+    let user = met[0].user_id.clone().unwrap();
+
+    // The account is enough to ask them, and what was learnt stays without the server.
+    assert_eq!(
+        mia.ask_person(server.username("leo")).unwrap(),
+        PersonState::Asked
+    );
+    assert_eq!(leo.people().unwrap().people[0].state, PersonState::Asks);
+    mia.connect_server("http://127.0.0.1:9".into()).unwrap();
+    let kept = mia.people_met(vec![theirs]).unwrap();
+    assert_eq!(kept[0].user_id.as_deref(), Some(user.as_str()));
 }

@@ -1,7 +1,7 @@
 //! Progress and cancellation for a transfer in flight.
 //!
-//! A [`Watch`] goes with one receive. The receive reports to it as chunks land
-//! and stops at the next chunk once it is cancelled. Cancelling also runs any
+//! A [`Watch`] goes with one receive or send. It reports to the watch as chunks land
+//! or go out, and stops at the next chunk once it is cancelled. Cancelling also runs any
 //! hooks the transport registered, for example shutting a socket down, so a
 //! receive blocked on a read or on a sender that never connects wakes at once.
 
@@ -11,7 +11,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// How far a transfer has come, in chunks of the share.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Progress {
-    /// Chunks held, including any kept from an earlier attempt or another route.
+    /// Chunks the receiver holds, including any kept from an earlier attempt or another
+    /// route; in a send, also those just sent.
     pub chunks_done: u32,
     pub chunk_count: u32,
     /// Every chunk but the last is this size, so `chunks_done * chunk_size`

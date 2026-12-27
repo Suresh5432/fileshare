@@ -20,32 +20,20 @@ final class SharedFiles: ObservableObject {
         SharedFolder.remove(file)
         refresh()
     }
-}
 
-/// Offers those files on a screen that sends. Shows nothing if there are none.
-struct SharedFilesSection: View {
-    @Binding var picked: URL?
-    @ObservedObject private var shared = SharedFiles.shared
-
-    var body: some View {
-        if !shared.files.isEmpty {
-            Section {
-                ForEach(shared.files, id: \.self) { file in
-                    Button { picked = file } label: {
-                        Label(file.lastPathComponent, systemImage: picked == file ? "checkmark.circle.fill" : "doc")
-                    }
-                    .swipeActions(edge: .trailing) {
-                        Button("Remove", role: .destructive) {
-                            if picked == file { picked = nil }
-                            shared.sent(file)
-                        }
-                    }
-                }
-            } header: {
-                Text("Shared from other apps")
-            } footer: {
-                Text("Tap one to send it from here. Files you do not send are removed after a week.")
-            }
+    /// The same, but the file stays for as long as iOS keeps temporary ones. Returns where,
+    /// or nil if it was not one of these.
+    func sentButKept(_ file: URL) -> URL? {
+        guard files.contains(file) else { return nil }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let target = folder.appendingPathComponent(file.lastPathComponent)
+        defer { sent(file) }
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try FileManager.default.moveItem(at: file, to: target)
+            return target
+        } catch {
+            return nil
         }
     }
 }

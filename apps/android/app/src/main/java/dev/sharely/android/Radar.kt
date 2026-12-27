@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,19 +31,19 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import uniffi.sharely_ffi.ChatList
 import uniffi.sharely_ffi.PeerInfo
 
 /** Who is nearby, around this phone. */
 @Composable
-fun Radar(peers: List<PeerInfo>, selected: String?, looking: Boolean, onPick: (PeerInfo, String) -> Unit) {
+fun Radar(peers: List<PeerInfo>, chats: ChatList?, looking: Boolean, onPick: (PeerInfo) -> Unit) {
     val line = MaterialTheme.colorScheme.outline
     val beam = MaterialTheme.colorScheme.primary
-    val chats by Chats.list.collectAsState()
-    BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1.08f), contentAlignment = Alignment.Center) {
         val side = maxWidth
         Canvas(Modifier.fillMaxSize()) {
             for (part in listOf(0.48f, 0.33f, 0.18f)) {
-                drawCircle(line.copy(alpha = 0.45f), radius = size.width * part, style = Stroke(1.dp.toPx()))
+                drawCircle(line.copy(alpha = 0.3f), radius = size.height * part, style = Stroke(1.dp.toPx()))
             }
         }
         if (looking) {
@@ -57,25 +56,26 @@ fun Radar(peers: List<PeerInfo>, selected: String?, looking: Boolean, onPick: (P
             Canvas(Modifier.fillMaxSize().rotate(turn)) {
                 drawCircle(
                     Brush.sweepGradient(0f to Color.Transparent, 0.75f to Color.Transparent, 1f to beam.copy(alpha = 0.35f)),
-                    radius = size.width * 0.48f,
+                    radius = size.height * 0.48f,
                 )
             }
         }
-        Face(null, "Me", 48.dp)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Face(myFace(), "You", 58.dp)
+            Text("You", style = MaterialTheme.typography.labelMedium)
+        }
         peers.forEachIndexed { at, peer ->
             val turn = -PI / 2 + 2 * PI * at / peers.size + 0.5
             val far = if (peers.size > 5 && at % 2 == 1) 0.24f else 0.36f
-            val name = peer.name ?: "Unknown device"
-            // A friend's contact has the friend's name.
-            val avatar = chats?.people?.people?.firstOrNull { it.name == peer.name }?.avatar
+            val name = peer.name ?: peer.saidName ?: "Unknown device"
             Column(
                 Modifier
                     .offset(side * (far * cos(turn).toFloat()), side * (far * sin(turn).toFloat()))
                     .width(96.dp)
-                    .clickable(onClickLabel = "Send to $name") { onPick(peer, name) },
+                    .clickable(onClickLabel = "Send to $name") { onPick(peer) },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Face(avatar, name, if (peer.address == selected) 54.dp else 44.dp)
+                Face(faceOf(peer, chats), name, 52.dp)
                 Text(name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             }
         }

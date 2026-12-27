@@ -31,16 +31,17 @@ scripts/build-apple-xcframework.sh
 The script requires macOS and Apple Rust targets. It packages the generated Swift
 bindings and headers with `xcodebuild -create-xcframework`.
 
-The app has tabs for nearby transfer, the mailbox inbox, contacts and groups
-(People), share links, clipboard
-sync, notes, synced folders, and the account (server address, create or join an account, approve
-and remove devices, plan). Received files are offered through the share sheet. CI
+The app has four tabs: Home (choose files, send, receive, recent transfers), Chats, People, and
+Me, which leads to the history, synced folders, notes, clipboard sync, share links, devices,
+account and settings. Sending and receiving cover the tabs until they are closed
+(`Navigator.swift` knows where the user is, `Outgoing.swift` sends file after file). Received files are offered through the share sheet. CI
 builds the app for the simulator (`xcodebuild -target Sharely -sdk iphonesimulator`). Full keychain sealing,
 background transfer, StoreKit and signed-launch integration remain external
 execution work.
 
-`Glass.swift` holds the look, after the website's: the ribbon behind every screen, `GlassForm`
-for its panes and the app's colours, light and dark with the system.
+`Theme.swift` holds the colours, light and dark with the system, and the buttons; `Parts.swift`
+the cards and rows that the screens are made of. The Android app has the same in `Theme.kt` and
+`Parts.kt`.
 
 ## Share extension
 

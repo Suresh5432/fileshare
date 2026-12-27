@@ -1,5 +1,7 @@
 package dev.sharely.android
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
@@ -23,35 +25,66 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import uniffi.sharely_ffi.ContactInfo
 import uniffi.sharely_ffi.RecipientGroupInfo
 
+/** Friends, requests and groups. */
+@Composable
+fun PeopleScreen(onOpenChat: (String) -> Unit, onContacts: () -> Unit, onScan: () -> Unit, onSignIn: () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        TopLine("People") { Pill("Scan", Icons.Scan, onClick = onScan) }
+        Page {
+            FriendsSection(onOpenChat, onSignIn)
+            Column(Modifier.fillMaxWidth().card()) {
+                LinkRow("My code and contacts", Icons.Scan, Tint.violet, Tint.violetInk, "Add people with a QR code, no account needed", onContacts)
+            }
+        }
+    }
+}
+
 /** Contacts (other people's accounts or single devices) and recipient groups. */
 @Composable
-fun PeopleScreen(sharely: Sharely, onOpenChat: (String) -> Unit) {
+fun ContactsScreen(sharely: Sharely, scanned: String?, onScannedTaken: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val peopleViewModel: PeopleViewModel = viewModel(factory = PeopleViewModel.factory(sharely))
     val state = peopleViewModel.state
-    val qrState = rememberActionState()
     var verifying by remember { mutableStateOf<ContactInfo?>(null) }
     var renaming by remember { mutableStateOf<ContactInfo?>(null) }
     var removing by remember { mutableStateOf<ContactInfo?>(null) }
     var deletingGroup by remember { mutableStateOf<RecipientGroupInfo?>(null) }
 
-    val scanNewContact = rememberQrScanner(qrState) { scanned ->
+    val scanNewContact = rememberQrScanner { scanned ->
         peopleViewModel.addFromQr(scanned)
     }
-    val scanToVerify = rememberQrScanner(qrState) { scanned ->
+    val scanToVerify = rememberQrScanner { scanned ->
         verifying?.let { peopleViewModel.verifyByQr(it, scanned) }
         verifying = null
     }
 
     LaunchedEffect(peopleViewModel) { peopleViewModel.load() }
 
-    ScreenColumn {
-        FriendsSection(onOpenChat)
+    LaunchedEffect(scanned) {
+        if (scanned != null) {
+            peopleViewModel.setNewCode(scanned)
+            peopleViewModel.setNewVerified(true)
+            onScannedTaken()
+        }
+    }
 
+    Column(Modifier.fillMaxSize()) {
+    TopLine("My code and contacts", onBack)
+    Page {
+        if (state.newCode.isNotBlank() && state.newVerified) {
+            InfoCard {
+                Text("Code scanned", style = MaterialTheme.typography.titleMedium)
+                Text("Whose is it? Give the person a name to save them.")
+                OutlinedTextField(state.newName, peopleViewModel::setNewName, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                WideButton("Save contact", enabled = !state.busy && state.newName.isNotBlank()) {
+                    peopleViewModel.add(state.newName, state.newCode, true)
+                }
+            }
+        }
         SectionTitle("Your details")
         InfoCard {
             val id = state.accountId
-            Text("Let the other person scan this on their People tab:")
+            Text("Let the other person scan this on their People tab, under My code and contacts:")
             QrImage(id ?: state.deviceKey)
             if (id != null) {
                 Text("Account ID — give this to people who want to send to all your devices:")
@@ -182,7 +215,7 @@ fun PeopleScreen(sharely: Sharely, onOpenChat: (String) -> Unit) {
                 color = if (state.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        StatusLine(qrState)
+    }
     }
 
     renaming?.let { contact ->

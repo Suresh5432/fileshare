@@ -117,11 +117,11 @@ struct Face: View {
 
 /// Who is nearby, around this phone.
 struct Radar: View {
-    let peers: [PeerInfo]
-    let selected: String?
+    var peers: [PeerInfo] = []
     let looking: Bool
-    let pick: (PeerInfo) -> Void
+    var pick: (PeerInfo) -> Void = { _ in }
     @ObservedObject private var chats = Chats.shared
+    @ObservedObject private var myself = Myself.shared
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var turned = false
 
@@ -144,18 +144,21 @@ struct Radar: View {
                         .onAppear { turned = true }
                         .onDisappear { turned = false }
                 }
-                Face(avatar: nil, name: "Me", size: 46)
+                VStack(spacing: 2) {
+                    Face(avatar: myself.profile?.avatar, name: "You", size: 58)
+                    Text("You").font(.caption)
+                }
                 ForEach(Array(peers.enumerated()), id: \.element.address) { at, peer in
                     let place = self.place(at, side: side)
                     Button { pick(peer) } label: {
                         VStack(spacing: 2) {
-                            Face(avatar: picture(of: peer), name: peer.name ?? "?", size: peer.address == selected ? 54 : 44)
-                            Text(peer.name ?? "Unknown device").font(.caption).lineLimit(1)
+                            Face(avatar: chats.picture(of: peer), name: peer.name ?? peer.saidName ?? "?", size: 52)
+                            Text(peer.name ?? peer.saidName ?? "Unknown device").font(.caption).lineLimit(1)
                         }
                         .frame(width: 96)
                     }
                     .buttonStyle(.borderless)
-                    .accessibilityLabel("Send to \(peer.name ?? "an unknown device")")
+                    .accessibilityLabel("Send to \(peer.name ?? peer.saidName ?? "an unknown device")")
                     .offset(place)
                 }
             }
@@ -170,9 +173,28 @@ struct Radar: View {
         let far: CGFloat = peers.count > 5 && at % 2 == 1 ? side * 0.24 : side * 0.36
         return CGSize(width: far * CGFloat(cos(turn)), height: far * CGFloat(sin(turn)))
     }
+}
 
-    /// A friend's contact has the friend's name.
-    private func picture(of peer: PeerInfo) -> UInt16? {
-        chats.list?.people.people.first { $0.name == peer.name }?.avatar
+extension Chats {
+    /// A friend's contact has the friend's name, with the device after it when they have several.
+    func picture(of peer: PeerInfo) -> UInt16? {
+        guard let name = peer.name else { return nil }
+        return list?.people.people.first { $0.name == name || name.hasPrefix("\($0.name) (") }?.avatar
+    }
+}
+
+/// Who the user is to others.
+@MainActor
+final class Myself: ObservableObject {
+    static let shared = Myself()
+    @Published private(set) var profile: ProfileInfo?
+
+    /// Ask again, also after a change; what is known stays while the server cannot be reached.
+    func look() async {
+        guard let account = try? await Sharely.shared.call({ try $0.ownAccount() != nil }), account else {
+            profile = nil
+            return
+        }
+        if let mine = try? await Sharely.shared.call({ try $0.profile() }) { profile = mine }
     }
 }

@@ -81,8 +81,9 @@ struct FriendsSections: View {
             }
         } else {
             Section("Friends") {
-                Text("To add friends and chat with them, sign in or create an account on the Account tab.")
+                Text("Sign in to add friends, chat with them and send to them anywhere.")
                     .task { try? await chats.look() }
+                Button("Sign in or create an account") { Navigator.shared.open(.account) }
             }
         }
     }
@@ -99,6 +100,10 @@ struct FriendsSections: View {
                 HStack(spacing: 20, content: buttons).buttonStyle(.borderless).disabled(state.busy)
             }
         }
+    }
+
+    private func online(_ one: PersonInfo) -> Bool {
+        (chats.list?.chats ?? []).contains { $0.key == one.userId && $0.online }
     }
 
     @ViewBuilder
@@ -126,7 +131,7 @@ struct FriendsSections: View {
     private func friends(_ people: PeopleInfo) -> some View {
         Section {
             ForEach(people.people.filter { $0.state == .friend }, id: \.userId) { one in
-                person(one.avatar, one.name, one.blocked ? "Blocked" : "Friend") {
+                person(one.avatar, one.name, one.blocked ? "Blocked" : online(one) ? "Online" : "Friend") {
                     Button("Chat") { openChat(one.userId) }
                     ConfirmButton(
                         title: "Remove", question: "Remove \(one.name)?",

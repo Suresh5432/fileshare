@@ -3,6 +3,8 @@ import SwiftUI
 import UIKit
 
 struct AccountView: View {
+    /// The devices only, or everything else of the account.
+    let devicesOnly: Bool
     private let sharely = Sharely.shared
     @StateObject private var state = ActionState()
     @State private var serverUrl = Sharely.shared.serverUrl ?? ""
@@ -23,30 +25,26 @@ struct AccountView: View {
     @State private var left: AccountStatus = .noAccount
     @State private var scanningAccountId = false
     @State private var scanningRequest = false
+    @State private var advanced = false
 
     var body: some View {
-        GlassForm {
-            Section("Server") {
-                TextField("https://sharely.example.org", text: $serverUrl)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(.URL)
-                Button("Save server") {
-                    state.perform("Checking the address…") {
-                        try await sharely.connect(serverUrl)
-                        return "Server saved."
-                    }
-                }
-                .disabled(state.busy || serverUrl.isEmpty)
-                Text("This device's fingerprint: \(fingerprint)").font(.footnote)
-            }
-
+        CardForm {
             if let account {
-                ProfileSection {
-                    self.account = nil
-                    state.show("You are signed out.", success: true)
+                if devicesOnly {
+                    deviceSections(account)
+                } else {
+                    ProfileSection {
+                        self.account = nil
+                        state.show("You are signed out.", success: true)
+                        Task { await Myself.shared.look() }
+                    }
+                    accountSections(account)
                 }
-                accountSections(account)
+            } else if devicesOnly {
+                Section {
+                    Text("Sign in to use Sharely on more than one device.")
+                    Button("Sign in or create an account") { Navigator.shared.open(.account) }
+                }
             } else {
                 if left == .deleted || left == .removed {
                     Section("This device left its account") {
@@ -148,6 +146,16 @@ struct AccountView: View {
     @ViewBuilder
     private var startSections: some View {
         SignInSections(state: state) { account = $0 }
+        advancedSwitch
+        if advanced { startAdvanced }
+    }
+
+    private var advancedSwitch: some View {
+        Section { Toggle("Show advanced", isOn: $advanced) }
+    }
+
+    @ViewBuilder
+    private var startAdvanced: some View {
         Section("Without a password") {
             Text("Create a new account with this device only. You can add a password later.")
             Button("Create without a password") {
@@ -160,7 +168,7 @@ struct AccountView: View {
             .disabled(state.busy)
         }
         Section("Join an existing account") {
-            Text("On a device already in the account, open Account: scan the QR code it shows under Add a device, or copy its account ID.")
+            Text("On a device already in the account, open Me, then My devices: scan the QR code it shows under Add a device, or copy its account ID.")
             if canScanQrCodes {
                 Button("Scan account ID") { scanningAccountId = true }.disabled(state.busy)
             }
@@ -196,25 +204,30 @@ struct AccountView: View {
                 .disabled(state.busy)
             }
         }
+        serverSection
+    }
+
+    @ViewBuilder
+    private var serverSection: some View {
+        Section("Server") {
+            TextField("https://sharely.example.org", text: $serverUrl)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .keyboardType(.URL)
+            Button("Save server") {
+                state.perform("Checking the address…") {
+                    try await sharely.connect(serverUrl)
+                    return "Server saved."
+                }
+            }
+            .disabled(state.busy || serverUrl.isEmpty)
+            Text("This device's fingerprint: \(fingerprint)").font(.footnote)
+        }
     }
 
     @ViewBuilder
     private func accountSections(_ account: AccountInfo) -> some View {
-        Section("Account") {
-            Text(account.userId.hex).font(.caption.monospaced()).textSelection(.enabled)
-            Button("Copy account ID") { UIPasteboard.general.string = account.userId.hex }
-            Button("Refresh devices") {
-                state.perform("Refreshing…") {
-                    do {
-                        self.account = try await sharely.call { try $0.refreshAccount() }
-                    } catch {
-                        await reloadAccount()
-                        throw error
-                    }
-                    return "Device list is up to date."
-                }
-            }
-            .disabled(state.busy)
+        Section("Usage") {
             Button("Show usage") {
                 state.perform("Loading usage…") {
                     usage = try await sharely.call { try $0.fetchUsage() }
@@ -243,6 +256,24 @@ struct AccountView: View {
             }
         }
         planSection
+        advancedSwitch
+        if advanced {
+            Section("Account ID") {
+                Text(account.userId.hex).font(.caption.monospaced()).textSelection(.enabled)
+                Button("Copy account ID") { UIPasteboard.general.string = account.userId.hex }
+            }
+            serverSection
+        }
+        Section("Delete account") {
+            Text("Deletes the account and everything it stored on the server. Contacts, received files and notes stay on this device.")
+                .font(.footnote)
+            Button("Delete account…", role: .destructive) { deleting = true }
+                .disabled(state.busy)
+        }
+    }
+
+    @ViewBuilder
+    private func deviceSections(_ account: AccountInfo) -> some View {
         Section("Devices") {
             ForEach(account.devices, id: \.deviceId) { device in
                 HStack {
@@ -257,9 +288,21 @@ struct AccountView: View {
                     }
                 }
             }
+            Button("Refresh devices") {
+                state.perform("Refreshing…") {
+                    do {
+                        self.account = try await sharely.call { try $0.refreshAccount() }
+                    } catch {
+                        await reloadAccount()
+                        throw error
+                    }
+                    return "Device list is up to date."
+                }
+            }
+            .disabled(state.busy)
         }
         Section("Add a device") {
-            Text("1. On the new device, open Account, tap Scan account ID and scan this:")
+            Text("1. On the new device, open Me, then Account and settings, show advanced, tap Scan account ID and scan this:")
             QrImage(text: account.userId.hex)
             Text("2. Make the join request there, then scan the code it shows.")
             if canScanQrCodes {
@@ -287,12 +330,6 @@ struct AccountView: View {
                 }
                 .disabled(state.busy)
             }
-        }
-        Section("Delete account") {
-            Text("Deletes the account and everything it stored on the server. Contacts, received files and notes stay on this device.")
-                .font(.footnote)
-            Button("Delete account…", role: .destructive) { deleting = true }
-                .disabled(state.busy)
         }
     }
 }

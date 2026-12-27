@@ -6,7 +6,9 @@ This document describes the launch data disclosures for the Sharely prototype.
 
 Selected files are copied to app-private storage for active Android sends and removed
 from the temporary copy after sending. Received files are stored in the app-private
-`files/received` directory. Share payloads are application-encrypted; the blind server
+`files/received` directory, and a copy is saved for the user: in Downloads, in the
+folder Sharely, on Android 10 and later, and in the Files app, under On My iPhone,
+Sharely, on iPhone. Share payloads are application-encrypted; the blind server
 does not receive plaintext content.
 
 If Android directory sync is enabled, Sharely retains read access to the folder chosen
@@ -68,6 +70,14 @@ The server stores who asked whom to connect and whether they accepted, and each 
 name, owner and members, until they are removed or the account is deleted. The other person
 sees the username, never the email address. It cannot read the files sent (ADR 0015).
 
+Two apps that exchange a file nearby tell each other a name: the account's username, or the
+device's name without an account. An app that waits for files from anyone also tells that
+name to every device on the same network that looks for receivers; one that takes files
+only from known people does not. To check a name, and to offer the sender as a friend, the
+app asks the server whose device it met, by the device's ID (`POST /v1/people/devices`). The
+server answers with the username and picture, not for a blocked account, and keeps nothing
+of the question. The app keeps the answers on the device.
+
 Someone can look for friends among contacts they pick on their phone or open from a file. The
 browser reads them and sends only their email addresses and phone numbers, which are looked up
 and not stored or logged. An account can switch off being found by its address.
@@ -77,6 +87,12 @@ from contacts". Once allowed, they send the email addresses in it (at most 1000,
 numbers) to Sharely's server, again at most once a day while the People tab is used. The
 server compares them and does not store or log them. The matches are kept on the phone.
 Withdrawing the permission in the system's settings ends this.
+
+The phone apps ask to see the phone's photos, videos and (Android) music, only when the user
+opens such a list to choose what to send. The list is read and shown on the phone; only the
+files the user sends leave it, encrypted. Without the permission the user can still choose
+files with the system's own picker. Google Play asks for a declaration why the app needs
+`READ_MEDIA_IMAGES` and `READ_MEDIA_VIDEO` (choosing files to share is its main purpose).
 
 The web page keeps the names and keys of the links it made in that browser, sealed with a key
 only it has, so that they can be copied again. The server gets neither, and signing out
@@ -181,10 +197,9 @@ or the App Store must be cancelled in that store.
 
 ## Camera and QR scanning
 
-Pairing a device and adding a contact can use QR codes. On Android the scanner is Google Play services'
-code scanner: it runs in Play services, so the app requests no camera permission and
-receives only the decoded text. Google's ML Kit terms apply to that component,
-including any usage data it sends to Google; list it among third-party SDKs. On iOS
+Pairing a device and adding a contact can use QR codes. On Android the scanner is
+part of the app: it asks for the camera permission (`CAMERA`) when it is first opened,
+reads the code on the phone (CameraX and ZXing) and keeps or sends no pictures. On iOS
 the app uses the camera through VisionKit on the device (`NSCameraUsageDescription`)
 and keeps no images.
 

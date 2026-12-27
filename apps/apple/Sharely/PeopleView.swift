@@ -1,8 +1,25 @@
 import SwiftUI
 
-/// Contacts (other people's accounts or single devices) and recipient groups.
+/// Friends, requests and groups.
 struct PeopleView: View {
-    let openChat: (String) -> Void
+    @StateObject private var state = ActionState()
+
+    var body: some View {
+        CardForm {
+            FriendsSections(state: state) { Navigator.shared.openChat($0) }
+            Section {
+                NavigationLink("My code and contacts", value: Place.contacts)
+            } footer: {
+                Text("Add people with a QR code, no account needed.")
+            }
+            Section { StatusLine(state: state) }
+        }
+        .toolbar { ToolbarItem(placement: .navigationBarTrailing) { ScanButton() } }
+    }
+}
+
+/// Contacts (other people's accounts or single devices) and recipient groups.
+struct ContactsView: View {
     private let sharely = Sharely.shared
     @StateObject private var state = ActionState()
     @State private var accountId: String?
@@ -11,6 +28,8 @@ struct PeopleView: View {
     @State private var contacts: [ContactInfo] = []
     @State private var groups: [RecipientGroupInfo] = []
 
+    /// Someone's code from the Scan button.
+    @State private var scannedCode: String?
     @State private var newName = ""
     @State private var newCode = ""
     @State private var newVerified = false
@@ -27,10 +46,20 @@ struct PeopleView: View {
     @State private var scanningVerify = false
 
     var body: some View {
-        GlassForm {
-            FriendsSections(state: state, openChat: openChat)
+        CardForm {
+            if let code = scannedCode {
+                Section("Code scanned") {
+                    Text("Whose is it? Give the person a name to save them.")
+                    TextField("Name", text: $newName).textInputAutocapitalization(.words)
+                    Button("Save contact") {
+                        scannedCode = nil
+                        addFromQr(code)
+                    }
+                    .disabled(state.busy || newName.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
             Section {
-                Text("Let the other person scan this on their People tab:")
+                Text("Let the other person scan this on their People tab, under My code and contacts:")
                 QrImage(text: accountId ?? deviceKey)
                 if let accountId {
                     Text("Account ID — give this to people who want to send to all your devices:")
@@ -38,7 +67,7 @@ struct PeopleView: View {
                     Button("Copy account ID") { UIPasteboard.general.string = accountId }
                     ShareLink(item: accountId) { Label("Share account ID", systemImage: "square.and.arrow.up") }
                 } else {
-                    Text("Create or join an account on the Account tab to get an account ID. Until then, share this device's key.")
+                    Text("Create or join an account under Me to get an account ID. Until then, share this device's key.")
                 }
                 Text("This device's key:")
                 Text(deviceKey).font(.footnote.monospaced()).textSelection(.enabled)
@@ -132,7 +161,11 @@ struct PeopleView: View {
 
             Section { StatusLine(state: state) }
         }
-        .task { await load() }
+        .task {
+            scannedCode = Navigator.shared.scannedCode
+            Navigator.shared.scannedCode = nil
+            await load()
+        }
         .qrScanner(isPresented: $scanningNew) { scanned in addFromQr(scanned) }
         .qrScanner(isPresented: $scanningVerify) { scanned in
             if let contact = verifying { verifyByQr(contact, scanned) }
@@ -271,7 +304,7 @@ struct PeopleView: View {
             groupName = ""
             groupMembers = []
             try await reload()
-            return "Created \(group.name). Send to it from the Inbox tab."
+            return "Created \(group.name). Send to it from Home."
         }
     }
 

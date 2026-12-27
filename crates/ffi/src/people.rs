@@ -5,13 +5,69 @@
 
 use super::*;
 use login::unhex;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Which contacts came from this list, and from where; those go when it no longer has them.
 const ORIGINS: &str = "people-contacts";
 type Origins = BTreeMap<String, String>;
+
+/// Whose devices this one exchanged files with, by device ID, as the server said last.
+const OWNERS: &str = "device-owners";
+type Owners = BTreeMap<String, KnownOwner>;
+/// How long an answer counts: a name or picture changes now and then, and someone without
+/// an account may get one.
+const OWNER_SECONDS: i64 = 86_400;
+const NO_OWNER_SECONDS: i64 = 600;
+/// As many as the history has room for.
+const MAX_OWNERS: usize = 500;
+/// The server answers for this many at once.
+const OWNERS_AT_ONCE: usize = 50;
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct KnownOwner {
+    /// Missing for a device without an account that has a username.
+    owner: Option<(String, String, Option<u16>)>,
+    /// When the server was asked; 0 for never.
+    asked_at: i64,
+    /// What the device called itself when it was met. Anyone can claim any name.
+    #[serde(default)]
+    said: Option<String>,
+    #[serde(default)]
+    met_at: i64,
+}
+
+/// This account's username as `profile` gave it, after the account's ID.
+const MY_NAME: &str = "my-username";
+
+/// A name another device claims, fit to show: one line, not long, and without the marks that
+/// turn the direction of the text around it.
+pub(crate) fn claimed_name(name: &str) -> Option<String> {
+    let shown: String = name
+        .chars()
+        .filter(|one| {
+            !one.is_control()
+                && !matches!(one, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}')
+        })
+        .take(40)
+        .collect();
+    let shown = shown.trim();
+    (!shown.is_empty()).then(|| shown.to_owned())
+}
+
+fn keep_owners(engine: &ShareEngine, mut known: Owners) -> anyhow::Result<()> {
+    while known.len() > MAX_OWNERS {
+        let oldest = known
+            .iter()
+            .min_by_key(|(_, one)| one.asked_at.max(one.met_at))
+            .map(|(id, _)| id.clone());
+        if let Some(id) = oldest {
+            known.remove(&id);
+        }
+    }
+    engine.set_setting(OWNERS, &serde_json::to_string(&known)?)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, uniffi::Enum)]
 #[serde(rename_all = "lowercase")]
@@ -79,6 +135,17 @@ pub struct FoundPerson {
     pub avatar: Option<u16>,
 }
 
+/// Someone met in a transfer who is no contact.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct MetPerson {
+    pub device_id: Vec<u8>,
+    /// Their account, once the server confirmed it. Without it `name` is only what their
+    /// device says, which could be anybody's name.
+    pub user_id: Option<String>,
+    pub name: String,
+    pub avatar: Option<u16>,
+}
+
 #[derive(Debug, Clone, Deserialize, uniffi::Record)]
 pub struct PublicGroup {
     pub group_id: String,
@@ -134,6 +201,15 @@ struct Asked {
 fn origins(engine: &ShareEngine) -> Origins {
     engine
         .setting(ORIGINS)
+        .ok()
+        .flatten()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+fn owners(engine: &ShareEngine) -> Owners {
+    engine
+        .setting(OWNERS)
         .ok()
         .flatten()
         .and_then(|text| serde_json::from_str(&text).ok())
@@ -282,6 +358,106 @@ impl SharelyClient {
         Ok(found.people)
     }
 
+    /// Whose devices these are, for people met in a transfer who are no contacts. Devices of
+    /// this account and those nothing is known of are left out. Asks the server about new
+    /// ones, and gives what is known if it cannot be reached.
+    pub fn people_met(&self, device_ids: Vec<Vec<u8>>) -> Result<Vec<MetPerson>, SharelyError> {
+        #[derive(Deserialize)]
+        struct Found {
+            people: Vec<Answer>,
+        }
+        #[derive(Deserialize)]
+        struct Answer {
+            device_id: String,
+            user_id: String,
+            username: String,
+            avatar: Option<u16>,
+        }
+        let mut wanted: BTreeSet<String> = device_ids
+            .iter()
+            .filter(|id| id.len() == 16)
+            .map(|id| hex(id))
+            .collect();
+        let now = i64::try_from(unix_now()).unwrap_or(i64::MAX);
+        let mut known = {
+            let engine = self.engine.lock().map_err(operation_error)?;
+            if let Some(set) = engine.own_devices().map_err(operation_error)? {
+                for id in set.active.values().map(|one| one.device_id) {
+                    wanted.remove(&hex(&id));
+                }
+            }
+            owners(&engine)
+        };
+        let ask: Vec<&String> = wanted
+            .iter()
+            .filter(|id| {
+                known.get(*id).is_none_or(|one| {
+                    let counts = if one.owner.is_some() {
+                        OWNER_SECONDS
+                    } else {
+                        NO_OWNER_SECONDS
+                    };
+                    !(0..counts).contains(&(now - one.asked_at))
+                })
+            })
+            .collect();
+        let mut news = false;
+        if self.own_user_id().is_ok() {
+            for some in ask.chunks(OWNERS_AT_ONCE) {
+                let body = json!({ "device_ids": some });
+                let Ok(found) = self.api::<Found>("POST", "/v1/people/devices", Some(body)) else {
+                    break;
+                };
+                let mut found: BTreeMap<String, Answer> = found
+                    .people
+                    .into_iter()
+                    .map(|one| (one.device_id.clone(), one))
+                    .collect();
+                for id in some {
+                    let owner = found
+                        .remove(*id)
+                        .map(|one| (one.user_id, one.username, one.avatar));
+                    let one = known.entry((*id).clone()).or_default();
+                    (one.owner, one.asked_at) = (owner, now);
+                }
+                news = true;
+            }
+        }
+        let answer = wanted
+            .iter()
+            .filter_map(|id| {
+                let one = known.get(id)?.clone();
+                let device_id = unhex(id)?;
+                Some(match one.owner {
+                    Some((user_id, name, avatar)) => MetPerson {
+                        device_id,
+                        user_id: Some(user_id),
+                        name,
+                        avatar,
+                    },
+                    None => MetPerson {
+                        device_id,
+                        user_id: None,
+                        name: one.said?,
+                        avatar: None,
+                    },
+                })
+            })
+            .collect();
+        if news {
+            let engine = self.engine.lock().map_err(operation_error)?;
+            // A name may have been told meanwhile.
+            for (id, one) in owners(&engine) {
+                let mine = known.entry(id).or_default();
+                if one.met_at > mine.met_at {
+                    (mine.said, mine.met_at) = (one.said, one.met_at);
+                }
+            }
+            keep_owners(&engine, known).map_err(operation_error)?;
+        }
+        Ok(answer)
+    }
+
     /// Start a group and invite friends to it. Returns its id.
     pub fn create_shared_group(
         &self,
@@ -366,6 +542,45 @@ impl SharelyClient {
 }
 
 impl SharelyClient {
+    /// This device as it introduces itself to one nearby: under the account's username, so
+    /// that people see who it is, or else under its own name.
+    pub(crate) fn introduced(&self) -> Result<LocalDevice, SharelyError> {
+        let keys = crypto::keys::DeviceKeys::from_seed(self.device.keys.to_seed().as_slice())
+            .map_err(operation_error)?;
+        let me = self.own_user_id().ok().map(|id| hex(&id));
+        let engine = self.engine.lock().map_err(operation_error)?;
+        let name = me
+            .and_then(|me| {
+                let kept = engine.setting(MY_NAME).ok().flatten()?;
+                Some(kept.strip_prefix(&format!("{me} "))?.to_owned())
+            })
+            .unwrap_or_else(|| self.device.name.clone());
+        Ok(LocalDevice { keys, name })
+    }
+
+    /// Keep this account's username, for `introduced`.
+    pub(crate) fn keep_my_name(&self, name: Option<&str>) {
+        let Ok(me) = self.own_user_id() else { return };
+        if let Ok(engine) = self.engine.lock() {
+            let text = name.map_or_else(String::new, |name| format!("{} {name}", hex(&me)));
+            let _ = engine.set_setting(MY_NAME, &text);
+        }
+    }
+
+    /// Keep what a device just met calls itself.
+    pub(crate) fn keep_claimed_name(&self, peer: &proto::DeviceRecord) {
+        let Some(said) = claimed_name(&peer.name) else {
+            return;
+        };
+        if let Ok(engine) = self.engine.lock() {
+            let mut known = owners(&engine);
+            let one = known.entry(hex(&peer.device_id)).or_default();
+            one.said = Some(said);
+            one.met_at = i64::try_from(unix_now()).unwrap_or(i64::MAX);
+            let _ = keep_owners(&engine, known);
+        }
+    }
+
     /// Fetch an account's devices and check them against what is known of it.
     pub(crate) fn devices_of(
         &self,
@@ -449,5 +664,18 @@ impl SharelyClient {
                 .map_err(operation_error)?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::claimed_name;
+
+    #[test]
+    fn a_claimed_name_is_made_fit_to_show() {
+        assert_eq!(claimed_name(" mia\n").as_deref(), Some("mia"));
+        assert_eq!(claimed_name("a\u{202e}b\u{200b}c").as_deref(), Some("abc"));
+        assert_eq!(claimed_name(&"x".repeat(90)).unwrap().len(), 40);
+        assert_eq!(claimed_name("\u{202e} \t"), None);
     }
 }

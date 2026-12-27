@@ -448,6 +448,21 @@ impl ShareEngine {
         me: &LocalDevice,
         trust: &TrustPolicy,
     ) -> Result<DeviceRecord> {
+        self.send_file_watched(connection, source, prepared, me, trust, &Watch::default())
+            .await
+    }
+
+    /// Like `send_file`, reporting to `watch` the chunks the receiver holds or was sent,
+    /// and stopping at the next chunk once it is cancelled.
+    pub async fn send_file_watched<C: AsyncConnection>(
+        &self,
+        connection: &mut C,
+        source: &Path,
+        prepared: &PreparedShare,
+        me: &LocalDevice,
+        trust: &TrustPolicy,
+        watch: &Watch,
+    ) -> Result<DeviceRecord> {
         let hashes = &prepared.hashes;
         let header = prepared.header.clone();
         anyhow::ensure!(header.kind == ShareKind::File, "share is not a file");
@@ -487,7 +502,7 @@ impl ShareEngine {
         self.store
             .apply_outbox_event(&share_id, &recipient, OutboxEvent::Connect, None)?;
         match self
-            .deliver(connection, &data, prepared, header, me, &peer)
+            .deliver(connection, &data, prepared, header, me, &peer, watch)
             .await
         {
             Ok(receipt) => {
@@ -533,6 +548,7 @@ impl ShareEngine {
 
     /// The part of a send that happens once the recipient is known and trusted.
     /// Returns the recipient's signed `Downloaded` receipt.
+    #[allow(clippy::too_many_arguments)]
     async fn deliver<C: AsyncConnection>(
         &self,
         connection: &mut C,
@@ -541,6 +557,7 @@ impl ShareEngine {
         mut header: ShareHeader,
         me: &LocalDevice,
         peer: &crypto::keys::DevicePublicKeys,
+        watch: &Watch,
     ) -> Result<proto::SignedReceipt> {
         let hashes = &prepared.hashes;
         let peer_id = peer.device_id();
@@ -568,12 +585,23 @@ impl ShareEngine {
             })
             .await?;
 
+        let wanted: u32 = ranges
+            .iter()
+            .map(|(start, end)| end.saturating_sub(*start))
+            .fold(0, u32::saturating_add);
+        let mut progress = Progress {
+            chunks_done: header.chunk_count.saturating_sub(wanted),
+            chunk_count: header.chunk_count,
+            chunk_size: header.chunk_size,
+        };
+        watch.report(progress);
         for (start, end) in ranges {
             anyhow::ensure!(
                 start <= end && end <= header.chunk_count,
                 "receiver requested an invalid chunk range"
             );
             for index in start..end {
+                watch.check()?;
                 let offset = index as usize * header.chunk_size as usize;
                 let end = offset
                     .saturating_add(header.chunk_size as usize)
@@ -596,6 +624,8 @@ impl ShareEngine {
                         ciphertext,
                     })
                     .await?;
+                progress.chunks_done += 1;
+                watch.report(progress);
             }
         }
 

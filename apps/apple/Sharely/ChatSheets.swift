@@ -125,7 +125,7 @@ private struct NewGroupView: View {
 
     var body: some View {
         let friends = (chats.list?.people.people ?? []).filter { $0.state == .friend && !$0.blocked }
-        GlassForm {
+        CardForm {
             Section {
                 TextField("Group name", text: $name)
                 GroupRules(isPublic: $isPublic, adminOnly: $adminOnly)
@@ -167,7 +167,7 @@ private struct FindGroupView: View {
     @State private var found: [PublicGroup]?
 
     var body: some View {
-        GlassForm {
+        CardForm {
             Section {
                 TextField("Group name", text: $name).onSubmit { search() }
                 Button("Search") { search() }.disabled(state.busy)
@@ -221,7 +221,7 @@ private struct ChatSettingsView: View {
     @State private var online = true
 
     var body: some View {
-        GlassForm {
+        CardForm {
             if let now = settings {
                 Section {
                     Toggle("Save files automatically", isOn: Binding(get: { now.saveFiles }, set: { settings?.saveFiles = $0 }))
@@ -277,7 +277,7 @@ private struct GroupView: View {
     private var group: SharedGroup? { chats.list?.people.groups.first { $0.groupId == id } }
 
     var body: some View {
-        GlassForm {
+        CardForm {
             if let group {
                 if group.isAdmin {
                     Section {
@@ -341,7 +341,7 @@ private struct ReactionsView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        GlassForm {
+        CardForm {
             Section {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 12) {
                     ForEach(chatReactions(), id: \.self) { emoji in
@@ -379,7 +379,7 @@ private struct StickersView: View {
     @State private var words = ""
 
     var body: some View {
-        GlassForm {
+        CardForm {
             Section {
                 grid {
                     ForEach(stickers(), id: \.id) { one in

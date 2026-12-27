@@ -16,11 +16,15 @@ struct LinksView: View {
     @State private var opened: URL?
 
     var body: some View {
-        GlassForm {
-            SharedFilesSection(picked: $picked)
-            Section("New link") {
-                Button("Choose file") { picking = true }.disabled(state.busy)
-                if let picked { Text(picked.lastPathComponent).font(.footnote) }
+        CardForm {
+            Section("Make a link") {
+                Button { picking = true } label: {
+                    CardRow(title: picked?.lastPathComponent ?? "Choose a file", detail: "Anyone with the link can open it, no app needed") {
+                        if let picked { KindBadge(kind: Kind.of(name: picked.lastPathComponent)) } else { Badge(symbol: "plus", back: .button) }
+                    } end: { Forward() }
+                }
+                .disabled(state.busy)
+                .listRowInsets(EdgeInsets())
                 TextField("Days to keep (plan maximum)", text: $expiresDays).keyboardType(.numberPad)
                 TextField("Max downloads (unlimited)", text: $maxDownloads).keyboardType(.numberPad)
                 ActionButton("Create link", state: state) { create() }.disabled(state.busy || picked == nil)
@@ -32,9 +36,9 @@ struct LinksView: View {
                     Button("Done") { self.created = nil }
                 }
             }
-            Section("Your links") {
+            Section("My links") {
                 Button("Refresh") { refresh() }.disabled(state.busy)
-                if links.isEmpty { Text("No live links.").font(.footnote) }
+                if links.isEmpty { Text("No links yet.").font(.footnote) }
                 ForEach(links, id: \.linkId) { link in
                     HStack {
                         VStack(alignment: .leading) {
@@ -70,7 +74,13 @@ struct LinksView: View {
         .fileImporter(isPresented: $picking, allowedContentTypes: [.item]) { result in
             if case .success(let url) = result { picked = url }
         }
-        .task { if sharely.serverUrl != nil { refresh() } }
+        .task {
+            let nav = Navigator.shared
+            if let file = nav.linkFile { picked = file }
+            if let link = nav.scannedLink { openUrl = link }
+            (nav.linkFile, nav.scannedLink) = (nil, nil)
+            if sharely.serverUrl != nil { refresh() }
+        }
         .confirmationDialog(
             "Delete this link?",
             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),

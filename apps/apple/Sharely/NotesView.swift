@@ -14,7 +14,7 @@ struct NotesView: View {
     @State private var deleting: DocumentSummary?
 
     var body: some View {
-        GlassForm {
+        CardForm {
             if let note = open {
                 Section(note.title.isEmpty ? "Untitled" : note.title) {
                     TextEditor(text: Binding(get: { text }, set: { text = $0; dirty = true }))

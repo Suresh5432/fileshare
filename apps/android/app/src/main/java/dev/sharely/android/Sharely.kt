@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.BroadcastReceiver
 import android.content.ClipboardManager
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -184,6 +185,7 @@ suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
 fun Throwable.userMessage(): String = when (this) {
     is SharelyException.Network -> "Could not reach the server: $v1"
     is SharelyException.LimitReached -> v1
+    is SharelyException.Operation -> v1
     is SharelyException.StaleAccountChain -> "This device's account list is out of date. Refresh the account and try again."
     is SharelyException.Cancelled -> "Cancelled. What already arrived is kept, so receiving the same share again continues from there."
     else -> message ?: javaClass.simpleName
@@ -232,7 +234,9 @@ fun formatBytes(bytes: ULong): String {
 
 /** The name a document provider gives a picked file, made safe for a file name. */
 fun Context.displayName(uri: Uri): String {
-    val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+    // A file the app holds itself, such as a received one passed on, has no provider to ask.
+    val name = if (uri.scheme == ContentResolver.SCHEME_FILE) uri.lastPathSegment
+    else contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
         ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
     val cleaned = name.orEmpty().replace(Regex("[/\\\\:*?\"<>|\\p{Cntrl}]"), "_").trim().trimStart('.')
     return cleaned.ifEmpty { "shared-file" }
