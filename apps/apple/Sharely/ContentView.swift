@@ -7,6 +7,7 @@ struct ContentView: View {
     @ObservedObject private var nav = Navigator.shared
     @ObservedObject private var chats = Chats.shared
     @ObservedObject private var asking = Asking.shared
+    @ObservedObject private var rooms = Rooms.shared
 
     var body: some View {
         if let message = Sharely.shared.openError {
@@ -107,6 +108,18 @@ struct ContentView: View {
             .modifier(OnTop())
         } else if asking.file != nil, nav.over != .receive {
             AskAboutFile().padding(.horizontal, 12)
+        } else if RoomQuestions.any(rooms.state), nav.over != .receive, nav.home.last != .connection || nav.tab != .home {
+            VStack { RoomQuestions() }.padding(.horizontal, 12)
+        } else if let word = rooms.word {
+            Text(word.text)
+                .font(.subheadline)
+                .foregroundStyle(word.isError ? Color.red : Color.primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .modifier(OnTop())
+                .task(id: word.text) {
+                    try? await Task.sleep(nanoseconds: 5_000_000_000)
+                    if !Task.isCancelled { rooms.word = nil }
+                }
         } else if let notice = chats.notice {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {

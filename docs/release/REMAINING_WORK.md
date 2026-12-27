@@ -137,15 +137,21 @@ These are not counted in the table above. Done so far:
       switches for which of them interrupt.
 - [x] **Sign out on the phone that made the account**, without a password. Its key stays in
       the account, marked as unused, and signing in brings it back.
+- [x] **Phones and browsers meet nearby.** The apps join the server's nearby rooms
+      (`crates/ffi/src/rooms.rs`, `crates/crypto/src/meeting.rs`), so the radar on Send shows
+      browsers and phones on other networks beside those found on the Wi-Fi itself, which
+      stay the faster way. The apps speak no WebRTC: a file between a phone and a browser
+      goes as an encrypted one-download link, with that link's size limits. Tested between
+      clients in `crates/ffi/tests/rooms.rs` and with real Chrome, both ways, in
+      `apps/web-link/test/nearby.test.mjs`. Not yet tried on a phone.
+- [x] **Receive code and QR**, typed or scanned by a sender, also from another network.
+- [x] **One connection where both sides send**, on a screen of its own, reached from Home;
+      more people join by its ID or QR.
+- [x] **Who can see you** (Everyone or People I know) holds for the rooms too, and the phone is
+      there while on Send as well as Receive. "Send to all" sends to everyone nearby at once.
 
 Open, most useful first:
 
-- [ ] A phone and a browser see each other nearby. Today they cannot: the apps search the
-      Wi-Fi themselves, browsers meet through the server. Needs the apps to join the server's
-      nearby rooms. Large; the next four rest on it.
-- [ ] Receive code and QR, so that a sender can type or scan it, also from another network.
-- [ ] One connection where both sides send, with more people joining by ID or QR.
-- [ ] Choose who can see you nearby, and be seen while on Send as well as Receive.
 - [ ] Push for messages and friend requests while the app is closed (needs the server to
       queue one).
 - [ ] Invite contacts who have no account, and show contacts' own names.
@@ -154,7 +160,7 @@ Open, most useful first:
 - [ ] Chat comforts: keep a sticker, reaction counts, text size and
       background, sound switch, see a file before it goes, retry a failed message.
 - [ ] The account's history from all devices,
-      pause and resume, send to everyone nearby at once, a QR read from a saved picture.
+      pause and resume, a QR read from a saved picture.
 
 ## Audit findings to fix (2026-12-22)
 

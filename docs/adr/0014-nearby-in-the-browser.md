@@ -84,6 +84,13 @@ as otherwise all visitors would appear to share the proxy's address.
    link and passes its key in a sealed message. The link is deleted afterwards. The limits
    on links apply then, 512 MiB without an account.
 
+## The apps
+
+Since 2026-12-27 the Android and iPhone apps join the same rooms, with the same messages
+(`crates/ffi/src/rooms.rs`). They have no WebRTC: they answer the offer of a direct
+connection with an empty one, and the browser then sends a link, as in step 4. As senders
+they send the link at once. Two apps on one Wi-Fi still find each other without the server.
+
 ## What is proven
 
 Between an account's devices, or contacts, the offer is a share header (ADR 0002): signed by

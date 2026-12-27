@@ -144,6 +144,13 @@ struct ReceiveView: View {
     @State private var openedAt = Date()
     @StateObject private var state = ActionState()
     @AppStorage(AppSettings.knownDevicesOnlyKey) private var knownOnly = false
+    /// Also those who come through the server: browsers, and phones on other networks.
+    @ObservedObject private var rooms = Rooms.shared
+    @State private var here = UUID()
+    private var fromRooms: [NearbyFile] {
+        (rooms.state?.files ?? []).filter { !$0.sent && Double($0.at) >= openedAt.timeIntervalSince1970 - 1 }
+    }
+    private var direct: Bool { incoming.moving != nil || !arrived.isEmpty }
     @State private var inbox: [MailboxEntry] = []
     /// What the user is asked about deleting.
     @State private var deleting: [MailboxEntry] = []
@@ -167,11 +174,20 @@ struct ReceiveView: View {
                 }
         }
         .tint(Color.sharely)
-        .onAppear { incoming.start() }
-        .onDisappear { incoming.leave() }
+        .onAppear {
+            incoming.start()
+            rooms.enter(here, receiving: true)
+        }
+        .onDisappear {
+            incoming.leave()
+            rooms.leave(here)
+        }
         .stayLit(incoming.waiting)
         .onChange(of: phase) { now in if now == .active { incoming.start() } }
-        .onChange(of: knownOnly) { _ in incoming.again() }
+        .onChange(of: knownOnly) { _ in
+            incoming.again()
+            rooms.enter(here, receiving: true)
+        }
         .task { await look() }
         .task(id: incoming.arrived.count) { await met.look(incoming.arrived.compactMap(\.stranger)) }
         .onReceive(NotificationCenter.default.publisher(for: .mailboxChanged)) { _ in Task { await look() } }
@@ -180,14 +196,17 @@ struct ReceiveView: View {
 
     private var page: some View {
         Page {
-            if connected {
+            if direct {
                 transfer
+            } else if connected {
+                throughRooms
             } else {
                 Card { Radar(looking: incoming.waiting).padding(8) }
                 Text(incoming.waiting ? "Ready to receive" : "Not waiting").font(.title2.bold())
                 Hint("On the other phone, tap Send, pick files and tap your picture. Both need the same Wi-Fi, and Sharely open.")
             }
             AskAboutFile()
+            RoomQuestions()
             if let problem = incoming.problem { Hint(problem, isError: true) }
             if !incoming.waiting { Button("Try again") { incoming.start() }.buttonStyle(PillStyle()) }
             if state.busy || state.message != nil {
@@ -195,7 +214,9 @@ struct ReceiveView: View {
             }
             ForEach(requests) { request in offer(request) }
             waitingFiles
+            if !fromRooms.isEmpty { Rows(fromRooms) { RoomFileRow(file: $0) } }
             arrivedFiles
+            ReceiveCode()
             Card {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Who can send to you").font(.body.weight(.semibold))
@@ -274,7 +295,33 @@ struct ReceiveView: View {
             return seen.insert(account).inserted
         }
     }
-    private var connected: Bool { incoming.moving != nil || !arrived.isEmpty }
+    private var connected: Bool { direct || !fromRooms.isEmpty }
+
+    /// The same as `transfer` for files that come through the server.
+    private var throughRooms: some View {
+        let files = fromRooms
+        let moving = files.filter { $0.status == .moving || $0.status == .waiting }
+        let done = files.filter { $0.status == .done }.count
+        let speed = moving.reduce(UInt64(0)) { $0 + $1.bytesPerSecond }
+        var seen = Set<String>()
+        let senders = files.filter { seen.insert($0.who).inserted }
+        return ConnectedCard(
+            from: senders.map { Party(name: $0.who, avatar: $0.avatar) },
+            to: [Party(name: "You", avatar: myself.profile?.avatar)],
+            moving: !moving.isEmpty, symbol: moving.isEmpty && done > 0 ? "checkmark" : "square.and.arrow.down",
+            status: !moving.isEmpty ? "Receiving files" : done > 0 ? "Received. Ready for more files" : "Not received",
+            items: "\(done) of \(files.count)", size: formatBytes(files.reduce(UInt64(0)) { $0 + $1.sizeBytes }),
+            speed: moving.isEmpty ? "–" : speed > 0 ? "\(formatBytes(speed))/s" : "…"
+        ) { EmptyView() }
+    }
+
+    /// Signed in, and no friend yet.
+    private var roomStrangers: [NearbyPeer] {
+        (rooms.state?.peers ?? []).filter { peer in
+            guard let name = peer.username, peer.kind == .stranger, !peer.isFriend, !asked.contains(name) else { return false }
+            return fromRooms.contains { $0.peerId == peer.id }
+        }
+    }
 
     private func sender(_ name: String) -> Party {
         Party(name: name.prefix(1).uppercased() + name.dropFirst(), avatar: chats.list?.people.people.first { $0.name == name }?.avatar)
@@ -299,7 +346,12 @@ struct ReceiveView: View {
 
     @ViewBuilder
     private var arrivedFiles: some View {
-        if connected {
+        ForEach(roomStrangers, id: \.id) { peer in
+            AddFriend(person: MetPerson(deviceId: Data(), userId: nil, name: peer.username ?? peer.name, avatar: peer.avatar)) {
+                asked.insert(peer.username ?? "")
+            }
+        }
+        if direct {
             Heading(text: "Details") { NavigationLink("View all") { HistoryView().navigationTitle("Files") } }
             if let now = incoming.moving {
                 Card {

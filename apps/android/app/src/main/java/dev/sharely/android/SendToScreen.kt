@@ -10,6 +10,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -27,6 +28,8 @@ import kotlinx.coroutines.delay
 import uniffi.sharely_ffi.AccountDeviceInfo
 import uniffi.sharely_ffi.ChatList
 import uniffi.sharely_ffi.ContactInfo
+import uniffi.sharely_ffi.NearbyKind
+import uniffi.sharely_ffi.NearbyLink
 import uniffi.sharely_ffi.PeerInfo
 import uniffi.sharely_ffi.RecipientGroupInfo
 
@@ -45,7 +48,14 @@ fun SendToScreen(sharely: Sharely, selection: Selection, onBack: () -> Unit, onS
     val sending by Outgoing.sending.collectAsState()
     var peers by remember { mutableStateOf<List<PeerInfo>>(emptyList()) }
     var others by remember { mutableStateOf<Others?>(null) }
-    var stranger by remember { mutableStateOf<Receiver.Nearby?>(null) }
+    /** Who gets the files once the user confirms that they are the right ones. */
+    var strangers by remember { mutableStateOf<List<Receiver>>(emptyList()) }
+    val rooms by Rooms.state.collectAsState()
+    val here = remember { Any() }
+    DisposableEffect(here) {
+        Rooms.enter(context, here, receiving = false)
+        onDispose { Rooms.leave(here) }
+    }
     var direct by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     /** Why nobody nearby can be found, while that lasts. */
@@ -97,23 +107,37 @@ fun SendToScreen(sharely: Sharely, selection: Selection, onBack: () -> Unit, onS
             problem = "Something is still being sent. Wait for it to finish, or stop it first."
         }
     }
-    fun send(peer: PeerInfo) {
-        val to = nearby(peer, chats)
-        if (to.trust == Trust.Anyone) stranger = to else send(to)
+    fun ask(to: Receiver) = if (to.isStranger) strangers = listOf(to) else send(to)
+    // On the same Wi-Fi the phones find each other by themselves, and are faster that way.
+    val near: List<Receiver> = peers.map { nearby(it, chats) } +
+        rooms?.peers.orEmpty().filter { one -> peers.none { it.isSame(one) } }.map {
+            Receiver.InRoom(it.name, it.avatar, it.id, known = it.kind != NearbyKind.STRANGER || it.link == NearbyLink.CONNECTED)
+        }
+    fun sendAll(to: List<Receiver>) {
+        if (Outgoing.start(context, selection.files.toList(), to)) {
+            selection.files.clear()
+            onSending()
+        } else {
+            problem = "Something is still being sent. Wait for it to finish, or stop it first."
+        }
     }
 
     Column(Modifier.fillMaxSize()) {
         TopLine(if (invite) "Invite people" else "Send to", onBack) { Pill("Scan", Icons.Scan, onClick = onScan) }
         Page {
             Column(Modifier.fillMaxWidth().card().padding(8.dp)) {
-                Radar(peers, chats, looking = true, onPick = ::send)
+                Radar(near.map { OnRadar(it.name, it.avatar) { ask(it) } }, looking = true)
             }
             Hint(
-                if (peers.isEmpty()) "Looking for people nearby. Ask them to open Sharely and tap Receive, on the same Wi-Fi."
+                if (near.isEmpty()) "Looking for people nearby. Ask them to open Sharely and tap Receive, or to open sharely.shop on a computer."
                 else if (invite) "Tap a picture to send them the same files." else "Tap a picture to send.",
             )
-            (problem ?: unreachable)?.let { Hint(it, isError = true) }
+            if (!invite && near.size > 1) Pill("Send to all ${near.size}", Icons.People) { if (near.any { it.isStranger }) strangers = near else sendAll(near) }
+            // Without a Wi-Fi of its own the server may still know who is near.
+            (problem ?: unreachable.takeIf { near.isEmpty() })?.let { Hint(it, isError = true) }
             if (!invite && sending?.running == true) Pill("See what is being sent", Icons.Up, strong = false, onClick = onSending)
+
+            if (rooms != null) SeekCode()
 
             val friends = chats?.chats.orEmpty().filter { it.canWrite && !it.blocked }
             if (friends.isNotEmpty()) {
@@ -187,23 +211,28 @@ fun SendToScreen(sharely: Sharely, selection: Selection, onBack: () -> Unit, onS
         }
     }
 
-    stranger?.let { to ->
+    if (strangers.isNotEmpty()) {
+        val to = strangers.first()
+        val several = strangers.size > 1
         AlertDialog(
-            onDismissRequest = { stranger = null },
-            title = { Text("Send to a device you do not know?") },
+            onDismissRequest = { strangers = emptyList() },
+            title = { Text(if (several) "Send to all ${strangers.size}?" else "Send to a device you do not know?") },
             text = {
                 Text(
-                    if (to.name == "Unknown device") "Sharely cannot check whose device this is. Send only if the person is beside you."
+                    if (several) "They are ${namesOf(strangers.map { it.name })}. You do not know them all, and nothing proves the names they give. Send only if they are the people beside you."
+                    else if (to is Receiver.InRoom) "It calls itself ${to.name}. Send only if you know whose device it is."
+                    else if (to.name == "Unknown device") "Sharely cannot check whose device this is. Send only if the person is beside you."
                     else "It calls itself ${to.name}, but Sharely cannot check whose device this is. Send only if the person is beside you.",
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
-                    stranger = null
-                    send(to)
+                    val all = strangers
+                    strangers = emptyList()
+                    if (several) sendAll(all) else send(to)
                 }) { Text("Send") }
             },
-            dismissButton = { TextButton(onClick = { stranger = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { strangers = emptyList() }) { Text("Cancel") } },
         )
     }
 }

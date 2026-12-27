@@ -9,6 +9,7 @@ pub mod chain;
 pub mod keys;
 pub mod login;
 pub mod manifest;
+pub mod meeting;
 pub mod pairing;
 
 pub const KEY_LEN: usize = 32;

@@ -34,6 +34,8 @@
 		A10000000000000000000399 /* Connected.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000499 /* Connected.swift */; };
 		A10000000000000000000398 /* RecentPeople.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000498 /* RecentPeople.swift */; };
 		A10000000000000000000397 /* Met.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000497 /* Met.swift */; };
+		A1000000000000000000F362 /* Rooms.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000F462 /* Rooms.swift */; };
+		A1000000000000000000F363 /* ConnectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000F463 /* ConnectionView.swift */; };
 		A1000000000000000000F361 /* NoticesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000F461 /* NoticesView.swift */; };
 		A1000000000000000000F360 /* Asking.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000F460 /* Asking.swift */; };
 		A10000000000000000000307 /* SendingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000407 /* SendingView.swift */; };
@@ -101,6 +103,8 @@
 		A10000000000000000000499 /* Connected.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Connected.swift; sourceTree = "<group>"; };
 		A10000000000000000000498 /* RecentPeople.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentPeople.swift; sourceTree = "<group>"; };
 		A10000000000000000000497 /* Met.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Met.swift; sourceTree = "<group>"; };
+		A1000000000000000000F462 /* Rooms.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Rooms.swift; sourceTree = "<group>"; };
+		A1000000000000000000F463 /* ConnectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionView.swift; sourceTree = "<group>"; };
 		A1000000000000000000F461 /* NoticesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoticesView.swift; sourceTree = "<group>"; };
 		A1000000000000000000F460 /* Asking.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Asking.swift; sourceTree = "<group>"; };
 		A10000000000000000000407 /* SendingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendingView.swift; sourceTree = "<group>"; };
@@ -208,6 +212,8 @@
 				A10000000000000000000499 /* Connected.swift */,
 				A10000000000000000000498 /* RecentPeople.swift */,
 				A10000000000000000000497 /* Met.swift */,
+				A1000000000000000000F462 /* Rooms.swift */,
+				A1000000000000000000F463 /* ConnectionView.swift */,
 				A1000000000000000000F461 /* NoticesView.swift */,
 				A1000000000000000000F460 /* Asking.swift */,
 				A10000000000000000000407 /* SendingView.swift */,
@@ -344,6 +350,8 @@
 				A10000000000000000000399 /* Connected.swift in Sources */,
 				A10000000000000000000398 /* RecentPeople.swift in Sources */,
 				A10000000000000000000397 /* Met.swift in Sources */,
+				A1000000000000000000F362 /* Rooms.swift in Sources */,
+				A1000000000000000000F363 /* ConnectionView.swift in Sources */,
 				A1000000000000000000F361 /* NoticesView.swift in Sources */,
 				A1000000000000000000F360 /* Asking.swift in Sources */,
 				A10000000000000000000307 /* SendingView.swift in Sources */,

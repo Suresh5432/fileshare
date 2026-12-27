@@ -114,6 +114,8 @@ enum Trust {
 enum Receiver {
     /// A device on this network that waits for files; `device` is what it calls itself meanwhile.
     case nearby(name: String, avatar: UInt16?, device: Data, address: String, trust: Trust)
+    /// A browser or phone that was met through the server, on this network or by a code.
+    case room(name: String, avatar: UInt16?, peer: String, known: Bool)
     /// A friend or a group; it shows in their chat.
     case chat(name: String, avatar: UInt16?, key: String)
     case contact(ContactInfo)
@@ -124,7 +126,7 @@ enum Receiver {
 
     var name: String {
         switch self {
-        case .nearby(let name, _, _, _, _), .chat(let name, _, _), .direct(let name, _): return name
+        case .nearby(let name, _, _, _, _), .chat(let name, _, _), .direct(let name, _), .room(let name, _, _, _): return name
         case .contact(let contact): return contact.name
         case .contacts(let group): return group.name
         case .myDevices: return "My other devices"
@@ -132,14 +134,17 @@ enum Receiver {
     }
 
     var isStranger: Bool {
-        if case .nearby(_, _, _, _, .anyone) = self { return true }
-        return false
+        switch self {
+        case .nearby(_, _, _, _, .anyone), .room(_, _, _, false): return true
+        default: return false
+        }
     }
 
     /// The same for the same receiver, however often it is looked up.
     var id: String {
         switch self {
         case .nearby(_, _, let device, _, _): return "nearby-\(device.hex)"
+        case .room(_, _, let peer, _): return "room-\(peer)"
         case .chat(_, _, let key): return "chat-\(key)"
         case .contact(let contact): return "contact-\(contact.contactId.hex)"
         case .contacts(let group): return "contacts-\(group.groupId.hex)"
@@ -150,7 +155,7 @@ enum Receiver {
 
     var avatar: UInt16? {
         switch self {
-        case .nearby(_, let avatar, _, _, _), .chat(_, let avatar, _): return avatar
+        case .nearby(_, let avatar, _, _, _), .chat(_, let avatar, _), .room(_, let avatar, _, _): return avatar
         default: return nil
         }
     }
@@ -201,9 +206,11 @@ final class Outgoing: ObservableObject {
     var done: UInt64 { files.reduce(0) { $0 + ($1.stage == .sent ? $1.file.size ?? 0 : $1.done) } }
 
     /// False if something is still on its way.
-    func start(_ picked: [PickedFile], to receiver: Receiver) -> Bool {
-        guard !picked.isEmpty, !running else { return false }
-        files = picked.enumerated().map { OutgoingFile(id: $0.offset, file: $0.element, to: receiver) }
+    func start(_ picked: [PickedFile], to receivers: [Receiver]) -> Bool {
+        guard !picked.isEmpty, !receivers.isEmpty, !running else { return false }
+        files = receivers.flatMap { to in picked.map { ($0, to) } }.enumerated().map {
+            OutgoingFile(id: $0.offset, file: $0.element.0, to: $0.element.1)
+        }
         run()
         return true
     }
@@ -284,10 +291,19 @@ final class Outgoing: ObservableObject {
             defer { try? FileManager.default.removeItem(at: copy.deletingLastPathComponent()) }
             let size = PickedFile.size(of: copy)
             change(id) { $0.file.size = size ?? $0.file.size }
-            let note = try await Sharely.shared.wait { try Self.deliver($0, copy.path, to, again, watch) }
+            var note: String?
+            if case .room(_, _, let peer, _) = to {
+                try await Rooms.shared.sendAndWait(copy.path, to: peer, watch: watch) { [weak self] now in
+                    self?.change(id) { $0.done = now.doneBytes }
+                    self?.bytesPerSecond = now.bytesPerSecond
+                }
+            } else {
+                note = try await Sharely.shared.wait { try Self.deliver($0, copy.path, to, again, watch) }
+            }
+            let said = note
             change(id) {
                 $0.stage = .sent
-                $0.note = note
+                $0.note = said
             }
             // Someone else may still have to get the same one, now or by an invitation.
             if case .file(let url) = next.file.source, let kept = SharedFiles.shared.sentButKept(url) {
@@ -314,6 +330,7 @@ final class Outgoing: ObservableObject {
     ) throws -> String? {
         let staging = Sharely.directory("mailbox-staging").path
         switch to {
+        case .room: throw AppError("This one is sent through the rooms.")
         case .chat(_, _, let key):
             try client.sendChatFile(key: key, sourcePath: path, chunkSize: chunkSize, watch: watch)
             return nil

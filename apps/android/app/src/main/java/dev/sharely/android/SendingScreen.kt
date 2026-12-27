@@ -74,7 +74,7 @@ fun SendingScreen(onClose: () -> Unit, onChat: (String) -> Unit, onInvite: () ->
                 }
             }
             // Nobody can vouch for a device that is not known.
-            if (people.none { it is Receiver.Nearby && it.trust == Trust.Anyone }) {
+            if (people.none { it.isStranger }) {
                 Hint("🔒 Only you and ${if (people.size > 1) "the people you chose" else if (sending.to is Receiver.MyDevices) "your devices" else sending.to.name} can open these files")
             }
         }
@@ -88,7 +88,7 @@ fun SendingScreen(onClose: () -> Unit, onChat: (String) -> Unit, onInvite: () ->
 private fun titleOf(sending: Sending): String {
     val to = sending.to
     return when {
-        sending.running && to !is Receiver.Nearby && to !is Receiver.Direct -> "Sending"
+        sending.running && to !is Receiver.Nearby && to !is Receiver.Direct && to !is Receiver.InRoom -> "Sending"
         sending.running -> if (sending.files.any { it.to.id == to.id && (it.done > 0 || it.stage == Stage.SENT) }) "Connected" else "Connecting…"
         sending.sent == sending.files.size -> "Sent"
         sending.sent == 0 -> "Not sent"
@@ -125,5 +125,6 @@ private fun SentRow(one: OutgoingFile) {
 private fun waiting(to: Receiver) = when (to) {
     is Receiver.Direct -> "Waiting for them to accept…"
     is Receiver.Nearby -> "Connecting…"
+    is Receiver.InRoom -> if (to.known) "Connecting…" else "Waiting for them to accept…"
     else -> "Getting ready…"
 }

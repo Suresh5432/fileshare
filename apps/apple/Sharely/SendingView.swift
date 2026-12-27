@@ -49,7 +49,7 @@ struct SendingView: View {
         if outgoing.running {
             guard let to = outgoing.to else { return "Sending" }
             switch to {
-            case .nearby, .direct:
+            case .nearby, .direct, .room:
                 let moved = outgoing.files.contains { $0.to.id == to.id && ($0.done > 0 || $0.stage == .sent) }
                 return moved ? "Connected" : "Connecting…"
             default: return "Sending"
@@ -145,6 +145,7 @@ struct SendingView: View {
             switch one.to {
             case .direct: return "Waiting for them to accept…"
             case .nearby: return "Connecting…"
+            case .room(_, _, _, let known): return known ? "Connecting…" : "Waiting for them to accept…"
             default: return "Getting ready…"
             }
         case .sent: return "\(one.note ?? "Sent")\(size)"

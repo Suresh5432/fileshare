@@ -285,6 +285,24 @@ impl ServerClient {
         self.request(method, path, None, body)
     }
 
+    /// A JSON request with a token that is not this device's, such as that of a place
+    /// nearby or of a link made without an account.
+    pub fn with_token<T: DeserializeOwned>(
+        &self,
+        method: &str,
+        path: &str,
+        token: &str,
+        body: Option<Value>,
+    ) -> Result<T> {
+        self.request(method, path, Some(token), body)
+    }
+
+    /// Upload bytes with such a token.
+    pub fn put_with_token(&self, path: &str, token: &str, bytes: &[u8]) -> Result<()> {
+        self.exchange("PUT", path, Some(token), Body::Bytes(bytes))
+            .map(|_| ())
+    }
+
     fn token(&self, keys: &DeviceKeys) -> Result<String> {
         let held = self
             .session

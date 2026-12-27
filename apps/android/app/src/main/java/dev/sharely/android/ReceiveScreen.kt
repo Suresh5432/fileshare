@@ -62,7 +62,16 @@ fun ReceiveScreen(sharely: Sharely, openedAt: Long, onClose: () -> Unit, onAll: 
     LaunchedEffect(strangers.size) { Met.look(context, strangers) }
     var asked by remember { mutableStateOf(setOf<String>()) }
     var deleting by remember { mutableStateOf(emptyList<uniffi.sharely_ffi.MailboxEntry>()) }
-    val connected = incoming != null || arrived.isNotEmpty()
+    // Also those who come through the server: browsers, and phones on other networks.
+    val rooms by Rooms.state.collectAsState()
+    val notSaved by Rooms.notSaved.collectAsState()
+    val here = remember { Any() }
+    DisposableEffect(state.knownOnly) {
+        Rooms.enter(context, here, receiving = true)
+        onDispose { Rooms.leave(here) }
+    }
+    val fromRooms = rooms?.files.orEmpty().filter { !it.sent && it.at.toLong() * 1000 >= openedAt - 1000 }
+    val connected = incoming != null || arrived.isNotEmpty() || fromRooms.isNotEmpty()
     // It only shows the progress outside the app, so receiving works without it too.
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
@@ -97,10 +106,10 @@ fun ReceiveScreen(sharely: Sharely, openedAt: Long, onClose: () -> Unit, onAll: 
         }
         Page {
             if (connected) {
-                Transfer(incoming, arrived, chats)
+                if (incoming != null || arrived.isNotEmpty()) Transfer(incoming, arrived, chats) else FromRooms(fromRooms)
             } else {
                 Column(Modifier.fillMaxWidth().card().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Radar(emptyList(), chats, looking = waiting, onPick = {})
+                    Radar(emptyList(), looking = waiting)
                 }
                 Text(
                     if (waiting) "Ready to receive" else "Getting ready…",
@@ -112,6 +121,7 @@ fun ReceiveScreen(sharely: Sharely, openedAt: Long, onClose: () -> Unit, onAll: 
             }
             state.message?.let { Hint(it, state.isError) }
             AskAboutFile()
+            RoomQuestions()
 
             requests.forEach { request ->
                 InfoCard {
@@ -170,6 +180,7 @@ fun ReceiveScreen(sharely: Sharely, openedAt: Long, onClose: () -> Unit, onAll: 
                         }
                     }
                 }
+                if (fromRooms.isNotEmpty()) Column(Modifier.fillMaxWidth().card()) { fromRooms.forEach { RoomFileRow(it, it.id !in notSaved) } }
                 if (Build.VERSION.SDK_INT >= 29 && arrived.any { it.inDownloads }) Hint("Saved by itself in Downloads, in the folder Sharely")
                 // As on the website: whoever just sent something can become a friend with one tap.
                 val people = chats?.people?.people.orEmpty().map { it.userId }
@@ -177,8 +188,14 @@ fun ReceiveScreen(sharely: Sharely, openedAt: Long, onClose: () -> Unit, onAll: 
                     .filter { it.userId != null && it.userId !in people && it.userId !in asked }
                     .distinctBy { it.userId }
                     .forEach { one -> AddFriend(one) { asked = asked + one.userId.orEmpty() } }
+                rooms?.peers.orEmpty()
+                    .filter { peer -> peer.username != null && peer.kind == uniffi.sharely_ffi.NearbyKind.STRANGER && !peer.isFriend && fromRooms.any { it.peerId == peer.id } && peer.username !in asked }
+                    .forEach { peer ->
+                        AddFriend(MetPerson(ByteArray(0), null, peer.username!!, peer.avatar)) { asked = asked + peer.username!! }
+                    }
             }
 
+            ReceiveCode()
             WhoCanSend(state.knownOnly, vm::setKnownOnly)
         }
     }
@@ -208,6 +225,24 @@ fun WhoCanSend(knownOnly: Boolean, onChange: (Boolean) -> Unit) {
             style = MaterialTheme.typography.bodySmall,
         )
     }
+}
+
+/** The same for files that come through the server. */
+@Composable
+private fun FromRooms(files: List<uniffi.sharely_ffi.NearbyFile>) {
+    val moving = files.filter { it.status == uniffi.sharely_ffi.NearbyFileStatus.MOVING || it.status == uniffi.sharely_ffi.NearbyFileStatus.WAITING }
+    val done = files.count { it.status == uniffi.sharely_ffi.NearbyFileStatus.DONE }
+    val speed = moving.sumOf { it.bytesPerSecond.toLong() }
+    ConnectedCard(
+        from = files.distinctBy { it.who }.map { Party(it.who, it.avatar) },
+        to = listOf(Party("You", myFace())),
+        moving = moving.isNotEmpty(),
+        icon = if (moving.isEmpty() && done > 0) Icons.Done else Icons.Receive,
+        status = if (moving.isNotEmpty()) "Receiving files" else if (done > 0) "Received. Ready for more files" else "Not received",
+        items = "$done of ${files.size}",
+        size = formatBytes(files.sumOf { it.sizeBytes }),
+        speed = if (moving.isEmpty()) "–" else if (speed > 0) "${formatBytes(speed.toULong())}/s" else "…",
+    )
 }
 
 /** Who sends to the user, and how far it is. */

@@ -841,6 +841,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_func_stickers(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_func_new_nearby_code(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_func_read_nearby_code(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_backgrounduploader_enqueue(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_keystore_seal(
@@ -1193,6 +1197,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_set_avatar(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_open_nearby(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_usage(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_strangerasker_take(
@@ -1202,6 +1208,32 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sharely_ffi_checksum_method_transferwatch_cancel(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_transferwatch_is_cancelled(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_nearbyrooms_accept(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_nearbyrooms_cancel(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_nearbyrooms_connect(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_nearbyrooms_decline(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_nearbyrooms_disconnect(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_nearbyrooms_join_connection(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_nearbyrooms_leave_connection(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_nearbyrooms_next_state(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_nearbyrooms_send(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_nearbyrooms_send_again(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_nearbyrooms_state(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_nearbyrooms_stop(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_nearbyrooms_use_code(
     ): Int
     external fun uniffi_sharely_ffi_checksum_constructor_sharelyclient_new(
     ): Int
@@ -1606,6 +1638,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_set_avatar(`ptr`: Long,`avatar`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_open_nearby(`ptr`: Long,`visibility`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,`folder`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_fetch_usage(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_clone_strangerasker(`handle`: Long,uniffi_out_err: Pointer, 
@@ -1634,6 +1668,36 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_sharely_ffi_fn_method_transferwatch_is_cancelled(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Byte
+    external fun uniffi_sharely_ffi_fn_clone_nearbyrooms(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_sharely_ffi_fn_free_nearbyrooms(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_nearbyrooms_accept(`ptr`: Long,`offerId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_sharely_ffi_fn_method_nearbyrooms_cancel(`ptr`: Long,`fileId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_nearbyrooms_connect(`ptr`: Long,`peerId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_nearbyrooms_decline(`ptr`: Long,`offerId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_nearbyrooms_disconnect(`ptr`: Long,`peerId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_nearbyrooms_join_connection(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_nearbyrooms_leave_connection(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_nearbyrooms_next_state(`ptr`: Long,`version`: Long,`millis`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_nearbyrooms_send(`ptr`: Long,`peerId`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_nearbyrooms_send_again(`ptr`: Long,`fileId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_nearbyrooms_state(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_nearbyrooms_stop(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_nearbyrooms_use_code(`ptr`: Long,`code`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sharely_ffi_fn_func_qr_code(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_func_chat_reactions(uniffi_out_err: Pointer, 
@@ -1647,6 +1711,10 @@ internal object UniffiLib {
     external fun uniffi_sharely_ffi_fn_func_sticker_picture(`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_func_stickers(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_func_new_nearby_code(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_func_read_nearby_code(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_sharely_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1786,6 +1854,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_func_stickers() and 0xFFFF) != 19275) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_func_new_nearby_code() and 0xFFFF) != 9558) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_func_read_nearby_code() and 0xFFFF) != 64809) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_backgrounduploader_enqueue() and 0xFFFF) != 47221) {
@@ -2316,6 +2390,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_set_avatar() and 0xFFFF) != 24182) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_open_nearby() and 0xFFFF) != 45396) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_usage() and 0xFFFF) != 8519) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2329,6 +2406,45 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_transferwatch_is_cancelled() and 0xFFFF) != 61295) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_nearbyrooms_accept() and 0xFFFF) != 10058) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_nearbyrooms_cancel() and 0xFFFF) != 58004) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_nearbyrooms_connect() and 0xFFFF) != 60773) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_nearbyrooms_decline() and 0xFFFF) != 42747) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_nearbyrooms_disconnect() and 0xFFFF) != 17373) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_nearbyrooms_join_connection() and 0xFFFF) != 21492) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_nearbyrooms_leave_connection() and 0xFFFF) != 64368) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_nearbyrooms_next_state() and 0xFFFF) != 36205) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_nearbyrooms_send() and 0xFFFF) != 35883) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_nearbyrooms_send_again() and 0xFFFF) != 52451) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_nearbyrooms_state() and 0xFFFF) != 7067) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_nearbyrooms_stop() and 0xFFFF) != 12405) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_nearbyrooms_use_code() and 0xFFFF) != 14386) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_constructor_sharelyclient_new() and 0xFFFF) != 43306) {
@@ -3570,6 +3686,529 @@ public object FfiConverterTypeKeyStore: FfiConverter<KeyStore, Long> {
 //
 
 
+/**
+ * This device among those near it, until `close`.
+ */
+public interface NearbyRoomsInterface {
+    
+    /**
+     * False if the offer is gone.
+     */
+    fun `accept`(`offerId`: kotlin.String): kotlin.Boolean
+    
+    /**
+     * Stop a file that is on its way.
+     */
+    fun `cancel`(`fileId`: kotlin.String)
+    
+    /**
+     * Ask someone to connect, or agree if they asked first.
+     */
+    fun `connect`(`peerId`: kotlin.String)
+    
+    fun `decline`(`offerId`: kotlin.String)
+    
+    /**
+     * End a connection with someone, decline one, or take back having asked.
+     */
+    fun `disconnect`(`peerId`: kotlin.String)
+    
+    /**
+     * Join a connection by its ID. `joining` in the state tells how it goes.
+     */
+    fun `joinConnection`(`id`: kotlin.String)
+    
+    /**
+     * Leave the connection with everyone, and stay near.
+     */
+    fun `leaveConnection`()
+    
+    /**
+     * The state once it is another than `version`, or after `millis` all the same.
+     */
+    fun `nextState`(`version`: kotlin.ULong, `millis`: kotlin.UInt): NearbyState
+    
+    /**
+     * Offer a file to someone, or send it at once to someone connected. Returns its id in
+     * the list. The file must stay until it is there.
+     */
+    fun `send`(`peerId`: kotlin.String, `path`: kotlin.String): kotlin.String
+    
+    /**
+     * Send a file that failed once more.
+     */
+    fun `sendAgain`(`fileId`: kotlin.String): kotlin.String
+    
+    fun `state`(): NearbyState
+    
+    /**
+     * Not be there any more. What is on its way stops.
+     */
+    fun `stop`()
+    
+    /**
+     * Go where whoever has `code` is, or with none to no room.
+     */
+    fun `useCode`(`code`: kotlin.String?)
+    
+    companion object
+}
+
+/**
+ * This device among those near it, until `close`.
+ */
+open class NearbyRooms: Disposable, AutoCloseable, NearbyRoomsInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_sharely_ffi_fn_free_nearbyrooms(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_sharely_ffi_fn_clone_nearbyrooms(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
+        }
+    }
+
+    
+    /**
+     * False if the offer is gone.
+     */override fun `accept`(`offerId`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_nearbyrooms_accept(
+        it,
+        
+        FfiConverterString.lower(`offerId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Stop a file that is on its way.
+     */override fun `cancel`(`fileId`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_nearbyrooms_cancel(
+        it,
+        
+        FfiConverterString.lower(`fileId`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Ask someone to connect, or agree if they asked first.
+     */
+    @Throws(SharelyException::class)override fun `connect`(`peerId`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_nearbyrooms_connect(
+        it,
+        
+        FfiConverterString.lower(`peerId`),_status)
+}
+    }
+    
+    
+
+    override fun `decline`(`offerId`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_nearbyrooms_decline(
+        it,
+        
+        FfiConverterString.lower(`offerId`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * End a connection with someone, decline one, or take back having asked.
+     */override fun `disconnect`(`peerId`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_nearbyrooms_disconnect(
+        it,
+        
+        FfiConverterString.lower(`peerId`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Join a connection by its ID. `joining` in the state tells how it goes.
+     */
+    @Throws(SharelyException::class)override fun `joinConnection`(`id`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_nearbyrooms_join_connection(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Leave the connection with everyone, and stay near.
+     */override fun `leaveConnection`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_nearbyrooms_leave_connection(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The state once it is another than `version`, or after `millis` all the same.
+     */override fun `nextState`(`version`: kotlin.ULong, `millis`: kotlin.UInt): NearbyState {
+            return FfiConverterTypeNearbyState.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_nearbyrooms_next_state(
+        it,
+        
+        FfiConverterULong.lower(`version`),
+        FfiConverterUInt.lower(`millis`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Offer a file to someone, or send it at once to someone connected. Returns its id in
+     * the list. The file must stay until it is there.
+     */
+    @Throws(SharelyException::class)override fun `send`(`peerId`: kotlin.String, `path`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_nearbyrooms_send(
+        it,
+        
+        FfiConverterString.lower(`peerId`),
+        FfiConverterString.lower(`path`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Send a file that failed once more.
+     */
+    @Throws(SharelyException::class)override fun `sendAgain`(`fileId`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_nearbyrooms_send_again(
+        it,
+        
+        FfiConverterString.lower(`fileId`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `state`(): NearbyState {
+            return FfiConverterTypeNearbyState.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_nearbyrooms_state(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Not be there any more. What is on its way stops.
+     */override fun `stop`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_nearbyrooms_stop(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Go where whoever has `code` is, or with none to no room.
+     */
+    @Throws(SharelyException::class)override fun `useCode`(`code`: kotlin.String?)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_nearbyrooms_use_code(
+        it,
+        
+        FfiConverterOptionalString.lower(`code`),_status)
+}
+    }
+    
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNearbyRooms: FfiConverter<NearbyRooms, Long> {
+    override fun lower(value: NearbyRooms): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): NearbyRooms {
+        return NearbyRooms(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): NearbyRooms {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: NearbyRooms) = 8UL
+
+    override fun write(value: NearbyRooms, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
 public interface SharelyClientInterface {
     
     /**
@@ -4559,6 +5198,13 @@ public interface SharelyClientInterface {
      * Choose a picture, or none. Friends, groups and people nearby see it.
      */
     fun `setAvatar`(`avatar`: kotlin.UShort?)
+    
+    /**
+     * Be there for others through the server, also without an account. `code` lets whoever
+     * has it find this device from another network. Received files go to `folder`. Files
+     * from the account's devices and from contacts are taken at once; others become offers.
+     */
+    fun `openNearby`(`visibility`: NearbyVisibility, `code`: kotlin.String?, `folder`: kotlin.String): NearbyRooms
     
     /**
      * What this account uses of its plan's server allowances. LAN and internet
@@ -7972,6 +8618,28 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
 
     
     /**
+     * Be there for others through the server, also without an account. `code` lets whoever
+     * has it find this device from another network. Received files go to `folder`. Files
+     * from the account's devices and from contacts are taken at once; others become offers.
+     */
+    @Throws(SharelyException::class)override fun `openNearby`(`visibility`: NearbyVisibility, `code`: kotlin.String?, `folder`: kotlin.String): NearbyRooms {
+            return FfiConverterTypeNearbyRooms.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_open_nearby(
+        it,
+        
+        FfiConverterTypeNearbyVisibility.lower(`visibility`),
+        FfiConverterOptionalString.lower(`code`),
+        FfiConverterString.lower(`folder`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * What this account uses of its plan's server allowances. LAN and internet
      * transfers between devices are not counted and have no limit.
      */
@@ -10940,6 +11608,381 @@ public object FfiConverterTypeMetPerson: FfiConverterRustBuffer<MetPerson> {
 
 
 
+data class NearbyFile (
+    var `id`: kotlin.String
+    , 
+    var `sent`: kotlin.Boolean
+    , 
+    var `peerId`: kotlin.String
+    , 
+    var `who`: kotlin.String
+    , 
+    var `avatar`: kotlin.UShort?
+    , 
+    var `fileName`: kotlin.String
+    , 
+    var `sizeBytes`: kotlin.ULong
+    , 
+    var `doneBytes`: kotlin.ULong
+    , 
+    var `bytesPerSecond`: kotlin.ULong
+    , 
+    var `status`: NearbyFileStatus
+    , 
+    var `error`: kotlin.String?
+    , 
+    /**
+     * Where it is on this device.
+     */
+    var `path`: kotlin.String
+    , 
+    /**
+     * Unix seconds.
+     */
+    var `at`: kotlin.ULong
+    , 
+    /**
+     * Whether it went between people who are connected.
+     */
+    var `inConnection`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNearbyFile: FfiConverterRustBuffer<NearbyFile> {
+    override fun read(buf: ByteBuffer): NearbyFile {
+        return NearbyFile(
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalUShort.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterTypeNearbyFileStatus.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: NearbyFile) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterBoolean.allocationSize(value.`sent`) +
+            FfiConverterString.allocationSize(value.`peerId`) +
+            FfiConverterString.allocationSize(value.`who`) +
+            FfiConverterOptionalUShort.allocationSize(value.`avatar`) +
+            FfiConverterString.allocationSize(value.`fileName`) +
+            FfiConverterULong.allocationSize(value.`sizeBytes`) +
+            FfiConverterULong.allocationSize(value.`doneBytes`) +
+            FfiConverterULong.allocationSize(value.`bytesPerSecond`) +
+            FfiConverterTypeNearbyFileStatus.allocationSize(value.`status`) +
+            FfiConverterOptionalString.allocationSize(value.`error`) +
+            FfiConverterString.allocationSize(value.`path`) +
+            FfiConverterULong.allocationSize(value.`at`) +
+            FfiConverterBoolean.allocationSize(value.`inConnection`)
+    )
+
+    override fun write(value: NearbyFile, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterBoolean.write(value.`sent`, buf)
+            FfiConverterString.write(value.`peerId`, buf)
+            FfiConverterString.write(value.`who`, buf)
+            FfiConverterOptionalUShort.write(value.`avatar`, buf)
+            FfiConverterString.write(value.`fileName`, buf)
+            FfiConverterULong.write(value.`sizeBytes`, buf)
+            FfiConverterULong.write(value.`doneBytes`, buf)
+            FfiConverterULong.write(value.`bytesPerSecond`, buf)
+            FfiConverterTypeNearbyFileStatus.write(value.`status`, buf)
+            FfiConverterOptionalString.write(value.`error`, buf)
+            FfiConverterString.write(value.`path`, buf)
+            FfiConverterULong.write(value.`at`, buf)
+            FfiConverterBoolean.write(value.`inConnection`, buf)
+    }
+}
+
+
+
+/**
+ * A file someone wants to send, for the user to take or not.
+ */
+data class NearbyOffer (
+    var `id`: kotlin.String
+    , 
+    var `peerId`: kotlin.String
+    , 
+    var `from`: kotlin.String
+    , 
+    var `fileName`: kotlin.String
+    , 
+    var `sizeBytes`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNearbyOffer: FfiConverterRustBuffer<NearbyOffer> {
+    override fun read(buf: ByteBuffer): NearbyOffer {
+        return NearbyOffer(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: NearbyOffer) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`peerId`) +
+            FfiConverterString.allocationSize(value.`from`) +
+            FfiConverterString.allocationSize(value.`fileName`) +
+            FfiConverterULong.allocationSize(value.`sizeBytes`)
+    )
+
+    override fun write(value: NearbyOffer, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`peerId`, buf)
+            FfiConverterString.write(value.`from`, buf)
+            FfiConverterString.write(value.`fileName`, buf)
+            FfiConverterULong.write(value.`sizeBytes`, buf)
+    }
+}
+
+
+
+data class NearbyPeer (
+    var `id`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    /**
+     * What it runs on, when the name does not say so.
+     */
+    var `device`: kotlin.String?
+    , 
+    var `avatar`: kotlin.UShort?
+    , 
+    var `kind`: NearbyKind
+    , 
+    /**
+     * The account it is signed in to, which it cannot make up.
+     */
+    var `username`: kotlin.String?
+    , 
+    var `isFriend`: kotlin.Boolean
+    , 
+    /**
+     * Whether it came by the code of this device, or this one by its code.
+     */
+    var `byCode`: kotlin.Boolean
+    , 
+    var `link`: NearbyLink
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNearbyPeer: FfiConverterRustBuffer<NearbyPeer> {
+    override fun read(buf: ByteBuffer): NearbyPeer {
+        return NearbyPeer(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalUShort.read(buf),
+            FfiConverterTypeNearbyKind.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterTypeNearbyLink.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: NearbyPeer) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalString.allocationSize(value.`device`) +
+            FfiConverterOptionalUShort.allocationSize(value.`avatar`) +
+            FfiConverterTypeNearbyKind.allocationSize(value.`kind`) +
+            FfiConverterOptionalString.allocationSize(value.`username`) +
+            FfiConverterBoolean.allocationSize(value.`isFriend`) +
+            FfiConverterBoolean.allocationSize(value.`byCode`) +
+            FfiConverterTypeNearbyLink.allocationSize(value.`link`)
+    )
+
+    override fun write(value: NearbyPeer, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalString.write(value.`device`, buf)
+            FfiConverterOptionalUShort.write(value.`avatar`, buf)
+            FfiConverterTypeNearbyKind.write(value.`kind`, buf)
+            FfiConverterOptionalString.write(value.`username`, buf)
+            FfiConverterBoolean.write(value.`isFriend`, buf)
+            FfiConverterBoolean.write(value.`byCode`, buf)
+            FfiConverterTypeNearbyLink.write(value.`link`, buf)
+    }
+}
+
+
+
+data class NearbyState (
+    /**
+     * Changes with everything else here. For `next_state`.
+     */
+    var `version`: kotlin.ULong
+    , 
+    var `status`: NearbyStatus
+    , 
+    /**
+     * What others see this device as.
+     */
+    var `me`: kotlin.String
+    , 
+    /**
+     * Whether the server can tell who is on the same network.
+     */
+    var `seesNetwork`: kotlin.Boolean
+    , 
+    /**
+     * Whoever types or scans it finds this device from anywhere.
+     */
+    var `code`: kotlin.String?
+    , 
+    /**
+     * The code as a web address, for a QR code.
+     */
+    var `codeUrl`: kotlin.String?
+    , 
+    /**
+     * The ID of the connection this device is in.
+     */
+    var `connection`: kotlin.String?
+    , 
+    var `connectionUrl`: kotlin.String?
+    , 
+    /**
+     * Whether a connection is being joined.
+     */
+    var `joining`: kotlin.Boolean
+    , 
+    var `peers`: List<NearbyPeer>
+    , 
+    var `offers`: List<NearbyOffer>
+    , 
+    /**
+     * Newest first.
+     */
+    var `files`: List<NearbyFile>
+    , 
+    /**
+     * The last thing to tell the user, and its number, by which a new one is known.
+     */
+    var `word`: kotlin.String
+    , 
+    var `wordNumber`: kotlin.ULong
+    , 
+    var `wordIsError`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNearbyState: FfiConverterRustBuffer<NearbyState> {
+    override fun read(buf: ByteBuffer): NearbyState {
+        return NearbyState(
+            FfiConverterULong.read(buf),
+            FfiConverterTypeNearbyStatus.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceTypeNearbyPeer.read(buf),
+            FfiConverterSequenceTypeNearbyOffer.read(buf),
+            FfiConverterSequenceTypeNearbyFile.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: NearbyState) = (
+            FfiConverterULong.allocationSize(value.`version`) +
+            FfiConverterTypeNearbyStatus.allocationSize(value.`status`) +
+            FfiConverterString.allocationSize(value.`me`) +
+            FfiConverterBoolean.allocationSize(value.`seesNetwork`) +
+            FfiConverterOptionalString.allocationSize(value.`code`) +
+            FfiConverterOptionalString.allocationSize(value.`codeUrl`) +
+            FfiConverterOptionalString.allocationSize(value.`connection`) +
+            FfiConverterOptionalString.allocationSize(value.`connectionUrl`) +
+            FfiConverterBoolean.allocationSize(value.`joining`) +
+            FfiConverterSequenceTypeNearbyPeer.allocationSize(value.`peers`) +
+            FfiConverterSequenceTypeNearbyOffer.allocationSize(value.`offers`) +
+            FfiConverterSequenceTypeNearbyFile.allocationSize(value.`files`) +
+            FfiConverterString.allocationSize(value.`word`) +
+            FfiConverterULong.allocationSize(value.`wordNumber`) +
+            FfiConverterBoolean.allocationSize(value.`wordIsError`)
+    )
+
+    override fun write(value: NearbyState, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`version`, buf)
+            FfiConverterTypeNearbyStatus.write(value.`status`, buf)
+            FfiConverterString.write(value.`me`, buf)
+            FfiConverterBoolean.write(value.`seesNetwork`, buf)
+            FfiConverterOptionalString.write(value.`code`, buf)
+            FfiConverterOptionalString.write(value.`codeUrl`, buf)
+            FfiConverterOptionalString.write(value.`connection`, buf)
+            FfiConverterOptionalString.write(value.`connectionUrl`, buf)
+            FfiConverterBoolean.write(value.`joining`, buf)
+            FfiConverterSequenceTypeNearbyPeer.write(value.`peers`, buf)
+            FfiConverterSequenceTypeNearbyOffer.write(value.`offers`, buf)
+            FfiConverterSequenceTypeNearbyFile.write(value.`files`, buf)
+            FfiConverterString.write(value.`word`, buf)
+            FfiConverterULong.write(value.`wordNumber`, buf)
+            FfiConverterBoolean.write(value.`wordIsError`, buf)
+    }
+}
+
+
+
 data class Notice (
     var `kind`: NoticeKind
     , 
@@ -12815,6 +13858,298 @@ public object FfiConverterTypeInternetMode : FfiConverterRustBuffer<InternetMode
 
 
 
+/**
+ * What a code, typed or scanned, leads to.
+ */
+sealed class NearbyCode {
+    
+    /**
+     * Someone who receives.
+     */
+    data class Room(
+        val `code`: kotlin.String) : NearbyCode()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Connection(
+        val `id`: kotlin.String) : NearbyCode()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNearbyCode : FfiConverterRustBuffer<NearbyCode>{
+    override fun read(buf: ByteBuffer): NearbyCode {
+        return when(buf.getInt()) {
+            1 -> NearbyCode.Room(
+                FfiConverterString.read(buf),
+                )
+            2 -> NearbyCode.Connection(
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: NearbyCode): ULong = when(value) {
+        is NearbyCode.Room -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`code`)
+            )
+        }
+        is NearbyCode.Connection -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`id`)
+            )
+        }
+    }
+
+    override fun write(value: NearbyCode, buf: ByteBuffer) {
+        when(value) {
+            is NearbyCode.Room -> {
+                buf.putInt(1)
+                FfiConverterString.write(value.`code`, buf)
+                Unit
+            }
+            is NearbyCode.Connection -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`id`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+
+enum class NearbyFileStatus {
+    
+    /**
+     * The other side has not answered yet, or is getting ready.
+     */
+    WAITING,
+    MOVING,
+    DONE,
+    FAILED,
+    CANCELLED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNearbyFileStatus: FfiConverterRustBuffer<NearbyFileStatus> {
+    override fun read(buf: ByteBuffer) = try {
+        NearbyFileStatus.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: NearbyFileStatus) = 4UL
+
+    override fun write(value: NearbyFileStatus, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class NearbyKind {
+    
+    /**
+     * Another device of this account.
+     */
+    OWN,
+    CONTACT,
+    STRANGER;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNearbyKind: FfiConverterRustBuffer<NearbyKind> {
+    override fun read(buf: ByteBuffer) = try {
+        NearbyKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: NearbyKind) = 4UL
+
+    override fun write(value: NearbyKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * How far a connection with someone is.
+ */
+
+enum class NearbyLink {
+    
+    NONE,
+    /**
+     * This device asked them.
+     */
+    ASKED,
+    /**
+     * They ask this device.
+     */
+    ASKS,
+    /**
+     * Files go both ways without asking each time.
+     */
+    CONNECTED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNearbyLink: FfiConverterRustBuffer<NearbyLink> {
+    override fun read(buf: ByteBuffer) = try {
+        NearbyLink.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: NearbyLink) = 4UL
+
+    override fun write(value: NearbyLink, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class NearbyStatus {
+    
+    JOINING,
+    ON,
+    /**
+     * The server is out of reach. It is tried again.
+     */
+    LOST,
+    OFF;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNearbyStatus: FfiConverterRustBuffer<NearbyStatus> {
+    override fun read(buf: ByteBuffer) = try {
+        NearbyStatus.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: NearbyStatus) = 4UL
+
+    override fun write(value: NearbyStatus, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * Who finds this device through the server.
+ */
+
+enum class NearbyVisibility {
+    
+    EVERYONE,
+    CONTACTS,
+    FRIENDS;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNearbyVisibility: FfiConverterRustBuffer<NearbyVisibility> {
+    override fun read(buf: ByteBuffer) = try {
+        NearbyVisibility.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: NearbyVisibility) = 4UL
+
+    override fun write(value: NearbyVisibility, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 
 enum class NoticeKind {
     
@@ -13843,6 +15178,38 @@ public object FfiConverterOptionalTypeStoreProductsInfo: FfiConverterRustBuffer<
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeNearbyCode: FfiConverterRustBuffer<NearbyCode?> {
+    override fun read(buf: ByteBuffer): NearbyCode? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeNearbyCode.read(buf)
+    }
+
+    override fun allocationSize(value: NearbyCode?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeNearbyCode.allocationSize(value)
+        }
+    }
+
+    override fun write(value: NearbyCode?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeNearbyCode.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceBoolean: FfiConverterRustBuffer<List<kotlin.Boolean>> {
     override fun read(buf: ByteBuffer): List<kotlin.Boolean> {
         val len = buf.getInt()
@@ -14403,6 +15770,90 @@ public object FfiConverterSequenceTypeMetPerson: FfiConverterRustBuffer<List<Met
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeNearbyFile: FfiConverterRustBuffer<List<NearbyFile>> {
+    override fun read(buf: ByteBuffer): List<NearbyFile> {
+        val len = buf.getInt()
+        return List<NearbyFile>(len) {
+            FfiConverterTypeNearbyFile.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<NearbyFile>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeNearbyFile.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<NearbyFile>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeNearbyFile.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeNearbyOffer: FfiConverterRustBuffer<List<NearbyOffer>> {
+    override fun read(buf: ByteBuffer): List<NearbyOffer> {
+        val len = buf.getInt()
+        return List<NearbyOffer>(len) {
+            FfiConverterTypeNearbyOffer.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<NearbyOffer>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeNearbyOffer.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<NearbyOffer>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeNearbyOffer.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeNearbyPeer: FfiConverterRustBuffer<List<NearbyPeer>> {
+    override fun read(buf: ByteBuffer): List<NearbyPeer> {
+        val len = buf.getInt()
+        return List<NearbyPeer>(len) {
+            FfiConverterTypeNearbyPeer.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<NearbyPeer>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeNearbyPeer.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<NearbyPeer>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeNearbyPeer.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeNotice: FfiConverterRustBuffer<List<Notice>> {
     override fun read(buf: ByteBuffer): List<Notice> {
         val len = buf.getInt()
@@ -14907,6 +16358,33 @@ public object FfiConverterSequenceTypeUsageLine: FfiConverterRustBuffer<List<Usa
     UniffiLib.uniffi_sharely_ffi_fn_func_stickers(
     
         _status)
+}
+    )
+    }
+    
+
+        /**
+         * A new code to receive with.
+         */ fun `newNearbyCode`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_func_new_nearby_code(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * Read a code as typed, or the web address in a QR code. `None` if it is neither.
+         */ fun `readNearbyCode`(`text`: kotlin.String): NearbyCode? {
+            return FfiConverterOptionalTypeNearbyCode.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_func_read_nearby_code(
+    
+        
+        FfiConverterString.lower(`text`),_status)
 }
     )
     }

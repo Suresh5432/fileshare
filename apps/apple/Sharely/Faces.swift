@@ -115,12 +115,18 @@ struct Face: View {
     }
 }
 
+/// Someone around this phone, and what a tap on them does.
+struct OnRadar {
+    let id: String
+    let name: String
+    let avatar: UInt16?
+    let pick: () -> Void
+}
+
 /// Who is nearby, around this phone.
 struct Radar: View {
-    var peers: [PeerInfo] = []
+    var peers: [OnRadar] = []
     let looking: Bool
-    var pick: (PeerInfo) -> Void = { _ in }
-    @ObservedObject private var chats = Chats.shared
     @ObservedObject private var myself = Myself.shared
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var turned = false
@@ -148,17 +154,17 @@ struct Radar: View {
                     Face(avatar: myself.profile?.avatar, name: "You", size: 58)
                     Text("You").font(.caption)
                 }
-                ForEach(Array(peers.enumerated()), id: \.element.address) { at, peer in
+                ForEach(Array(peers.enumerated()), id: \.element.id) { at, peer in
                     let place = self.place(at, side: side)
-                    Button { pick(peer) } label: {
+                    Button { peer.pick() } label: {
                         VStack(spacing: 2) {
-                            Face(avatar: chats.picture(of: peer), name: peer.name ?? peer.saidName ?? "?", size: 52)
-                            Text(peer.name ?? peer.saidName ?? "Unknown device").font(.caption).lineLimit(1)
+                            Face(avatar: peer.avatar, name: peer.name, size: 52)
+                            Text(peer.name).font(.caption).lineLimit(1)
                         }
                         .frame(width: 96)
                     }
                     .buttonStyle(.borderless)
-                    .accessibilityLabel("Send to \(peer.name ?? peer.saidName ?? "an unknown device")")
+                    .accessibilityLabel(peer.name)
                     .offset(place)
                 }
             }

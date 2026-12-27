@@ -29,6 +29,7 @@ mod notices;
 mod people;
 mod pictures;
 mod profile;
+mod rooms;
 mod usage;
 pub use chat::{
     ChatFile, ChatInfo, ChatList, ChatMessage, ChatNews, ChatPage, ChatReaction, ChatSettings,
@@ -46,6 +47,10 @@ pub use pictures::{
     sticker_picture, stickers,
 };
 pub use profile::{ProfileInfo, ProfileTotals};
+pub use rooms::{
+    NearbyCode, NearbyFile, NearbyFileStatus, NearbyKind, NearbyLink, NearbyOffer, NearbyPeer,
+    NearbyRooms, NearbyState, NearbyStatus, NearbyVisibility, new_nearby_code, read_nearby_code,
+};
 pub use usage::{UsageInfo, UsageLine, format_bytes};
 
 #[derive(Debug, Error, uniffi::Error)]
