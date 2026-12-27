@@ -147,10 +147,18 @@ fn a_password_opens_the_account_on_another_device() {
         "already",
     );
 
-    // The one whose key the password opens can neither be removed nor sign out.
+    // The one whose key the password opens cannot be removed, but steps aside and returns.
     let laptop_id = laptop.device_info().device_id;
     refused(phone.revoke_device(laptop_id), "Set the password again");
-    refused(laptop.sign_out(PASSWORD.into()), "another device");
+    assert!(phone.sign_out_needs_password().unwrap());
+    assert!(!laptop.sign_out_needs_password().unwrap());
+    laptop.sign_out(String::new()).unwrap();
+    assert!(laptop.own_account().unwrap().is_none());
+    assert_eq!(phone.refresh_account().unwrap().devices.len(), 2);
+    laptop
+        .sign_in_with_password(username.clone(), PASSWORD.into(), None)
+        .unwrap();
+    assert_eq!(laptop.refresh_account().unwrap().devices.len(), 2);
     let others = phone
         .devices_with_password(username.clone(), PASSWORD.into())
         .unwrap();
@@ -299,7 +307,9 @@ fn friends_write_react_and_send_files() {
     // Deleted for everyone, with the file that still waited.
     let page = mia.chat_messages(to_leo.key.clone(), None).unwrap();
     let last = page.messages.last().unwrap().message_id.clone();
-    assert_eq!(leo.mailbox_inbox().unwrap().len(), 1);
+    let inbox = leo.mailbox_inbox().unwrap();
+    assert_eq!(inbox.len(), 1);
+    assert_eq!(inbox[0].file_name.as_deref(), Some("plan.txt"));
     mia.delete_chat_message(last, true).unwrap();
     assert!(leo.mailbox_inbox().unwrap().is_empty());
     assert!(file(&leo).deleted);
@@ -512,9 +522,25 @@ fn news_is_told_once() {
     mia.send_chat_text(to_leo.clone(), "Quiet".into()).unwrap();
     assert_eq!(told(&leo), []);
 
+    // Behind the bell are the two that were not muted, until they are cleared.
+    let earlier = leo.earlier_notices().unwrap();
+    let texts: Vec<_> = earlier.iter().map(|one| one.text.as_str()).collect();
+    assert_eq!(texts, ["New message", "Lunch?"]);
+    assert!(earlier.iter().all(|one| !one.seen));
+    leo.see_notices().unwrap();
+    assert!(leo.earlier_notices().unwrap().iter().all(|one| one.seen));
+    leo.clear_notices().unwrap();
+
+    // What is switched off is only listed.
+    let mut choices = leo.notice_choices().unwrap();
+    choices.people = false;
+    leo.set_notice_choices(choices.clone()).unwrap();
     zoe.ask_person(server.username("leo")).unwrap();
     let asked = format!("{} wants to be your friend.", server.username("zoe"));
-    assert_eq!(told(&leo), [("Friend request".into(), asked)]);
+    assert_eq!(told(&leo), []);
+    assert_eq!(leo.earlier_notices().unwrap()[0].text, asked);
+    choices.people = true;
+    leo.set_notice_choices(choices).unwrap();
     mia.create_shared_group("Hikers".into(), vec![to_leo], false, false)
         .unwrap();
     let invited = "You are invited to Hikers.".into();

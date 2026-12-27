@@ -48,7 +48,7 @@ enum DirectRequests {
                 )
                 guard request.isCurrent else { continue }
                 update { $0.filter { $0.id != request.id } + [request] }
-                if announce {
+                if announce, (try? sharely.callNow { try $0.noticeChoices().files }) ?? true {
                     Notices.show(
                         id: "request-\(request.id)", title: "\(request.name) wants to send you a file",
                         text: "Open Sharely to accept it. They wait about \(senderWaits / 60) minutes."

@@ -3,7 +3,7 @@ import SwiftUI
 enum Tab: Hashable { case home, chats, people, me }
 
 /// A screen reached from a tab.
-enum Place: Hashable { case history, links, notes, folders, devices, account, contacts }
+enum Place: Hashable { case history, links, notes, folders, devices, account, settings, contacts, notices }
 
 /// What covers the tabs until it is closed.
 enum Over: String, Identifiable {
@@ -112,7 +112,9 @@ extension View {
             case .notes: NotesPage()
             case .folders: FoldersView().navigationTitle("My folders")
             case .devices: AccountView(devicesOnly: true).navigationTitle("My devices")
-            case .account: AccountPage()
+            case .account: AccountPage(settings: false)
+            case .settings: AccountPage(settings: true)
+            case .notices: NoticesView()
             case .contacts: ContactsView().navigationTitle("My code and contacts")
             }
         }
@@ -135,7 +137,9 @@ private struct NotesPage: View {
 }
 
 private struct AccountPage: View {
-    @State private var settings = false
+    @State private var settings: Bool
+
+    init(settings: Bool) { _settings = State(initialValue: settings) }
 
     var body: some View {
         VStack(spacing: 0) {

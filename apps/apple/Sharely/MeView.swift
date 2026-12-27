@@ -4,7 +4,6 @@ import SwiftUI
 struct MeView: View {
     @ObservedObject private var myself = Myself.shared
     @ObservedObject private var chats = Chats.shared
-    @Environment(\.openURL) private var openURL
 
     var body: some View {
         Page {
@@ -46,10 +45,7 @@ struct MeView: View {
         }
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button {
-                    if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) }
-                } label: { Image(systemName: "bell") }
-                    .accessibilityLabel("Notification settings")
+                BellButton()
             }
         }
         .onAppear { Task { await myself.look() } }

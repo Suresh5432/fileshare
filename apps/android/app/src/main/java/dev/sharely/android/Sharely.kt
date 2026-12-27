@@ -64,8 +64,9 @@ class Sharely private constructor(private val context: Context) {
             ?: BuildConfig.DEFAULT_SERVER.takeIf { it.isNotEmpty() }
         private set(value) = preferences.edit().putString("server_url", value).apply()
 
+    /** Otherwise someone unknown can offer a file, and the user is asked. */
     var receiveKnownDevicesOnly: Boolean
-        get() = preferences.getBoolean("receive_known_devices_only", true)
+        get() = preferences.getBoolean("receive_known_devices_only", false)
         set(value) = preferences.edit().putBoolean("receive_known_devices_only", value).apply()
 
     var backgroundDocumentSyncEnabled: Boolean

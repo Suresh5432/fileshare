@@ -69,6 +69,7 @@ fun HomeScreen(sharely: Sharely, onKind: (Kind) -> Unit, onOpen: (Screen) -> Uni
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f).padding(start = 10.dp).semantics { heading() },
             )
+            BellButton { onOpen(Screen.NOTICES) }
             Pill("Scan", Icons.Scan, onClick = onScan)
         }
         Page(Modifier.weight(1f)) {

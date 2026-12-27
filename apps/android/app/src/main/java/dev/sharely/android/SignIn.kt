@@ -292,7 +292,10 @@ fun ProfileSection(sharely: Sharely, onSignedOut: () -> Unit) {
         "out" -> {
             val here = rememberActionState()
             var password by remember { mutableStateOf("") }
-            FormDialog("Sign out", yes = "Sign out", enabled = !here.busy && password.isNotEmpty(), state = here, onDismiss = { dialog = "" }, onYes = {
+            // Not on the device whose key the password opens: that one only steps aside.
+            var asks by remember { mutableStateOf<Boolean?>(null) }
+            LaunchedEffect(Unit) { asks = runCatching { io { sharely.client.signOutNeedsPassword() } }.getOrDefault(true) }
+            FormDialog("Sign out", yes = "Sign out", enabled = !here.busy && (asks == false || password.isNotEmpty()), state = here, onDismiss = { dialog = "" }, onYes = {
                 scope.perform(here, "Signing out…") {
                     io { sharely.client.signOut(password) }
                     Myself.refresh(context)
@@ -302,7 +305,7 @@ fun ProfileSection(sharely: Sharely, onSignedOut: () -> Unit) {
                 }
             }) {
                 Text("This device leaves the account. Received files, contacts and notes stay on it, and your password brings it back.")
-                Typed("Your password", password, KeyboardType.Password) { password = it }
+                if (asks == true) Typed("Your password", password, KeyboardType.Password) { password = it }
             }
         }
     }

@@ -33,13 +33,13 @@ import uniffi.sharely_ffi.JoinRequestInfo
 import uniffi.sharely_ffi.UsageInfo
 
 @Composable
-fun AccountScreen(sharely: Sharely, devicesOnly: Boolean, onBack: () -> Unit) {
+fun AccountScreen(sharely: Sharely, devicesOnly: Boolean, onBack: () -> Unit, startsAtSettings: Boolean = false) {
     val context = LocalContext.current
     val accountVm: AccountViewModel = viewModel(key = "account", factory = AccountViewModel.factory(context, sharely))
     val repository = accountVm.repository
     val scope = rememberCoroutineScope()
     val state = rememberActionState()
-    var view by remember { mutableIntStateOf(0) }
+    var view by remember { mutableIntStateOf(if (startsAtSettings) 1 else 0) }
     var advanced by remember { mutableStateOf(false) }
     var serverUrl by remember { mutableStateOf(repository.serverUrl()) }
     var account by remember { mutableStateOf<AccountInfo?>(null) }

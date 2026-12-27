@@ -16,6 +16,7 @@ struct HomeView: View {
                 Logo(size: 34)
                 Text("Sharely").font(.title2.bold()).accessibilityAddTraits(.isHeader)
                 Spacer()
+                BellButton()
                 ScanButton()
             }
             .padding(.horizontal, 18)

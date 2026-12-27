@@ -1376,6 +1376,12 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      */
     func dismissAccountNotice() throws 
     
+    /**
+     * Take a share off this device's inbox without fetching it. Other recipients keep
+     * theirs; the server deletes its copy once nobody waits for it.
+     */
+    func dismissMailboxShare(shareId: Data) throws 
+    
     func documentLastSeq(docId: Data) throws  -> UInt64
     
     /**
@@ -1521,6 +1527,14 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * reports progress and can cancel, as for the other receives.
      */
     func receiveFile(outputDirectory: String, deviceId: Data, watch: TransferWatch?) throws  -> ShareSummary
+    
+    /**
+     * Receive one share: at once from a device `receive_file_from_known_devices` would
+     * take it from, and from any other only if `asker` says so. Returns nothing if it does
+     * not. `asker` is asked on the calling thread and may take its time, and the client can
+     * be used meanwhile; it has to answer once `watch` is cancelled.
+     */
+    func receiveFileAsking(outputDirectory: String, deviceId: Data, asker: StrangerAsker, watch: TransferWatch?) throws  -> ShareSummary?
     
     /**
      * Receive one share, accepting it only from a device of a saved contact.
@@ -2002,15 +2016,44 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     
     /**
      * Take this device out of the account, which its password can bring back. Contacts,
-     * received files and notes stay here.
+     * received files and notes stay here. `password` is not looked at where
+     * `sign_out_needs_password` says so.
      */
     func signOut(password: String) throws 
+    
+    /**
+     * Whether `sign_out` asks for the password: not on the device whose key the password
+     * opens, which only steps aside.
+     */
+    func signOutNeedsPassword() throws  -> Bool
+    
+    func clearNotices() throws 
+    
+    /**
+     * The last notices, the newest first.
+     */
+    func earlierNotices() throws  -> [EarlierNotice]
     
     /**
      * Every chat, and what the user was not told of yet. The first look on a device tells
      * of nothing: what waits then is no news.
      */
     func lookForNotices() throws  -> Looked
+    
+    /**
+     * List something the app tells of itself, such as a file that came. Returns whether
+     * the user wants to be interrupted by it.
+     */
+    func note(notice: Notice) throws  -> Bool
+    
+    func noticeChoices() throws  -> NoticeChoices
+    
+    /**
+     * The user opened the list.
+     */
+    func seeNotices() throws 
+    
+    func setNoticeChoices(choices: NoticeChoices) throws 
     
     func acceptPerson(userId: String) throws 
     
@@ -2686,6 +2729,19 @@ open func dismissAccountNotice()throws   {try rustCallWithError(FfiConverterType
 }
 }
     
+    /**
+     * Take a share off this device's inbox without fetching it. Other recipients keep
+     * theirs; the server deletes its copy once nobody waits for it.
+     */
+open func dismissMailboxShare(shareId: Data)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_dismiss_mailbox_share(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(shareId),uniffiCallStatus
+    )
+}
+}
+    
 open func documentLastSeq(docId: Data)throws  -> UInt64  {
     return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
@@ -3052,6 +3108,25 @@ open func receiveFile(outputDirectory: String, deviceId: Data, watch: TransferWa
             self.uniffiCloneHandle(),
         FfiConverterString.lower(outputDirectory),
         FfiConverterData.lower(deviceId),
+        FfiConverterOptionTypeTransferWatch.lower(watch),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Receive one share: at once from a device `receive_file_from_known_devices` would
+     * take it from, and from any other only if `asker` says so. Returns nothing if it does
+     * not. `asker` is asked on the calling thread and may take its time, and the client can
+     * be used meanwhile; it has to answer once `watch` is cancelled.
+     */
+open func receiveFileAsking(outputDirectory: String, deviceId: Data, asker: StrangerAsker, watch: TransferWatch? = nil)throws  -> ShareSummary?  {
+    return try  FfiConverterOptionTypeShareSummary.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_receive_file_asking(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(outputDirectory),
+        FfiConverterData.lower(deviceId),
+        FfiConverterTypeStrangerAsker_lower(asker),
         FfiConverterOptionTypeTransferWatch.lower(watch),uniffiCallStatus
     )
 })
@@ -4226,7 +4301,8 @@ open func signInWithPassword(name: String, password: String, replace: Data?)thro
     
     /**
      * Take this device out of the account, which its password can bring back. Contacts,
-     * received files and notes stay here.
+     * received files and notes stay here. `password` is not looked at where
+     * `sign_out_needs_password` says so.
      */
 open func signOut(password: String)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
@@ -4235,6 +4311,39 @@ open func signOut(password: String)throws   {try rustCallWithError(FfiConverterT
         FfiConverterString.lower(password),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Whether `sign_out` asks for the password: not on the device whose key the password
+     * opens, which only steps aside.
+     */
+open func signOutNeedsPassword()throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_sign_out_needs_password(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func clearNotices()throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_clear_notices(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The last notices, the newest first.
+     */
+open func earlierNotices()throws  -> [EarlierNotice]  {
+    return try  FfiConverterSequenceTypeEarlierNotice.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_earlier_notices(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -4248,6 +4357,49 @@ open func lookForNotices()throws  -> Looked  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * List something the app tells of itself, such as a file that came. Returns whether
+     * the user wants to be interrupted by it.
+     */
+open func note(notice: Notice)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_note(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeNotice_lower(notice),uniffiCallStatus
+    )
+})
+}
+    
+open func noticeChoices()throws  -> NoticeChoices  {
+    return try  FfiConverterTypeNoticeChoices_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_notice_choices(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The user opened the list.
+     */
+open func seeNotices()throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_see_notices(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func setNoticeChoices(choices: NoticeChoices)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_set_notice_choices(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeNoticeChoices_lower(choices),uniffiCallStatus
+    )
+}
 }
     
 open func acceptPerson(userId: String)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
@@ -4558,6 +4710,213 @@ public func FfiConverterTypeSharelyClient_lift(_ handle: UInt64) throws -> Share
 #endif
 @Sendable public func FfiConverterTypeSharelyClient_lower(_ value: SharelyClient) -> UInt64 {
     return FfiConverterTypeSharelyClient.lower(value)
+}
+
+
+
+
+
+
+/**
+ * Asks the user whether to take a file, for `receive_file_asking`.
+ */
+public protocol StrangerAsker: AnyObject, Sendable {
+    
+    func take(file: OfferedFile)  -> Bool
+    
+}
+/**
+ * Asks the user whether to take a file, for `receive_file_asking`.
+ */
+open class StrangerAskerImpl: StrangerAsker, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_sharely_ffi_fn_clone_strangerasker(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_sharely_ffi_fn_free_strangerasker(handle, $0) }
+    }
+
+    
+
+    
+open func take(file: OfferedFile) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_strangerasker_take(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeOfferedFile_lower(file),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceStrangerAsker {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceStrangerAsker = UniffiVTableCallbackInterfaceStrangerAsker(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeStrangerAsker.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface StrangerAsker: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeStrangerAsker.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface StrangerAsker: handle missing in uniffiClone")
+            }
+        },
+        take: { (
+            uniffiHandle: UInt64,
+            file: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<Int8>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            nonisolated(unsafe) let file = file
+
+            let makeCall: @Sendable () throws -> Bool = {
+                () throws -> Bool in
+                guard let uniffiObj = try? FfiConverterTypeStrangerAsker.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.take(
+                     file: try FfiConverterTypeOfferedFile_lift(file)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterBool.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceStrangerAsker> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceStrangerAsker>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitStrangerAsker() {
+    uniffi_sharely_ffi_fn_init_callback_vtable_strangerasker(UniffiCallbackInterfaceStrangerAsker.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStrangerAsker: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<StrangerAsker>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = StrangerAsker
+
+    public static func lift(_ handle: UInt64) throws -> StrangerAsker {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return StrangerAskerImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: StrangerAsker) -> UInt64 {
+         if let rustImpl = value as? StrangerAskerImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StrangerAsker {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: StrangerAsker, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStrangerAsker_lift(_ handle: UInt64) throws -> StrangerAsker {
+    return try FfiConverterTypeStrangerAsker.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeStrangerAsker_lower(_ value: StrangerAsker) -> UInt64 {
+    return FfiConverterTypeStrangerAsker.lower(value)
 }
 
 
@@ -6400,6 +6759,91 @@ public func FfiConverterTypeDocumentSyncReport_lift(_ buf: RustBuffer) throws ->
 }
 
 
+/**
+ * One line of the list behind the bell.
+ */
+public struct EarlierNotice: Equatable, Hashable {
+    public var kind: NoticeKind
+    public var chat: String?
+    public var title: String
+    public var text: String
+    /**
+     * Unix seconds.
+     */
+    public var at: UInt64
+    /**
+     * Whether the list was opened since.
+     */
+    public var seen: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: NoticeKind, chat: String?, title: String, text: String, 
+        /**
+         * Unix seconds.
+         */at: UInt64, 
+        /**
+         * Whether the list was opened since.
+         */seen: Bool) {
+        self.kind = kind
+        self.chat = chat
+        self.title = title
+        self.text = text
+        self.at = at
+        self.seen = seen
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension EarlierNotice: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEarlierNotice: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EarlierNotice {
+        return
+            try EarlierNotice(
+                kind: FfiConverterTypeNoticeKind.read(from: &buf), 
+                chat: FfiConverterOptionString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf), 
+                at: FfiConverterUInt64.read(from: &buf), 
+                seen: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: EarlierNotice, into buf: inout [UInt8]) {
+        FfiConverterTypeNoticeKind.write(value.kind, into: &buf)
+        FfiConverterOptionString.write(value.chat, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterUInt64.write(value.at, into: &buf)
+        FfiConverterBool.write(value.seen, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEarlierNotice_lift(_ buf: RustBuffer) throws -> EarlierNotice {
+    return try FfiConverterTypeEarlierNotice.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeEarlierNotice_lower(_ value: EarlierNotice) -> RustBuffer {
+    return FfiConverterTypeEarlierNotice.lower(value)
+}
+
+
 public struct EmojiGroup: Equatable, Hashable {
     public var name: String
     public var emoji: [String]
@@ -7118,11 +7562,17 @@ public func FfiConverterTypeLoginInfo_lift(_ buf: RustBuffer) throws -> LoginInf
 
 public struct Looked: Equatable, Hashable {
     public var chats: ChatList
+    /**
+     * Only of the kinds the user wants to be told of.
+     */
     public var notices: [Notice]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(chats: ChatList, notices: [Notice]) {
+    public init(chats: ChatList, 
+        /**
+         * Only of the kinds the user wants to be told of.
+         */notices: [Notice]) {
         self.chats = chats
         self.notices = notices
     }
@@ -7182,6 +7632,11 @@ public struct MailboxEntry: Equatable, Hashable {
      * be received until the sender is added as a contact.
      */
     public var senderName: String?
+    /**
+     * The file's name, once the sender's signature proved it. `None` when the sender is
+     * not known here, as then nothing tells whether it is genuine.
+     */
+    public var fileName: String?
     public var sizeBytes: UInt64
     public var chunkCount: UInt32
     /**
@@ -7197,7 +7652,11 @@ public struct MailboxEntry: Equatable, Hashable {
          * Who sent it: the contact's name, or the device's name when it is one of
          * this account's own devices. `None` when it is neither: such a share cannot
          * be received until the sender is added as a contact.
-         */senderName: String?, sizeBytes: UInt64, chunkCount: UInt32, 
+         */senderName: String?, 
+        /**
+         * The file's name, once the sender's signature proved it. `None` when the sender is
+         * not known here, as then nothing tells whether it is genuine.
+         */fileName: String?, sizeBytes: UInt64, chunkCount: UInt32, 
         /**
          * Set when the share carries a file of a synced folder: that folder's title.
          * Apps open such files from the folder, not the inbox.
@@ -7205,6 +7664,7 @@ public struct MailboxEntry: Equatable, Hashable {
         self.shareId = shareId
         self.senderDeviceId = senderDeviceId
         self.senderName = senderName
+        self.fileName = fileName
         self.sizeBytes = sizeBytes
         self.chunkCount = chunkCount
         self.folderTitle = folderTitle
@@ -7229,6 +7689,7 @@ public struct FfiConverterTypeMailboxEntry: FfiConverterRustBuffer {
                 shareId: FfiConverterData.read(from: &buf), 
                 senderDeviceId: FfiConverterData.read(from: &buf), 
                 senderName: FfiConverterOptionString.read(from: &buf), 
+                fileName: FfiConverterOptionString.read(from: &buf), 
                 sizeBytes: FfiConverterUInt64.read(from: &buf), 
                 chunkCount: FfiConverterUInt32.read(from: &buf), 
                 folderTitle: FfiConverterOptionString.read(from: &buf)
@@ -7239,6 +7700,7 @@ public struct FfiConverterTypeMailboxEntry: FfiConverterRustBuffer {
         FfiConverterData.write(value.shareId, into: &buf)
         FfiConverterData.write(value.senderDeviceId, into: &buf)
         FfiConverterOptionString.write(value.senderName, into: &buf)
+        FfiConverterOptionString.write(value.fileName, into: &buf)
         FfiConverterUInt64.write(value.sizeBytes, into: &buf)
         FfiConverterUInt32.write(value.chunkCount, into: &buf)
         FfiConverterOptionString.write(value.folderTitle, into: &buf)
@@ -7412,6 +7874,7 @@ public func FfiConverterTypeMetPerson_lift(_ buf: RustBuffer) throws -> MetPerso
 
 
 public struct Notice: Equatable, Hashable {
+    public var kind: NoticeKind
     /**
      * The chat a message is in; none for a request or an invitation.
      */
@@ -7421,10 +7884,11 @@ public struct Notice: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(
+    public init(kind: NoticeKind, 
         /**
          * The chat a message is in; none for a request or an invitation.
          */chat: String?, title: String, text: String) {
+        self.kind = kind
         self.chat = chat
         self.title = title
         self.text = text
@@ -7446,6 +7910,7 @@ public struct FfiConverterTypeNotice: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Notice {
         return
             try Notice(
+                kind: FfiConverterTypeNoticeKind.read(from: &buf), 
                 chat: FfiConverterOptionString.read(from: &buf), 
                 title: FfiConverterString.read(from: &buf), 
                 text: FfiConverterString.read(from: &buf)
@@ -7453,6 +7918,7 @@ public struct FfiConverterTypeNotice: FfiConverterRustBuffer {
     }
 
     public static func write(_ value: Notice, into buf: inout [UInt8]) {
+        FfiConverterTypeNoticeKind.write(value.kind, into: &buf)
         FfiConverterOptionString.write(value.chat, into: &buf)
         FfiConverterString.write(value.title, into: &buf)
         FfiConverterString.write(value.text, into: &buf)
@@ -7472,6 +7938,152 @@ public func FfiConverterTypeNotice_lift(_ buf: RustBuffer) throws -> Notice {
 #endif
 @Sendable public func FfiConverterTypeNotice_lower(_ value: Notice) -> RustBuffer {
     return FfiConverterTypeNotice.lower(value)
+}
+
+
+/**
+ * What may interrupt. All of it is listed behind the bell either way.
+ */
+public struct NoticeChoices: Equatable, Hashable {
+    public var messages: Bool
+    public var files: Bool
+    public var people: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(messages: Bool, files: Bool, people: Bool) {
+        self.messages = messages
+        self.files = files
+        self.people = people
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension NoticeChoices: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNoticeChoices: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NoticeChoices {
+        return
+            try NoticeChoices(
+                messages: FfiConverterBool.read(from: &buf), 
+                files: FfiConverterBool.read(from: &buf), 
+                people: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NoticeChoices, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.messages, into: &buf)
+        FfiConverterBool.write(value.files, into: &buf)
+        FfiConverterBool.write(value.people, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNoticeChoices_lift(_ buf: RustBuffer) throws -> NoticeChoices {
+    return try FfiConverterTypeNoticeChoices.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeNoticeChoices_lower(_ value: NoticeChoices) -> RustBuffer {
+    return FfiConverterTypeNoticeChoices.lower(value)
+}
+
+
+/**
+ * A file someone unknown wants to send, for the user to take or not.
+ */
+public struct OfferedFile: Equatable, Hashable {
+    public var deviceId: Data
+    /**
+     * What the other device calls itself. Nothing proves it; `people_met` knows whose
+     * device it is, if it is in an account.
+     */
+    public var saidName: String
+    /**
+     * Made safe; empty if the sender gave none.
+     */
+    public var fileName: String
+    /**
+     * At most; the last chunk may be shorter.
+     */
+    public var sizeBytes: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(deviceId: Data, 
+        /**
+         * What the other device calls itself. Nothing proves it; `people_met` knows whose
+         * device it is, if it is in an account.
+         */saidName: String, 
+        /**
+         * Made safe; empty if the sender gave none.
+         */fileName: String, 
+        /**
+         * At most; the last chunk may be shorter.
+         */sizeBytes: UInt64) {
+        self.deviceId = deviceId
+        self.saidName = saidName
+        self.fileName = fileName
+        self.sizeBytes = sizeBytes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension OfferedFile: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOfferedFile: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OfferedFile {
+        return
+            try OfferedFile(
+                deviceId: FfiConverterData.read(from: &buf), 
+                saidName: FfiConverterString.read(from: &buf), 
+                fileName: FfiConverterString.read(from: &buf), 
+                sizeBytes: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: OfferedFile, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.deviceId, into: &buf)
+        FfiConverterString.write(value.saidName, into: &buf)
+        FfiConverterString.write(value.fileName, into: &buf)
+        FfiConverterUInt64.write(value.sizeBytes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOfferedFile_lift(_ buf: RustBuffer) throws -> OfferedFile {
+    return try FfiConverterTypeOfferedFile.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeOfferedFile_lower(_ value: OfferedFile) -> RustBuffer {
+    return FfiConverterTypeOfferedFile.lower(value)
 }
 
 
@@ -9758,6 +10370,85 @@ public func FfiConverterTypeInternetMode_lift(_ buf: RustBuffer) throws -> Inter
 
 
 
+public enum NoticeKind: Equatable, Hashable {
+    
+    case message
+    /**
+     * A file that came or went.
+     */
+    case file
+    /**
+     * A friend request or an invitation to a group.
+     */
+    case people
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension NoticeKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNoticeKind: FfiConverterRustBuffer {
+    typealias SwiftType = NoticeKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NoticeKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .message
+        
+        case 2: return .file
+        
+        case 3: return .people
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: NoticeKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .message:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .file:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .people:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNoticeKind_lift(_ buf: RustBuffer) throws -> NoticeKind {
+    return try FfiConverterTypeNoticeKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeNoticeKind_lower(_ value: NoticeKind) -> RustBuffer {
+    return FfiConverterTypeNoticeKind.lower(value)
+}
+
+
+
+
 public enum PersonState: Equatable, Hashable {
     
     case friend
@@ -10566,6 +11257,30 @@ fileprivate struct FfiConverterOptionTypePresenceInfo: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeShareSummary: FfiConverterRustBuffer {
+    typealias SwiftType = ShareSummary?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeShareSummary.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeShareSummary.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeSharedGroup: FfiConverterRustBuffer {
     typealias SwiftType = SharedGroup?
 
@@ -10955,6 +11670,31 @@ fileprivate struct FfiConverterSequenceTypeDocumentSummary: FfiConverterRustBuff
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeDocumentSummary.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeEarlierNotice: FfiConverterRustBuffer {
+    typealias SwiftType = [EarlierNotice]
+
+    public static func write(_ value: [EarlierNotice], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeEarlierNotice.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [EarlierNotice] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [EarlierNotice]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeEarlierNotice.read(from: &buf))
         }
         return seq
     }
@@ -11706,6 +12446,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_dismiss_account_notice() != 53867) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_dismiss_mailbox_share() != 47430) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_document_last_seq() != 11257) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -11788,6 +12531,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file() != 31090) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_asking() != 9138) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_from_contacts() != 60676) {
@@ -12027,10 +12773,31 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_sign_in_with_password() != 55438) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sharely_ffi_checksum_method_sharelyclient_sign_out() != 13682) {
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_sign_out() != 10198) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_sign_out_needs_password() != 16905) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_clear_notices() != 63818) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_earlier_notices() != 56172) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_look_for_notices() != 15384) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_note() != 50612) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_notice_choices() != 48159) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_see_notices() != 26639) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_set_notice_choices() != 60898) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_accept_person() != 16843) {
@@ -12099,6 +12866,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_usage() != 8519) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_strangerasker_take() != 13116) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_transferlistener_progress() != 57776) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -12120,6 +12890,7 @@ private let initializationResult: InitializationResult = {
 
     uniffiCallbackInitBackgroundUploader()
     uniffiCallbackInitKeyStore()
+    uniffiCallbackInitStrangerAsker()
     uniffiCallbackInitTransferListener()
     return InitializationResult.ok
 }()

@@ -32,6 +32,8 @@ data class ReceiveUiState(
     val inbox: List<MailboxEntry> = emptyList(),
     /** A file the user accepted is on its way: from the inbox, or straight from a device. */
     val fetching: Boolean = false,
+    /** Files of the inbox that follow the one on its way, after "Save all". */
+    val next: List<MailboxEntry> = emptyList(),
     val message: String? = null,
     val isError: Boolean = false,
 )
@@ -67,6 +69,21 @@ class ReceiveViewModel(private val context: Context, private val sharely: Sharel
         state = state.copy(fetching = true, message = null)
     }
 
+    fun fetchAll() {
+        val all = state.inbox.filter { it.senderName != null }
+        val first = all.firstOrNull() ?: return
+        state = state.copy(next = all.drop(1))
+        fetch(first)
+    }
+
+    /** Take files off the inbox without saving them. */
+    fun delete(entries: List<MailboxEntry>) = perform {
+        for (entry in entries) {
+            io { sharely.client.dismissMailboxShare(entry.shareId) }
+            state = state.copy(inbox = state.inbox.filterNot { it.shareId.contentEquals(entry.shareId) })
+        }
+    }
+
     fun accept(request: IncomingRequest) {
         TransferService.start(context, TransferService.OP_INTERNET)
         IncomingFiles.remove(context, request)
@@ -80,7 +97,13 @@ class ReceiveViewModel(private val context: Context, private val sharely: Sharel
         val operation = intent.getStringExtra(TransferService.EXTRA_OPERATION)
         val nearby = operation == TransferService.OP_NEARBY
         val error = intent.getStringExtra(TransferService.EXTRA_ERROR)
-        if (!nearby) state = state.copy(fetching = false)
+        if (!nearby) {
+            state = state.copy(fetching = false)
+            // One that failed stays in the inbox and does not hold up the others.
+            val next = state.next.firstOrNull().takeIf { operation == TransferService.OP_MAILBOX && !intent.getBooleanExtra(TransferService.EXTRA_CANCELLED, false) }
+            state = state.copy(next = if (next == null) emptyList() else state.next.drop(1))
+            next?.let(::fetch)
+        }
         if (error != null) {
             // A stop the user asked for is not worth a word.
             val cancelled = intent.getBooleanExtra(TransferService.EXTRA_CANCELLED, false)

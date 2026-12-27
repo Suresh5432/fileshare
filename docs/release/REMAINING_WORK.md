@@ -126,6 +126,17 @@ These are not counted in the table above. Done so far:
       privacy pages; chats by All, Unread and Groups, with favourites at the top (kept on
       the phone, not shared with the website); the notification question comes with the
       first visit to Chats.
+- [x] **Accept or decline strangers.** Someone nearby who is not known can offer a file, and
+      the phone asks first, with the name and size, before any of it is sent
+      (`receive_file_asking`). This replaces the switch "Only from people I know"; the choice
+      "People I know" still refuses everyone else. **New phones are now visible to everyone on
+      the same Wi-Fi while Receive is open**, as the website is. Tested in `crates/ffi`.
+- [x] **Inbox names, Save all, Delete.** File names come from the signed header; Delete tells
+      the server that this device does not want the file (`dismiss_mailbox_share`).
+- [x] **A bell.** The last 100 messages, files and requests are listed on the device, with
+      switches for which of them interrupt.
+- [x] **Sign out on the phone that made the account**, without a password. Its key stays in
+      the account, marked as unused, and signing in brings it back.
 
 Open, most useful first:
 
@@ -135,14 +146,11 @@ Open, most useful first:
 - [ ] Receive code and QR, so that a sender can type or scan it, also from another network.
 - [ ] One connection where both sides send, with more people joining by ID or QR.
 - [ ] Choose who can see you nearby, and be seen while on Send as well as Receive.
-- [ ] Accept or decline a file from someone nearby who is not known, instead of the switch
-      "Only from people I know".
-- [ ] A bell with earlier notices, and switches for what notifies. Push for messages and friend requests while the app is
-      closed (needs the server to queue one).
-- [ ] Sign out on the phone that made the account, without a password.
+- [ ] Push for messages and friend requests while the app is closed (needs the server to
+      queue one).
 - [ ] Invite contacts who have no account, and show contacts' own names.
-- [ ] Inbox: file names, Save all, Delete; decline a file in a chat; an opened link saves by
-      itself; a QR and a kept list for links made.
+- [ ] Decline a file in a chat; an opened link saves by itself; a QR and a kept list for
+      links made.
 - [ ] Chat comforts: keep a sticker, reaction counts, text size and
       background, sound switch, see a file before it goes, retry a failed message.
 - [ ] The account's history from all devices,

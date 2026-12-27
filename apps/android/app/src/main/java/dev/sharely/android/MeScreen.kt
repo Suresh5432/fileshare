@@ -1,7 +1,5 @@
 package dev.sharely.android
 
-import android.content.Intent
-import android.provider.Settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,9 +26,7 @@ fun MeScreen(onOpen: (Screen) -> Unit) {
     LaunchedEffect(Unit) { Myself.refresh(context) }
     Column(Modifier.fillMaxSize()) {
         TopLine("Me") {
-            IconAction(Icons.Bell, "Notification settings", {
-                context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-            })
+            BellButton { onOpen(Screen.NOTICES) }
         }
         Page {
             Column(Modifier.fillMaxWidth().card(), horizontalAlignment = Alignment.CenterHorizontally) {
