@@ -30,6 +30,8 @@ struct HistoryView: View {
                 }
                 .pickerStyle(.segmented)
             }
+            // Above the list, which can be long.
+            if state.busy || state.message != nil { Section { StatusLine(state: state) } }
             if !uploads.isEmpty { uploading }
             Section {
                 if listed.isEmpty { Text("Nothing here yet.").foregroundStyle(.secondary) }
@@ -57,7 +59,6 @@ struct HistoryView: View {
             } footer: {
                 Text("Hold a file to select several. This list is kept only on this phone.")
             }
-            Section { StatusLine(state: state) }
         }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
@@ -148,6 +149,7 @@ struct HistoryView: View {
         do {
             transfers = try await sharely.call { try $0.transferHistory(limit: 200) }
             uploads = try await sharely.call { try $0.backgroundSends() }
+            await Met.shared.look(transfers.filter { $0.peerName == nil }.map(\.peerDeviceId))
         } catch {
             state.show(describe(error), error: true)
         }
@@ -215,6 +217,7 @@ struct TransferRow: View {
     let transfer: TransferRecord
     /// Whether it offers the file itself.
     var saves = false
+    @ObservedObject private var met = Met.shared
 
     private var sent: Bool { transfer.direction == .sent }
     private var name: String { transfer.fileName.isEmpty ? "Unknown file" : transfer.fileName }
@@ -247,7 +250,7 @@ struct TransferRow: View {
 
     /// "To Bob · 1.2 MB · 5 minutes ago".
     private var summary: String {
-        let who = transfer.peerName ?? (transfer.route == .link ? "a link" : "a device")
+        let who = transfer.peerName ?? met.people[transfer.peerDeviceId.hex]?.name ?? (transfer.route == .link ? "a link" : "a device")
         let size = transfer.sizeBytes > 0 ? " · \(formatBytes(transfer.sizeBytes))" : ""
         let when = Date(timeIntervalSince1970: TimeInterval(transfer.atUnix)).formatted(.relative(presentation: .named))
         return "\(sent ? "To" : "From") \(who)\(size) · \(when)"
