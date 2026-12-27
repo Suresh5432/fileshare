@@ -12,13 +12,13 @@ struct SettingsView: View {
     @AppStorage(AppSettings.crashReportingKey) private var crashReporting = false
 
     var body: some View {
-        GlassForm {
+        CardForm {
             Section {
                 Toggle("Accept only from my devices and contacts", isOn: $knownDevicesOnly)
             } header: {
                 Text("Nearby receiving")
             } footer: {
-                Text("Where the switch on the Nearby tab starts. You can change it there for a single receive.")
+                Text("When it is off, anyone on the same Wi-Fi can send to you while the Receive screen is open.")
             }
             Section {
                 Toggle("Receive files by itself", isOn: $receiveByItself)
@@ -26,7 +26,7 @@ struct SettingsView: View {
             } header: {
                 Text("While Sharely is closed")
             } footer: {
-                Text("Files your devices and contacts send through the inbox are then saved to Sharely without asking. iOS decides when Sharely may run, and a large file can take several turns. Nearby transfers and the clipboard need Sharely open.")
+                Text("Files your devices and contacts send you are then saved to Sharely without asking. iOS decides when Sharely may run, and a large file can take several turns. Nearby transfers and the clipboard need Sharely open.")
             }
             Section {
                 Toggle("Wake Sharely when something arrives", isOn: $push)
@@ -38,14 +38,14 @@ struct SettingsView: View {
                 Text("Wake-ups")
             } footer: {
                 Text("Uses Apple's push service. Apple handles a token for this app and learns when something is waiting and its random ID, never file names, senders or content. With this off, iOS still lets Sharely check now and then."
-                    + (notificationsAllowed == false ? " Without notifications, files are waiting in the Inbox when you open Sharely." : ""))
+                    + (notificationsAllowed == false ? " Without notifications, files are waiting under Receive when you open Sharely." : ""))
             }
             Section {
                 Text(Sharely.shared.serverUrl ?? "Not set")
             } header: {
                 Text("Server")
             } footer: {
-                Text("Change the address on the Account tab.")
+                Text("You can change it under Account.")
             }
             Section {
                 Toggle("Send crash reports to Sharely", isOn: Binding(

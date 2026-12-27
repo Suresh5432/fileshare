@@ -97,6 +97,15 @@ final class Sharely: @unchecked Sendable {
         return try await Task.detached(priority: .userInitiated) { try work(client) }.value
     }
 
+    /// A call that waits long, on a thread that nothing else waits for.
+    func wait<T>(_ work: @escaping (SharelyClient) throws -> T) async throws -> T {
+        try await withCheckedThrowingContinuation { done in
+            DispatchQueue.global(qos: .userInitiated).async {
+                done.resume(with: Result { try self.callNow(work) })
+            }
+        }
+    }
+
     /// A folder in Application Support, created and kept out of backups.
     static func directory(_ name: String) -> URL {
         var url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]

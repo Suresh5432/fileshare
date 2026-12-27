@@ -62,7 +62,7 @@ final class Chats: ObservableObject {
                 // The server answers within 20 seconds, news or not. Requests are not news
                 // to it, so they are looked for each time.
                 let (from, seen) = (after, mark)
-                let news = try await Self.wait { try $0.chatNews(after: from, mark: seen) }
+                let news = try await Sharely.shared.wait { try $0.chatNews(after: from, mark: seen) }
                 if Task.isCancelled { break }
                 try await look()
                 (after, mark) = (news.newest, news.mark)
@@ -80,15 +80,6 @@ final class Chats: ObservableObject {
     private func hasAccount() async -> Bool {
         guard Sharely.shared.serverUrl != nil else { return false }
         return (try? await Sharely.shared.call { try $0.ownAccount() != nil }) ?? false
-    }
-
-    /// A call that waits long, on a thread that nothing else waits for.
-    private static func wait<T>(_ work: @escaping (SharelyClient) throws -> T) async throws -> T {
-        try await withCheckedThrowingContinuation { done in
-            DispatchQueue.global(qos: .utility).async {
-                done.resume(with: Result { try Sharely.shared.callNow(work) })
-            }
-        }
     }
 
     /// Ask the server what is new. Also after the user did something.

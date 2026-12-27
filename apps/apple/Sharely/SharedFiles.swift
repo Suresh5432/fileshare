@@ -21,31 +21,3 @@ final class SharedFiles: ObservableObject {
         refresh()
     }
 }
-
-/// Offers those files on a screen that sends. Shows nothing if there are none.
-struct SharedFilesSection: View {
-    @Binding var picked: URL?
-    @ObservedObject private var shared = SharedFiles.shared
-
-    var body: some View {
-        if !shared.files.isEmpty {
-            Section {
-                ForEach(shared.files, id: \.self) { file in
-                    Button { picked = file } label: {
-                        Label(file.lastPathComponent, systemImage: picked == file ? "checkmark.circle.fill" : "doc")
-                    }
-                    .swipeActions(edge: .trailing) {
-                        Button("Remove", role: .destructive) {
-                            if picked == file { picked = nil }
-                            shared.sent(file)
-                        }
-                    }
-                }
-            } header: {
-                Text("Shared from other apps")
-            } footer: {
-                Text("Tap one to send it from here. Files you do not send are removed after a week.")
-            }
-        }
-    }
-}

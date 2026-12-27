@@ -29,6 +29,8 @@
 	<string>Sharely looks which of your contacts use it, so you can add them as friends. It sends their email addresses to your Sharely server, which does not keep them.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Sharely discovers nearby devices for direct file transfers.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Sharely lists your photos and videos so you can choose what to send. Only what you send leaves your phone.</string>
 	<key>SharelyDefaultServer</key>
 	<string>$(SHARELY_DEFAULT_SERVER)</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>

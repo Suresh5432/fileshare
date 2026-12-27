@@ -224,6 +224,7 @@ struct ProfileSection: View {
     private func load() async {
         do {
             (profile, login) = try await Sharely.shared.call { (try $0.profile(), try $0.loginInfo()) }
+            await Myself.shared.look()
         } catch {
             if !Task.isCancelled { state.show(describe(error), error: true) }
         }
@@ -272,7 +273,7 @@ private struct ProfileSheet: View {
 
     var body: some View {
         NavigationStack {
-            GlassForm {
+            CardForm {
                 if kind == .picture { pictures } else { fields }
                 Section { StatusLine(state: state) }
             }
