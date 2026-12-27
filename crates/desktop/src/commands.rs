@@ -414,11 +414,11 @@ fn add_contact(client: &SharelyClient, args: &Args) -> Reply {
 fn send_nearby(client: &SharelyClient, args: &Args) -> Reply {
     let (path, address, share) = (source(args)?, args.text("address")?, random_id());
     let sent = match args.text("to")?.as_str() {
-        "own" => client.send_file_to_own_device(path, CHUNK_SIZE, share, address)?,
+        "own" => client.send_file_to_own_device(path, CHUNK_SIZE, share, address, None)?,
         "contact" => {
-            client.send_file_to_contact(path, CHUNK_SIZE, share, address, args.id("id")?)?
+            client.send_file_to_contact(path, CHUNK_SIZE, share, address, args.id("id")?, None)?
         }
-        "anyone" => client.send_file(path, CHUNK_SIZE, share, address)?,
+        "anyone" => client.send_file(path, CHUNK_SIZE, share, address, None)?,
         _ => return Err(Failure::new("Choose who to send to.")),
     };
     Ok(records::summary(&sent))

@@ -196,7 +196,10 @@ fn chat(app: &Desktop, command: &str, args: &Args) -> Option<Reply> {
             }
             "send_chat_file" => {
                 let path = crate::commands::source(args)?;
-                done(app.transfer_client.send_chat_file(key()?, path, CHUNK_SIZE))
+                done(
+                    app.transfer_client
+                        .send_chat_file(key()?, path, CHUNK_SIZE, None),
+                )
             }
             "receive_chat_file" => {
                 let (sender, share) = (args.text("sender")?, args.id("share")?);

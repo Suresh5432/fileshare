@@ -419,11 +419,14 @@ impl SharelyClient {
 
     /// Send a file to a friend or everyone in a group, on all their devices, and say so in
     /// the chat. A plan limits the devices one upload is for, so a large group takes several.
+    /// `watch` reports the upload, from the start for each, and can cancel it.
+    #[uniffi::method(default(watch = None))]
     pub fn send_chat_file(
         &self,
         key: String,
         source_path: String,
         chunk_size: u32,
+        watch: Option<Arc<TransferWatch>>,
     ) -> Result<(), SharelyError> {
         let (receiver, recipients) = self.readers(&key)?;
         if recipients.is_empty() {
@@ -443,6 +446,7 @@ impl SharelyClient {
             .map_err(network_error)?
             .recipients_per_share
             .max(1) as usize;
+        let watch = watch_of(&watch);
         let shares = self.recorded(
             Draft::send(Route::Mailbox, &source_path, Some(receiver.clone())),
             |draft, shares: &Vec<String>| {
@@ -457,6 +461,7 @@ impl SharelyClient {
                         .send_via_mailbox(
                             source_path.clone(),
                             MailboxSource::New { chunk_size },
+                            &watch.watch,
                             |_, _| Ok(some.to_vec()),
                         )
                         .map_err(|error| match shares.len() {

@@ -776,17 +776,17 @@ uint64_t uniffi_sharely_ffi_fn_method_sharelyclient_send_clipboard(uint64_t ptr,
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SEND_FILE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SEND_FILE
-RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_send_file(uint64_t ptr, RustBuffer source_path, uint32_t chunk_size, RustBuffer share_id, RustBuffer peer_address, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_send_file(uint64_t ptr, RustBuffer source_path, uint32_t chunk_size, RustBuffer share_id, RustBuffer peer_address, RustBuffer watch, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SEND_FILE_TO_CONTACT
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SEND_FILE_TO_CONTACT
-RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_send_file_to_contact(uint64_t ptr, RustBuffer source_path, uint32_t chunk_size, RustBuffer share_id, RustBuffer peer_address, RustBuffer contact_id, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_send_file_to_contact(uint64_t ptr, RustBuffer source_path, uint32_t chunk_size, RustBuffer share_id, RustBuffer peer_address, RustBuffer contact_id, RustBuffer watch, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SEND_FILE_TO_OWN_DEVICE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SEND_FILE_TO_OWN_DEVICE
-RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_send_file_to_own_device(uint64_t ptr, RustBuffer source_path, uint32_t chunk_size, RustBuffer share_id, RustBuffer peer_address, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_send_file_to_own_device(uint64_t ptr, RustBuffer source_path, uint32_t chunk_size, RustBuffer share_id, RustBuffer peer_address, RustBuffer watch, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SEND_SHARE_VIA_MAILBOX
@@ -966,7 +966,7 @@ void uniffi_sharely_ffi_fn_method_sharelyclient_say_here(uint64_t ptr, int8_t he
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SEND_CHAT_FILE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SEND_CHAT_FILE
-void uniffi_sharely_ffi_fn_method_sharelyclient_send_chat_file(uint64_t ptr, RustBuffer key, RustBuffer source_path, uint32_t chunk_size, RustCallStatus *_Nonnull out_status
+void uniffi_sharely_ffi_fn_method_sharelyclient_send_chat_file(uint64_t ptr, RustBuffer key, RustBuffer source_path, uint32_t chunk_size, RustBuffer watch, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SEND_CHAT_STICKER

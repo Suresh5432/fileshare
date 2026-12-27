@@ -175,8 +175,8 @@ impl SharelyClient {
     /// Send a file over the internet to another device of this account or a
     /// contact's device. Signals it to receive, waits up to `timeout_seconds`
     /// (1 to 600) for it to publish its presence, then connects. Only that device
-    /// is accepted at the other end. `watch` can stop it, also while it waits; a send
-    /// reports no progress.
+    /// is accepted at the other end. `watch` reports progress and can stop it, also
+    /// while it waits.
     #[uniffi::method(default(watch = None))]
     #[allow(clippy::await_holding_lock)] // See the comment at the transfer.
     pub fn send_file_over_internet(
@@ -295,12 +295,13 @@ impl SharelyClient {
                             .engine
                             .lock()
                             .map_err(|_| anyhow::anyhow!("engine lock poisoned"))?;
-                        let sending = engine.send_file(
+                        let sending = engine.send_file_watched(
                             &mut connection,
                             Path::new(&source_path),
                             &prepared,
                             &self.device,
                             &trust,
+                            watch,
                         );
                         match unless_cancelled(watch, sending).await {
                             Ok(receiver) => summary(&engine, &prepared.header, &receiver)
