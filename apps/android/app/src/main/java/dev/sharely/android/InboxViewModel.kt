@@ -18,6 +18,7 @@ import uniffi.sharely_ffi.ContactInfo
 import uniffi.sharely_ffi.MailboxEntry
 import uniffi.sharely_ffi.MailboxSendInfo
 import uniffi.sharely_ffi.RecipientGroupInfo
+import uniffi.sharely_ffi.SharedGroup
 import java.io.File
 
 /** A device a file can go to directly over the internet. */
@@ -93,6 +94,11 @@ class InboxRepository(context: Context, private val sharely: Sharely) {
     suspend fun sendToGroupInBackground(uri: Uri, group: RecipientGroupInfo): BackgroundSendInfo = withSource(uri) { source ->
         val staging = stagingFolder()
         io { sharely.client.sendToGroupInBackground(source.absolutePath, CHUNK_SIZE, group.groupId, staging.absolutePath) }
+    }
+
+    /** To everyone in a group of friends; it shows in the group's chat too. */
+    suspend fun sendToSharedGroup(uri: Uri, group: SharedGroup) = withSource(uri) { source ->
+        io { sharely.client.sendChatFile("group:${group.groupId}", source.absolutePath, CHUNK_SIZE) }
     }
 
     private fun stagingFolder() = File(appContext.filesDir, "mailbox-staging").also {
@@ -204,6 +210,15 @@ class InboxViewModel(private val repository: InboxRepository) : ViewModel() {
             val info = repository.sendToGroupInBackground(uri, group)
             state = state.copy(picked = null, backgroundSends = repository.backgroundSends())
             "Queued ${formatBytes(info.sizeBytes)} for ${group.name} (${info.recipientDevices} device(s)). Upload continues in the background."
+        }
+    }
+
+    fun sendToSharedGroup(group: SharedGroup) {
+        val uri = state.picked ?: return
+        perform("Encrypting and sending to ${group.name}…") {
+            repository.sendToSharedGroup(uri, group)
+            state = state.copy(picked = null)
+            "Sent to ${group.name}. It is in the group's chat too."
         }
     }
 

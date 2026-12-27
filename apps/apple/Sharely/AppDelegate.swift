@@ -1,15 +1,29 @@
 import UIKit
+import UserNotifications
 
 /// What iOS tells the app outside its screens: launches, push tokens, pushes and
 /// finished background uploads.
-final class AppDelegate: NSObject, UIApplicationDelegate {
+final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         BackgroundWork.shared.register()
         Push.start()
+        UNUserNotificationCenter.current().delegate = self
         return true
+    }
+
+    /// A tap on a notice of a message or a request leads to it.
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler done: @escaping () -> Void
+    ) {
+        if let about = response.notification.request.content.userInfo["about"] as? String {
+            DispatchQueue.main.async { Chats.shared.tapped = about }
+        }
+        done()
     }
 
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {

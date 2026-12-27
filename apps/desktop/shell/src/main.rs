@@ -259,7 +259,7 @@ fn add_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Tell of files that arrive while the window is not in front.
+/// Tell of files and messages that arrive while the window is not in front.
 fn notify(app: AppHandle, desktop: Arc<Desktop>) {
     let mut last = desktop.wait_news(None, Duration::ZERO)["last"].as_u64();
     loop {
@@ -272,6 +272,10 @@ fn notify(app: AppHandle, desktop: Arc<Desktop>) {
         for item in news["items"].as_array().into_iter().flatten() {
             let (title, body) = match item["kind"].as_str() {
                 Some("received") => ("File received", item["file"]["fileName"].as_str()),
+                Some("notice") => (
+                    item["title"].as_str().unwrap_or("Sharely"),
+                    item["text"].as_str(),
+                ),
                 Some("request") => ("Open Sharely to accept a file from", item["from"].as_str()),
                 _ => continue,
             };

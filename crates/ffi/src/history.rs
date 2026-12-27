@@ -205,6 +205,7 @@ impl SharelyClient {
         finish: impl FnOnce(&mut Draft, &T),
         run: impl FnOnce() -> Result<T, SharelyError>,
     ) -> Result<T, SharelyError> {
+        let started = std::time::Instant::now();
         let result = run();
         if result.is_err() && !began() {
             return result;
@@ -212,6 +213,8 @@ impl SharelyClient {
         let mut draft = draft;
         if let Ok(value) = &result {
             finish(&mut draft, value);
+            let sent = draft.0.direction == "sent";
+            self.count_transfer(sent, draft.0.size_bytes, started.elapsed());
         }
         self.record(draft, result.as_ref().err().map(ToString::to_string));
         result

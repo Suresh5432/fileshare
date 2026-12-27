@@ -313,6 +313,20 @@ impl ShareEngine {
         header: &ShareHeader,
         output: &Path,
         me: &LocalDevice,
+        fetch: impl FnMut(u32) -> Result<Vec<u8>>,
+        watch: &Watch,
+    ) -> Result<ReceivedShare> {
+        self.receive_via_mailbox_from(None, header, output, me, fetch, watch)
+    }
+
+    /// Like `receive_via_mailbox_watched`, also from `author`, a device that this one does
+    /// not know but whose account the caller has verified.
+    pub fn receive_via_mailbox_from(
+        &self,
+        author: Option<DeviceRecord>,
+        header: &ShareHeader,
+        output: &Path,
+        me: &LocalDevice,
         mut fetch: impl FnMut(u32) -> Result<Vec<u8>>,
         watch: &Watch,
     ) -> Result<ReceivedShare> {
@@ -327,7 +341,11 @@ impl ShareEngine {
             "invalid chunk size"
         );
         ensure!(header.chunk_count <= MAX_CHUNKS, "too many chunks");
-        let sender = self.known_device(&header.sender)?.context(
+        let known = match self.known_device(&header.sender)? {
+            None => author.filter(|author| author.device_id == header.sender),
+            known => known,
+        };
+        let sender = known.context(
             "share is from a device that is neither one of this account's nor a contact's",
         )?;
         let key = envelope::open_header(header, &me.keys, &envelope::public_keys(&sender)?)?;

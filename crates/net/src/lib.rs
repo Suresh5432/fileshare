@@ -275,6 +275,16 @@ impl ServerClient {
         }
     }
 
+    /// A JSON request that needs no sign-in.
+    pub fn anonymous<T: DeserializeOwned>(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<Value>,
+    ) -> Result<T> {
+        self.request(method, path, None, body)
+    }
+
     fn token(&self, keys: &DeviceKeys) -> Result<String> {
         let held = self
             .session
@@ -386,11 +396,11 @@ impl ServerClient {
                 }
                 request.call().map_err(transport)?
             }
-            ("POST" | "PUT", body) => {
-                let mut request = if method == "POST" {
-                    self.agent.post(&url)
-                } else {
-                    self.agent.put(&url)
+            ("POST" | "PUT" | "PATCH", body) => {
+                let mut request = match method {
+                    "POST" => self.agent.post(&url),
+                    "PUT" => self.agent.put(&url),
+                    _ => self.agent.patch(&url),
                 };
                 if let Some(bearer) = &bearer {
                     request = request.header("authorization", bearer);

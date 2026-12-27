@@ -31,6 +31,12 @@
 		A10000000000000000000123 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000173 /* SettingsView.swift */; };
 		A10000000000000000000124 /* WelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000174 /* WelcomeView.swift */; };
 		A10000000000000000000149 /* Glass.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000199 /* Glass.swift */; };
+		A10000000000000000000245 /* SignInViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000295 /* SignInViews.swift */; };
+		A10000000000000000000244 /* FriendsSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000294 /* FriendsSections.swift */; };
+		A10000000000000000000243 /* ChatSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000293 /* ChatSheets.swift */; };
+		A10000000000000000000242 /* ChatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000292 /* ChatsView.swift */; };
+		A10000000000000000000241 /* Chats.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000291 /* Chats.swift */; };
+		A10000000000000000000240 /* Faces.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000290 /* Faces.swift */; };
 		A10000000000000000000125 /* SharedFolder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000175 /* SharedFolder.swift */; };
 		A10000000000000000000126 /* SharedFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000176 /* SharedFiles.swift */; };
 		A20000000000000000000001 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000011 /* ShareViewController.swift */; };
@@ -80,6 +86,12 @@
 		A10000000000000000000173 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		A10000000000000000000174 /* WelcomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeView.swift; sourceTree = "<group>"; };
 		A10000000000000000000199 /* Glass.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glass.swift; sourceTree = "<group>"; };
+		A10000000000000000000295 /* SignInViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInViews.swift; sourceTree = "<group>"; };
+		A10000000000000000000294 /* FriendsSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendsSections.swift; sourceTree = "<group>"; };
+		A10000000000000000000293 /* ChatSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatSheets.swift; sourceTree = "<group>"; };
+		A10000000000000000000292 /* ChatsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatsView.swift; sourceTree = "<group>"; };
+		A10000000000000000000291 /* Chats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Chats.swift; sourceTree = "<group>"; };
+		A10000000000000000000290 /* Faces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Faces.swift; sourceTree = "<group>"; };
 		A10000000000000000000175 /* SharedFolder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedFolder.swift; sourceTree = "<group>"; };
 		A10000000000000000000176 /* SharedFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedFiles.swift; sourceTree = "<group>"; };
 		A20000000000000000000010 /* ShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -169,6 +181,12 @@
 				A10000000000000000000173 /* SettingsView.swift */,
 				A10000000000000000000174 /* WelcomeView.swift */,
 				A10000000000000000000199 /* Glass.swift */,
+				A10000000000000000000295 /* SignInViews.swift */,
+				A10000000000000000000294 /* FriendsSections.swift */,
+				A10000000000000000000293 /* ChatSheets.swift */,
+				A10000000000000000000292 /* ChatsView.swift */,
+				A10000000000000000000291 /* Chats.swift */,
+				A10000000000000000000290 /* Faces.swift */,
 				A10000000000000000000175 /* SharedFolder.swift */,
 				A10000000000000000000176 /* SharedFiles.swift */,
 				A10000000000000000000177 /* BackgroundWork.swift */,
@@ -287,6 +305,12 @@
 				A10000000000000000000123 /* SettingsView.swift in Sources */,
 				A10000000000000000000124 /* WelcomeView.swift in Sources */,
 				A10000000000000000000149 /* Glass.swift in Sources */,
+				A10000000000000000000245 /* SignInViews.swift in Sources */,
+				A10000000000000000000244 /* FriendsSections.swift in Sources */,
+				A10000000000000000000243 /* ChatSheets.swift in Sources */,
+				A10000000000000000000242 /* ChatsView.swift in Sources */,
+				A10000000000000000000241 /* Chats.swift in Sources */,
+				A10000000000000000000240 /* Faces.swift in Sources */,
 				A10000000000000000000125 /* SharedFolder.swift in Sources */,
 				A10000000000000000000126 /* SharedFiles.swift in Sources */,
 				A10000000000000000000127 /* BackgroundWork.swift in Sources */,

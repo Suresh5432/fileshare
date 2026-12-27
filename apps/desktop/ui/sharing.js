@@ -1,9 +1,10 @@
 // Sending and receiving: Nearby, Inbox, People, Links and Clipboard.
 import { allowFirewall, call, openNetworkSettings, pickFile, readClipboard, writeClipboard } from "./bridge.js";
 import {
-  ask, button, card, check, danger, fail, field, h, item, note, plain, qr, refresh, revealButton, row,
+  ask, avatar, button, card, check, danger, fail, field, h, item, note, pause, plain, qr, refresh, revealButton, row,
   say, show, showing, size, transfer,
 } from "./ui.js";
+import { friendCards, isFriend, pictureOf, writableGroups } from "./chats.js";
 
 /// The file to send next, kept while the user goes from screen to screen.
 let chosen = null;
@@ -78,7 +79,68 @@ const macHelp = () => [
   plain("Open System Settings", async () => { await openNetworkSettings(); }), " ",
 ];
 
-export async function nearby() {
+/// Send the chosen file, or one chosen now, to a device on the radar.
+async function sendTo(peer, account) {
+  chosen ??= await pickFile();
+  if (chosen === null) return undefined;
+  const to = peer.own && account ? "own" : peer.contact ? "contact" : "anyone";
+  if (to === "anyone" && !await ask("Send to an unknown device?",
+    "Sharely cannot tell whose device this is. Send only if you know it is the right one.", "Send anyway")) return undefined;
+  const name = nameOf(chosen);
+  const summary = await transfer(`Sending ${name}…`, "send_nearby",
+    { path: chosen, address: peer.address, to, id: peer.contact });
+  finished(summary, to !== "anyone");
+  chosen = null;
+  return `Sent ${name}.`;
+}
+
+/// The devices nearby around this one. It keeps looking while the screen is open.
+function radar(signal, account, access) {
+  const found = h("div", { className: "blips" });
+  const count = h("p", { className: "muted count-line", role: "status" }, "Looking for devices…");
+  const help = h("div", {});
+  let drawn = "";
+  const draw = (contacts) => {
+    // Drawn again only for a change, so nobody's button goes from under the pointer.
+    const now = JSON.stringify(peers);
+    if (now === drawn) return;
+    drawn = now;
+    found.replaceChildren(...peers.map((peer, at) => {
+      const user = contacts.find((one) => one.id === peer.contact)?.user;
+      const name = peer.name ?? "Unknown device";
+      const turn = -Math.PI / 2 + (2 * Math.PI * at) / peers.length + .5;
+      const far = peers.length > 5 && at % 2 ? 26 : 40;
+      const blip = button("", () => sendTo(peer, account), { kind: "blip" });
+      blip.ariaLabel = `Send to ${name}`;
+      blip.title = peer.own ? "Your device" : peer.contact ? "Contact" : peer.address;
+      blip.style.left = `${50 + far * Math.cos(turn)}%`;
+      blip.style.top = `${50 + far * Math.sin(turn)}%`;
+      blip.append(avatar(pictureOf(user), name), h("span", {}, name));
+      return blip;
+    }));
+    count.textContent = peers.length === 0
+      ? "Nobody yet. On the other device, choose Receive and keep Sharely open."
+      : `${peers.length} nearby. Click one to send.`;
+    help.replaceChildren(...(peers.length === 0 && access.system === "macos" ? macHelp().filter((each) => each !== " ") : []));
+  };
+  (async () => {
+    const contacts = await call("contacts");
+    if (peers) draw(contacts);
+    while (!signal.aborted) {
+      if (document.visibilityState === "visible") {
+        peers = await call("peers");
+        if (!signal.aborted) draw(contacts);
+      }
+      await pause(4000, signal);
+    }
+  })().catch((error) => { if (!signal.aborted) count.textContent = error.message; });
+  return [
+    h("div", { className: "radar" }, h("i"), h("i"), h("i"), h("div", { className: "sweep" }), avatar(null, "Me"), found),
+    count, help,
+  ];
+}
+
+export async function nearby(signal) {
   const [{ settings, account }, access] = await Promise.all([call("status"), call("network_access")]);
   const knownOnly = h("input", {
     type: "checkbox", checked: settings.knownOnly,
@@ -98,27 +160,7 @@ export async function nearby() {
         return `Received ${received.fileName}.`;
       })),
     fileCard(),
-    card("Send to",
-      peers?.map((peer) => item(peer.name ?? "Unknown device",
-        peer.own ? "Your device" : peer.contact ? "Contact" : peer.address,
-        button("Send", async () => {
-          const to = peer.own && account ? "own" : peer.contact ? "contact" : "anyone";
-          if (to === "anyone" && !await ask("Send to an unknown device?",
-            "Sharely cannot tell whose device this is. Send only if you know it is the right one.", "Send anyway")) return undefined;
-          const name = nameOf(chosen);
-          const summary = await transfer(`Sending ${name}…`, "send_nearby",
-            { path: chosen, address: peer.address, to, id: peer.contact });
-          finished(summary, to !== "anyone");
-          chosen = null;
-          return `Sent ${name}.`;
-        }, { disabled: !chosen }))),
-      peers?.length === 0 && note("No devices found. On the other device, choose Receive and keep Sharely open."),
-      peers?.length === 0 && access.system === "macos" && macHelp(),
-      plain(peers ? "Search again" : "Find devices", async () => {
-        say("Searching the local network…");
-        peers = await call("peers");
-        return "";
-      })),
+    card("Send to someone nearby", radar(signal, account, access)),
   ];
 }
 nearby.title = "Nearby";
@@ -128,12 +170,15 @@ export async function inbox() {
   if (!settings.serverUrl || !account) {
     return [note("The inbox keeps files until your devices are online. To use it, create or join an account under Account.")];
   }
+  // First, since friends become contacts by it.
+  const shared = await writableGroups().catch(() => []);
   const [waiting, contacts, groups, requests, devices] = await Promise.all(
     ["inbox", "contacts", "groups", "requests", "internet_devices"].map((each) => call(each)));
   const to = h("select", {},
     h("option", { value: "own" }, "My other devices"),
     ...contacts.map((contact) => h("option", { value: `contact ${contact.id}` }, contact.name)),
-    ...groups.map((group) => h("option", { value: `group ${group.id}` }, `${group.name} (group)`)));
+    ...shared.map((group) => h("option", { value: `chat group:${group.id}` }, `${group.name} (group)`)),
+    ...groups.map((group) => h("option", { value: `group ${group.id}` }, `${group.name} (contact group)`)));
   const device = h("select", {}, ...devices.map((each) => h("option", { value: each.id }, each.name)));
   return [
     note("Files for devices that are not nearby or not online now."),
@@ -157,6 +202,11 @@ export async function inbox() {
     card("Send", field("To", to), button("Send", async () => {
       const [kind, id] = to.value.split(" ");
       const name = nameOf(chosen);
+      if (kind === "chat") {
+        await transfer(`Sending ${name}…`, "send_chat_file", { path: chosen, chat: id });
+        chosen = null;
+        return `Sent ${name}. It is in the group's chat too.`;
+      }
       const { devices } = await transfer(`Sending ${name}…`, "send_mailbox", { path: chosen, to: kind, id });
       chosen = null;
       return `Sent ${name} to ${devices} device${devices === 1 ? "" : "s"}.`;
@@ -176,11 +226,14 @@ export async function inbox() {
 }
 inbox.title = "Inbox";
 
-const verification = { verified: "Verified", tofu: "Not verified", unverified: "Not verified", changed: "Keys changed: verify again" };
+const verification = { first_use: "Not verified", fingerprint: "Verified", qr: "Verified" };
 
 export async function people() {
-  const [{ device, account }, contacts, groups] =
-    await Promise.all([call("status"), call("contacts"), call("groups")]);
+  const { device, account, settings } = await call("status");
+  const friends = account && settings.serverUrl
+    ? await friendCards().catch((error) => [card("Friends", h("p", { className: "error" }, error.message))])
+    : [card("Friends", note("To add friends and chat with them, sign in or create an account under Account."))];
+  const [contacts, groups] = await Promise.all([call("contacts"), call("groups")]);
   const code = account ? account.user : device.key;
   const name = h("input", { maxLength: 100 });
   const theirs = h("input", { spellcheck: false, autocomplete: "off" });
@@ -188,6 +241,7 @@ export async function people() {
   const groupName = h("input", { maxLength: 100 });
   const members = contacts.map((contact) => ({ id: contact.id, name: contact.name, box: h("input", { type: "checkbox" }) }));
   return [
+    ...friends,
     card(account ? "Your account ID" : "This device's key",
       note(account ? "Give this to people who want to send to all your devices." : "With an account, people can send to all your devices instead."),
       await qr(code),
@@ -197,7 +251,7 @@ export async function people() {
       contacts.length === 0 && note("No contacts yet."),
       contacts.map((contact) => item(contact.name,
         `${contact.isAccount ? "Account" : "Single device"} · ${verification[contact.verification] ?? contact.verification} · ${contact.devices.filter((each) => !each.revoked).length} device(s)`,
-        contact.verification !== "verified" && plain("Verify", async () => {
+        contact.verification === "first_use" && plain("Verify", async () => {
           const prints = contact.devices.filter((each) => !each.revoked).map((each) => `${each.name}: ${each.fingerprint}`).join("\n");
           if (!await ask(`Verify ${contact.name}?`, `Compare with their screen: ${prints}`, "They match")) return undefined;
           await call("verify_contact", { id: contact.id });
@@ -213,7 +267,7 @@ export async function people() {
           await call("rename_contact", { id: contact.id, name: renamed });
           return "Renamed.";
         }),
-        danger("Remove", async () => {
+        !isFriend(contact.user) && danger("Remove", async () => {
           if (!await ask(`Remove ${contact.name}?`, "You will no longer be able to send to or receive from their devices until you add them again.", "Remove")) return undefined;
           await call("remove_contact", { id: contact.id });
           return "Removed.";
@@ -226,16 +280,17 @@ export async function people() {
         const contact = await call("add_contact", { name: name.value, code: theirs.value, verified: verified.checked });
         return `Added ${contact.name}.`;
       })),
-    card("Groups",
+    card("Contact groups",
+      note("Lists of contacts to send to at once, on this device only."),
       groups.map((group) => item(group.name, `${group.size} member(s)`, danger("Delete", async () => {
         if (!await ask(`Delete ${group.name}?`, "The contacts in it stay.", "Delete")) return undefined;
         await call("delete_group", { id: group.id });
         return "Deleted.";
       }))),
       contacts.length === 0 ? note("Add contacts to make a group.") : [
-        field("New group name", groupName),
+        field("New contact group name", groupName),
         ...members.map((member) => check(member.name, member.box)),
-        button("Create group", async () => {
+        button("Create contact group", async () => {
           await call("create_group", {
             name: groupName.value, contacts: members.filter((member) => member.box.checked).map((member) => member.id),
           });

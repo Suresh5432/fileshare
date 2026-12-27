@@ -84,8 +84,10 @@ The PNGs are drawn from the SVG next to each, in the launcher icon's shapes and 
 
 - App type: utility, productivity, communication or other. Not a game.
 - Violence, sexual content, language, controlled substances, gambling: none in the app.
-- Users can exchange content: yes, files and text with devices and contacts they add.
-  There is no public feed, search or discovery of strangers.
+- Users can exchange content: yes, files, messages, stickers and pictures of their own with
+  friends, groups, devices and contacts they accept. They can block someone. There is no
+  public feed; someone is found only by exact name or address, and public groups only by
+  friends of their admin.
 - Shares the user's location: no.
 - Digital purchases: only if paid plans are turned on.
 
@@ -97,12 +99,14 @@ definitions and the build being released.
 | Data | Collected | Why | Notes |
 |---|---|---|---|
 | Files, notes, clipboard | No, if Google's exception for end-to-end encrypted data applies | App functionality | The server holds only ciphertext. Check the exception before release: for web accounts with a confirmed email address the operator holds a key that could open it (ADR 0013), so "Yes" may be the right answer |
-| User IDs | Yes, required | Account management | Random account id, and a username if one was set in the web account |
-| Email address | Yes, optional | Account management | Only for accounts given a password in the web account; used to sign in and to send codes |
+| User IDs | Yes, required | Account management | Random account id, and a username if one was set |
+| Email address | Yes, optional | Account management | Only for accounts given a password; used to sign in and to send codes |
 | Device or other IDs | Yes, required | App functionality | Device ids and public keys |
 | Crash logs | Yes, optional | Diagnostics | Off by default, kept 30 days; see below |
 | Purchase history | Only with paid plans | Account management | Verified with Google Play |
-| Contacts | No | | Sharely contacts stay on the device; the phone's address book is not read |
+| Contacts | Yes, optional | App functionality (finding friends) | Only after the user presses "Find friends from contacts" and allows it: the email addresses in the address book go to Sharely's server, which compares them and keeps none. Google asks for a prominent explanation before the permission; the app shows it next to the button |
+| Messages | No, if the same exception applies | App functionality | Chat messages are end-to-end encrypted, with the same caution as for files |
+| App activity | Yes, for accounts | App functionality | For the profile: direction, size, time and duration of each transfer, no names. The user can clear it |
 
 - Data is encrypted in transit: yes.
 - Users can ask for deletion: yes, in the app and at the account-deletion URL.

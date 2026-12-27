@@ -99,12 +99,20 @@ fun InboxScreen(sharely: Sharely) {
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Send to ${contact.name}") }
         }
+        val chats by Chats.list.collectAsState()
+        chats?.people?.groups.orEmpty().filter { it.canWrite }.forEach { group ->
+            OutlinedButton(
+                onClick = { inboxViewModel.sendToSharedGroup(group) },
+                enabled = !state.busy && state.picked != null,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Send to group ${group.name}") }
+        }
         state.groups.forEach { group ->
             OutlinedButton(
                 onClick = { inboxViewModel.sendToGroup(group) },
                 enabled = !state.busy && state.picked != null,
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("Send to group ${group.name}") }
+            ) { Text("Send to contact group ${group.name}") }
         }
 
         if (state.internetDevices.isNotEmpty()) {

@@ -70,7 +70,7 @@ async fn asset(uri: axum::http::Uri) -> Response {
         _ => "application/octet-stream",
     };
     // The same policy as the app's window, apart from where calls go.
-    let policy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'";
+    let policy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'";
     match std::fs::read(file) {
         Ok(contents) => (
             [

@@ -1819,6 +1819,87 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func withdrawPresence() throws 
     
     /**
+     * The files from friends and private groups to save without asking, for
+     * `receive_from_mailbox`: none if the setting is off, nor those that waited when it was
+     * switched on, nor large ones. Look when the app starts and when there is news.
+     */
+    func chatFilesToSave() throws  -> [Data]
+    
+    /**
+     * The newest messages of a chat, or those before the one with the id `before`.
+     */
+    func chatMessages(key: String, before: Int64?) throws  -> ChatPage
+    
+    /**
+     * Wait, for up to 20 seconds, for a message newer than `after` or another `mark`. Both
+     * are from the last answer; start with 0 and an empty mark.
+     */
+    func chatNews(after: Int64, mark: String) throws  -> ChatNews
+    
+    func chatSettings() throws  -> ChatSettings
+    
+    /**
+     * Every chat, with friends, requests and groups.
+     */
+    func chats() throws  -> ChatList
+    
+    /**
+     * Empty a chat for this account only.
+     */
+    func clearChat(key: String) throws 
+    
+    /**
+     * Delete a message for this account, or an own one for everyone, with its file where
+     * that still waits.
+     */
+    func deleteChatMessage(messageId: String, everyone: Bool) throws 
+    
+    /**
+     * Put other words in the place of an own message.
+     */
+    func editChatMessage(key: String, messageId: String, text: String) throws 
+    
+    /**
+     * Everything up to the message with this id was seen.
+     */
+    func markChatRead(key: String, id: Int64) throws 
+    
+    /**
+     * React with an emoji in place of the one before, or with none take it back.
+     */
+    func reactToMessage(key: String, messageId: String, emoji: String?) throws 
+    
+    /**
+     * Download a file of a chat into `output_directory`, as `receive_from_mailbox` does.
+     * `sender` is that of the message that brought it: in a public group they need not be
+     * a contact.
+     */
+    func receiveChatFile(sender: String, shareId: Data, outputDirectory: String, watch: TransferWatch?) throws  -> ShareSummary
+    
+    /**
+     * Say that the app is on the screen, again within 45 seconds, or no longer is.
+     */
+    func sayHere(here: Bool) throws 
+    
+    /**
+     * Send a file to a friend or everyone in a group, on all their devices, and say so in
+     * the chat. A plan limits the devices one upload is for, so a large group takes several.
+     */
+    func sendChatFile(key: String, sourcePath: String, chunkSize: UInt32) throws 
+    
+    func sendChatSticker(key: String, sticker: StickerPicture) throws 
+    
+    func sendChatText(key: String, text: String) throws 
+    
+    func setChatSettings(settings: ChatSettings) throws 
+    
+    /**
+     * Whether others see how far this account has read, and when it is online. Without
+     * one, this account does not see that of others either.
+     */
+    func setChatShown(seen: Bool, online: Bool) throws 
+    
+    /**
      * Forget every transfer; files are untouched.
      */
     func clearTransferHistory() throws 
@@ -1857,6 +1938,158 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * Choose how internet transfers connect. `Relayed` until set.
      */
     func setInternetMode(mode: InternetMode) throws 
+    
+    /**
+     * Sign in with another email address from now on. `code` is as in `set_login`.
+     */
+    func changeEmail(email: String, password: String, code: String?) throws 
+    
+    /**
+     * Start an account with this device as its first one, and an email address, username
+     * and password that open it on others, in the web pages too.
+     */
+    func createAccountWithPassword(email: String, username: String, password: String, code: String?) throws  -> AccountInfo
+    
+    /**
+     * The account's devices that can make room, for someone who knows its password.
+     */
+    func devicesWithPassword(name: String, password: String) throws  -> [AccountDeviceInfo]
+    
+    /**
+     * The names this account is signed in to with, or nothing while it has no password.
+     */
+    func loginInfo() throws  -> LoginInfo?
+    
+    /**
+     * Set a new password with an emailed code, and sign this device in.
+     */
+    func resetPassword(name: String, code: String, password: String) throws  -> AccountInfo
+    
+    /**
+     * Send a code to an address that this account is to be signed in to with. False if the
+     * server sends none, or if the account has that address already.
+     */
+    func sendEmailCode(email: String) throws  -> Bool
+    
+    /**
+     * Email a code that sets a forgotten password, if there is an account with this name.
+     */
+    func sendResetCode(name: String) throws 
+    
+    /**
+     * Send a code to the address for a new account, after checking what was typed. False
+     * if this server sends none; then the account is made without one.
+     */
+    func sendSignUpCode(email: String, username: String, password: String) throws  -> Bool
+    
+    /**
+     * Give the account an email address, username and password, in place of any it has.
+     * `code` is needed for an address that `send_email_code` sent one to.
+     */
+    func setLogin(email: String, username: String, password: String, code: String?) throws 
+    
+    /**
+     * Make this device one of an account's, with either of its names and its password.
+     * `LimitReached` means that the plan allows no more devices: `devices_with_password`
+     * lists them, and `replace` names the one to remove.
+     */
+    func signInWithPassword(name: String, password: String, replace: Data?) throws  -> AccountInfo
+    
+    /**
+     * Take this device out of the account, which its password can bring back. Contacts,
+     * received files and notes stay here.
+     */
+    func signOut(password: String) throws 
+    
+    /**
+     * Every chat, and what the user was not told of yet. The first look on a device tells
+     * of nothing: what waits then is no news.
+     */
+    func lookForNotices() throws  -> Looked
+    
+    func acceptPerson(userId: String) throws 
+    
+    /**
+     * Ask someone to connect, by username or email address. `Friend` means that they had
+     * asked already.
+     */
+    func askPerson(name: String) throws  -> PersonState
+    
+    func changeSharedGroup(groupId: String, `public`: Bool, adminOnly: Bool) throws 
+    
+    /**
+     * Start a group and invite friends to it. Returns its id.
+     */
+    func createSharedGroup(name: String, members: [String], `public`: Bool, adminOnly: Bool) throws  -> String
+    
+    /**
+     * End a group for everyone, with its chat.
+     */
+    func deleteSharedGroup(groupId: String) throws 
+    
+    /**
+     * Who of these email addresses has an account. They are sent to the server as they
+     * are, so only after the user asked for it.
+     */
+    func findPeople(contacts: [String]) throws  -> [FoundPerson]
+    
+    func inviteToGroup(groupId: String, members: [String]) throws 
+    
+    /**
+     * Accept an invitation, or join a public group.
+     */
+    func joinGroup(groupId: String) throws 
+    
+    /**
+     * Leave a group or decline its invitation, or as its admin take `user_id` out.
+     */
+    func leaveGroup(groupId: String, userId: String?) throws 
+    
+    /**
+     * Friends, requests and groups. Also brings this device's contacts in step with them.
+     */
+    func people() throws  -> PeopleInfo
+    
+    /**
+     * Friends' public groups, whose names have `name` in them.
+     */
+    func publicGroups(name: String) throws  -> [PublicGroup]
+    
+    /**
+     * Decline a request, take one back, or end a friendship and with it the chat.
+     */
+    func removePerson(userId: String) throws 
+    
+    /**
+     * While someone is blocked, neither of the two reaches the other.
+     */
+    func setBlocked(userId: String, blocked: Bool) throws 
+    
+    func setFindable(findable: Bool) throws 
+    
+    /**
+     * Keep a sticker made of a picture, with a few words that are drawn on it already.
+     */
+    func addOwnSticker(picture: Data, words: String?) throws  -> StickerPicture
+    
+    /**
+     * The stickers made on this device, the newest first.
+     */
+    func ownStickers() throws  -> [StickerPicture]
+    
+    func removeOwnSticker(picture: Data) throws 
+    
+    /**
+     * Clear the totals and the list of transfers that the server keeps for the account.
+     */
+    func clearProfileHistory() throws 
+    
+    func profile() throws  -> ProfileInfo
+    
+    /**
+     * Choose a picture, or none. Friends, groups and people nearby see it.
+     */
+    func setAvatar(avatar: UInt16?) throws 
     
     /**
      * What this account uses of its plan's server allowances. LAN and internet
@@ -3514,6 +3747,225 @@ open func withdrawPresence()throws   {try rustCallWithError(FfiConverterTypeShar
 }
     
     /**
+     * The files from friends and private groups to save without asking, for
+     * `receive_from_mailbox`: none if the setting is off, nor those that waited when it was
+     * switched on, nor large ones. Look when the app starts and when there is news.
+     */
+open func chatFilesToSave()throws  -> [Data]  {
+    return try  FfiConverterSequenceData.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_chat_files_to_save(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The newest messages of a chat, or those before the one with the id `before`.
+     */
+open func chatMessages(key: String, before: Int64? = nil)throws  -> ChatPage  {
+    return try  FfiConverterTypeChatPage_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_chat_messages(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(key),
+        FfiConverterOptionInt64.lower(before),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Wait, for up to 20 seconds, for a message newer than `after` or another `mark`. Both
+     * are from the last answer; start with 0 and an empty mark.
+     */
+open func chatNews(after: Int64, mark: String)throws  -> ChatNews  {
+    return try  FfiConverterTypeChatNews_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_chat_news(
+            self.uniffiCloneHandle(),
+        FfiConverterInt64.lower(after),
+        FfiConverterString.lower(mark),uniffiCallStatus
+    )
+})
+}
+    
+open func chatSettings()throws  -> ChatSettings  {
+    return try  FfiConverterTypeChatSettings_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_chat_settings(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Every chat, with friends, requests and groups.
+     */
+open func chats()throws  -> ChatList  {
+    return try  FfiConverterTypeChatList_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_chats(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Empty a chat for this account only.
+     */
+open func clearChat(key: String)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_clear_chat(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(key),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Delete a message for this account, or an own one for everyone, with its file where
+     * that still waits.
+     */
+open func deleteChatMessage(messageId: String, everyone: Bool)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_delete_chat_message(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(messageId),
+        FfiConverterBool.lower(everyone),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Put other words in the place of an own message.
+     */
+open func editChatMessage(key: String, messageId: String, text: String)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_edit_chat_message(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(key),
+        FfiConverterString.lower(messageId),
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Everything up to the message with this id was seen.
+     */
+open func markChatRead(key: String, id: Int64)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_mark_chat_read(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(key),
+        FfiConverterInt64.lower(id),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * React with an emoji in place of the one before, or with none take it back.
+     */
+open func reactToMessage(key: String, messageId: String, emoji: String?)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_react_to_message(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(key),
+        FfiConverterString.lower(messageId),
+        FfiConverterOptionString.lower(emoji),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Download a file of a chat into `output_directory`, as `receive_from_mailbox` does.
+     * `sender` is that of the message that brought it: in a public group they need not be
+     * a contact.
+     */
+open func receiveChatFile(sender: String, shareId: Data, outputDirectory: String, watch: TransferWatch? = nil)throws  -> ShareSummary  {
+    return try  FfiConverterTypeShareSummary_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_receive_chat_file(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sender),
+        FfiConverterData.lower(shareId),
+        FfiConverterString.lower(outputDirectory),
+        FfiConverterOptionTypeTransferWatch.lower(watch),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Say that the app is on the screen, again within 45 seconds, or no longer is.
+     */
+open func sayHere(here: Bool)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_say_here(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(here),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Send a file to a friend or everyone in a group, on all their devices, and say so in
+     * the chat. A plan limits the devices one upload is for, so a large group takes several.
+     */
+open func sendChatFile(key: String, sourcePath: String, chunkSize: UInt32)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_send_chat_file(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(key),
+        FfiConverterString.lower(sourcePath),
+        FfiConverterUInt32.lower(chunkSize),uniffiCallStatus
+    )
+}
+}
+    
+open func sendChatSticker(key: String, sticker: StickerPicture)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_send_chat_sticker(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(key),
+        FfiConverterTypeStickerPicture_lower(sticker),uniffiCallStatus
+    )
+}
+}
+    
+open func sendChatText(key: String, text: String)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_send_chat_text(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(key),
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+}
+}
+    
+open func setChatSettings(settings: ChatSettings)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_set_chat_settings(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeChatSettings_lower(settings),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Whether others see how far this account has read, and when it is online. Without
+     * one, this account does not see that of others either.
+     */
+open func setChatShown(seen: Bool, online: Bool)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_set_chat_shown(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(seen),
+        FfiConverterBool.lower(online),uniffiCallStatus
+    )
+}
+}
+    
+    /**
      * Forget every transfer; files are untouched.
      */
 open func clearTransferHistory()throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
@@ -3600,6 +4052,416 @@ open func setInternetMode(mode: InternetMode)throws   {try rustCallWithError(Ffi
     uniffi_sharely_ffi_fn_method_sharelyclient_set_internet_mode(
             self.uniffiCloneHandle(),
         FfiConverterTypeInternetMode_lower(mode),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Sign in with another email address from now on. `code` is as in `set_login`.
+     */
+open func changeEmail(email: String, password: String, code: String?)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_change_email(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(email),
+        FfiConverterString.lower(password),
+        FfiConverterOptionString.lower(code),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Start an account with this device as its first one, and an email address, username
+     * and password that open it on others, in the web pages too.
+     */
+open func createAccountWithPassword(email: String, username: String, password: String, code: String?)throws  -> AccountInfo  {
+    return try  FfiConverterTypeAccountInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_create_account_with_password(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(email),
+        FfiConverterString.lower(username),
+        FfiConverterString.lower(password),
+        FfiConverterOptionString.lower(code),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The account's devices that can make room, for someone who knows its password.
+     */
+open func devicesWithPassword(name: String, password: String)throws  -> [AccountDeviceInfo]  {
+    return try  FfiConverterSequenceTypeAccountDeviceInfo.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_devices_with_password(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(name),
+        FfiConverterString.lower(password),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The names this account is signed in to with, or nothing while it has no password.
+     */
+open func loginInfo()throws  -> LoginInfo?  {
+    return try  FfiConverterOptionTypeLoginInfo.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_login_info(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Set a new password with an emailed code, and sign this device in.
+     */
+open func resetPassword(name: String, code: String, password: String)throws  -> AccountInfo  {
+    return try  FfiConverterTypeAccountInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_reset_password(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(name),
+        FfiConverterString.lower(code),
+        FfiConverterString.lower(password),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Send a code to an address that this account is to be signed in to with. False if the
+     * server sends none, or if the account has that address already.
+     */
+open func sendEmailCode(email: String)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_send_email_code(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(email),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Email a code that sets a forgotten password, if there is an account with this name.
+     */
+open func sendResetCode(name: String)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_send_reset_code(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Send a code to the address for a new account, after checking what was typed. False
+     * if this server sends none; then the account is made without one.
+     */
+open func sendSignUpCode(email: String, username: String, password: String)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_send_sign_up_code(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(email),
+        FfiConverterString.lower(username),
+        FfiConverterString.lower(password),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Give the account an email address, username and password, in place of any it has.
+     * `code` is needed for an address that `send_email_code` sent one to.
+     */
+open func setLogin(email: String, username: String, password: String, code: String?)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_set_login(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(email),
+        FfiConverterString.lower(username),
+        FfiConverterString.lower(password),
+        FfiConverterOptionString.lower(code),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Make this device one of an account's, with either of its names and its password.
+     * `LimitReached` means that the plan allows no more devices: `devices_with_password`
+     * lists them, and `replace` names the one to remove.
+     */
+open func signInWithPassword(name: String, password: String, replace: Data?)throws  -> AccountInfo  {
+    return try  FfiConverterTypeAccountInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_sign_in_with_password(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(name),
+        FfiConverterString.lower(password),
+        FfiConverterOptionData.lower(replace),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Take this device out of the account, which its password can bring back. Contacts,
+     * received files and notes stay here.
+     */
+open func signOut(password: String)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_sign_out(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(password),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Every chat, and what the user was not told of yet. The first look on a device tells
+     * of nothing: what waits then is no news.
+     */
+open func lookForNotices()throws  -> Looked  {
+    return try  FfiConverterTypeLooked_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_look_for_notices(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func acceptPerson(userId: String)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_accept_person(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(userId),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Ask someone to connect, by username or email address. `Friend` means that they had
+     * asked already.
+     */
+open func askPerson(name: String)throws  -> PersonState  {
+    return try  FfiConverterTypePersonState_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_ask_person(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+})
+}
+    
+open func changeSharedGroup(groupId: String, `public`: Bool, adminOnly: Bool)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_change_shared_group(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(groupId),
+        FfiConverterBool.lower(`public`),
+        FfiConverterBool.lower(adminOnly),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Start a group and invite friends to it. Returns its id.
+     */
+open func createSharedGroup(name: String, members: [String], `public`: Bool, adminOnly: Bool)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_create_shared_group(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(name),
+        FfiConverterSequenceString.lower(members),
+        FfiConverterBool.lower(`public`),
+        FfiConverterBool.lower(adminOnly),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * End a group for everyone, with its chat.
+     */
+open func deleteSharedGroup(groupId: String)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_delete_shared_group(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(groupId),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Who of these email addresses has an account. They are sent to the server as they
+     * are, so only after the user asked for it.
+     */
+open func findPeople(contacts: [String])throws  -> [FoundPerson]  {
+    return try  FfiConverterSequenceTypeFoundPerson.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_find_people(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(contacts),uniffiCallStatus
+    )
+})
+}
+    
+open func inviteToGroup(groupId: String, members: [String])throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_invite_to_group(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(groupId),
+        FfiConverterSequenceString.lower(members),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Accept an invitation, or join a public group.
+     */
+open func joinGroup(groupId: String)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_join_group(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(groupId),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Leave a group or decline its invitation, or as its admin take `user_id` out.
+     */
+open func leaveGroup(groupId: String, userId: String? = nil)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_leave_group(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(groupId),
+        FfiConverterOptionString.lower(userId),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Friends, requests and groups. Also brings this device's contacts in step with them.
+     */
+open func people()throws  -> PeopleInfo  {
+    return try  FfiConverterTypePeopleInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_people(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Friends' public groups, whose names have `name` in them.
+     */
+open func publicGroups(name: String)throws  -> [PublicGroup]  {
+    return try  FfiConverterSequenceTypePublicGroup.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_public_groups(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Decline a request, take one back, or end a friendship and with it the chat.
+     */
+open func removePerson(userId: String)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_remove_person(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(userId),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * While someone is blocked, neither of the two reaches the other.
+     */
+open func setBlocked(userId: String, blocked: Bool)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_set_blocked(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(userId),
+        FfiConverterBool.lower(blocked),uniffiCallStatus
+    )
+}
+}
+    
+open func setFindable(findable: Bool)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_set_findable(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(findable),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Keep a sticker made of a picture, with a few words that are drawn on it already.
+     */
+open func addOwnSticker(picture: Data, words: String?)throws  -> StickerPicture  {
+    return try  FfiConverterTypeStickerPicture_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_add_own_sticker(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(picture),
+        FfiConverterOptionString.lower(words),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The stickers made on this device, the newest first.
+     */
+open func ownStickers()throws  -> [StickerPicture]  {
+    return try  FfiConverterSequenceTypeStickerPicture.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_own_stickers(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func removeOwnSticker(picture: Data)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_remove_own_sticker(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(picture),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Clear the totals and the list of transfers that the server keeps for the account.
+     */
+open func clearProfileHistory()throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_clear_profile_history(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func profile()throws  -> ProfileInfo  {
+    return try  FfiConverterTypeProfileInfo_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_profile(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Choose a picture, or none. Friends, groups and people nearby see it.
+     */
+open func setAvatar(avatar: UInt16?)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_set_avatar(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionUInt16.lower(avatar),uniffiCallStatus
     )
 }
 }
@@ -4142,6 +5004,66 @@ public func FfiConverterTypeAccountInfo_lift(_ buf: RustBuffer) throws -> Accoun
 }
 
 
+public struct AvatarInfo: Equatable, Hashable {
+    public var number: UInt16
+    /**
+     * What it shows, for a screen reader.
+     */
+    public var label: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(number: UInt16, 
+        /**
+         * What it shows, for a screen reader.
+         */label: String) {
+        self.number = number
+        self.label = label
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AvatarInfo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAvatarInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AvatarInfo {
+        return
+            try AvatarInfo(
+                number: FfiConverterUInt16.read(from: &buf), 
+                label: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AvatarInfo, into buf: inout [UInt8]) {
+        FfiConverterUInt16.write(value.number, into: &buf)
+        FfiConverterString.write(value.label, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAvatarInfo_lift(_ buf: RustBuffer) throws -> AvatarInfo {
+    return try FfiConverterTypeAvatarInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAvatarInfo_lower(_ value: AvatarInfo) -> RustBuffer {
+    return FfiConverterTypeAvatarInfo.lower(value)
+}
+
+
 /**
  * A mailbox send handed to the platform's background upload service.
  */
@@ -4256,6 +5178,683 @@ public func FfiConverterTypeBackgroundSendInfo_lift(_ buf: RustBuffer) throws ->
 #endif
 @Sendable public func FfiConverterTypeBackgroundSendInfo_lower(_ value: BackgroundSendInfo) -> RustBuffer {
     return FfiConverterTypeBackgroundSendInfo.lower(value)
+}
+
+
+public struct ChatFile: Equatable, Hashable {
+    public var name: String
+    public var sizeBytes: UInt64
+    /**
+     * The mailbox share to pass to `receive_chat_file`, while it waits for this device.
+     */
+    public var waitingShare: Data?
+    /**
+     * Where this device saved it. It may since have been moved or deleted.
+     */
+    public var savedPath: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, sizeBytes: UInt64, 
+        /**
+         * The mailbox share to pass to `receive_chat_file`, while it waits for this device.
+         */waitingShare: Data?, 
+        /**
+         * Where this device saved it. It may since have been moved or deleted.
+         */savedPath: String?) {
+        self.name = name
+        self.sizeBytes = sizeBytes
+        self.waitingShare = waitingShare
+        self.savedPath = savedPath
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ChatFile: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeChatFile: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ChatFile {
+        return
+            try ChatFile(
+                name: FfiConverterString.read(from: &buf), 
+                sizeBytes: FfiConverterUInt64.read(from: &buf), 
+                waitingShare: FfiConverterOptionData.read(from: &buf), 
+                savedPath: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ChatFile, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterUInt64.write(value.sizeBytes, into: &buf)
+        FfiConverterOptionData.write(value.waitingShare, into: &buf)
+        FfiConverterOptionString.write(value.savedPath, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeChatFile_lift(_ buf: RustBuffer) throws -> ChatFile {
+    return try FfiConverterTypeChatFile.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeChatFile_lower(_ value: ChatFile) -> RustBuffer {
+    return FfiConverterTypeChatFile.lower(value)
+}
+
+
+public struct ChatInfo: Equatable, Hashable {
+    public var key: String
+    public var name: String
+    public var avatar: UInt16?
+    /**
+     * The group, if it is one's chat.
+     */
+    public var group: SharedGroup?
+    public var canWrite: Bool
+    public var blocked: Bool
+    /**
+     * The id of the newest message, 0 for none.
+     */
+    public var newest: Int64
+    public var last: ChatMessage?
+    /**
+     * At most 100 are counted.
+     */
+    public var unread: UInt32
+    /**
+     * Everyone else has read up to the message with this id, as far as they show it.
+     */
+    public var seen: Int64
+    public var online: Bool
+    /**
+     * When the friend last was, in seconds since 1970, if they show it.
+     */
+    public var lastOnline: Int64?
+    public var muted: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(key: String, name: String, avatar: UInt16?, 
+        /**
+         * The group, if it is one's chat.
+         */group: SharedGroup?, canWrite: Bool, blocked: Bool, 
+        /**
+         * The id of the newest message, 0 for none.
+         */newest: Int64, last: ChatMessage?, 
+        /**
+         * At most 100 are counted.
+         */unread: UInt32, 
+        /**
+         * Everyone else has read up to the message with this id, as far as they show it.
+         */seen: Int64, online: Bool, 
+        /**
+         * When the friend last was, in seconds since 1970, if they show it.
+         */lastOnline: Int64?, muted: Bool) {
+        self.key = key
+        self.name = name
+        self.avatar = avatar
+        self.group = group
+        self.canWrite = canWrite
+        self.blocked = blocked
+        self.newest = newest
+        self.last = last
+        self.unread = unread
+        self.seen = seen
+        self.online = online
+        self.lastOnline = lastOnline
+        self.muted = muted
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ChatInfo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeChatInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ChatInfo {
+        return
+            try ChatInfo(
+                key: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                avatar: FfiConverterOptionUInt16.read(from: &buf), 
+                group: FfiConverterOptionTypeSharedGroup.read(from: &buf), 
+                canWrite: FfiConverterBool.read(from: &buf), 
+                blocked: FfiConverterBool.read(from: &buf), 
+                newest: FfiConverterInt64.read(from: &buf), 
+                last: FfiConverterOptionTypeChatMessage.read(from: &buf), 
+                unread: FfiConverterUInt32.read(from: &buf), 
+                seen: FfiConverterInt64.read(from: &buf), 
+                online: FfiConverterBool.read(from: &buf), 
+                lastOnline: FfiConverterOptionInt64.read(from: &buf), 
+                muted: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ChatInfo, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.key, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterOptionUInt16.write(value.avatar, into: &buf)
+        FfiConverterOptionTypeSharedGroup.write(value.group, into: &buf)
+        FfiConverterBool.write(value.canWrite, into: &buf)
+        FfiConverterBool.write(value.blocked, into: &buf)
+        FfiConverterInt64.write(value.newest, into: &buf)
+        FfiConverterOptionTypeChatMessage.write(value.last, into: &buf)
+        FfiConverterUInt32.write(value.unread, into: &buf)
+        FfiConverterInt64.write(value.seen, into: &buf)
+        FfiConverterBool.write(value.online, into: &buf)
+        FfiConverterOptionInt64.write(value.lastOnline, into: &buf)
+        FfiConverterBool.write(value.muted, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeChatInfo_lift(_ buf: RustBuffer) throws -> ChatInfo {
+    return try FfiConverterTypeChatInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeChatInfo_lower(_ value: ChatInfo) -> RustBuffer {
+    return FfiConverterTypeChatInfo.lower(value)
+}
+
+
+public struct ChatList: Equatable, Hashable {
+    /**
+     * The one with the newest message first.
+     */
+    public var chats: [ChatInfo]
+    public var people: PeopleInfo
+    /**
+     * Whether this account shows how far it has read, and is shown the same.
+     */
+    public var showsSeen: Bool
+    /**
+     * The same for when it is online.
+     */
+    public var showsOnline: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The one with the newest message first.
+         */chats: [ChatInfo], people: PeopleInfo, 
+        /**
+         * Whether this account shows how far it has read, and is shown the same.
+         */showsSeen: Bool, 
+        /**
+         * The same for when it is online.
+         */showsOnline: Bool) {
+        self.chats = chats
+        self.people = people
+        self.showsSeen = showsSeen
+        self.showsOnline = showsOnline
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ChatList: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeChatList: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ChatList {
+        return
+            try ChatList(
+                chats: FfiConverterSequenceTypeChatInfo.read(from: &buf), 
+                people: FfiConverterTypePeopleInfo.read(from: &buf), 
+                showsSeen: FfiConverterBool.read(from: &buf), 
+                showsOnline: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ChatList, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeChatInfo.write(value.chats, into: &buf)
+        FfiConverterTypePeopleInfo.write(value.people, into: &buf)
+        FfiConverterBool.write(value.showsSeen, into: &buf)
+        FfiConverterBool.write(value.showsOnline, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeChatList_lift(_ buf: RustBuffer) throws -> ChatList {
+    return try FfiConverterTypeChatList.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeChatList_lower(_ value: ChatList) -> RustBuffer {
+    return FfiConverterTypeChatList.lower(value)
+}
+
+
+/**
+ * With no `text`, `sticker` or `file` it cannot be read here, as when it was written
+ * before this device joined the account.
+ */
+public struct ChatMessage: Equatable, Hashable {
+    /**
+     * Grows with every message; `mark_chat_read` and `chat_messages` take it.
+     */
+    public var id: Int64
+    public var messageId: String
+    /**
+     * The user id of who wrote it; `receive_chat_file` takes it.
+     */
+    public var sender: String
+    public var senderName: String
+    public var senderAvatar: UInt16?
+    public var mine: Bool
+    /**
+     * Seconds since 1970.
+     */
+    public var atUnix: Int64
+    public var edited: Bool
+    /**
+     * Deleted for everyone.
+     */
+    public var deleted: Bool
+    public var text: String?
+    public var sticker: StickerPicture?
+    public var file: ChatFile?
+    public var reactions: [ChatReaction]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Grows with every message; `mark_chat_read` and `chat_messages` take it.
+         */id: Int64, messageId: String, 
+        /**
+         * The user id of who wrote it; `receive_chat_file` takes it.
+         */sender: String, senderName: String, senderAvatar: UInt16?, mine: Bool, 
+        /**
+         * Seconds since 1970.
+         */atUnix: Int64, edited: Bool, 
+        /**
+         * Deleted for everyone.
+         */deleted: Bool, text: String?, sticker: StickerPicture?, file: ChatFile?, reactions: [ChatReaction]) {
+        self.id = id
+        self.messageId = messageId
+        self.sender = sender
+        self.senderName = senderName
+        self.senderAvatar = senderAvatar
+        self.mine = mine
+        self.atUnix = atUnix
+        self.edited = edited
+        self.deleted = deleted
+        self.text = text
+        self.sticker = sticker
+        self.file = file
+        self.reactions = reactions
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ChatMessage: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeChatMessage: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ChatMessage {
+        return
+            try ChatMessage(
+                id: FfiConverterInt64.read(from: &buf), 
+                messageId: FfiConverterString.read(from: &buf), 
+                sender: FfiConverterString.read(from: &buf), 
+                senderName: FfiConverterString.read(from: &buf), 
+                senderAvatar: FfiConverterOptionUInt16.read(from: &buf), 
+                mine: FfiConverterBool.read(from: &buf), 
+                atUnix: FfiConverterInt64.read(from: &buf), 
+                edited: FfiConverterBool.read(from: &buf), 
+                deleted: FfiConverterBool.read(from: &buf), 
+                text: FfiConverterOptionString.read(from: &buf), 
+                sticker: FfiConverterOptionTypeStickerPicture.read(from: &buf), 
+                file: FfiConverterOptionTypeChatFile.read(from: &buf), 
+                reactions: FfiConverterSequenceTypeChatReaction.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ChatMessage, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.id, into: &buf)
+        FfiConverterString.write(value.messageId, into: &buf)
+        FfiConverterString.write(value.sender, into: &buf)
+        FfiConverterString.write(value.senderName, into: &buf)
+        FfiConverterOptionUInt16.write(value.senderAvatar, into: &buf)
+        FfiConverterBool.write(value.mine, into: &buf)
+        FfiConverterInt64.write(value.atUnix, into: &buf)
+        FfiConverterBool.write(value.edited, into: &buf)
+        FfiConverterBool.write(value.deleted, into: &buf)
+        FfiConverterOptionString.write(value.text, into: &buf)
+        FfiConverterOptionTypeStickerPicture.write(value.sticker, into: &buf)
+        FfiConverterOptionTypeChatFile.write(value.file, into: &buf)
+        FfiConverterSequenceTypeChatReaction.write(value.reactions, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeChatMessage_lift(_ buf: RustBuffer) throws -> ChatMessage {
+    return try FfiConverterTypeChatMessage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeChatMessage_lower(_ value: ChatMessage) -> RustBuffer {
+    return FfiConverterTypeChatMessage.lower(value)
+}
+
+
+public struct ChatNews: Equatable, Hashable {
+    /**
+     * The id of the newest message in any chat.
+     */
+    public var newest: Int64
+    /**
+     * Changes when others have read further, a friend comes or goes, or a message changed.
+     */
+    public var mark: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The id of the newest message in any chat.
+         */newest: Int64, 
+        /**
+         * Changes when others have read further, a friend comes or goes, or a message changed.
+         */mark: String) {
+        self.newest = newest
+        self.mark = mark
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ChatNews: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeChatNews: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ChatNews {
+        return
+            try ChatNews(
+                newest: FfiConverterInt64.read(from: &buf), 
+                mark: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ChatNews, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.newest, into: &buf)
+        FfiConverterString.write(value.mark, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeChatNews_lift(_ buf: RustBuffer) throws -> ChatNews {
+    return try FfiConverterTypeChatNews.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeChatNews_lower(_ value: ChatNews) -> RustBuffer {
+    return FfiConverterTypeChatNews.lower(value)
+}
+
+
+public struct ChatPage: Equatable, Hashable {
+    /**
+     * Oldest first.
+     */
+    public var messages: [ChatMessage]
+    /**
+     * Whether there are older ones.
+     */
+    public var more: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Oldest first.
+         */messages: [ChatMessage], 
+        /**
+         * Whether there are older ones.
+         */more: Bool) {
+        self.messages = messages
+        self.more = more
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ChatPage: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeChatPage: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ChatPage {
+        return
+            try ChatPage(
+                messages: FfiConverterSequenceTypeChatMessage.read(from: &buf), 
+                more: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ChatPage, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeChatMessage.write(value.messages, into: &buf)
+        FfiConverterBool.write(value.more, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeChatPage_lift(_ buf: RustBuffer) throws -> ChatPage {
+    return try FfiConverterTypeChatPage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeChatPage_lower(_ value: ChatPage) -> RustBuffer {
+    return FfiConverterTypeChatPage.lower(value)
+}
+
+
+public struct ChatReaction: Equatable, Hashable {
+    public var name: String
+    public var mine: Bool
+    public var emoji: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, mine: Bool, emoji: String) {
+        self.name = name
+        self.mine = mine
+        self.emoji = emoji
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ChatReaction: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeChatReaction: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ChatReaction {
+        return
+            try ChatReaction(
+                name: FfiConverterString.read(from: &buf), 
+                mine: FfiConverterBool.read(from: &buf), 
+                emoji: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ChatReaction, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterBool.write(value.mine, into: &buf)
+        FfiConverterString.write(value.emoji, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeChatReaction_lift(_ buf: RustBuffer) throws -> ChatReaction {
+    return try FfiConverterTypeChatReaction.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeChatReaction_lower(_ value: ChatReaction) -> RustBuffer {
+    return FfiConverterTypeChatReaction.lower(value)
+}
+
+
+/**
+ * How chats behave on this device. Kept here only.
+ */
+public struct ChatSettings: Equatable, Hashable {
+    /**
+     * Files from friends and groups are saved as they come.
+     */
+    public var saveFiles: Bool
+    /**
+     * Notifications say what was written.
+     */
+    public var showWords: Bool
+    /**
+     * The keys of chats without notifications.
+     */
+    public var muted: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Files from friends and groups are saved as they come.
+         */saveFiles: Bool, 
+        /**
+         * Notifications say what was written.
+         */showWords: Bool, 
+        /**
+         * The keys of chats without notifications.
+         */muted: [String]) {
+        self.saveFiles = saveFiles
+        self.showWords = showWords
+        self.muted = muted
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ChatSettings: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeChatSettings: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ChatSettings {
+        return
+            try ChatSettings(
+                saveFiles: FfiConverterBool.read(from: &buf), 
+                showWords: FfiConverterBool.read(from: &buf), 
+                muted: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ChatSettings, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.saveFiles, into: &buf)
+        FfiConverterBool.write(value.showWords, into: &buf)
+        FfiConverterSequenceString.write(value.muted, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeChatSettings_lift(_ buf: RustBuffer) throws -> ChatSettings {
+    return try FfiConverterTypeChatSettings.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeChatSettings_lower(_ value: ChatSettings) -> RustBuffer {
+    return FfiConverterTypeChatSettings.lower(value)
 }
 
 
@@ -4765,6 +6364,60 @@ public func FfiConverterTypeDocumentSyncReport_lift(_ buf: RustBuffer) throws ->
 }
 
 
+public struct EmojiGroup: Equatable, Hashable {
+    public var name: String
+    public var emoji: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, emoji: [String]) {
+        self.name = name
+        self.emoji = emoji
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension EmojiGroup: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeEmojiGroup: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> EmojiGroup {
+        return
+            try EmojiGroup(
+                name: FfiConverterString.read(from: &buf), 
+                emoji: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: EmojiGroup, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterSequenceString.write(value.emoji, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeEmojiGroup_lift(_ buf: RustBuffer) throws -> EmojiGroup {
+    return try FfiConverterTypeEmojiGroup.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeEmojiGroup_lower(_ value: EmojiGroup) -> RustBuffer {
+    return FfiConverterTypeEmojiGroup.lower(value)
+}
+
+
 public struct EntitlementInfo: Equatable, Hashable {
     public var planId: String
     public var mailboxShareBytes: UInt64
@@ -4940,6 +6593,147 @@ public func FfiConverterTypeFolderFile_lift(_ buf: RustBuffer) throws -> FolderF
 #endif
 @Sendable public func FfiConverterTypeFolderFile_lower(_ value: FolderFile) -> RustBuffer {
     return FfiConverterTypeFolderFile.lower(value)
+}
+
+
+/**
+ * Someone from an address book who has an account.
+ */
+public struct FoundPerson: Equatable, Hashable {
+    public var contact: String
+    public var userId: String
+    public var username: String
+    public var avatar: UInt16?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(contact: String, userId: String, username: String, avatar: UInt16?) {
+        self.contact = contact
+        self.userId = userId
+        self.username = username
+        self.avatar = avatar
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FoundPerson: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFoundPerson: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FoundPerson {
+        return
+            try FoundPerson(
+                contact: FfiConverterString.read(from: &buf), 
+                userId: FfiConverterString.read(from: &buf), 
+                username: FfiConverterString.read(from: &buf), 
+                avatar: FfiConverterOptionUInt16.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FoundPerson, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.contact, into: &buf)
+        FfiConverterString.write(value.userId, into: &buf)
+        FfiConverterString.write(value.username, into: &buf)
+        FfiConverterOptionUInt16.write(value.avatar, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFoundPerson_lift(_ buf: RustBuffer) throws -> FoundPerson {
+    return try FfiConverterTypeFoundPerson.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFoundPerson_lower(_ value: FoundPerson) -> RustBuffer {
+    return FfiConverterTypeFoundPerson.lower(value)
+}
+
+
+public struct GroupMember: Equatable, Hashable {
+    public var userId: String
+    public var name: String
+    public var avatar: UInt16?
+    /**
+     * False while they were only invited.
+     */
+    public var accepted: Bool
+    public var isAdmin: Bool
+    public var isMe: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(userId: String, name: String, avatar: UInt16?, 
+        /**
+         * False while they were only invited.
+         */accepted: Bool, isAdmin: Bool, isMe: Bool) {
+        self.userId = userId
+        self.name = name
+        self.avatar = avatar
+        self.accepted = accepted
+        self.isAdmin = isAdmin
+        self.isMe = isMe
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension GroupMember: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeGroupMember: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> GroupMember {
+        return
+            try GroupMember(
+                userId: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                avatar: FfiConverterOptionUInt16.read(from: &buf), 
+                accepted: FfiConverterBool.read(from: &buf), 
+                isAdmin: FfiConverterBool.read(from: &buf), 
+                isMe: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: GroupMember, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.userId, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterOptionUInt16.write(value.avatar, into: &buf)
+        FfiConverterBool.write(value.accepted, into: &buf)
+        FfiConverterBool.write(value.isAdmin, into: &buf)
+        FfiConverterBool.write(value.isMe, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGroupMember_lift(_ buf: RustBuffer) throws -> GroupMember {
+    return try FfiConverterTypeGroupMember.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeGroupMember_lower(_ value: GroupMember) -> RustBuffer {
+    return FfiConverterTypeGroupMember.lower(value)
 }
 
 
@@ -5230,6 +7024,117 @@ public func FfiConverterTypeLinkPackage_lift(_ buf: RustBuffer) throws -> LinkPa
 
 
 /**
+ * The names an account can be signed in to with.
+ */
+public struct LoginInfo: Equatable, Hashable {
+    public var username: String
+    public var email: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(username: String, email: String) {
+        self.username = username
+        self.email = email
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LoginInfo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLoginInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LoginInfo {
+        return
+            try LoginInfo(
+                username: FfiConverterString.read(from: &buf), 
+                email: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LoginInfo, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.username, into: &buf)
+        FfiConverterString.write(value.email, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLoginInfo_lift(_ buf: RustBuffer) throws -> LoginInfo {
+    return try FfiConverterTypeLoginInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeLoginInfo_lower(_ value: LoginInfo) -> RustBuffer {
+    return FfiConverterTypeLoginInfo.lower(value)
+}
+
+
+public struct Looked: Equatable, Hashable {
+    public var chats: ChatList
+    public var notices: [Notice]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(chats: ChatList, notices: [Notice]) {
+        self.chats = chats
+        self.notices = notices
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Looked: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLooked: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Looked {
+        return
+            try Looked(
+                chats: FfiConverterTypeChatList.read(from: &buf), 
+                notices: FfiConverterSequenceTypeNotice.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Looked, into buf: inout [UInt8]) {
+        FfiConverterTypeChatList.write(value.chats, into: &buf)
+        FfiConverterSequenceTypeNotice.write(value.notices, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLooked_lift(_ buf: RustBuffer) throws -> Looked {
+    return try FfiConverterTypeLooked.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeLooked_lower(_ value: Looked) -> RustBuffer {
+    return FfiConverterTypeLooked.lower(value)
+}
+
+
+/**
  * A mailbox share waiting for this device.
  */
 public struct MailboxEntry: Equatable, Hashable {
@@ -5397,6 +7302,70 @@ public func FfiConverterTypeMailboxSendInfo_lift(_ buf: RustBuffer) throws -> Ma
 }
 
 
+public struct Notice: Equatable, Hashable {
+    /**
+     * The chat a message is in; none for a request or an invitation.
+     */
+    public var chat: String?
+    public var title: String
+    public var text: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The chat a message is in; none for a request or an invitation.
+         */chat: String?, title: String, text: String) {
+        self.chat = chat
+        self.title = title
+        self.text = text
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Notice: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNotice: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Notice {
+        return
+            try Notice(
+                chat: FfiConverterOptionString.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Notice, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.chat, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNotice_lift(_ buf: RustBuffer) throws -> Notice {
+    return try FfiConverterTypeNotice.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeNotice_lower(_ value: Notice) -> RustBuffer {
+    return FfiConverterTypeNotice.lower(value)
+}
+
+
 /**
  * A share link downloaded by `open_share_link`.
  */
@@ -5558,6 +7527,152 @@ public func FfiConverterTypePeerInfo_lift(_ buf: RustBuffer) throws -> PeerInfo 
 }
 
 
+public struct PeopleInfo: Equatable, Hashable {
+    /**
+     * Friends and open requests.
+     */
+    public var people: [PersonInfo]
+    public var groups: [SharedGroup]
+    public var blocked: [PersonInfo]
+    /**
+     * Whether others can find this account by its email address.
+     */
+    public var findable: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Friends and open requests.
+         */people: [PersonInfo], groups: [SharedGroup], blocked: [PersonInfo], 
+        /**
+         * Whether others can find this account by its email address.
+         */findable: Bool) {
+        self.people = people
+        self.groups = groups
+        self.blocked = blocked
+        self.findable = findable
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PeopleInfo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePeopleInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeopleInfo {
+        return
+            try PeopleInfo(
+                people: FfiConverterSequenceTypePersonInfo.read(from: &buf), 
+                groups: FfiConverterSequenceTypeSharedGroup.read(from: &buf), 
+                blocked: FfiConverterSequenceTypePersonInfo.read(from: &buf), 
+                findable: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PeopleInfo, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypePersonInfo.write(value.people, into: &buf)
+        FfiConverterSequenceTypeSharedGroup.write(value.groups, into: &buf)
+        FfiConverterSequenceTypePersonInfo.write(value.blocked, into: &buf)
+        FfiConverterBool.write(value.findable, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeopleInfo_lift(_ buf: RustBuffer) throws -> PeopleInfo {
+    return try FfiConverterTypePeopleInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePeopleInfo_lower(_ value: PeopleInfo) -> RustBuffer {
+    return FfiConverterTypePeopleInfo.lower(value)
+}
+
+
+public struct PersonInfo: Equatable, Hashable {
+    /**
+     * The account's id in hex. A friend's is also the key of the chat with them.
+     */
+    public var userId: String
+    public var name: String
+    public var avatar: UInt16?
+    public var state: PersonState
+    public var blocked: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The account's id in hex. A friend's is also the key of the chat with them.
+         */userId: String, name: String, avatar: UInt16?, state: PersonState, blocked: Bool) {
+        self.userId = userId
+        self.name = name
+        self.avatar = avatar
+        self.state = state
+        self.blocked = blocked
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PersonInfo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePersonInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PersonInfo {
+        return
+            try PersonInfo(
+                userId: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                avatar: FfiConverterOptionUInt16.read(from: &buf), 
+                state: FfiConverterTypePersonState.read(from: &buf), 
+                blocked: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PersonInfo, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.userId, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterOptionUInt16.write(value.avatar, into: &buf)
+        FfiConverterTypePersonState.write(value.state, into: &buf)
+        FfiConverterBool.write(value.blocked, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePersonInfo_lift(_ buf: RustBuffer) throws -> PersonInfo {
+    return try FfiConverterTypePersonInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePersonInfo_lower(_ value: PersonInfo) -> RustBuffer {
+    return FfiConverterTypePersonInfo.lower(value)
+}
+
+
 /**
  * How to reach a device, as it published it with `publish_presence`.
  */
@@ -5616,6 +7731,218 @@ public func FfiConverterTypePresenceInfo_lift(_ buf: RustBuffer) throws -> Prese
 #endif
 @Sendable public func FfiConverterTypePresenceInfo_lower(_ value: PresenceInfo) -> RustBuffer {
     return FfiConverterTypePresenceInfo.lower(value)
+}
+
+
+public struct ProfileInfo: Equatable, Hashable {
+    public var username: String?
+    public var email: String?
+    /**
+     * The number of the picture they chose, from 0 to 39.
+     */
+    public var avatar: UInt16?
+    /**
+     * Seconds since 1970.
+     */
+    public var createdAt: Int64
+    public var sent: ProfileTotals
+    public var received: ProfileTotals
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(username: String?, email: String?, 
+        /**
+         * The number of the picture they chose, from 0 to 39.
+         */avatar: UInt16?, 
+        /**
+         * Seconds since 1970.
+         */createdAt: Int64, sent: ProfileTotals, received: ProfileTotals) {
+        self.username = username
+        self.email = email
+        self.avatar = avatar
+        self.createdAt = createdAt
+        self.sent = sent
+        self.received = received
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ProfileInfo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeProfileInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ProfileInfo {
+        return
+            try ProfileInfo(
+                username: FfiConverterOptionString.read(from: &buf), 
+                email: FfiConverterOptionString.read(from: &buf), 
+                avatar: FfiConverterOptionUInt16.read(from: &buf), 
+                createdAt: FfiConverterInt64.read(from: &buf), 
+                sent: FfiConverterTypeProfileTotals.read(from: &buf), 
+                received: FfiConverterTypeProfileTotals.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ProfileInfo, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.username, into: &buf)
+        FfiConverterOptionString.write(value.email, into: &buf)
+        FfiConverterOptionUInt16.write(value.avatar, into: &buf)
+        FfiConverterInt64.write(value.createdAt, into: &buf)
+        FfiConverterTypeProfileTotals.write(value.sent, into: &buf)
+        FfiConverterTypeProfileTotals.write(value.received, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeProfileInfo_lift(_ buf: RustBuffer) throws -> ProfileInfo {
+    return try FfiConverterTypeProfileInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeProfileInfo_lower(_ value: ProfileInfo) -> RustBuffer {
+    return FfiConverterTypeProfileInfo.lower(value)
+}
+
+
+public struct ProfileTotals: Equatable, Hashable {
+    public var files: UInt64
+    public var sizeBytes: UInt64
+    public var durationMs: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(files: UInt64, sizeBytes: UInt64, durationMs: UInt64) {
+        self.files = files
+        self.sizeBytes = sizeBytes
+        self.durationMs = durationMs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ProfileTotals: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeProfileTotals: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ProfileTotals {
+        return
+            try ProfileTotals(
+                files: FfiConverterUInt64.read(from: &buf), 
+                sizeBytes: FfiConverterUInt64.read(from: &buf), 
+                durationMs: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ProfileTotals, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.files, into: &buf)
+        FfiConverterUInt64.write(value.sizeBytes, into: &buf)
+        FfiConverterUInt64.write(value.durationMs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeProfileTotals_lift(_ buf: RustBuffer) throws -> ProfileTotals {
+    return try FfiConverterTypeProfileTotals.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeProfileTotals_lower(_ value: ProfileTotals) -> RustBuffer {
+    return FfiConverterTypeProfileTotals.lower(value)
+}
+
+
+public struct PublicGroup: Equatable, Hashable {
+    public var groupId: String
+    public var name: String
+    /**
+     * The username of its admin.
+     */
+    public var admin: String?
+    public var members: UInt32
+    public var adminOnly: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(groupId: String, name: String, 
+        /**
+         * The username of its admin.
+         */admin: String?, members: UInt32, adminOnly: Bool) {
+        self.groupId = groupId
+        self.name = name
+        self.admin = admin
+        self.members = members
+        self.adminOnly = adminOnly
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PublicGroup: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePublicGroup: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PublicGroup {
+        return
+            try PublicGroup(
+                groupId: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                admin: FfiConverterOptionString.read(from: &buf), 
+                members: FfiConverterUInt32.read(from: &buf), 
+                adminOnly: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PublicGroup, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.groupId, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterOptionString.write(value.admin, into: &buf)
+        FfiConverterUInt32.write(value.members, into: &buf)
+        FfiConverterBool.write(value.adminOnly, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePublicGroup_lift(_ buf: RustBuffer) throws -> PublicGroup {
+    return try FfiConverterTypePublicGroup.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePublicGroup_lower(_ value: PublicGroup) -> RustBuffer {
+    return FfiConverterTypePublicGroup.lower(value)
 }
 
 
@@ -6124,6 +8451,102 @@ public func FfiConverterTypeShareSummary_lift(_ buf: RustBuffer) throws -> Share
 }
 
 
+public struct SharedGroup: Equatable, Hashable {
+    public var groupId: String
+    public var name: String
+    /**
+     * False for an invitation this account has not answered.
+     */
+    public var accepted: Bool
+    public var isAdmin: Bool
+    /**
+     * The admin's friends can find and join it.
+     */
+    public var `public`: Bool
+    public var adminOnly: Bool
+    /**
+     * Whether this account can write and send files in it.
+     */
+    public var canWrite: Bool
+    public var members: [GroupMember]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(groupId: String, name: String, 
+        /**
+         * False for an invitation this account has not answered.
+         */accepted: Bool, isAdmin: Bool, 
+        /**
+         * The admin's friends can find and join it.
+         */`public`: Bool, adminOnly: Bool, 
+        /**
+         * Whether this account can write and send files in it.
+         */canWrite: Bool, members: [GroupMember]) {
+        self.groupId = groupId
+        self.name = name
+        self.accepted = accepted
+        self.isAdmin = isAdmin
+        self.`public` = `public`
+        self.adminOnly = adminOnly
+        self.canWrite = canWrite
+        self.members = members
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SharedGroup: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSharedGroup: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SharedGroup {
+        return
+            try SharedGroup(
+                groupId: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                accepted: FfiConverterBool.read(from: &buf), 
+                isAdmin: FfiConverterBool.read(from: &buf), 
+                public: FfiConverterBool.read(from: &buf), 
+                adminOnly: FfiConverterBool.read(from: &buf), 
+                canWrite: FfiConverterBool.read(from: &buf), 
+                members: FfiConverterSequenceTypeGroupMember.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SharedGroup, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.groupId, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterBool.write(value.accepted, into: &buf)
+        FfiConverterBool.write(value.isAdmin, into: &buf)
+        FfiConverterBool.write(value.`public`, into: &buf)
+        FfiConverterBool.write(value.adminOnly, into: &buf)
+        FfiConverterBool.write(value.canWrite, into: &buf)
+        FfiConverterSequenceTypeGroupMember.write(value.members, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSharedGroup_lift(_ buf: RustBuffer) throws -> SharedGroup {
+    return try FfiConverterTypeSharedGroup.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeSharedGroup_lower(_ value: SharedGroup) -> RustBuffer {
+    return FfiConverterTypeSharedGroup.lower(value)
+}
+
+
 /**
  * A signal from one of this account's devices or a contact's device.
  */
@@ -6260,6 +8683,138 @@ public func FfiConverterTypeSkippedOp_lift(_ buf: RustBuffer) throws -> SkippedO
 #endif
 @Sendable public func FfiConverterTypeSkippedOp_lower(_ value: SkippedOp) -> RustBuffer {
     return FfiConverterTypeSkippedOp.lower(value)
+}
+
+
+public struct StickerInfo: Equatable, Hashable {
+    public var id: String
+    public var words: String
+    /**
+     * What it shows, for a screen reader.
+     */
+    public var shows: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, words: String, 
+        /**
+         * What it shows, for a screen reader.
+         */shows: String) {
+        self.id = id
+        self.words = words
+        self.shows = shows
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension StickerInfo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStickerInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StickerInfo {
+        return
+            try StickerInfo(
+                id: FfiConverterString.read(from: &buf), 
+                words: FfiConverterString.read(from: &buf), 
+                shows: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StickerInfo, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.words, into: &buf)
+        FfiConverterString.write(value.shows, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStickerInfo_lift(_ buf: RustBuffer) throws -> StickerInfo {
+    return try FfiConverterTypeStickerInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeStickerInfo_lower(_ value: StickerInfo) -> RustBuffer {
+    return FfiConverterTypeStickerInfo.lower(value)
+}
+
+
+/**
+ * A sticker in a message: one of Sharely's by its `id`, or a `picture` that someone made,
+ * a WebP or JPEG of at most 11,000 bytes.
+ */
+public struct StickerPicture: Equatable, Hashable {
+    public var id: String?
+    public var picture: Data?
+    /**
+     * What it says, if anything.
+     */
+    public var words: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String?, picture: Data?, 
+        /**
+         * What it says, if anything.
+         */words: String?) {
+        self.id = id
+        self.picture = picture
+        self.words = words
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension StickerPicture: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStickerPicture: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StickerPicture {
+        return
+            try StickerPicture(
+                id: FfiConverterOptionString.read(from: &buf), 
+                picture: FfiConverterOptionData.read(from: &buf), 
+                words: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StickerPicture, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.id, into: &buf)
+        FfiConverterOptionData.write(value.picture, into: &buf)
+        FfiConverterOptionString.write(value.words, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStickerPicture_lift(_ buf: RustBuffer) throws -> StickerPicture {
+    return try FfiConverterTypeStickerPicture.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeStickerPicture_lower(_ value: StickerPicture) -> RustBuffer {
+    return FfiConverterTypeStickerPicture.lower(value)
 }
 
 
@@ -7079,6 +9634,85 @@ public func FfiConverterTypeInternetMode_lift(_ buf: RustBuffer) throws -> Inter
 
 
 
+
+public enum PersonState: Equatable, Hashable {
+    
+    case friend
+    /**
+     * This account asked them.
+     */
+    case asked
+    /**
+     * They ask this account.
+     */
+    case asks
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PersonState: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePersonState: FfiConverterRustBuffer {
+    typealias SwiftType = PersonState
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PersonState {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .friend
+        
+        case 2: return .asked
+        
+        case 3: return .asks
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PersonState, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .friend:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .asked:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .asks:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePersonState_lift(_ buf: RustBuffer) throws -> PersonState {
+    return try FfiConverterTypePersonState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePersonState_lower(_ value: PersonState) -> RustBuffer {
+    return FfiConverterTypePersonState.lower(value)
+}
+
+
+
 public 
 enum SharelyError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
@@ -7449,6 +10083,30 @@ public func FfiConverterTypeTransferRoute_lift(_ buf: RustBuffer) throws -> Tran
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionUInt16: FfiConverterRustBuffer {
+    typealias SwiftType = UInt16?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterUInt16.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterUInt16.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionUInt32: FfiConverterRustBuffer {
     typealias SwiftType = UInt32?
 
@@ -7489,6 +10147,30 @@ fileprivate struct FfiConverterOptionUInt64: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterUInt64.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionInt64: FfiConverterRustBuffer {
+    typealias SwiftType = Int64?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterInt64.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterInt64.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -7617,6 +10299,54 @@ fileprivate struct FfiConverterOptionTypeAccountInfo: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeChatFile: FfiConverterRustBuffer {
+    typealias SwiftType = ChatFile?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeChatFile.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeChatFile.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeChatMessage: FfiConverterRustBuffer {
+    typealias SwiftType = ChatMessage?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeChatMessage.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeChatMessage.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeClipboardClip: FfiConverterRustBuffer {
     typealias SwiftType = ClipboardClip?
 
@@ -7665,6 +10395,30 @@ fileprivate struct FfiConverterOptionTypeEntitlementInfo: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeLoginInfo: FfiConverterRustBuffer {
+    typealias SwiftType = LoginInfo?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeLoginInfo.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeLoginInfo.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypePresenceInfo: FfiConverterRustBuffer {
     typealias SwiftType = PresenceInfo?
 
@@ -7681,6 +10435,54 @@ fileprivate struct FfiConverterOptionTypePresenceInfo: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypePresenceInfo.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeSharedGroup: FfiConverterRustBuffer {
+    typealias SwiftType = SharedGroup?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeSharedGroup.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeSharedGroup.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeStickerPicture: FfiConverterRustBuffer {
+    typealias SwiftType = StickerPicture?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeStickerPicture.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeStickerPicture.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -7813,6 +10615,31 @@ fileprivate struct FfiConverterSequenceTypeAccountDeviceInfo: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeAvatarInfo: FfiConverterRustBuffer {
+    typealias SwiftType = [AvatarInfo]
+
+    public static func write(_ value: [AvatarInfo], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAvatarInfo.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AvatarInfo] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AvatarInfo]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAvatarInfo.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeBackgroundSendInfo: FfiConverterRustBuffer {
     typealias SwiftType = [BackgroundSendInfo]
 
@@ -7830,6 +10657,81 @@ fileprivate struct FfiConverterSequenceTypeBackgroundSendInfo: FfiConverterRustB
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeBackgroundSendInfo.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeChatInfo: FfiConverterRustBuffer {
+    typealias SwiftType = [ChatInfo]
+
+    public static func write(_ value: [ChatInfo], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeChatInfo.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ChatInfo] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ChatInfo]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeChatInfo.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeChatMessage: FfiConverterRustBuffer {
+    typealias SwiftType = [ChatMessage]
+
+    public static func write(_ value: [ChatMessage], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeChatMessage.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ChatMessage] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ChatMessage]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeChatMessage.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeChatReaction: FfiConverterRustBuffer {
+    typealias SwiftType = [ChatReaction]
+
+    public static func write(_ value: [ChatReaction], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeChatReaction.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ChatReaction] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ChatReaction]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeChatReaction.read(from: &buf))
         }
         return seq
     }
@@ -7938,6 +10840,31 @@ fileprivate struct FfiConverterSequenceTypeDocumentSummary: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeEmojiGroup: FfiConverterRustBuffer {
+    typealias SwiftType = [EmojiGroup]
+
+    public static func write(_ value: [EmojiGroup], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeEmojiGroup.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [EmojiGroup] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [EmojiGroup]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeEmojiGroup.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeFolderFile: FfiConverterRustBuffer {
     typealias SwiftType = [FolderFile]
 
@@ -7955,6 +10882,56 @@ fileprivate struct FfiConverterSequenceTypeFolderFile: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeFolderFile.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFoundPerson: FfiConverterRustBuffer {
+    typealias SwiftType = [FoundPerson]
+
+    public static func write(_ value: [FoundPerson], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFoundPerson.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FoundPerson] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FoundPerson]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFoundPerson.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeGroupMember: FfiConverterRustBuffer {
+    typealias SwiftType = [GroupMember]
+
+    public static func write(_ value: [GroupMember], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeGroupMember.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [GroupMember] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [GroupMember]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeGroupMember.read(from: &buf))
         }
         return seq
     }
@@ -7988,6 +10965,31 @@ fileprivate struct FfiConverterSequenceTypeMailboxEntry: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeNotice: FfiConverterRustBuffer {
+    typealias SwiftType = [Notice]
+
+    public static func write(_ value: [Notice], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeNotice.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Notice] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Notice]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeNotice.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypePeerInfo: FfiConverterRustBuffer {
     typealias SwiftType = [PeerInfo]
 
@@ -8005,6 +11007,56 @@ fileprivate struct FfiConverterSequenceTypePeerInfo: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypePeerInfo.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePersonInfo: FfiConverterRustBuffer {
+    typealias SwiftType = [PersonInfo]
+
+    public static func write(_ value: [PersonInfo], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePersonInfo.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PersonInfo] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PersonInfo]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePersonInfo.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePublicGroup: FfiConverterRustBuffer {
+    typealias SwiftType = [PublicGroup]
+
+    public static func write(_ value: [PublicGroup], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePublicGroup.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PublicGroup] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PublicGroup]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePublicGroup.read(from: &buf))
         }
         return seq
     }
@@ -8088,6 +11140,31 @@ fileprivate struct FfiConverterSequenceTypeShareLinkInfo: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeSharedGroup: FfiConverterRustBuffer {
+    typealias SwiftType = [SharedGroup]
+
+    public static func write(_ value: [SharedGroup], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSharedGroup.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SharedGroup] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SharedGroup]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSharedGroup.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeSignalInfo: FfiConverterRustBuffer {
     typealias SwiftType = [SignalInfo]
 
@@ -8130,6 +11207,56 @@ fileprivate struct FfiConverterSequenceTypeSkippedOp: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeSkippedOp.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeStickerInfo: FfiConverterRustBuffer {
+    typealias SwiftType = [StickerInfo]
+
+    public static func write(_ value: [StickerInfo], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeStickerInfo.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [StickerInfo] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [StickerInfo]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeStickerInfo.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeStickerPicture: FfiConverterRustBuffer {
+    typealias SwiftType = [StickerPicture]
+
+    public static func write(_ value: [StickerPicture], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeStickerPicture.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [StickerPicture] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [StickerPicture]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeStickerPicture.read(from: &buf))
         }
         return seq
     }
@@ -8221,6 +11348,68 @@ public func qrCode(text: String)throws  -> QrCode  {
     )
 })
 }
+/**
+ * The emoji to react to a message with.
+ */
+public func chatReactions() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_func_chat_reactions(uniffiCallStatus
+    )
+})
+}
+/**
+ * A profile picture as WebP, or nothing for one that only a newer Sharely has.
+ */
+public func avatarPicture(number: UInt16) -> Data?  {
+    return try!  FfiConverterOptionData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_func_avatar_picture(
+        FfiConverterUInt16.lower(number),uniffiCallStatus
+    )
+})
+}
+/**
+ * The profile pictures to choose from.
+ */
+public func avatars() -> [AvatarInfo]  {
+    return try!  FfiConverterSequenceTypeAvatarInfo.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_func_avatars(uniffiCallStatus
+    )
+})
+}
+/**
+ * The emoji to pick from.
+ */
+public func chatEmoji() -> [EmojiGroup]  {
+    return try!  FfiConverterSequenceTypeEmojiGroup.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_func_chat_emoji(uniffiCallStatus
+    )
+})
+}
+/**
+ * One of Sharely's stickers as WebP, or nothing for one that only a newer Sharely has.
+ */
+public func stickerPicture(id: String) -> Data?  {
+    return try!  FfiConverterOptionData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_func_sticker_picture(
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+/**
+ * Sharely's own stickers.
+ */
+public func stickers() -> [StickerInfo]  {
+    return try!  FfiConverterSequenceTypeStickerInfo.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_func_stickers(uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -8238,6 +11427,24 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.contractVersionMismatch
     }
     if (uniffi_sharely_ffi_checksum_func_qr_code() != 36253) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_func_chat_reactions() != 52830) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_func_avatar_picture() != 34715) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_func_avatars() != 62298) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_func_chat_emoji() != 46960) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_func_sticker_picture() != 29549) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_func_stickers() != 19275) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_backgrounduploader_enqueue() != 47221) {
@@ -8573,6 +11780,57 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_withdraw_presence() != 63263) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_chat_files_to_save() != 30669) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_chat_messages() != 22431) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_chat_news() != 18067) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_chat_settings() != 21647) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_chats() != 18784) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_clear_chat() != 50446) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_delete_chat_message() != 63761) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_edit_chat_message() != 25641) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_mark_chat_read() != 11267) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_react_to_message() != 28278) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_chat_file() != 33260) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_say_here() != 32777) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_chat_file() != 8467) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_chat_sticker() != 46935) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_chat_text() != 15261) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_set_chat_settings() != 28094) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_set_chat_shown() != 64743) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_clear_transfer_history() != 41528) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -8589,6 +11847,102 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_set_internet_mode() != 25630) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_change_email() != 37791) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_create_account_with_password() != 729) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_devices_with_password() != 41977) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_login_info() != 57723) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_reset_password() != 48196) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_email_code() != 23626) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_reset_code() != 26074) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_sign_up_code() != 54953) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_set_login() != 22) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_sign_in_with_password() != 55438) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_sign_out() != 13682) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_look_for_notices() != 15384) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_accept_person() != 16843) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_ask_person() != 48047) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_change_shared_group() != 842) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_create_shared_group() != 36479) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_delete_shared_group() != 6845) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_find_people() != 37613) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_invite_to_group() != 64354) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_join_group() != 17138) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_leave_group() != 55260) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_people() != 59550) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_public_groups() != 19689) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_remove_person() != 7495) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_set_blocked() != 34049) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_set_findable() != 49728) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_add_own_sticker() != 19456) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_own_stickers() != 3048) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_remove_own_sticker() != 61556) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_clear_profile_history() != 3240) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_profile() != 43799) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_set_avatar() != 24182) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_usage() != 8519) {

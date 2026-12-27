@@ -25,6 +25,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Sharely scans QR codes to add your devices and contacts.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Sharely looks which of your contacts use it, so you can add them as friends. It sends their email addresses to your Sharely server, which does not keep them.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Sharely discovers nearby devices for direct file transfers.</string>
 	<key>SharelyDefaultServer</key>

@@ -148,6 +148,15 @@ impl ShareEngine {
         self.store.clear_transfer_history()
     }
 
+    /// Something small the app keeps between starts.
+    pub fn setting(&self, key: &str) -> Result<Option<String>> {
+        self.store.setting(key)
+    }
+
+    pub fn set_setting(&self, key: &str, value: &str) -> Result<()> {
+        self.store.set_setting(key, value)
+    }
+
     pub fn list_recipient_groups(&self) -> Result<Vec<RecipientGroup>> {
         self.store.list_recipient_groups()
     }
@@ -184,6 +193,12 @@ impl ShareEngine {
         let keys = DeviceKeys::generate();
         let sealed_seed = seal(&keys.to_seed()[..])?;
         self.save_new_identity(keys, sealed_seed, name)
+    }
+
+    /// Be the device with these keys for as long as this engine is open. For an engine in
+    /// memory only; the seed is not stored.
+    pub fn act_as(&self, keys: DeviceKeys) -> Result<LocalDevice> {
+        self.save_new_identity(keys, Vec::new(), "")
     }
 
     /// Load this device's keys, or create them on first run, with the seed sealed

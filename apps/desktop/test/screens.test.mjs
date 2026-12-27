@@ -1,104 +1,21 @@
 // The desktop app's screens in Chrome, with the real app logic and server behind them.
 //
 //   cargo build -p sharely-server && cargo build -p sharely-desktop --example serve
-//   TEST_DATABASE_URL=postgres://... node --test apps/desktop/test/screens.test.mjs
+//   TEST_DATABASE_URL=postgres://... node --test apps/desktop/test/*.test.mjs
 //
 // Skipped without TEST_DATABASE_URL.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { createServer } from "node:net";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
-import { openChrome, waitFor } from "../../web-link/test/browsers.mjs";
+import { waitFor } from "../../web-link/test/browsers.mjs";
+import { computer, databaseUrl, start } from "./computer.mjs";
 
-const databaseUrl = process.env.TEST_DATABASE_URL;
-const repo = fileURLToPath(new URL("../../../", import.meta.url));
-const bin = join(process.env.CARGO_TARGET_DIR ?? join(repo, "target"), "debug");
 const text = JSON.stringify;
 
-async function freePort() {
-  const probe = createServer().listen(0, "127.0.0.1");
-  await once(probe, "listening");
-  const { port } = probe.address();
-  probe.close();
-  return port;
-}
-
-/// One computer: the app, and a browser showing its window.
-async function computer(t, work, name) {
-  const app = spawn(join(bin, "examples", "serve"), [join(work, name), name], { stdio: ["ignore", "pipe", "inherit"] });
-  t.after(() => app.kill("SIGTERM"));
-  const [line] = await Promise.race([
-    once(app.stdout, "data"),
-    once(app, "exit").then(() => { throw new Error(`${name} did not start`); }),
-  ]);
-  const browser = await openChrome();
-  t.after(() => browser.close());
-  await browser.setViewport({ width: 960, height: 760, mobile: false });
-  const address = String(line).trim();
-  await browser.navigate(address);
-  const js = browser.evaluate;
-  const self = {
-    js,
-    name,
-    async sees(what, seconds) {
-      try {
-        await waitFor(what, () => js(`document.body.innerText.includes(${text(what)})`), seconds);
-      } catch {
-        throw new Error(`${name} does not see "${what}" but:\n${await js("document.body.innerText")}`);
-      }
-    },
-    /// Click a button by its label, in the item or card with `within` if given.
-    async click(label, within = "") {
-      await waitFor(`${name}: button ${label}`, () => js(`(() => {
-        const place = document.querySelector("dialog[open]") ?? document.querySelector(".page");
-        const found = [...place.querySelectorAll("button")].find((each) =>
-          each.innerText === ${text(label)} && !each.disabled &&
-          (!${text(within)} || each.closest(".item, .card")?.innerText.includes(${text(within)})));
-        found?.click();
-        return Boolean(found);
-      })()`));
-    },
-    async type(label, value) {
-      await waitFor(`${name}: field ${label}`, () => js(`(() => {
-        const field = [...document.querySelectorAll("label")].find((each) => each.innerText.trim() === ${text(label)});
-        const control = field?.querySelector("input, select, textarea");
-        if (!control) return false;
-        control.value = ${text(value)};
-        control.dispatchEvent(new Event("input", { bubbles: true }));
-        return true;
-      })()`));
-    },
-    async go(screen) {
-      await js(`[...document.querySelectorAll("nav button")].find((each) => each.innerText === ${text(screen)}).click()`);
-      await waitFor(screen, () => js(`document.querySelector("main h1")?.innerText === ${text(screen)}`));
-    },
-    text: (selector) => waitFor(selector, () => js(`document.querySelector(${text(selector)})?.innerText`)),
-    drop: (...paths) => fetch(`${address}/dropped`, {
-      method: "POST", headers: { "content-type": "application/json" }, body: text(paths),
-    }),
-    system: (key, value) => js(value === undefined ? `window.system.${key}` : `void (window.system.${key} = ${text(value)})`),
-    async shot(file) { if (process.env.SHARELY_SHOTS) await writeFile(join(process.env.SHARELY_SHOTS, file), await browser.screenshot()); },
-  };
-  return self;
-}
-
 test("two computers, from first start to shared files", { skip: !databaseUrl && "TEST_DATABASE_URL is not set" }, async (t) => {
-  const work = await mkdtemp(join(process.env.SHARELY_BROWSER_TMP ?? tmpdir(), "sharely-desktop-"));
-  t.after(() => rm(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
-  const base = `http://127.0.0.1:${await freePort()}`;
-  const server = spawn(join(bin, "sharely-server"), [], {
-    cwd: repo,
-    stdio: "ignore",
-    env: { ...process.env, DATABASE_URL: databaseUrl, LISTEN_ADDR: base.slice("http://".length), SHARELY_RATE_LIMITS: "off" },
-  });
-  t.after(() => server.kill("SIGTERM"));
-  await waitFor("the server", async () => (await fetch(`${base}/healthz`)).status > 0, 60);
+  const { base, work } = await start(t);
   const [mac, pc] = await Promise.all([computer(t, work, "Mac"), computer(t, work, "PC")]);
   const contents = randomBytes(1_300_000);
   const file = join(work, "holiday photo.jpg");
@@ -115,7 +32,7 @@ test("two computers, from first start to shared files", { skip: !databaseUrl && 
       await each.sees("Create a new account with this device");
     }
     await mac.shot("start.png");
-    await mac.click("Create account");
+    await mac.click("Create without a password");
     await mac.sees("Account created.");
     await pc.type("Account ID", await mac.text("#account-id"));
     await pc.click("Make join request");
@@ -296,6 +213,19 @@ test("two computers, from first start to shared files", { skip: !databaseUrl && 
     await waitFor("the transfer to end", async () => !await mac.js(`document.querySelector("#transfers").innerText`));
   });
 
+  await t.test("a device on the radar gets the file", async () => {
+    await pc.go("Nearby");
+    await pc.click("Receive a file");
+    await pc.sees("Waiting for a sender…");
+    await mac.system("file", file);
+    await mac.go("Nearby");
+    await mac.sees("1 nearby.", 30);
+    await mac.shot("radar.png");
+    await mac.click("Send to PC");
+    await mac.sees("Sent holiday photo.jpg.", 30);
+    await pc.sees("Received holiday photo.jpg.", 30);
+  });
+
   await t.test("what the system blocks is explained", async () => {
     await mac.system("access", { system: "windows", firewall: "blocked" });
     await mac.go("Nearby");
@@ -306,8 +236,7 @@ test("two computers, from first start to shared files", { skip: !databaseUrl && 
     assert.equal(await mac.js(`document.body.innerText.includes("Windows may block")`), false);
     await mac.system("access", { system: "macos", firewall: null });
     await mac.go("Nearby");
-    await mac.click("Find devices");
-    await mac.sees("No devices found.", 30);
+    await mac.sees("Nobody yet.", 30);
     await mac.click("Open System Settings");
     await waitFor("the settings", async () => (await mac.system("opened")).includes("network settings"));
   });

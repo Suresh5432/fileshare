@@ -157,6 +157,38 @@ impl ShareEngine {
         Ok(contact)
     }
 
+    /// Verify an account's chain, which must extend the one known from last time, and keep
+    /// it. If the account is a contact, its devices are brought up to date too.
+    pub fn pin_chain(&self, user_id: &[u8; 32], chain: &[ChainEntry]) -> Result<DeviceSet> {
+        let cached = self.store.load_device_chain(user_id)?;
+        let set = verify_extension(&cached, chain)
+            .map_err(|error| anyhow::anyhow!("chain does not extend the known chain: {error}"))?;
+        ensure!(set.user_id == *user_id, "chain belongs to another account");
+        let id = account_contact_id(user_id);
+        if self.store.load_contact(&id)?.is_some() {
+            self.update_account_contact(&id, chain)?;
+        } else {
+            self.store.save_device_chain(user_id, chain)?;
+        }
+        Ok(set)
+    }
+
+    /// The devices of an account as `pin_chain` last saw them.
+    pub fn pinned_devices(&self, user_id: &[u8; 32]) -> Result<Option<DeviceSet>> {
+        let cached = self.store.load_device_chain(user_id)?;
+        if cached.is_empty() {
+            return Ok(None);
+        }
+        verify_chain(&cached)
+            .map(Some)
+            .map_err(|error| anyhow::anyhow!("stored chain is damaged: {error}"))
+    }
+
+    /// The contact an account is, if it is one.
+    pub fn contact_for_account(&self, user_id: &[u8; 32]) -> Result<Option<Contact>> {
+        self.store.load_contact(&account_contact_id(user_id))
+    }
+
     pub fn contact(&self, id: &ContactId) -> Result<Contact> {
         self.store.load_contact(id)?.context("no such contact")
     }

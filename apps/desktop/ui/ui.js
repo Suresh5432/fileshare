@@ -106,6 +106,71 @@ export async function ask(title, text, yes, value) {
   return value === undefined ? agreed : agreed ? input.value : null;
 }
 
+/// A pane over the screen, closed by its button, Escape or a click beside it.
+export function sheet(title, ...children) {
+  const dialog = h("dialog", { "aria-label": title, onclose: () => dialog.remove(), onclick: (event) => { if (event.target === dialog) dialog.close(); } },
+    h("div", { className: "sheet" },
+      h("header", {}, h("h2", {}, title), h("button", { type: "button", className: "plain", "aria-label": "Close", onclick: () => dialog.close() }, "×")),
+      ...children));
+  document.body.append(dialog);
+  dialog.showModal();
+  return dialog;
+}
+
+/// Ask for several things at once. `fields` are `{ name, label, type, value, optional }`.
+/// `action` gets what was typed; if it fails, the form says why and stays.
+export function form(title, { text, fields = [], yes, extra }, action) {
+  const inputs = fields.map(({ name, label, type = "text", value, optional, ...more }) => {
+    const input = h("input", type === "checkbox" ? { type, checked: Boolean(value) } : { type, value: value ?? "", required: !optional, ...more });
+    return { name, input, line: type === "checkbox" ? check(label, input) : field(label, input) };
+  });
+  const problem = h("p", { className: "error", role: "alert" });
+  const go = h("button", {}, yes);
+  const dialog = sheet(title, text && h("p", {}, text), h("form", {
+    onsubmit: async (event) => {
+      event.preventDefault();
+      go.disabled = true;
+      try {
+        await action(Object.fromEntries(inputs.map(({ name, input }) => [name, input.type === "checkbox" ? input.checked : input.value])));
+        dialog.close();
+      } catch (error) {
+        problem.textContent = error.message ?? String(error);
+      } finally {
+        go.disabled = false;
+      }
+    },
+  }, extra, ...inputs.map(({ line }) => line), problem, h("div", { className: "row end" }, go)));
+  return new Promise((resolve) => dialog.addEventListener("close", resolve, { once: true }));
+}
+
+/// Something that happened elsewhere, with a way there. It goes by itself, or when there is
+/// something newer about the same.
+export function notice(about, title, text, open) {
+  dismiss(about);
+  const line = h("div", { className: "item" }, h("div", {}, h("p", {}, h("strong", {}, title)), h("p", { className: "small" }, text)),
+    plain("Open", async () => { line.remove(); await open(); }),
+    h("button", { type: "button", className: "plain", "aria-label": "Dismiss", onclick: () => line.remove() }, "×"));
+  line.dataset.about = about;
+  $("transfers").append(line);
+  setTimeout(() => line.remove(), 8000);
+}
+/// The user saw it another way.
+export function dismiss(about) {
+  for (const line of [...$("transfers").children]) if (line.dataset.about === about) line.remove();
+}
+
+/// A picture that came as base64 of a WebP or JPEG.
+export const picture = (base64) => `data:image/${base64.startsWith("/9j/") ? "jpeg" : "webp"};base64,${base64}`;
+
+let avatars = null;
+export const loadAvatars = async () => { avatars ??= await call("avatars"); return avatars; };
+/// Someone's picture, or the first letter of their name while they have none.
+export function avatar(number, name, online = false) {
+  const one = number == null ? null : avatars?.[number];
+  return h("span", { className: online ? "avatar online" : "avatar", title: online ? "Online" : "" },
+    one ? h("img", { src: picture(one.picture), alt: "" }) : h("span", { "aria-hidden": "true" }, [...(name || "?")][0].toUpperCase()));
+}
+
 /// Run a transfer with a line at the foot of the window, whatever screen is shown.
 /// Receives have a key (`transfer`): they report how far they are and can be stopped.
 export async function transfer(title, command, args, { cancellable = false } = {}) {

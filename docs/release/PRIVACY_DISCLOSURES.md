@@ -22,14 +22,14 @@ advertising. The device's private keys are stored only sealed, under a key held 
 Android Keystore (StrongBox where available) or the iOS Keychain. That key is
 device-bound and excluded from backups and cloud sync.
 
-An account made in the web account has an email address, a username and a
-password; one made in an app can be given them there. The server stores the address, the
+An account made with a password, on the web or in an app, has an email address, a username
+and a password; one made without can be given them later. The server stores the address, the
 username, a hash that checks the password, and a device key sealed so that the
 password opens it. The password is not sent. For a confirmed email address the server also
 stores what the password opens, sealed under a key that only the operator has, so that an
 emailed code can set a new password (ADR 0013). The operator could therefore technically
 open such an account. An email service delivers the codes and sees the address and the
-code. Deleting the account deletes all of this. The apps do not ask for any of it.
+code. Deleting the account deletes all of this.
 
 ## Network information
 
@@ -62,7 +62,7 @@ endpoint keys and how much data passes, not the content. The other device also l
 this device's IP address. A direct send has to be accepted first; only the desktop app,
 once told to receive by itself, accepts them from the user's own devices without asking.
 
-## People and groups on the web
+## People and groups
 
 The server stores who asked whom to connect and whether they accepted, and each group's
 name, owner and members, until they are removed or the account is deleted. The other person
@@ -71,6 +71,12 @@ sees the username, never the email address. It cannot read the files sent (ADR 0
 Someone can look for friends among contacts they pick on their phone or open from a file. The
 browser reads them and sends only their email addresses and phone numbers, which are looked up
 and not stored or logged. An account can switch off being found by its address.
+
+The phone apps ask for access to the address book, only when the user presses "Find friends
+from contacts". Once allowed, they send the email addresses in it (at most 1000, no names or
+numbers) to Sharely's server, again at most once a day while the People tab is used. The
+server compares them and does not store or log them. The matches are kept on the phone.
+Withdrawing the permission in the system's settings ends this.
 
 The web page keeps the names and keys of the links it made in that browser, sealed with a key
 only it has, so that they can be copied again. The server gets neither, and signing out
@@ -89,7 +95,7 @@ A public group's name, its owner's username and the number of members are shown 
 owner's friends, who can join; members see each other's usernames. The server also
 keeps whom the owner took out, until the group ends or the account is deleted.
 
-## Chat on the web
+## Chat
 
 The server stores each message encrypted, with its sender, the friend or group it is for,
 the time, and how far each person has read. The others in the chat are shown how far, unless
@@ -99,12 +105,14 @@ account was last online, shown to friends unless switched off. It cannot read me
 their chat open connect directly and learn each other's network address; the sealed signals
 for that are gone after a minute. If `SHARELY_STUN_URLS` is set, those servers see their
 addresses too. Notifications of the system need the browser's permission, can be switched off in the settings, and are made by the
-browser itself: no push service is involved (ADR 0017).
+browser itself: no push service is involved (ADR 0017). In the apps the notifications are
+made on the device, and its own settings switch them off. Whether they show what was
+written is a chat setting. The apps do not connect friends directly.
 
-## Profile on the web
+## Profile
 
 The server stores the number of the picture an account chose, and for each file sent or
-received in the web pages its direction, size, time and duration: no file name, and nobody
+received in the web pages or the apps its direction, size, time and duration: no file name, and nobody
 else involved. The newest 500 are kept, and totals, until the user clears them or deletes
 the account. Friends, group members and people nearby see the picture (ADR 0016). The names of
 the files, and whom each went to or came from, are kept in that browser only, encrypted: the newest

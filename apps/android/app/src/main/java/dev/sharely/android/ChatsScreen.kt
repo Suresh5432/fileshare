@@ -1,0 +1,502 @@
+package dev.sharely.android
+
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import java.io.File
+import java.text.DateFormat
+import java.util.Date
+import uniffi.sharely_ffi.ChatInfo
+import uniffi.sharely_ffi.ChatMessage
+import uniffi.sharely_ffi.StickerPicture
+
+/** What is read and typed in the chats; it outlives a visit to another tab. */
+class ChatsViewModel : ViewModel() {
+    val state = ActionState()
+    val pages = mutableStateMapOf<String, Pair<List<ChatMessage>, Boolean>>()
+    val drafts = mutableStateMapOf<String, String>()
+
+    /** Do something, then show what it changed. */
+    fun act(context: android.content.Context, working: String, block: suspend () -> String?) {
+        val app = context.applicationContext
+        viewModelScope.perform(state, working) {
+            val said = block()
+            Chats.refresh(app)
+            said
+        }
+    }
+}
+
+private fun clock(unix: Long): String = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(unix * 1000))
+private fun day(unix: Long): String = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(unix * 1000))
+
+private fun inWords(message: ChatMessage?): String {
+    if (message == null) return "No messages yet"
+    val sticker = message.sticker
+    val file = message.file
+    val said = when {
+        message.deleted -> "Message deleted"
+        message.text != null -> message.text
+        sticker != null -> sticker.words?.let { "Sticker: $it" } ?: "Sticker"
+        file != null -> "📎 ${file.name}"
+        else -> "Written before this device joined"
+    }
+    return if (message.mine) "You: $said" else said.orEmpty()
+}
+
+private fun about(chat: ChatInfo): String {
+    val group = chat.group
+    val lastOnline = chat.lastOnline
+    return when {
+        group != null -> {
+            val joined = group.members.filter { it.accepted }
+            if (joined.size <= 1) "Nobody else has joined yet" else joined.joinToString { if (it.isMe) "you" else it.name }
+        }
+        chat.blocked -> "Blocked"
+        chat.online -> "Online"
+        lastOnline != null -> "Last online ${day(lastOnline)}, ${clock(lastOnline)}"
+        else -> "Friend"
+    }
+}
+
+/** Chats with friends and in groups. [open] is the key of the one on the screen. */
+@Composable
+fun ChatsScreen(open: String?, onOpen: (String?) -> Unit) {
+    val context = LocalContext.current
+    val vm: ChatsViewModel = viewModel(key = "chats")
+    val chats by Chats.list.collectAsState()
+    LaunchedEffect(Unit) {
+        runCatching { Chats.refresh(context) }.onFailure { vm.state.show(it.userMessage(), error = true) }
+    }
+    val chat = chats?.chats?.firstOrNull { it.key == open }
+    if (chat != null) {
+        BackHandler { onOpen(null) }
+        Room(vm, chat, onBack = { onOpen(null) })
+    } else {
+        ChatListPane(vm, onOpen)
+    }
+}
+
+@Composable
+private fun ChatListPane(vm: ChatsViewModel, onOpen: (String) -> Unit) {
+    val chats by Chats.list.collectAsState()
+    var dialog by remember { mutableStateOf("") }
+    val known = chats
+    ScreenColumn {
+        SectionTitle("Chats")
+        if (known == null) {
+            Text("To chat with friends, sign in or create an account on the Account tab.")
+        } else {
+            Row {
+                TextButton(onClick = { dialog = "new" }) { Text("New group") }
+                TextButton(onClick = { dialog = "find" }) { Text("Find a group") }
+                TextButton(onClick = { dialog = "settings" }) { Text("Settings") }
+            }
+            if (known.chats.isEmpty()) Text("No chats yet. Add a friend on the People tab, or start a group.")
+            known.chats.forEach { chat ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .glass(MaterialTheme.shapes.medium)
+                        .clickable { onOpen(chat.key) }
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Face(chat.avatar, chat.name, online = chat.online)
+                    Column(Modifier.weight(1f)) {
+                        Text(chat.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(inWords(chat.last), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (chat.muted) Text("🔕", Modifier.semantics { contentDescription = "Muted" })
+                    if (chat.unread > 0u) {
+                        Text(
+                            if (chat.unread > 99u) "99+" else chat.unread.toString(),
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xFFD92D57))
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                .semantics { contentDescription = "${chat.unread} unread" },
+                        )
+                    }
+                }
+            }
+        }
+        StatusLine(vm.state)
+    }
+    when (dialog) {
+        "new" -> NewGroupDialog(vm, onOpen) { dialog = "" }
+        "find" -> FindGroupDialog(vm, onOpen) { dialog = "" }
+        "settings" -> ChatSettingsDialog(vm) { dialog = "" }
+    }
+}
+
+@Composable
+private fun Room(vm: ChatsViewModel, chat: ChatInfo, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val changes by Chats.changes.collectAsState()
+    val key = chat.key
+    val (messages, more) = vm.pages[key] ?: (emptyList<ChatMessage>() to false)
+    var menu by remember(key) { mutableStateOf<ChatMessage?>(null) }
+    var tray by remember(key) { mutableStateOf(false) }
+
+    DisposableEffect(key) {
+        Chats.open = key
+        Chats.read(context, key)
+        onDispose { Chats.open = null }
+    }
+    LaunchedEffect(key, changes) {
+        try {
+            val client = Sharely.get(context).client
+            val newest = io { client.chatMessages(key, null) }
+            // Older ones that were loaded stay if nothing is missing between the two.
+            val shown = vm.pages[key]?.first.orEmpty()
+            val first = newest.messages.firstOrNull()?.id ?: Long.MAX_VALUE
+            val older = if (newest.more && shown.any { it.id >= first }) shown.filter { it.id < first } else emptyList()
+            vm.pages[key] = (older + newest.messages) to (if (older.isEmpty()) newest.more else vm.pages[key]?.second ?: false)
+            val last = newest.messages.lastOrNull()
+            if (chat.unread > 0u && last != null && IncomingFiles.appVisible) io { client.markChatRead(key, last.id) }
+        } catch (error: Exception) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            vm.state.show(error.userMessage(), error = true)
+        }
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) vm.act(context, "Sending ${context.displayName(uri)}…") {
+            io {
+                val source = context.copyToCache(uri)
+                try {
+                    Sharely.get(context).client.sendChatFile(key, source.absolutePath, CHUNK_SIZE)
+                } finally {
+                    source.parentFile?.deleteRecursively()
+                }
+            }
+            null
+        }
+    }
+    fun send(sticker: StickerPicture) = vm.act(context, "Sending…") {
+        io { Sharely.get(context).client.sendChatSticker(key, sticker) }
+        null
+    }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp)) {
+        RoomHeader(vm, chat, onBack)
+        // Newest at the bottom, and it stays in view as more come.
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            reverseLayout = true,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            val newestFirst = messages.asReversed()
+            items(newestFirst.size, key = { newestFirst[it].id }) { at ->
+                val message = newestFirst[at]
+                val before = newestFirst.getOrNull(at + 1)
+                Column(Modifier.fillMaxWidth()) {
+                    if (before == null || day(before.atUnix) != day(message.atUnix)) {
+                        Text(
+                            day(message.atUnix),
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.align(Alignment.CenterHorizontally).padding(8.dp),
+                        )
+                    }
+                    Bubble(
+                        chat, message,
+                        withName = chat.group != null && !message.mine && before?.sender != message.sender,
+                        onMenu = { menu = message },
+                        onSave = { file, share ->
+                            vm.act(context, "Receiving $file…") {
+                                val client = Sharely.get(context).client
+                                io { Chats.receive(context, share) { directory -> client.receiveChatFile(message.sender, share, directory, null) } }
+                                "Saved $file."
+                            }
+                        },
+                    )
+                }
+            }
+            if (messages.isEmpty()) item { Text("Say hello to ${chat.name}.", Modifier.padding(24.dp)) }
+            if (more) item {
+                TextButton(enabled = !vm.state.busy, onClick = {
+                    vm.act(context, "Loading…") {
+                        val older = io { Sharely.get(context).client.chatMessages(key, messages.first().id) }
+                        vm.pages[key] = (older.messages + messages) to older.more
+                        null
+                    }
+                }) { Text("Show older messages") }
+            }
+        }
+        StatusLine(vm.state)
+        if (chat.canWrite) {
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                TextButton(enabled = !vm.state.busy, onClick = { picker.launch(arrayOf("*/*")) }) {
+                    Text("📎", Modifier.semantics { contentDescription = "Send a file" })
+                }
+                TextButton(onClick = { tray = true }) {
+                    Text("😊", Modifier.semantics { contentDescription = "Stickers and emoji" })
+                }
+                OutlinedTextField(
+                    value = vm.drafts[key].orEmpty(),
+                    onValueChange = { vm.drafts[key] = it },
+                    placeholder = { Text("Message") },
+                    maxLines = 5,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(enabled = !vm.state.busy && vm.drafts[key].orEmpty().isNotBlank(), onClick = {
+                    val text = vm.drafts[key].orEmpty()
+                    vm.act(context, "Sending…") {
+                        io { Sharely.get(context).client.sendChatText(key, text) }
+                        // What was typed stays if it did not go.
+                        if (vm.drafts[key] == text) vm.drafts.remove(key)
+                        null
+                    }
+                }) { Text("Send") }
+            }
+        } else {
+            Text(
+                if (chat.blocked) "You blocked them. Unblock them in the menu to write." else "Only the admin can write in this group.",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.align(Alignment.CenterHorizontally).padding(12.dp),
+            )
+        }
+    }
+    menu?.let { MessageDialog(vm, chat, it) { menu = null } }
+    if (tray) {
+        StickerSheet(
+            onEmoji = { vm.drafts[key] = vm.drafts[key].orEmpty() + it },
+            onSticker = {
+                tray = false
+                send(it)
+            },
+            onDismiss = { tray = false },
+        )
+    }
+}
+
+@Composable
+private fun RoomHeader(vm: ChatsViewModel, chat: ChatInfo, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val group = chat.group
+    var menu by remember { mutableStateOf(false) }
+    var dialog by remember(chat.key) { mutableStateOf("") }
+    var sure by remember(chat.key) { mutableStateOf<Sure?>(null) }
+    fun client() = Sharely.get(context).client
+
+    Row(
+        Modifier.fillMaxWidth().glass(MaterialTheme.shapes.medium).padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        TextButton(onClick = onBack) { Text("‹", Modifier.semantics { contentDescription = "Back to chats" }, style = MaterialTheme.typography.titleLarge) }
+        Face(chat.avatar, chat.name, online = chat.online)
+        Column(Modifier.weight(1f)) {
+            Text(chat.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(about(chat), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Box {
+            TextButton(onClick = { menu = true }) { Text("⋮", Modifier.semantics { contentDescription = "Chat menu" }, style = MaterialTheme.typography.titleLarge) }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                @Composable
+                fun choice(label: String, action: () -> Unit) = DropdownMenuItem(text = { Text(label) }, onClick = {
+                    menu = false
+                    action()
+                })
+                if (group != null) choice("Group members") { dialog = "group" }
+                choice(if (chat.muted) "Unmute notifications" else "Mute notifications") {
+                    vm.act(context, "Saving…") {
+                        io {
+                            val settings = client().chatSettings()
+                            val muted = settings.muted - chat.key
+                            client().setChatSettings(settings.copy(muted = if (chat.muted) muted else muted + chat.key))
+                        }
+                        null
+                    }
+                }
+                choice("Chat settings") { dialog = "settings" }
+                choice("Clear chat") {
+                    sure = Sure("Clear this chat?", "It is emptied for you only.", "Clear") { client().clearChat(chat.key) }
+                }
+                if (group == null) {
+                    if (chat.blocked) {
+                        choice("Unblock") {
+                            vm.act(context, "Unblocking…") {
+                                io { client().setBlocked(chat.key, false) }
+                                null
+                            }
+                        }
+                    } else {
+                        choice("Block") {
+                            sure = Sure(
+                                "Block ${chat.name}?",
+                                "Neither of you can send to the other or see when the other is online until you unblock them.",
+                                "Block",
+                            ) { client().setBlocked(chat.key, true) }
+                        }
+                    }
+                    choice("Remove friend") {
+                        sure = Sure("Remove ${chat.name}?", "The chat goes for both of you.", "Remove") { client().removePerson(chat.key) }
+                    }
+                } else if (group.isAdmin) {
+                    choice("Delete group") {
+                        sure = Sure("Delete ${group.name}?", "The group and its chat go for everyone.", "Delete") { client().deleteSharedGroup(group.groupId) }
+                    }
+                } else {
+                    choice("Leave group") {
+                        sure = Sure("Leave ${group.name}?", "You no longer get what is sent in it.", "Leave") { client().leaveGroup(group.groupId, null) }
+                    }
+                }
+            }
+        }
+    }
+    sure?.let { asked ->
+        ConfirmDialog(asked.title, asked.text, asked.confirm, onConfirm = {
+            vm.act(context, "Working…") {
+                io { asked.action() }
+                vm.pages.remove(chat.key)
+                null
+            }
+        }, onDismiss = { sure = null })
+    }
+    if (dialog == "settings") ChatSettingsDialog(vm) { dialog = "" }
+    if (dialog == "group" && group != null) GroupDialog(vm, group) { dialog = "" }
+}
+
+/** Something to be held to, since it cannot be undone. */
+private class Sure(val title: String, val text: String, val confirm: String, val action: () -> Unit)
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Bubble(chat: ChatInfo, message: ChatMessage, withName: Boolean, onMenu: () -> Unit, onSave: (String, ByteArray) -> Unit) {
+    val context = LocalContext.current
+    val loose = message.sticker != null && !message.deleted
+    val seen = message.id <= chat.seen
+    val ink = if (message.mine && !loose) Color.White else MaterialTheme.colorScheme.onSurface
+    val back = when {
+        loose -> Color.Transparent
+        message.mine -> Color(0xFF3B52EE)
+        else -> MaterialTheme.colorScheme.surfaceContainer
+    }
+    val shape = RoundedCornerShape(18.dp, 18.dp, if (message.mine) 6.dp else 18.dp, if (message.mine) 18.dp else 6.dp)
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (message.mine) Alignment.End else Alignment.Start) {
+        Column(
+            Modifier
+                .widthIn(max = 300.dp)
+                .clip(shape)
+                .background(back)
+                .combinedClickable(
+                    enabled = !message.deleted,
+                    onLongClickLabel = "React, edit or delete",
+                    onLongClick = onMenu,
+                    onClick = onMenu,
+                )
+                .padding(horizontal = 13.dp, vertical = 8.dp),
+        ) {
+            if (withName) {
+                Text(message.senderName, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            }
+            val text = message.text
+            val sticker = message.sticker
+            val file = message.file
+            when {
+                message.deleted -> Text("Message deleted", color = ink, fontStyle = FontStyle.Italic)
+                text != null -> Text(text, color = ink)
+                sticker != null -> {
+                    val image = remember(message.messageId) { stickerImage(sticker) }
+                    if (image == null) Text("A sticker from a newer Sharely. Update Sharely to see it.", color = ink)
+                    else Image(image, contentDescription = "Sticker" + sticker.words?.let { ": $it" }.orEmpty(), modifier = Modifier.size(150.dp))
+                }
+                file != null -> {
+                    Text(file.name, color = ink)
+                    Text(formatBytes(file.sizeBytes), color = ink, style = MaterialTheme.typography.bodySmall)
+                    val path = file.savedPath
+                    val share = file.waitingShare
+                    if (path != null && File(path).exists()) {
+                        TextButton(onClick = {
+                            runCatching { context.viewFile(ReceivedFile(File(path), mediaTypeOf(file.name), file.name)) }
+                                .onFailure { context.toast("No app on this phone opens this file. It is in Downloads, in the folder Sharely.") }
+                        }) { Text("Open", color = ink) }
+                    } else if (share != null) {
+                        TextButton(onClick = { onSave(file.name, share) }) { Text("Save", color = ink) }
+                    }
+                }
+                else -> Text("Written before this device joined the account.", color = ink, fontStyle = FontStyle.Italic)
+            }
+            Row(Modifier.align(Alignment.End)) {
+                Text(
+                    (if (message.edited) "Edited · " else "") + clock(message.atUnix),
+                    color = ink,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+                if (message.mine && !message.deleted) {
+                    Text(
+                        if (seen) " ✓✓" else " ✓",
+                        color = if (!seen) ink else if (loose) MaterialTheme.colorScheme.primary else Color(0xFF9FE8FF),
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.semantics { contentDescription = if (seen) "Seen" else "Sent" },
+                    )
+                }
+            }
+        }
+        if (message.reactions.isNotEmpty()) {
+            Text(
+                message.reactions.map { it.emoji }.distinct().joinToString(""),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable(onClick = onMenu)
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+        }
+    }
+}
