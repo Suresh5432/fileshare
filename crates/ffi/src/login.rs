@@ -481,6 +481,21 @@ impl SharelyClient {
         Ok(())
     }
 
+    /// The server still lets a device in that was signed out but keeps the account's key.
+    /// Nothing of the account is shown on it meanwhile.
+    pub(crate) fn check_not_parked(&self) -> Result<(), SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        if engine.own_devices().map_err(operation_error)?.is_none()
+            && engine
+                .setting(PARKED)
+                .map_err(operation_error)?
+                .is_some_and(|user| !user.is_empty())
+        {
+            return refuse("You are signed out.");
+        }
+        Ok(())
+    }
+
     fn login(&self) -> Result<Option<LoginRecord>, SharelyError> {
         self.server()?
             .authorized(&self.device.keys, "GET", "/v1/login", None)

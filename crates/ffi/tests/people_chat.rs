@@ -154,6 +154,10 @@ fn a_password_opens_the_account_on_another_device() {
     assert!(!laptop.sign_out_needs_password().unwrap());
     laptop.sign_out(String::new()).unwrap();
     assert!(laptop.own_account().unwrap().is_none());
+    // The server would still let it in, but it shows nothing of the account.
+    refused(laptop.chats(), "no account");
+    refused(laptop.profile(), "signed out");
+    assert!(laptop.own_account().unwrap().is_none());
     assert_eq!(phone.refresh_account().unwrap().devices.len(), 2);
     laptop
         .sign_in_with_password(username.clone(), PASSWORD.into(), None)

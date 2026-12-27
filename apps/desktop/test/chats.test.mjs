@@ -196,13 +196,19 @@ test("friends and groups on three computers", { skip: !databaseUrl && "TEST_DATA
     await laptop.type("Your password", PASSWORD);
     await laptop.click("Sign out");
     await laptop.sees("You are signed out.");
-    // The password still opens the Mac's key, so the Mac stays.
+    // The Mac holds the key that the password opens. It steps aside, and comes back.
     await mac.go("Account");
     await mac.click("Sign out");
     await mac.type("Your password", PASSWORD);
     await mac.click("Sign out");
-    await mac.sees("Set the password again on another device");
-    await mac.click("Close");
+    await mac.sees("You are signed out.");
+    await mac.go("Chats");
+    await mac.sees("To chat with friends, sign in or create an account under Account.");
+    await mac.go("Account");
+    await mac.type("Email address or username", mia);
+    await mac.type("Password", PASSWORD);
+    await mac.click("Sign in");
+    await mac.sees("You are signed in.");
   });
 
   await t.test("a blocked friend cannot write", async () => {
