@@ -32,5 +32,19 @@ jobs:
       - run: scripts/build-android-native.sh
       # Uses the checked-in wrapper and checks its jar against Gradle's checksums.
       - uses: gradle/actions/setup-gradle@v6
+      # The same debug key each time, so a newer test build installs over an older one.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore
       - run: ./gradlew assembleDebug
         working-directory: apps/android
+        env:
+          SHARELY_DEFAULT_SERVER: ${{ vars.SHARELY_DEFAULT_SERVER }}
+          SHARELY_ANDROID_VERSION_CODE: ${{ github.run_number }}
+      # For trying the app on a phone; not for the store (android-signed-release.yml).
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sharely-android-test
+          path: apps/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

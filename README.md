@@ -96,6 +96,10 @@ cd apps/android
 ./gradlew assembleDebug
 ```
 
+To try the app on a phone without building it, open a run of the `android` workflow on
+GitHub and download `sharely-android-test`. It is a debug build for testing, set to the
+server in the repository variable `SHARELY_DEFAULT_SERVER`.
+
 See `docs/android-transfers.md` for the transfer flow and current security limitations.
 
 Release and store materials are maintained under `docs/release/`, including listing,
