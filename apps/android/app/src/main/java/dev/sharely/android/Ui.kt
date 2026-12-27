@@ -10,7 +10,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -162,7 +161,7 @@ fun OutcomeMark(error: Boolean, replay: Int) {
     LaunchedEffect(replay, error) {
         drawn.animateTo(1f, tween(durationMillis = if (error) 350 else 650, easing = LinearEasing))
     }
-    val color = if (error) MaterialTheme.colorScheme.error else if (isSystemInDarkTheme()) SuccessGreenDark else SuccessGreen
+    val color = if (error) MaterialTheme.colorScheme.error else if (Look.isDark()) SuccessGreenDark else SuccessGreen
     val onColor = MaterialTheme.colorScheme.onError
     Canvas(modifier = Modifier.size(20.dp)) {
         val t = drawn.value

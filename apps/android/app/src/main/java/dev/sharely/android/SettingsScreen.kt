@@ -43,6 +43,10 @@ fun SettingsScreen(sharely: Sharely) {
 
     ScreenColumn {
         InfoCard {
+            Text("Look", style = MaterialTheme.typography.titleSmall)
+            Segments(Look.names, Look.of(context)) { Look.choose(context, it) }
+        }
+        InfoCard {
             Text("Nearby receiving", style = MaterialTheme.typography.titleSmall)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Switch(checked = state.knownDevicesOnly, onCheckedChange = {
@@ -116,6 +120,14 @@ fun SettingsScreen(sharely: Sharely) {
                     "File contents, keys, message text, contacts and chunks are never included.",
                 style = MaterialTheme.typography.bodySmall,
             )
+        }
+        state.serverUrl?.let { server ->
+            RowsCard(listOf("Help and support" to "support", "Privacy" to "privacy")) { (title, page) ->
+                LinkRow(title, if (page == "support") Icons.Chat else Icons.Doc, Tint.blue, Tint.blueInk, "Opens in your browser") {
+                    val address = android.net.Uri.parse("${server.trimEnd('/')}/$page")
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, address)) }
+                }
+            }
         }
         if (Build.VERSION.SDK_INT >= 29) Hint("Received files are saved in Downloads, in the folder Sharely.")
     }

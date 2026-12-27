@@ -49,14 +49,59 @@ struct ChatsView: View {
     @StateObject private var state = ActionState()
     @State private var sheet: ChatSheet?
     @State private var search = ""
+    @State private var only = Only.all
+    @AppStorage(AppSettings.favouriteChatsKey) private var favouriteKeys = ""
+
+    private enum Only: String, CaseIterable { case all = "All", unread = "Unread", groups = "Groups" }
+
+    private var favourites: Set<String> { Set(favouriteKeys.split(separator: "\n").map(String.init)) }
+
+    private func toggleFavourite(_ chat: ChatInfo) {
+        favouriteKeys = favourites.symmetricDifference([chat.key]).sorted().joined(separator: "\n")
+    }
+
+    /// Favourites first, each part in the order the chats come.
+    private func shown(_ all: [ChatInfo]) -> [ChatInfo] {
+        let fits = all.filter { chat in
+            let named = search.isEmpty || chat.name.localizedCaseInsensitiveContains(search)
+            switch only {
+            case .all: return named
+            case .unread: return named && chat.unread > 0
+            case .groups: return named && chat.group != nil
+            }
+        }
+        let first = favourites
+        return fits.filter { first.contains($0.key) } + fits.filter { !first.contains($0.key) }
+    }
 
     var body: some View {
         CardForm {
             if let known = chats.list {
+                if !known.chats.isEmpty {
+                    Section {
+                        Picker("Show", selection: $only) {
+                            ForEach(Only.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                }
                 Section {
-                    if known.chats.isEmpty { Text("No chats yet. Add a friend under People, or start a group.") }
-                    ForEach(known.chats.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }, id: \.key) { chat in
-                        Button { chats.open = chat.key } label: { row(chat) }.foregroundStyle(.primary)
+                    let listed = shown(known.chats)
+                    if known.chats.isEmpty {
+                        Text("No chats yet. Add a friend under People, or start a group.")
+                    } else if listed.isEmpty {
+                        Text(!search.isEmpty ? "No chat with that name here." : only == .unread ? "Everything is read." : "No groups yet.")
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(listed, id: \.key) { chat in
+                        Button { chats.open = chat.key } label: { row(chat) }
+                            .foregroundStyle(.primary)
+                            .contextMenu {
+                                Button { toggleFavourite(chat) } label: {
+                                    let on = favourites.contains(chat.key)
+                                    Label(on ? "No favourite any more" : "Keep at the top", systemImage: on ? "heart.slash" : "heart")
+                                }
+                            }
                     }
                 }
                 Section { Button("Find a public group") { sheet = .findGroup } }
@@ -78,6 +123,8 @@ struct ChatsView: View {
         }
         .task {
             do { try await chats.look() } catch { state.show(describe(error), error: true) }
+            // iOS shows its question only once, whatever the answer was.
+            if chats.list != nil { _ = await Notices.ask() }
         }
         .navigationDestination(isPresented: Binding(get: { chats.open != nil }, set: { if !$0 { chats.open = nil } })) {
             RoomView(key: chats.open ?? chats.last).id(chats.open ?? chats.last)
@@ -89,7 +136,12 @@ struct ChatsView: View {
         HStack(spacing: 12) {
             Face(avatar: chat.avatar, name: chat.name, size: 50, online: chat.online)
             VStack(alignment: .leading, spacing: 2) {
-                Text(chat.name).font(.headline).lineLimit(1)
+                HStack(spacing: 4) {
+                    if favourites.contains(chat.key) {
+                        Image(systemName: "heart.fill").font(.caption).foregroundStyle(Color.sharely).accessibilityLabel("Favourite")
+                    }
+                    Text(chat.name).font(.headline).lineLimit(1)
+                }
                 Text(inWords(chat.last)).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)

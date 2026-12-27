@@ -52,6 +52,7 @@ fun HistoryScreen(sharely: Sharely, onBack: () -> Unit) {
     }
 
     LaunchedEffect(historyViewModel) { historyViewModel.refresh() }
+    LaunchedEffect(state.transfers) { Met.look(context, state.transfers.filter { it.peerName == null }.map { it.peerDeviceId }) }
     LaunchedEffect(state.uploads.isNotEmpty()) { historyViewModel.watchUploads() }
 
     Column(Modifier.fillMaxSize()) {
@@ -70,6 +71,8 @@ fun HistoryScreen(sharely: Sharely, onBack: () -> Unit) {
         }
         Page {
             Segments(listOf("All", "Sent", "Received"), only) { only = it }
+            // Above the list, which can be long.
+            state.message?.let { Hint(it, state.isError) }
             if (state.uploads.isNotEmpty()) {
                 Heading("Uploading", "Go on") { historyViewModel.resumeUploads() }
                 RowsCard(state.uploads) { send ->
@@ -121,7 +124,6 @@ fun HistoryScreen(sharely: Sharely, onBack: () -> Unit) {
                     }
                 }
             }
-            state.message?.let { Hint(it, state.isError) }
             Hint("This list is kept only on this phone.")
         }
     }
@@ -155,8 +157,9 @@ fun HistoryScreen(sharely: Sharely, onBack: () -> Unit) {
     }
 }
 
-fun describe(transfer: TransferRecord): String {
-    val who = transfer.peerName ?: when (transfer.route) {
+/** [met] is what a device that is no contact is called, if that is known. */
+fun describe(transfer: TransferRecord, met: String? = null): String {
+    val who = transfer.peerName ?: met ?: when (transfer.route) {
         TransferRoute.LINK -> "a link"
         else -> "a device"
     }

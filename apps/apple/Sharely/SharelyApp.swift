@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct SharelyApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @AppStorage(AppSettings.lookKey) private var look = ""
 
     init() {
         StorePurchases.shared.start()
@@ -16,6 +17,7 @@ struct SharelyApp: App {
         WindowGroup {
             ContentView()
                 .tint(Color.sharely)
+                .preferredColorScheme(look == "dark" ? .dark : look == "light" ? .light : nil)
                 .task {
                     // Hand unfinished mailbox sends to the uploader again, with
                     // fresh URLs.

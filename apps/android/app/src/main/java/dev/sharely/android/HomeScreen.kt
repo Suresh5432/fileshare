@@ -166,11 +166,13 @@ fun TransferRow(
 ) {
     val sent = transfer.direction == TransferDirection.SENT
     val name = transfer.fileName.ifEmpty { "Unknown file" }
+    val met by Met.people.collectAsState()
+    val about = describe(transfer, met[transfer.peerDeviceId.toHex()]?.name)
     // The app's own copy can be gone while the list still remembers the file.
     val gone = !sent && transfer.succeeded && transfer.path?.let { !File(it).isFile } == true
     CardRow(
         name,
-        if (gone) "No longer in the app · ${describe(transfer)}" else if (transfer.succeeded) describe(transfer) else "${if (sent) "Not sent" else "Not received"}: ${transfer.error ?: "unknown error"}",
+        if (gone) "No longer in the app · $about" else if (transfer.succeeded) about else "${if (sent) "Not sent" else "Not received"}: ${transfer.error ?: "unknown error"}",
         onClick,
         isError = !transfer.succeeded,
         onHold = onHold,

@@ -8,6 +8,10 @@ enum AppSettings {
     static let backgroundDocumentSyncKey = "sharely.background-document-sync"
     static let receiveByItselfKey = "sharely.receive-by-itself"
     static let pushKey = "sharely.push"
+    /// Light, dark, or as the phone is when it is empty.
+    static let lookKey = "sharely.look"
+    /// The chats kept at the top, one key per line.
+    static let favouriteChatsKey = "sharely.favourite-chats"
     static let welcomedKey = "sharely.welcomed"
 
     /// Where the Nearby screen's own switch starts.
