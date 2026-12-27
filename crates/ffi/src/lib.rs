@@ -3869,6 +3869,11 @@ impl SharelyClient {
         let user_id = self.own_user_id()?;
         let fetched = server.fetch_chain(&user_id);
         let engine = self.engine.lock().map_err(operation_error)?;
+        // Signed out while the answer was on its way: it must not bring the account back.
+        let still = engine.own_devices().map_err(operation_error)?;
+        if still.is_none_or(|own| own.user_id != user_id) {
+            return Ok(AccountStatus::NoAccount);
+        }
         let chain = match fetched {
             Ok((chain, _)) => chain,
             Err(error)

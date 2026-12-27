@@ -51,6 +51,7 @@ impl SharelyClient {
         path: &str,
         body: Option<Value>,
     ) -> Result<T, SharelyError> {
+        self.check_not_parked()?;
         self.server()?
             .authorized(&self.device.keys, method, path, body)
             .map_err(network_error)
