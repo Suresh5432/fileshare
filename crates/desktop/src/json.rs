@@ -71,6 +71,7 @@ pub(crate) fn link(link: &ShareLinkInfo) -> Value {
     json!({
         "id": hex(&link.link_id),
         "url": link.url,
+        "name": link.name,
         "size": link.size_bytes,
         "expires": link.expires_at,
         "downloads": link.download_count,

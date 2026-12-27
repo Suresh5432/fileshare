@@ -108,6 +108,7 @@ final class Rooms: ObservableObject {
     func decline(_ offer: String) { rooms?.decline(offerId: offer) }
     func disconnect(_ peer: String) { rooms?.disconnect(peerId: peer) }
     func part() { rooms?.leaveConnection() }
+    func pause(_ file: String, _ on: Bool) { rooms?.setPaused(fileId: file, paused: on) }
     func cancel(_ file: String) { rooms?.cancel(fileId: file) }
 
     func connect(_ peer: String) { attempt { try $0.connect(peerId: peer) } }
@@ -143,10 +144,15 @@ final class Rooms: ObservableObject {
         guard let rooms else { throw AppError("Sharely is not connected to its server.") }
         let id = try rooms.send(peerId: peer, path: path)
         var version: UInt64 = 0
+        var held = false
         while true {
             let now = await Self.next(rooms, version, 300)
             version = now.version
             if watch.isCancelled() { rooms.cancel(fileId: id) }
+            if watch.isPaused() != held && now.files.contains(where: { $0.id == id && $0.status == .moving }) {
+                held.toggle()
+                rooms.setPaused(fileId: id, paused: held)
+            }
             guard let file = now.files.first(where: { $0.id == id }), now.status != .off else { throw AppError("Nearby was turned off.") }
             switch file.status {
             case .done: return
@@ -182,7 +188,7 @@ struct RoomFileRow: View {
     private var detail: String {
         switch file.status {
         case .waiting: return "\(way) · waiting"
-        case .moving: return " / \(formatBytes(file.sizeBytes)) · \(way)"
+        case .moving: return " / \(formatBytes(file.sizeBytes)) · \(file.paused ? "Paused" : way)"
         case .done: return saved ? "\(way) · \(formatBytes(file.sizeBytes))" : "\(way) · Not in the Files app. Tap Share to save it."
         case .failed: return file.error ?? "Failed"
         case .cancelled: return "\(way) · stopped"
@@ -200,6 +206,10 @@ struct RoomFileRow: View {
         } end: {
             switch file.status {
             case .waiting, .moving:
+                if moving {
+                    Button { rooms.pause(file.id, !file.paused) } label: { Image(systemName: file.paused ? "play.fill" : "pause.fill") }
+                        .accessibilityLabel("\(file.paused ? "Go on with" : "Pause") \(file.fileName)")
+                }
                 Button { rooms.cancel(file.id) } label: { Image(systemName: "xmark") }.accessibilityLabel("Stop \(file.fileName)")
             case .done:
                 if file.sent {

@@ -366,6 +366,32 @@ pub struct Sent {
     id: i64,
 }
 
+/// Wake the phones of these accounts to look for news, unless they blocked `from`. Once for
+/// however much waits, and without saying what it is. Best effort: a phone also looks by
+/// itself every now and then.
+pub(crate) async fn wake(state: &AppState, from: &[u8], accounts: &[Vec<u8>]) {
+    let woken = sqlx::query(
+        r#"INSERT INTO push_notifications (device_id, kind, payload)
+           SELECT d.device_id, 'chat', '{}'::jsonb
+           FROM devices d JOIN push_registrations p ON p.device_id = d.device_id
+           WHERE d.user_id = ANY($1) AND d.revoked_at IS NULL AND NOT is_blocked(d.user_id, $2)
+             -- Signed out there, though its key stays in the account.
+             AND NOT EXISTS (
+               SELECT 1 FROM logins l WHERE l.key_device = d.device_id AND l.parked)
+             AND NOT EXISTS (
+               SELECT 1 FROM push_notifications n
+               WHERE n.device_id = d.device_id AND n.kind = 'chat'
+                 AND n.delivered_at IS NULL AND n.abandoned_at IS NULL)"#,
+    )
+    .bind(accounts)
+    .bind(from)
+    .execute(&state.pool)
+    .await;
+    if let Err(cause) = woken {
+        tracing::warn!(%cause, "could not queue a wake-up for a chat");
+    }
+}
+
 /// `POST /v1/chat/messages`.
 pub async fn send(
     auth: AuthDevice,
@@ -407,6 +433,19 @@ pub async fn send(
     transaction.commit().await.map_err(database_error)?;
     let id = id.ok_or_else(|| error(StatusCode::CONFLICT, "that message was already sent"))?;
     state.chat.notify_waiters();
+    let readers: Vec<Vec<u8>> = match (friend, &group) {
+        (Some(friend), _) => vec![friend],
+        (None, group) => sqlx::query_scalar(
+            "SELECT user_id FROM share_group_members
+             WHERE group_id = $1 AND accepted AND user_id <> $2",
+        )
+        .bind(group)
+        .bind(&me)
+        .fetch_all(&state.pool)
+        .await
+        .unwrap_or_default(),
+    };
+    wake(&state, &me, &readers).await;
     Ok((StatusCode::CREATED, Json(Sent { id })))
 }
 

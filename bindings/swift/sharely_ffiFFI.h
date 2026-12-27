@@ -1230,6 +1230,11 @@ RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_own_stickers(uint64_t ptr,
 void uniffi_sharely_ffi_fn_method_sharelyclient_remove_own_sticker(uint64_t ptr, RustBuffer picture, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_ACCOUNT_HISTORY
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_ACCOUNT_HISTORY
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_account_history(uint64_t ptr, RustBuffer before, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_CLEAR_PROFILE_HISTORY
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_CLEAR_PROFILE_HISTORY
 void uniffi_sharely_ffi_fn_method_sharelyclient_clear_profile_history(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -1320,6 +1325,16 @@ void uniffi_sharely_ffi_fn_method_transferwatch_cancel(uint64_t ptr, RustCallSta
 int8_t uniffi_sharely_ffi_fn_method_transferwatch_is_cancelled(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_TRANSFERWATCH_IS_PAUSED
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_TRANSFERWATCH_IS_PAUSED
+int8_t uniffi_sharely_ffi_fn_method_transferwatch_is_paused(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_TRANSFERWATCH_SET_PAUSED
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_TRANSFERWATCH_SET_PAUSED
+void uniffi_sharely_ffi_fn_method_transferwatch_set_paused(uint64_t ptr, int8_t paused, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_CLONE_NEARBYROOMS
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_CLONE_NEARBYROOMS
 uint64_t uniffi_sharely_ffi_fn_clone_nearbyrooms(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -1378,6 +1393,11 @@ RustBuffer uniffi_sharely_ffi_fn_method_nearbyrooms_send(uint64_t ptr, RustBuffe
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_SEND_AGAIN
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_SEND_AGAIN
 RustBuffer uniffi_sharely_ffi_fn_method_nearbyrooms_send_again(uint64_t ptr, RustBuffer file_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_SET_PAUSED
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_SET_PAUSED
+void uniffi_sharely_ffi_fn_method_nearbyrooms_set_paused(uint64_t ptr, RustBuffer file_id, int8_t paused, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_STATE
@@ -2797,6 +2817,12 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_remove_own_sticker(voi
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_ACCOUNT_HISTORY
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_ACCOUNT_HISTORY
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_account_history(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_CLEAR_PROFILE_HISTORY
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_CLEAR_PROFILE_HISTORY
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_clear_profile_history(void
@@ -2848,6 +2874,18 @@ uint16_t uniffi_sharely_ffi_checksum_method_transferwatch_cancel(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_TRANSFERWATCH_IS_CANCELLED
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_TRANSFERWATCH_IS_CANCELLED
 uint16_t uniffi_sharely_ffi_checksum_method_transferwatch_is_cancelled(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_TRANSFERWATCH_IS_PAUSED
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_TRANSFERWATCH_IS_PAUSED
+uint16_t uniffi_sharely_ffi_checksum_method_transferwatch_is_paused(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_TRANSFERWATCH_SET_PAUSED
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_TRANSFERWATCH_SET_PAUSED
+uint16_t uniffi_sharely_ffi_checksum_method_transferwatch_set_paused(void
     
 );
 #endif
@@ -2908,6 +2946,12 @@ uint16_t uniffi_sharely_ffi_checksum_method_nearbyrooms_send(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_NEARBYROOMS_SEND_AGAIN
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_NEARBYROOMS_SEND_AGAIN
 uint16_t uniffi_sharely_ffi_checksum_method_nearbyrooms_send_again(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_NEARBYROOMS_SET_PAUSED
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_NEARBYROOMS_SET_PAUSED
+uint16_t uniffi_sharely_ffi_checksum_method_nearbyrooms_set_paused(void
     
 );
 #endif

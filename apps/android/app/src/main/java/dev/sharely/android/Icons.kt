@@ -45,6 +45,8 @@ object Icons {
     val Close = lines("M6 6l12 12", "M18 6L6 18")
     val Done = lines("M5 12l5 5 9-10")
     val Bell = lines("M6 17V11a6 6 0 0 1 12 0v6l2 1H4z", "M10 21h4")
+    val Pause = lines("M8 5v14", "M16 5v14")
+    val Play = lines("M8 5l11 7-11 7z")
     val Add = lines("M12 5v14", "M5 12h14")
     val More = lines("M12 5v.010", "M12 12v.010", "M12 19v.010")
     val Clip = lines("M20 11l-8.500 8.500a5 5 0 0 1-7-7L13 4a3.500 3.500 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7-7")

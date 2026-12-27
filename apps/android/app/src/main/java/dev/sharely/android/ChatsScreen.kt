@@ -58,10 +58,34 @@ import uniffi.sharely_ffi.ChatMessage
 import uniffi.sharely_ffi.StickerPicture
 
 /** What is read and typed in the chats; it outlives a visit to another tab. */
+/** Something that did not go; what was typed stays in its field instead. */
+class NotSent(val chat: String, val what: String, val why: String, val again: () -> Unit)
+
 class ChatsViewModel : ViewModel() {
+    val notSent = androidx.compose.runtime.mutableStateListOf<NotSent>()
     val state = ActionState()
     val pages = mutableStateMapOf<String, Pair<List<ChatMessage>, Boolean>>()
     val drafts = mutableStateMapOf<String, String>()
+
+    /** Send [what] to a chat. If it does not go, it waits there to be tried again. */
+    fun send(context: android.content.Context, chat: String, what: String, block: suspend () -> Unit) {
+        act(context, "Sending $what…") {
+            try {
+                block()
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                lateinit var one: NotSent
+                one = NotSent(chat, what, error.userMessage()) {
+                    if (!state.busy) {
+                        notSent.remove(one)
+                        send(context, chat, what, block)
+                    }
+                }
+                notSent.add(one)
+            }
+            null
+        }
+    }
 
     /** Do something, then show what it changed. */
     fun act(context: android.content.Context, working: String, block: suspend () -> String?) {
@@ -253,6 +277,9 @@ private fun Room(vm: ChatsViewModel, chat: ChatInfo, onBack: () -> Unit) {
     val (messages, more) = vm.pages[key] ?: (emptyList<ChatMessage>() to false)
     var menu by remember(key) { mutableStateOf<ChatMessage?>(null) }
     var tray by remember(key) { mutableStateOf(false) }
+    /** Looked at once more before it goes. */
+    var picked by remember(key) { mutableStateOf<Uri?>(null) }
+    ChatLook.load(context)
 
     DisposableEffect(key) {
         Chats.open = key
@@ -276,28 +303,38 @@ private fun Room(vm: ChatsViewModel, chat: ChatInfo, onBack: () -> Unit) {
         }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) vm.act(context, "Sending ${context.displayName(uri)}…") {
-            io {
-                val source = context.copyToCache(uri)
-                try {
-                    Sharely.get(context).client.sendChatFile(key, source.absolutePath, CHUNK_SIZE)
-                } finally {
-                    source.parentFile?.deleteRecursively()
-                }
+        picked = uri
+    }
+    fun send(uri: Uri) = vm.send(context, key, context.displayName(uri)) {
+        io {
+            val source = context.copyToCache(uri)
+            try {
+                Sharely.get(context).client.sendChatFile(key, source.absolutePath, CHUNK_SIZE)
+            } finally {
+                source.parentFile?.deleteRecursively()
             }
-            null
         }
     }
-    fun send(sticker: StickerPicture) = vm.act(context, "Sending…") {
+    fun send(sticker: StickerPicture) = vm.send(context, key, "the sticker") {
         io { Sharely.get(context).client.sendChatSticker(key, sticker) }
-        null
+    }
+    picked?.let { uri ->
+        val file = remember(uri) { context.pickedFile(uri) }
+        FormDialog("Send to ${chat.name}?", yes = "Send", onDismiss = { picked = null }, onYes = {
+            picked = null
+            send(uri)
+        }) {
+            FilePicture(file, 200.dp)
+            Text(file.name, fontWeight = FontWeight.Bold)
+            Text(formatBytes(file.size.toULong()), style = MaterialTheme.typography.bodySmall)
+        }
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp)) {
         RoomHeader(vm, chat, onBack)
         // Newest at the bottom, and it stays in view as more come.
         LazyColumn(
-            Modifier.weight(1f).fillMaxWidth(),
+            Modifier.weight(1f).fillMaxWidth().then(ChatLook.background?.let { Modifier.clip(RoundedCornerShape(22.dp)).background(it) } ?: Modifier),
             reverseLayout = true,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -324,6 +361,12 @@ private fun Room(vm: ChatsViewModel, chat: ChatInfo, onBack: () -> Unit) {
                                 "Saved $file."
                             }
                         },
+                        onDecline = { file, share ->
+                            vm.act(context, "Declining $file…") {
+                                io { Sharely.get(context).client.dismissMailboxShare(share) }
+                                "$file is not taken on this phone."
+                            }
+                        },
                     )
                 }
             }
@@ -339,6 +382,13 @@ private fun Room(vm: ChatsViewModel, chat: ChatInfo, onBack: () -> Unit) {
             }
         }
         StatusLine(vm.state)
+        vm.notSent.filter { it.chat == key }.forEach { one ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Not sent: ${one.what}. ${one.why}", Modifier.weight(1f), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                TextButton(enabled = !vm.state.busy, onClick = one.again) { Text("Try again") }
+                IconAction(Icons.Close, "Forget it", { vm.notSent.remove(one) })
+            }
+        }
         if (chat.canWrite) {
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 6.dp),
@@ -479,7 +529,7 @@ private class Sure(val title: String, val text: String, val confirm: String, val
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Bubble(chat: ChatInfo, message: ChatMessage, withName: Boolean, onMenu: () -> Unit, onSave: (String, ByteArray) -> Unit) {
+private fun Bubble(chat: ChatInfo, message: ChatMessage, withName: Boolean, onMenu: () -> Unit, onSave: (String, ByteArray) -> Unit, onDecline: (String, ByteArray) -> Unit) {
     val context = LocalContext.current
     val loose = message.sticker != null && !message.deleted
     val seen = message.id <= chat.seen
@@ -512,7 +562,7 @@ private fun Bubble(chat: ChatInfo, message: ChatMessage, withName: Boolean, onMe
             val file = message.file
             when {
                 message.deleted -> Text("Message deleted", color = ink, fontStyle = FontStyle.Italic)
-                text != null -> Text(text, color = ink)
+                text != null -> Text(text, color = ink, style = MaterialTheme.typography.bodyLarge.let { it.copy(fontSize = it.fontSize * ChatLook.scale, lineHeight = it.lineHeight * ChatLook.scale) })
                 sticker != null -> {
                     val image = remember(message.messageId) { stickerImage(sticker) }
                     if (image == null) Text("A sticker from a newer Sharely. Update Sharely to see it.", color = ink)
@@ -529,7 +579,10 @@ private fun Bubble(chat: ChatInfo, message: ChatMessage, withName: Boolean, onMe
                                 .onFailure { context.toast("No app on this phone opens this file. It is in Downloads, in the folder Sharely.") }
                         }) { Text("Open", color = ink) }
                     } else if (share != null) {
-                        TextButton(onClick = { onSave(file.name, share) }) { Text("Save", color = ink) }
+                        Row {
+                            TextButton(onClick = { onSave(file.name, share) }) { Text("Save", color = ink) }
+                            TextButton(onClick = { onDecline(file.name, share) }) { Text("Decline", color = ink) }
+                        }
                     }
                 }
                 else -> Text("Written before this device joined the account.", color = ink, fontStyle = FontStyle.Italic)
@@ -552,7 +605,7 @@ private fun Bubble(chat: ChatInfo, message: ChatMessage, withName: Boolean, onMe
         }
         if (message.reactions.isNotEmpty()) {
             Text(
-                message.reactions.map { it.emoji }.distinct().joinToString(""),
+                message.reactions.groupingBy { it.emoji }.eachCount().entries.joinToString(" ") { (emoji, count) -> if (count > 1) "$emoji $count" else emoji },
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)

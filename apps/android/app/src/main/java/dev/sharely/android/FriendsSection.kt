@@ -27,7 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import uniffi.sharely_ffi.FoundPerson
@@ -40,6 +42,41 @@ private const val MOST_CONTACTS = 1000
 
 private fun Context.mayReadContacts() =
     ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+
+/** Someone in the phone's address book, with one way to write to them. */
+private class Contact(val name: String, val emails: MutableList<String> = mutableListOf(), var phone: String? = null)
+
+/** The whole address book. Blocks. */
+private fun Context.addressBook(): List<Contact> {
+    val people = LinkedHashMap<Long, Contact>()
+    val id = ContactsContract.Data.CONTACT_ID
+    val name = ContactsContract.Data.DISPLAY_NAME_PRIMARY
+    fun read(uri: android.net.Uri, column: String, use: (Contact, String) -> Unit) =
+        contentResolver.query(uri, arrayOf(id, name, column), null, null, name)?.use { rows ->
+            while (rows.moveToNext()) {
+                val value = rows.getString(2)?.trim().orEmpty()
+                val called = rows.getString(1)?.trim().orEmpty()
+                if (value.isNotEmpty() && called.isNotEmpty()) use(people.getOrPut(rows.getLong(0)) { Contact(called) }, value)
+            }
+        }
+    read(ContactsContract.CommonDataKinds.Email.CONTENT_URI, ContactsContract.CommonDataKinds.Email.ADDRESS) { one, email -> one.emails += email.lowercase() }
+    read(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, ContactsContract.CommonDataKinds.Phone.NUMBER) { one, phone -> if (one.phone == null) one.phone = phone }
+    return people.values.toList()
+}
+
+/** Open the phone's mail or messages with an invitation, which the user sends or not. */
+private fun Context.invite(one: Contact, site: String, me: String?) {
+    val text = "Join me on Sharely to chat and share files, end-to-end encrypted: $site" + me?.let { " My username is $it." }.orEmpty()
+    val email = one.emails.firstOrNull()
+    val intent = if (email != null) {
+        android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.fromParts("mailto", email, null))
+            .putExtra(android.content.Intent.EXTRA_SUBJECT, "Join me on Sharely")
+            .putExtra(android.content.Intent.EXTRA_TEXT, text)
+    } else {
+        android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.fromParts("smsto", one.phone, null)).putExtra("sms_body", text)
+    }
+    runCatching { startActivity(intent) }.onFailure { shareText(text) }
+}
 
 /** The email addresses in the phone's address book. Blocks. */
 private fun Context.contactEmails(): List<String> {
@@ -117,7 +154,10 @@ fun FriendsSection(onOpenChat: (String) -> Unit, onSignIn: () -> Unit) {
     }
     val client = Sharely.get(context).client
     // Once allowed, contacts who join later are found without asking again.
+    var book by remember { mutableStateOf<List<Contact>>(emptyList()) }
+    var search by remember { mutableStateOf("") }
     LaunchedEffect(mayRead) {
+        if (mayRead) book = runCatching { io { context.addressBook() } }.getOrDefault(emptyList())
         if (mayRead) found = runCatching { io { context.friendsAmongContacts(client) } }.getOrDefault(emptyList())
     }
     fun act(working: String, said: String? = null, block: () -> Unit) = vm.act(context, working) {
@@ -207,10 +247,30 @@ fun FriendsSection(onOpenChat: (String) -> Unit, onSignIn: () -> Unit) {
         Hint(if (found == null) "Looking through your contacts…" else "None of your other contacts use Sharely yet.")
     } else {
         RowsCard(news) { one ->
-            PersonRow(one.avatar, one.username, one.contact) {
+            val called = book.firstOrNull { one.contact in it.emails }?.name
+            PersonRow(one.avatar, called ?: one.username, if (called == null) one.contact else "${one.username} on Sharely") {
                 Pill("Add", strong = false, enabled = !state.busy) { act("Asking…", "Request sent.") { client.askPerson(one.username) } }
             }
         }
+    }
+    // Who is there already is not invited.
+    val here = found?.map { it.contact }?.toSet()
+    val others = if (here == null) emptyList() else book.filter { one -> one.emails.none { it in here } }
+    if (others.isNotEmpty()) {
+        Heading("Invite others")
+        OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search your contacts") }, singleLine = true)
+        val fits = others.filter { it.name.contains(search.trim(), ignoreCase = true) }
+        RowsCard(fits.take(if (search.isBlank()) 5 else 20)) { one ->
+            PersonRow(null, one.name, one.emails.firstOrNull() ?: one.phone) {
+                Pill("Invite", strong = false) {
+                    vm.viewModelScope.launch {
+                        val me = runCatching { io { client.loginInfo()?.username } }.getOrNull()
+                        context.invite(one, Sharely.get(context).serverUrl.orEmpty(), me)
+                    }
+                }
+            }
+        }
+        Hint("Opens your mail or messages with an invitation. Nothing is sent until you send it.")
     }
     CheckRow("Let others find me by my email address", people.findable) { on -> act("Saving…") { client.setFindable(on) } }
 

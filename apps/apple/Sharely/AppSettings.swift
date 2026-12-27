@@ -12,6 +12,10 @@ enum AppSettings {
     static let lookKey = "sharely.look"
     /// The chats kept at the top, one key per line.
     static let favouriteChatsKey = "sharely.favourite-chats"
+    /// How chats look and sound on this phone; the website has the same choices.
+    static let chatSizeKey = "sharely.chat-size"
+    static let chatLookKey = "sharely.chat-look"
+    static let chatSoundKey = "sharely.chat-sound"
     static let welcomedKey = "sharely.welcomed"
 
     /// Otherwise someone unknown can offer a file, and the user is asked.
@@ -21,6 +25,10 @@ enum AppSettings {
     static var backgroundDocumentSync: Bool { flag(backgroundDocumentSyncKey, default: false) }
     static var receiveByItself: Bool { flag(receiveByItselfKey, default: false) }
     static var push: Bool { flag(pushKey, default: true) }
+
+    static var chatSound: Bool { flag(chatSoundKey, default: false) }
+    static let chatSizes = ["Small", "Normal", "Large"]
+    static let chatLooks = ["Plain", "Ocean", "Sunset", "Forest"]
 
     static func flag(_ key: String, default value: Bool) -> Bool {
         UserDefaults.standard.object(forKey: key) as? Bool ?? value

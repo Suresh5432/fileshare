@@ -276,9 +276,11 @@ pub struct SkippedOp {
 #[derive(Debug, uniffi::Record)]
 pub struct ShareLinkInfo {
     pub link_id: Vec<u8>,
-    /// The full link, key included. Only `create_share_link` returns it: the key
-    /// is never stored, so a lost link cannot be rebuilt, only deleted.
+    /// The full link, key included. The server does not know it. The device that made the
+    /// link keeps it, sealed with its key; on others there is none.
     pub url: Option<String>,
+    /// The file's name, known where `url` is.
+    pub name: Option<String>,
     pub size_bytes: u64,
     pub chunk_count: u32,
     /// As the server formats it, for display.
@@ -506,6 +508,15 @@ impl TransferWatch {
     pub fn is_cancelled(&self) -> bool {
         self.watch.is_cancelled()
     }
+
+    /// Hold the transfer before its next chunk, or let it go on. `cancel` ends a held one.
+    pub fn set_paused(&self, paused: bool) {
+        self.watch.set_paused(paused);
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.watch.is_paused()
+    }
 }
 
 /// The watch a transfer reports to: the caller's, or one nobody looks at.
@@ -623,6 +634,8 @@ pub fn qr_code(text: String) -> Result<QrCode, SharelyError> {
 #[derive(uniffi::Object)]
 pub struct SharelyClient {
     engine: Mutex<ShareEngine>,
+    /// Where the engine keeps its data, for `transfer_engine`.
+    database: PathBuf,
     device: LocalDevice,
     /// Devices met in transfers this session, so the app can save one as a contact.
     recent_peers: Mutex<HashMap<[u8; 16], proto::DeviceRecord>>,
@@ -643,7 +656,7 @@ impl SharelyClient {
     /// unsealed in the app's private database. Apps should move to `with_keystore`.
     #[uniffi::constructor]
     pub fn new(database_path: String) -> Result<Arc<Self>, SharelyError> {
-        let engine = ShareEngine::open(database_path).map_err(operation_error)?;
+        let engine = ShareEngine::open(&database_path).map_err(operation_error)?;
         let device = engine
             .load_or_create_identity(
                 "sharely-device",
@@ -653,6 +666,7 @@ impl SharelyClient {
             .map_err(operation_error)?;
         Ok(Arc::new(Self {
             engine: Mutex::new(engine),
+            database: PathBuf::from(database_path),
             device,
             recent_peers: Mutex::default(),
             server: Mutex::default(),
@@ -673,7 +687,7 @@ impl SharelyClient {
         device_name: String,
         keystore: Arc<dyn KeyStore>,
     ) -> Result<Arc<Self>, SharelyError> {
-        let engine = ShareEngine::open(database_path).map_err(operation_error)?;
+        let engine = ShareEngine::open(&database_path).map_err(operation_error)?;
         let device = engine
             .load_or_create_sealed_identity(
                 &device_name,
@@ -683,6 +697,7 @@ impl SharelyClient {
             .map_err(operation_error)?;
         Ok(Arc::new(Self {
             engine: Mutex::new(engine),
+            database: PathBuf::from(database_path),
             device,
             recent_peers: Mutex::default(),
             server: Mutex::default(),
@@ -1688,7 +1703,19 @@ impl SharelyClient {
                     &uploaded.key,
                     &uploaded.file_name,
                 );
-                Ok(share_link_info(info, Some(url)))
+                let kept = KeptLink {
+                    id: hex(&uploaded.link_id),
+                    name: uploaded.file_name.clone(),
+                    url,
+                };
+                {
+                    let engine = self.engine.lock().map_err(operation_error)?;
+                    let mut links = kept_links(&engine, &self.device)?;
+                    links.insert(0, kept.clone());
+                    links.truncate(MOST_KEPT_LINKS);
+                    keep_links(&engine, &self.device, &links)?;
+                }
+                Ok(share_link_info(info, Some(kept)))
             },
         )
     }
@@ -1696,13 +1723,26 @@ impl SharelyClient {
     /// This account's unexpired share links. Their URLs are not available: the
     /// key exists only in the link given out when it was created.
     pub fn list_share_links(&self) -> Result<Vec<ShareLinkInfo>, SharelyError> {
-        let server = self.server()?;
-        Ok(server
+        let links = self
+            .server()?
             .list_links(&self.device.keys)
-            .map_err(network_error)?
+            .map_err(network_error)?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        let mut kept = kept_links(&engine, &self.device)?;
+        let known = kept.len();
+        // Forget those that ran out or were deleted.
+        kept.retain(|one| links.iter().any(|link| hex(&link.link_id) == one.id));
+        if kept.len() < known {
+            keep_links(&engine, &self.device, &kept)?;
+        }
+        Ok(links
             .into_iter()
             .filter(|link| link.completed)
-            .map(|link| share_link_info(link, None))
+            .map(|link| {
+                let id = hex(&link.link_id);
+                let mine = kept.iter().find(|one| one.id == id).cloned();
+                share_link_info(link, mine)
+            })
             .collect())
     }
 
@@ -1971,7 +2011,7 @@ impl SharelyClient {
             nearby_draft,
             || {
                 let (summary, peer) = receive_file(
-                    &self.engine,
+                    &Mutex::new(self.transfer_engine()?),
                     &me,
                     PathBuf::from(output_directory),
                     device_id,
@@ -2958,7 +2998,43 @@ fn entitlement_info(entitlement: proto::Entitlement) -> EntitlementInfo {
     }
 }
 
+/// The shares arriving now, by receiver, so that one that comes two ways at once is
+/// written by one of them at a time.
+static ARRIVING: Mutex<Vec<([u8; 16], [u8; 16])>> = Mutex::new(Vec::new());
+
+struct Arriving(([u8; 16], [u8; 16]));
+
+impl Arriving {
+    fn wait(device: &LocalDevice, share_id: [u8; 16], watch: &Watch) -> anyhow::Result<Self> {
+        let key = (device.keys.public().device_id(), share_id);
+        loop {
+            watch.check()?;
+            {
+                let mut arriving = ARRIVING.lock().unwrap_or_else(|e| e.into_inner());
+                if !arriving.contains(&key) {
+                    arriving.push(key);
+                    return Ok(Self(key));
+                }
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+}
+
+impl Drop for Arriving {
+    fn drop(&mut self) {
+        let mut arriving = ARRIVING.lock().unwrap_or_else(|e| e.into_inner());
+        arriving.retain(|key| *key != self.0);
+    }
+}
+
 impl SharelyClient {
+    /// An engine of its own for a transfer, on the same database: a long or paused one must
+    /// not keep everything else in the app waiting.
+    fn transfer_engine(&self) -> Result<ShareEngine, SharelyError> {
+        ShareEngine::open(&self.database).map_err(operation_error)
+    }
+
     fn send_with_trust(
         &self,
         source_path: String,
@@ -2977,7 +3053,7 @@ impl SharelyClient {
             || {
                 let watch = watch_of(&watch);
                 let me = self.introduced()?;
-                let engine = self.engine.lock().map_err(operation_error)?;
+                let engine = self.transfer_engine()?;
                 let trust = trust(&engine).map_err(operation_error)?;
                 let (summary, peer) = send_file(
                     &engine,
@@ -2990,7 +3066,6 @@ impl SharelyClient {
                     &watch.watch,
                 )
                 .map_err(transfer_error)?;
-                drop(engine);
                 self.remember(peer)?;
                 Ok(summary)
             },
@@ -3019,7 +3094,7 @@ impl SharelyClient {
                 trust(&*self.engine.lock().map_err(operation_error)?).map_err(operation_error)?;
                 let me = self.introduced()?;
                 let (summary, peer) = receive_file(
-                    &self.engine,
+                    &Mutex::new(self.transfer_engine()?),
                     &me,
                     PathBuf::from(output_directory),
                     device_id,
@@ -3436,6 +3511,7 @@ async fn receive_share<C: transport::AsyncConnection>(
     watch: &Watch,
 ) -> anyhow::Result<(ShareSummary, proto::DeviceRecord)> {
     std::fs::create_dir_all(&output_directory)?;
+    let _turn = Arriving::wait(device, offer.header.id, watch)?;
     // The share's own file name, the one `receive_from_mailbox` uses too. A
     // transfer cut short leaves its chunks there for the next attempt, over any
     // route (LAN, internet or mailbox), to keep.
@@ -3989,8 +4065,9 @@ impl SharelyClient {
                     None => None,
                 };
                 let received = {
-                    let engine = self.engine.lock().map_err(operation_error)?;
-                    engine
+                    let _turn = Arriving::wait(&self.device, share_id, &watch.watch)
+                        .map_err(transfer_error)?;
+                    self.transfer_engine()?
                         .receive_via_mailbox_from(
                             author,
                             &header,
@@ -4049,7 +4126,7 @@ impl SharelyClient {
                 .map_err(operation_error)?,
             MailboxSource::Existing(share_id) => share_id,
         };
-        let engine = self.engine.lock().map_err(operation_error)?;
+        let engine = self.transfer_engine()?;
         let source = Path::new(&source_path);
         let existing = match share {
             MailboxSource::New { .. } => None,
@@ -4333,10 +4410,49 @@ fn background_send_failure(
     }
 }
 
-fn share_link_info(link: sharely_net::LinkInfo, url: Option<String>) -> ShareLinkInfo {
+/// A link this device made, to show it again. The server knows neither name nor key.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct KeptLink {
+    id: String,
+    name: String,
+    url: String,
+}
+
+const KEPT_LINKS: &str = "links-made";
+const MOST_KEPT_LINKS: usize = 200;
+
+/// Sealed with the device's key, since a link opens its file for anyone.
+fn kept_links(engine: &ShareEngine, me: &LocalDevice) -> Result<Vec<KeptLink>, SharelyError> {
+    let open = |text: String| {
+        let sealed = login::unhex(&text)?;
+        let plain = crypto::login::open(&me.keys.storage_key(), KEPT_LINKS.as_bytes(), &sealed)?;
+        serde_json::from_slice(&plain).ok()
+    };
+    let stored = engine.setting(KEPT_LINKS).map_err(operation_error)?;
+    Ok(stored.and_then(open).unwrap_or_default())
+}
+
+fn keep_links(
+    engine: &ShareEngine,
+    me: &LocalDevice,
+    links: &[KeptLink],
+) -> Result<(), SharelyError> {
+    let plain = Zeroizing::new(serde_json::to_vec(links).map_err(operation_error)?);
+    let mut nonce = [0u8; crypto::login::NONCE_LEN];
+    nonce.copy_from_slice(&crypto::random_key()[..crypto::login::NONCE_LEN]);
+    let key = me.keys.storage_key();
+    let sealed = crypto::login::seal(&key, KEPT_LINKS.as_bytes(), &nonce, &plain);
+    engine
+        .set_setting(KEPT_LINKS, &hex(&sealed))
+        .map_err(operation_error)
+}
+
+fn share_link_info(link: sharely_net::LinkInfo, kept: Option<KeptLink>) -> ShareLinkInfo {
+    let (name, url) = kept.map(|one| (one.name, one.url)).unzip();
     ShareLinkInfo {
         link_id: link.link_id.to_vec(),
         url,
+        name,
         size_bytes: link.size_bytes,
         chunk_count: link.chunk_count,
         expires_at: link.expires_at,

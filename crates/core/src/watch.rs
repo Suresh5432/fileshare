@@ -4,9 +4,10 @@
 //! or go out, and stops at the next chunk once it is cancelled. Cancelling also runs any
 //! hooks the transport registered, for example shutting a socket down, so a
 //! receive blocked on a read or on a sender that never connects wakes at once.
+//! A paused one waits before its next chunk; the other side waits with it.
 
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Condvar, Mutex};
 
 /// How far a transfer has come, in chunks of the share.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,6 +49,8 @@ pub struct Watch {
     listener: Option<Listener>,
     cancelled: AtomicBool,
     hooks: Mutex<Vec<Hook>>,
+    paused: Mutex<bool>,
+    changed: Condvar,
 }
 
 impl Watch {
@@ -69,6 +72,9 @@ impl Watch {
         if self.cancelled.swap(true, Ordering::SeqCst) {
             return;
         }
+        // With the lock, so that a paused transfer cannot miss it.
+        drop(self.paused.lock().unwrap_or_else(|e| e.into_inner()));
+        self.changed.notify_all();
         let hooks = std::mem::take(&mut *self.hooks.lock().unwrap_or_else(|e| e.into_inner()));
         for hook in hooks {
             hook();
@@ -79,8 +85,23 @@ impl Watch {
         self.cancelled.load(Ordering::SeqCst)
     }
 
-    /// Fail with [`Cancelled`] once the transfer is cancelled.
+    /// Hold the transfer before its next chunk, or let it go on. Safe from any thread.
+    pub fn set_paused(&self, paused: bool) {
+        *self.paused.lock().unwrap_or_else(|e| e.into_inner()) = paused;
+        self.changed.notify_all();
+    }
+
+    pub fn is_paused(&self) -> bool {
+        *self.paused.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Wait while the transfer is paused, and fail with [`Cancelled`] once it is cancelled.
     pub fn check(&self) -> anyhow::Result<()> {
+        let mut paused = self.paused.lock().unwrap_or_else(|e| e.into_inner());
+        while *paused && !self.is_cancelled() {
+            paused = self.changed.wait(paused).unwrap_or_else(|e| e.into_inner());
+        }
+        drop(paused);
         if self.is_cancelled() {
             Err(Cancelled.into())
         } else {
@@ -138,6 +159,26 @@ mod tests {
         assert_eq!(runs.load(Ordering::SeqCst), 2);
         let error = watch.check().unwrap_err().context("receive");
         assert!(is_cancelled(&error));
+    }
+
+    #[test]
+    fn a_paused_transfer_waits_until_it_goes_on_or_is_cancelled() {
+        for cancel in [false, true] {
+            let watch = Arc::new(Watch::new());
+            watch.set_paused(true);
+            let (done, ended) = std::sync::mpsc::channel();
+            let held = watch.clone();
+            std::thread::spawn(move || done.send(held.check().is_ok()));
+            let wait = std::time::Duration::from_millis(100);
+            assert!(ended.recv_timeout(wait).is_err(), "it did not wait");
+            if cancel {
+                watch.cancel();
+            } else {
+                watch.set_paused(false);
+            }
+            let went_on = ended.recv_timeout(std::time::Duration::from_secs(5));
+            assert_eq!(went_on, Ok(!cancel));
+        }
     }
 
     #[test]

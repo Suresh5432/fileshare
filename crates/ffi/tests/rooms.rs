@@ -186,6 +186,44 @@ fn a_code_brings_a_file_from_someone_unknown() {
 }
 
 #[test]
+fn a_file_is_held_back_until_it_may_go_on() {
+    let Some(server) = start() else { return };
+    let (sender, receiver) = (server.device("one"), server.device("two"));
+    let code = new_nearby_code();
+    let there = server.open(&receiver, "in", Some(&code));
+    let here = server.open(&sender, "out", Some(&code));
+    let (path, bytes) = server.file("film.bin", 60_000_000);
+    let id = here.send(only_peer(&here), path).unwrap();
+    let offer = until(&there, "offer", |state| state.offers.first().cloned());
+    assert!(there.accept(offer.id));
+    let mine = |state: &NearbyState| state.files.iter().find(|file| file.id == id).cloned();
+    until(&here, "start", |state| {
+        (mine(state)?.status == NearbyFileStatus::Moving).then_some(())
+    });
+    here.set_paused(id.clone(), true);
+    // What was begun still goes; then nothing moves.
+    let late = Instant::now() + Duration::from_secs(30);
+    let mut held = mine(&here.state()).unwrap();
+    loop {
+        std::thread::sleep(Duration::from_millis(1500));
+        let now = mine(&here.state()).unwrap();
+        if now == held {
+            break;
+        }
+        assert!(Instant::now() < late, "it goes on: {now:?}");
+        held = now;
+    }
+    assert!(held.paused && held.done_bytes < held.size_bytes, "{held:?}");
+    here.set_paused(id.clone(), false);
+    let saved = received(&there, "film.bin");
+    assert!(std::fs::read(saved).unwrap() == bytes);
+    until(&here, "end", |state| {
+        let file = mine(state)?;
+        (file.status == NearbyFileStatus::Done && !file.paused).then_some(())
+    });
+}
+
+#[test]
 fn a_friend_needs_no_asking() {
     let Some(server) = start() else { return };
     let (ann, ben) = (server.account("ann"), server.account("ben"));

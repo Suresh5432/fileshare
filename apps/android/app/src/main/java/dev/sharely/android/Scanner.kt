@@ -81,13 +81,13 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
 import com.google.zxing.MultiFormatReader
-import com.google.zxing.NotFoundException
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 
 /**
  * A function that opens Sharely's own QR scanner over the screen and passes what
@@ -134,6 +134,13 @@ private fun Scanner(onClose: () -> Unit, onRead: (String) -> Unit) {
         var camera by remember { mutableStateOf<Camera?>(null) }
         var light by remember { mutableStateOf(false) }
         var problem by remember { mutableStateOf<String?>(null) }
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri != null) scope.launch {
+                val text = runCatching { io { context.readQr(uri) } }.getOrNull()
+                if (text != null) onRead(text) else context.toast("There is no code in that picture that can be read.")
+            }
+        }
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             if (allowed && problem == null) {
                 CameraView(onReady = { camera = it }, onProblem = { problem = it }, onRead = onRead)
@@ -182,6 +189,11 @@ private fun Scanner(onClose: () -> Unit, onRead: (String) -> Unit) {
                     )
                 }
                 if (!allowed || problem != null) Spacer(Modifier.weight(1f))
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Pill("From a picture", Icons.Image, strong = false) {
+                        picker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }
+                }
             }
         }
     }
@@ -260,6 +272,19 @@ private fun CameraView(onReady: (Camera) -> Unit, onProblem: (String) -> Unit, o
     AndroidView(factory = { picture }, modifier = Modifier.fillMaxSize())
 }
 
+/** The text of a QR code in a saved picture. Blocks. */
+private fun android.content.Context.readQr(uri: Uri): String? {
+    val whole = readPicture(uri, 1600)
+    // Large and small: a code is found in one when it is too coarse or too fine in the other.
+    return listOf(1600, 800, 400).firstNotNullOfOrNull { most ->
+        val scale = minOf(1f, most.toFloat() / maxOf(whole.width, whole.height))
+        val picture = android.graphics.Bitmap.createScaledBitmap(whole, maxOf(1, (whole.width * scale).toInt()), maxOf(1, (whole.height * scale).toInt()), true)
+        val dots = IntArray(picture.width * picture.height)
+        picture.getPixels(dots, 0, picture.width, 0, 0, picture.width, picture.height)
+        QrReader().read(com.google.zxing.RGBLuminanceSource(picture.width, picture.height, dots))
+    }
+}
+
 /** Finds a QR code in a camera picture. */
 private class QrReader {
     private val reader = MultiFormatReader().apply {
@@ -281,9 +306,13 @@ private class QrReader {
         plane.buffer.rewind()
         plane.buffer.get(gray, 0, minOf(plane.buffer.remaining(), gray.size))
         val source = PlanarYUVLuminanceSource(gray, row, image.height, 0, 0, image.width, image.height, false)
+        return read(source)
+    }
+
+    fun read(source: com.google.zxing.LuminanceSource): String? {
         return try {
             reader.decodeWithState(BinaryBitmap(HybridBinarizer(source))).text.trim().ifEmpty { null }
-        } catch (_: NotFoundException) {
+        } catch (_: com.google.zxing.ReaderException) {
             null
         } finally {
             reader.reset()

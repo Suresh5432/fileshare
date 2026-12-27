@@ -53,6 +53,8 @@ object Push {
         when (kind) {
             "mailbox_share" -> shareId?.let { IncomingFiles.checkMailbox(context, it) }
             "signal" -> IncomingFiles.checkRequests(context)
+            // Messages, friend requests and invitations. The open app hears of them by itself.
+            "chat" -> if (!IncomingFiles.appVisible) Chats.look(context)
             "sync_doc" -> if (Sharely.get(context).backgroundDocumentSyncEnabled) DocumentSyncWorker.runOnce(context)
             // "clipboard": Android lets only the app on screen use the clipboard.
         }

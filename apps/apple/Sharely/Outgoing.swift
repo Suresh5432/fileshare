@@ -189,7 +189,10 @@ final class Outgoing: ObservableObject {
     @Published private(set) var files: [OutgoingFile] = []
     @Published private(set) var running = false
     @Published private(set) var bytesPerSecond: UInt64 = 0
+    /// Whether the file that is on its way is held back.
+    @Published private(set) var paused = false
     private var watch: TransferWatch?
+    private var meter: Meter?
 
     var people: [Receiver] {
         var seen = Set<String>()
@@ -253,6 +256,15 @@ final class Outgoing: ObservableObject {
         if files[at].stage == .waiting { files[at].stage = .stopped }
     }
 
+    /// Hold the file that is on its way, or let it go on.
+    func pause(_ on: Bool) {
+        guard files.contains(where: { $0.stage == .sending }) else { return }
+        watch?.setPaused(paused: on)
+        if !on { meter?.rest() }
+        paused = on
+        bytesPerSecond = 0
+    }
+
     func stopAll() {
         for at in files.indices where files[at].stage == .waiting { files[at].stage = .stopped }
         watch?.cancel()
@@ -270,8 +282,10 @@ final class Outgoing: ObservableObject {
             while let next = files.first(where: { $0.stage == .waiting }) { await send(next) }
             extraTime.end()
             running = false
+            paused = false
             bytesPerSecond = 0
             watch = nil
+            meter = nil
             // It stands in the chat too.
             try? await Chats.shared.look()
         }
@@ -280,11 +294,14 @@ final class Outgoing: ObservableObject {
     private func send(_ next: OutgoingFile) async {
         let (id, to) = (next.id, next.to)
         let again = files.contains { $0.to.id == to.id && $0.stage == .sent }
-        let watch = TransferWatch(listener: Meter { [weak self] done, _, speed in
+        let meter = Meter { [weak self] done, _, speed in
             self?.change(id) { if $0.stage == .sending { $0.done = min(done, $0.file.size ?? done) } }
-            if let speed { self?.bytesPerSecond = speed }
-        })
+            if let speed, self?.paused == false { self?.bytesPerSecond = speed }
+        }
+        let watch = TransferWatch(listener: meter)
         self.watch = watch
+        self.meter = meter
+        paused = false
         change(id) { $0.stage = .sending }
         do {
             let copy = try await next.file.copy()
@@ -392,6 +409,13 @@ final class Meter: TransferListener, @unchecked Sendable {
     private var shown = Date.distantPast
 
     init(_ tell: @escaping @MainActor (UInt64, UInt64, UInt64?) -> Void) { self.tell = tell }
+
+    /// The time it was held back does not count.
+    func rest() {
+        lock.lock()
+        began = nil
+        lock.unlock()
+    }
 
     func progress(progress: TransferProgress) {
         lock.lock()

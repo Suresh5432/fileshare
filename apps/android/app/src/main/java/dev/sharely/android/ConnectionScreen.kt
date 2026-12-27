@@ -185,7 +185,7 @@ fun RoomFileRow(one: NearbyFile, saved: Boolean) {
         strong = if (moving) formatBytes(one.doneBytes) else null,
         detail = when (one.status) {
             NearbyFileStatus.WAITING -> "$way · waiting"
-            NearbyFileStatus.MOVING -> " / $size · $way"
+            NearbyFileStatus.MOVING -> " / $size · " + if (one.paused) "Paused" else way
             NearbyFileStatus.DONE -> if (saved) "$way · $size" else "$way · Could not be put in Downloads. It is kept in the app."
             NearbyFileStatus.FAILED -> one.error ?: "Failed"
             NearbyFileStatus.CANCELLED -> "$way · stopped"
@@ -199,7 +199,10 @@ fun RoomFileRow(one: NearbyFile, saved: Boolean) {
         },
     ) {
         when (one.status) {
-            NearbyFileStatus.WAITING, NearbyFileStatus.MOVING -> IconAction(Icons.Close, "Stop ${one.fileName}", { Rooms.cancel(one.id) })
+            NearbyFileStatus.WAITING, NearbyFileStatus.MOVING -> {
+                if (moving) IconAction(if (one.paused) Icons.Play else Icons.Pause, if (one.paused) "Go on with ${one.fileName}" else "Pause ${one.fileName}", { Rooms.pause(one.id, !one.paused) })
+                IconAction(Icons.Close, "Stop ${one.fileName}", { Rooms.cancel(one.id) })
+            }
             NearbyFileStatus.DONE -> Box(Modifier.padding(end = 8.dp)) {
                 if (one.sent) Drawing(Icons.Done, 20.dp, MaterialTheme.colorScheme.primary)
                 else Pill("Open", strong = false) { context.openReceived(File(one.path), one.fileName) }

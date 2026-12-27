@@ -102,6 +102,8 @@ data class Sending(
     val files: List<OutgoingFile>,
     val bytesPerSecond: Long = 0,
     val running: Boolean = true,
+    /** Whether the file that is on its way is held back. */
+    val paused: Boolean = false,
 ) {
     val people get() = files.map { it.to }.distinctBy { it.id }
 
@@ -121,6 +123,7 @@ object Outgoing {
     private val current = MutableStateFlow<Sending?>(null)
     val sending: StateFlow<Sending?> = current
     private var watch: TransferWatch? = null
+    private var meter: Meter? = null
 
     /** How long to look for a nearby device again: it makes ready anew after each file. */
     private const val LOOK_AGAIN_MILLIS = 12_000L
@@ -183,6 +186,15 @@ object Outgoing {
         }
     }
 
+    /** Hold the file that is on its way, or let it go on. */
+    @Synchronized
+    fun pause(on: Boolean) {
+        if (current.value?.files?.any { it.stage == Stage.SENDING } != true) return
+        watch?.setPaused(on)
+        if (!on) meter?.rest()
+        current.update { it?.copy(paused = on, bytesPerSecond = 0) }
+    }
+
     @Synchronized
     fun stopAll() {
         current.update { now ->
@@ -196,7 +208,9 @@ object Outgoing {
 
     /** The next file and a watch for it, or null when all is done. */
     @Synchronized
-    private fun next(listener: TransferListener): Pair<OutgoingFile, TransferWatch>? {
+    private fun next(listener: Meter): Pair<OutgoingFile, TransferWatch>? {
+        current.update { it?.copy(paused = false) }
+        meter = listener
         val file = current.value?.files?.firstOrNull { it.stage == Stage.WAITING }
         if (file == null) {
             current.update { it?.copy(running = false, bytesPerSecond = 0) }
@@ -234,7 +248,11 @@ object Outgoing {
                 }
             } finally {
                 copy?.parentFile?.deleteRecursively()
-                watch.close()
+                // Not while a tap on Pause or Stop still uses it.
+                synchronized(this) {
+                    this.watch = null
+                    watch.close()
+                }
             }
             change(file.id) { it.copy(stage = stage, note = note.takeIf { _ -> stage != Stage.STOPPED }) }
         }
@@ -286,8 +304,13 @@ object Outgoing {
     private class Meter(private val tell: (String, Int?) -> Unit) : TransferListener {
         @Volatile var file: OutgoingFile? = null
         private var shown = 0L
-        private var since = 0L
+        @Volatile private var since = 0L
         private var from = 0L
+
+        /** The time it was held back does not count. */
+        fun rest() {
+            since = 0L
+        }
 
         override fun progress(progress: TransferProgress) {
             val sending = file ?: return
@@ -304,7 +327,7 @@ object Outgoing {
             val speed = if (now - since < 100) null else (done - from) * 1000 / (now - since)
             current.update { sent ->
                 sent?.copy(
-                    bytesPerSecond = speed ?: sent.bytesPerSecond,
+                    bytesPerSecond = if (sent.paused) 0 else speed ?: sent.bytesPerSecond,
                     files = sent.files.map { if (it.id == sending.id) it.copy(done = done.coerceAtMost(it.file.size)) else it },
                 )
             }

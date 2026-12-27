@@ -1,3 +1,4 @@
+import ImageIO
 import PhotosUI
 import SwiftUI
 
@@ -37,6 +38,8 @@ enum ChatSheet: Identifiable, View {
     case settings
     case group(String)
     case reactions(key: String, message: ChatMessage, state: ActionState)
+    /// A file, looked at once more before it goes.
+    case file(URL, to: String, send: () -> Void)
     case stickers(emoji: (String) -> Void, sticker: (StickerPicture) -> Void)
 
     var id: String {
@@ -46,6 +49,7 @@ enum ChatSheet: Identifiable, View {
         case .settings: return "settings"
         case .group(let id): return "group-\(id)"
         case .reactions: return "reactions"
+        case .file: return "file"
         case .stickers: return "stickers"
         }
     }
@@ -58,6 +62,7 @@ enum ChatSheet: Identifiable, View {
             case .settings: ChatSettingsView()
             case .group(let id): GroupView(id: id)
             case .reactions(let key, let message, let state): ReactionsView(key: key, message: message, state: state)
+            case .file(let url, let to, let send): FileCheckView(url: url, to: to, send: send)
             case .stickers(let emoji, let sticker): StickersView(emoji: emoji, sticker: sticker)
             }
         }
@@ -213,7 +218,61 @@ private struct FindGroupView: View {
     }
 }
 
+private struct FileCheckView: View {
+    let url: URL
+    let to: String
+    let send: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var picture: UIImage?
+
+    var body: some View {
+        let file = PickedFile(url)
+        CardForm {
+            Section {
+                if let picture {
+                    Image(uiImage: picture).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: 280).accessibilityHidden(true)
+                }
+                HStack(spacing: 12) {
+                    KindBadge(kind: file.kind)
+                    VStack(alignment: .leading) {
+                        Text(file.name).bold()
+                        if let size = file.size { Text(formatBytes(size)).font(.footnote).foregroundStyle(.secondary) }
+                    }
+                }
+            }
+            Section {
+                Button("Send") {
+                    dismiss()
+                    send()
+                }
+            }
+        }
+        .closes("Send to \(to)?")
+        .presentationDetents([.medium, .large])
+        .task { picture = await Self.small(url) }
+    }
+
+    /// Nil when it is no picture.
+    private static func small(_ url: URL) async -> UIImage? {
+        await Task.detached {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 900,
+            ]
+            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+            return UIImage(cgImage: image)
+        }.value
+    }
+}
+
 private struct ChatSettingsView: View {
+    @AppStorage(AppSettings.chatSizeKey) private var size = 1
+    @AppStorage(AppSettings.chatLookKey) private var look = 0
+    @AppStorage(AppSettings.chatSoundKey) private var sound = false
     @Environment(\.dismiss) private var dismiss
     @StateObject private var state = ActionState()
     @State private var settings: ChatSettings?
@@ -222,6 +281,13 @@ private struct ChatSettingsView: View {
 
     var body: some View {
         CardForm {
+            Section {
+                Picker("Text size", selection: $size) { choices(AppSettings.chatSizes) }
+                Picker("Background", selection: $look) { choices(AppSettings.chatLooks) }
+                Toggle("Sound for new messages while Sharely is open", isOn: $sound)
+            } footer: {
+                Text("Only on this phone.")
+            }
             if let now = settings {
                 Section {
                     Toggle("Save files automatically", isOn: Binding(get: { now.saveFiles }, set: { settings?.saveFiles = $0 }))
@@ -251,6 +317,10 @@ private struct ChatSettingsView: View {
                 state.show(describe(error), error: true)
             }
         }
+    }
+
+    private func choices(_ names: [String]) -> some View {
+        ForEach(Array(names.enumerated()), id: \.offset) { at, name in Text(name).tag(at) }
     }
 
     private func save(_ now: ChatSettings) {

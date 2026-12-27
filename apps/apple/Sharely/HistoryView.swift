@@ -29,6 +29,7 @@ struct HistoryView: View {
                     Text("Received").tag(TransferDirection?.some(.received))
                 }
                 .pickerStyle(.segmented)
+                NavigationLink("From all your devices") { AccountHistoryView().navigationTitle("All devices") }
             }
             // Above the list, which can be long.
             if state.busy || state.message != nil { Section { StatusLine(state: state) } }
@@ -208,6 +209,52 @@ struct HistoryView: View {
             try await sharely.call { try $0.clearTransferHistory() }
             transfers = []
             return "History cleared."
+        }
+    }
+}
+
+/// What all devices of the account sent and received. The server knows no names.
+struct AccountHistoryView: View {
+    @StateObject private var state = ActionState()
+    @State private var transfers: [AccountTransfer]?
+    @State private var more = false
+
+    var body: some View {
+        CardForm {
+            Section {
+                if transfers?.isEmpty == true { Text("Nothing here yet.").foregroundStyle(.secondary) }
+                ForEach(transfers ?? [], id: \.id) { one in
+                    CardRow(title: title(one), detail: when(one)) {
+                        Badge(symbol: one.direction == "sent" ? "arrow.up" : "arrow.down", back: Color(hex: 0xDFF5E8), ink: Color(hex: 0x0B6B38))
+                    } end: { EmptyView() }
+                    .listRowInsets(EdgeInsets())
+                }
+                if more { Button("Show older") { load(after: transfers?.last?.id) }.disabled(state.busy) }
+                StatusLine(state: state)
+            } footer: {
+                Text("From every device and browser of your account. Your server knows only the size and time, not the file or who it went to.")
+            }
+        }
+        .onAppear { if transfers == nil { load(after: nil) } }
+    }
+
+    private func title(_ one: AccountTransfer) -> String {
+        "\(formatBytes(one.sizeBytes)) \(one.direction == "sent" ? "sent" : "received")"
+    }
+
+    private func when(_ one: AccountTransfer) -> String {
+        let seconds = max(1, one.durationMs / 1000)
+        let took = seconds < 60 ? "\(seconds) s" : "\(seconds / 60) min"
+        let date = Date(timeIntervalSince1970: TimeInterval(one.finishedAt))
+        return "in \(took) · \(date.formatted(.relative(presentation: .named)))"
+    }
+
+    private func load(after last: Int64?) {
+        state.perform("Loading…") {
+            let page = try await Sharely.shared.call { try $0.accountHistory(before: last) }
+            transfers = (last == nil ? [] : transfers ?? []) + page.transfers
+            more = page.more
+            return nil
         }
     }
 }

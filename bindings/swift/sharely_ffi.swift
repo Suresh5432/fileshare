@@ -1209,6 +1209,11 @@ public protocol NearbyRoomsProtocol: AnyObject, Sendable {
      */
     func sendAgain(fileId: String) throws  -> String
     
+    /**
+     * Hold back a file that is on its way, or let it go on. What was begun still finishes.
+     */
+    func setPaused(fileId: String, paused: Bool) 
+    
     func state()  -> NearbyState
     
     /**
@@ -1399,6 +1404,19 @@ open func sendAgain(fileId: String)throws  -> String  {
         FfiConverterString.lower(fileId),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Hold back a file that is on its way, or let it go on. What was begun still finishes.
+     */
+open func setPaused(fileId: String, paused: Bool)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_nearbyrooms_set_paused(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(fileId),
+        FfiConverterBool.lower(paused),uniffiCallStatus
+    )
+}
 }
     
 open func state() -> NearbyState  {
@@ -2460,6 +2478,11 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func ownStickers() throws  -> [StickerPicture]
     
     func removeOwnSticker(picture: Data) throws 
+    
+    /**
+     * What all devices of the account sent and received, a page at a time.
+     */
+    func accountHistory(before: Int64?) throws  -> AccountHistory
     
     /**
      * Clear the totals and the list of transfers that the server keeps for the account.
@@ -4957,6 +4980,19 @@ open func removeOwnSticker(picture: Data)throws   {try rustCallWithError(FfiConv
 }
     
     /**
+     * What all devices of the account sent and received, a page at a time.
+     */
+open func accountHistory(before: Int64?)throws  -> AccountHistory  {
+    return try  FfiConverterTypeAccountHistory_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_account_history(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionInt64.lower(before),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Clear the totals and the list of transfers that the server keeps for the account.
      */
 open func clearProfileHistory()throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
@@ -5501,6 +5537,13 @@ public protocol TransferWatchProtocol: AnyObject, Sendable {
     
     func isCancelled()  -> Bool
     
+    func isPaused()  -> Bool
+    
+    /**
+     * Hold the transfer before its next chunk, or let it go on. `cancel` ends a held one.
+     */
+    func setPaused(paused: Bool) 
+    
 }
 /**
  * Progress and cancellation for one receive or send. Create one, pass it to the
@@ -5585,6 +5628,27 @@ open func isCancelled() -> Bool  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
+}
+    
+open func isPaused() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_transferwatch_is_paused(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Hold the transfer before its next chunk, or let it go on. `cancel` ends a held one.
+     */
+open func setPaused(paused: Bool)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_transferwatch_set_paused(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(paused),uniffiCallStatus
+    )
+}
 }
     
 
@@ -5693,6 +5757,72 @@ public func FfiConverterTypeAccountDeviceInfo_lift(_ buf: RustBuffer) throws -> 
 }
 
 
+public struct AccountHistory: Equatable, Hashable {
+    /**
+     * Newest first.
+     */
+    public var transfers: [AccountTransfer]
+    /**
+     * Whether there are older ones: ask for those before the last one's id.
+     */
+    public var more: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Newest first.
+         */transfers: [AccountTransfer], 
+        /**
+         * Whether there are older ones: ask for those before the last one's id.
+         */more: Bool) {
+        self.transfers = transfers
+        self.more = more
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AccountHistory: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccountHistory: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccountHistory {
+        return
+            try AccountHistory(
+                transfers: FfiConverterSequenceTypeAccountTransfer.read(from: &buf), 
+                more: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AccountHistory, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeAccountTransfer.write(value.transfers, into: &buf)
+        FfiConverterBool.write(value.more, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountHistory_lift(_ buf: RustBuffer) throws -> AccountHistory {
+    return try FfiConverterTypeAccountHistory.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAccountHistory_lower(_ value: AccountHistory) -> RustBuffer {
+    return FfiConverterTypeAccountHistory.lower(value)
+}
+
+
 /**
  * The account this device belongs to, from its verified device chain.
  */
@@ -5747,6 +5877,88 @@ public func FfiConverterTypeAccountInfo_lift(_ buf: RustBuffer) throws -> Accoun
 #endif
 @Sendable public func FfiConverterTypeAccountInfo_lower(_ value: AccountInfo) -> RustBuffer {
     return FfiConverterTypeAccountInfo.lower(value)
+}
+
+
+/**
+ * A finished transfer of any of the account's devices. The server knows neither the file
+ * nor the other person.
+ */
+public struct AccountTransfer: Equatable, Hashable {
+    public var id: Int64
+    /**
+     * "sent" or "received".
+     */
+    public var direction: String
+    public var sizeBytes: UInt64
+    public var durationMs: UInt64
+    /**
+     * Seconds since 1970.
+     */
+    public var finishedAt: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: Int64, 
+        /**
+         * "sent" or "received".
+         */direction: String, sizeBytes: UInt64, durationMs: UInt64, 
+        /**
+         * Seconds since 1970.
+         */finishedAt: Int64) {
+        self.id = id
+        self.direction = direction
+        self.sizeBytes = sizeBytes
+        self.durationMs = durationMs
+        self.finishedAt = finishedAt
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AccountTransfer: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAccountTransfer: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AccountTransfer {
+        return
+            try AccountTransfer(
+                id: FfiConverterInt64.read(from: &buf), 
+                direction: FfiConverterString.read(from: &buf), 
+                sizeBytes: FfiConverterUInt64.read(from: &buf), 
+                durationMs: FfiConverterUInt64.read(from: &buf), 
+                finishedAt: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AccountTransfer, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.id, into: &buf)
+        FfiConverterString.write(value.direction, into: &buf)
+        FfiConverterUInt64.write(value.sizeBytes, into: &buf)
+        FfiConverterUInt64.write(value.durationMs, into: &buf)
+        FfiConverterInt64.write(value.finishedAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAccountTransfer_lift(_ buf: RustBuffer) throws -> AccountTransfer {
+    return try FfiConverterTypeAccountTransfer.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAccountTransfer_lower(_ value: AccountTransfer) -> RustBuffer {
+    return FfiConverterTypeAccountTransfer.lower(value)
 }
 
 
@@ -8235,6 +8447,10 @@ public struct NearbyFile: Equatable, Hashable {
     public var doneBytes: UInt64
     public var bytesPerSecond: UInt64
     public var status: NearbyFileStatus
+    /**
+     * Held back on this device; see `set_paused`.
+     */
+    public var paused: Bool
     public var error: String?
     /**
      * Where it is on this device.
@@ -8251,7 +8467,10 @@ public struct NearbyFile: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, sent: Bool, peerId: String, who: String, avatar: UInt16?, fileName: String, sizeBytes: UInt64, doneBytes: UInt64, bytesPerSecond: UInt64, status: NearbyFileStatus, error: String?, 
+    public init(id: String, sent: Bool, peerId: String, who: String, avatar: UInt16?, fileName: String, sizeBytes: UInt64, doneBytes: UInt64, bytesPerSecond: UInt64, status: NearbyFileStatus, 
+        /**
+         * Held back on this device; see `set_paused`.
+         */paused: Bool, error: String?, 
         /**
          * Where it is on this device.
          */path: String, 
@@ -8271,6 +8490,7 @@ public struct NearbyFile: Equatable, Hashable {
         self.doneBytes = doneBytes
         self.bytesPerSecond = bytesPerSecond
         self.status = status
+        self.paused = paused
         self.error = error
         self.path = path
         self.at = at
@@ -8303,6 +8523,7 @@ public struct FfiConverterTypeNearbyFile: FfiConverterRustBuffer {
                 doneBytes: FfiConverterUInt64.read(from: &buf), 
                 bytesPerSecond: FfiConverterUInt64.read(from: &buf), 
                 status: FfiConverterTypeNearbyFileStatus.read(from: &buf), 
+                paused: FfiConverterBool.read(from: &buf), 
                 error: FfiConverterOptionString.read(from: &buf), 
                 path: FfiConverterString.read(from: &buf), 
                 at: FfiConverterUInt64.read(from: &buf), 
@@ -8321,6 +8542,7 @@ public struct FfiConverterTypeNearbyFile: FfiConverterRustBuffer {
         FfiConverterUInt64.write(value.doneBytes, into: &buf)
         FfiConverterUInt64.write(value.bytesPerSecond, into: &buf)
         FfiConverterTypeNearbyFileStatus.write(value.status, into: &buf)
+        FfiConverterBool.write(value.paused, into: &buf)
         FfiConverterOptionString.write(value.error, into: &buf)
         FfiConverterString.write(value.path, into: &buf)
         FfiConverterUInt64.write(value.at, into: &buf)
@@ -9775,10 +9997,14 @@ public func FfiConverterTypeRecipientStatusInfo_lift(_ buf: RustBuffer) throws -
 public struct ShareLinkInfo: Equatable, Hashable {
     public var linkId: Data
     /**
-     * The full link, key included. Only `create_share_link` returns it: the key
-     * is never stored, so a lost link cannot be rebuilt, only deleted.
+     * The full link, key included. The server does not know it. The device that made the
+     * link keeps it; on others there is none.
      */
     public var url: String?
+    /**
+     * The file's name, known where `url` is.
+     */
+    public var name: String?
     public var sizeBytes: UInt64
     public var chunkCount: UInt32
     /**
@@ -9792,14 +10018,18 @@ public struct ShareLinkInfo: Equatable, Hashable {
     // declare one manually.
     public init(linkId: Data, 
         /**
-         * The full link, key included. Only `create_share_link` returns it: the key
-         * is never stored, so a lost link cannot be rebuilt, only deleted.
-         */url: String?, sizeBytes: UInt64, chunkCount: UInt32, 
+         * The full link, key included. The server does not know it. The device that made the
+         * link keeps it; on others there is none.
+         */url: String?, 
+        /**
+         * The file's name, known where `url` is.
+         */name: String?, sizeBytes: UInt64, chunkCount: UInt32, 
         /**
          * As the server formats it, for display.
          */expiresAt: String, downloadCount: UInt32, maxDownloads: UInt32?) {
         self.linkId = linkId
         self.url = url
+        self.name = name
         self.sizeBytes = sizeBytes
         self.chunkCount = chunkCount
         self.expiresAt = expiresAt
@@ -9825,6 +10055,7 @@ public struct FfiConverterTypeShareLinkInfo: FfiConverterRustBuffer {
             try ShareLinkInfo(
                 linkId: FfiConverterData.read(from: &buf), 
                 url: FfiConverterOptionString.read(from: &buf), 
+                name: FfiConverterOptionString.read(from: &buf), 
                 sizeBytes: FfiConverterUInt64.read(from: &buf), 
                 chunkCount: FfiConverterUInt32.read(from: &buf), 
                 expiresAt: FfiConverterString.read(from: &buf), 
@@ -9836,6 +10067,7 @@ public struct FfiConverterTypeShareLinkInfo: FfiConverterRustBuffer {
     public static func write(_ value: ShareLinkInfo, into buf: inout [UInt8]) {
         FfiConverterData.write(value.linkId, into: &buf)
         FfiConverterOptionString.write(value.url, into: &buf)
+        FfiConverterOptionString.write(value.name, into: &buf)
         FfiConverterUInt64.write(value.sizeBytes, into: &buf)
         FfiConverterUInt32.write(value.chunkCount, into: &buf)
         FfiConverterString.write(value.expiresAt, into: &buf)
@@ -12772,6 +13004,31 @@ fileprivate struct FfiConverterSequenceTypeAccountDeviceInfo: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeAccountTransfer: FfiConverterRustBuffer {
+    typealias SwiftType = [AccountTransfer]
+
+    public static func write(_ value: [AccountTransfer], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAccountTransfer.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AccountTransfer] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AccountTransfer]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAccountTransfer.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeAvatarInfo: FfiConverterRustBuffer {
     typealias SwiftType = [AvatarInfo]
 
@@ -14275,6 +14532,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_remove_own_sticker() != 61556) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_account_history() != 31734) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_clear_profile_history() != 3240) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -14300,6 +14560,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_transferwatch_is_cancelled() != 61295) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_transferwatch_is_paused() != 59142) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_transferwatch_set_paused() != 37740) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_nearbyrooms_accept() != 10058) {
@@ -14330,6 +14596,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_nearbyrooms_send_again() != 52451) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_nearbyrooms_set_paused() != 54994) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_nearbyrooms_state() != 7067) {

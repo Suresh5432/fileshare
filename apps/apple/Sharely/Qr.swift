@@ -1,3 +1,5 @@
+import CoreImage
+import PhotosUI
 import SwiftUI
 import VisionKit
 
@@ -87,6 +89,41 @@ struct QrScanner: UIViewControllerRepresentable {
     }
 }
 
+/// Reads a code in a saved picture instead.
+private struct QrFromPicture: View {
+    let onRead: (String) -> Void
+    @State private var picked: PhotosPickerItem?
+    @State private var failed = false
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if failed { Text("There is no code in that picture that can be read.").font(.footnote) }
+            PhotosPicker("From a picture", selection: $picked, matching: .images).buttonStyle(PillStyle(strong: true))
+        }
+        .padding()
+        .frame(maxWidth: .infinity)
+        .background(.regularMaterial)
+        .onChange(of: picked) { item in
+            guard let item else { return }
+            Task {
+                let data = try? await item.loadTransferable(type: Data.self)
+                let text = await Task.detached { data.flatMap(Self.read) }.value
+                failed = text == nil
+                picked = nil
+                if let text { onRead(text) }
+            }
+        }
+    }
+
+    private nonisolated static func read(_ data: Data) -> String? {
+        guard let image = CIImage(data: data) else { return nil }
+        let detector = CIDetector(ofType: CIDetectorTypeQRCode, context: nil, options: [CIDetectorAccuracy: CIDetectorAccuracyHigh])
+        return (detector?.features(in: image) ?? []).lazy
+            .compactMap { ($0 as? CIQRCodeFeature)?.messageString?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty }
+    }
+}
+
 extension View {
     /// Present a QR scanner while `isPresented` is true; it closes after one code.
     func qrScanner(isPresented: Binding<Bool>, onScanned: @escaping (String) -> Void) -> some View {
@@ -97,6 +134,12 @@ extension View {
                     onScanned(text)
                 }
                 .ignoresSafeArea()
+                .safeAreaInset(edge: .bottom) {
+                    QrFromPicture { text in
+                        isPresented.wrappedValue = false
+                        onScanned(text)
+                    }
+                }
                 .navigationTitle("Scan QR code")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

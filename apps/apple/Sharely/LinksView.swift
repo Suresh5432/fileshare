@@ -14,6 +14,8 @@ struct LinksView: View {
     @State private var deleting: ShareLinkInfo?
     @State private var openUrl = ""
     @State private var opened: URL?
+    /// The link whose code is shown.
+    @State private var coded: Data?
 
     var body: some View {
         CardForm {
@@ -29,27 +31,36 @@ struct LinksView: View {
                 TextField("Max downloads (unlimited)", text: $maxDownloads).keyboardType(.numberPad)
                 ActionButton("Create link", state: state) { create() }.disabled(state.busy || picked == nil)
                 if let created {
-                    Text("Share this link now: it cannot be shown again.").bold()
+                    Text("Your link is ready").bold()
+                    QrImage(text: created)
                     Text(created).font(.caption.monospaced()).textSelection(.enabled)
                     Button("Copy link") { UIPasteboard.general.string = created }
                     ShareLink(item: created)
                     Button("Done") { self.created = nil }
                 }
             }
-            Section("My links") {
+            Section {
                 Button("Refresh") { refresh() }.disabled(state.busy)
                 if links.isEmpty { Text("No links yet.").font(.footnote) }
                 ForEach(links, id: \.linkId) { link in
                     HStack {
                         VStack(alignment: .leading) {
-                            Text(formatBytes(link.sizeBytes))
+                            Text(link.name ?? formatBytes(link.sizeBytes))
                             Text("Downloads \(link.downloadCount)/\(link.maxDownloads.map(String.init) ?? "unlimited") · until \(String(link.expiresAt.prefix(10)))")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
+                        if let url = link.url {
+                            Button { UIPasteboard.general.string = url } label: { Image(systemName: "doc.on.doc") }.accessibilityLabel("Copy")
+                            ShareLink(item: url) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("Share")
+                            Button { coded = coded == link.linkId ? nil : link.linkId } label: { Image(systemName: "qrcode") }
+                                .accessibilityLabel(coded == link.linkId ? "Hide QR code" : "Show QR code")
+                        }
                         Button("Delete", role: .destructive) { deleting = link }.disabled(state.busy)
                     }
+                    // Otherwise a tap on the row would press them all.
+                    .buttonStyle(.borderless)
                     // Swipe left to delete; the list closes the gap when it goes.
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                         Button(role: .destructive) { deleting = link } label: {
@@ -57,7 +68,12 @@ struct LinksView: View {
                         }
                         .disabled(state.busy)
                     }
+                    if coded == link.linkId, let url = link.url { QrImage(text: url) }
                 }
+            } header: {
+                Text("My links")
+            } footer: {
+                Text("A link can be shared again only from the device that made it.")
             }
             Section("Open a link") {
                 TextField("Sharely link", text: $openUrl)
@@ -66,7 +82,7 @@ struct LinksView: View {
                     .keyboardType(.URL)
                 ActionButton("Download", state: state) { open() }.disabled(state.busy || openUrl.isEmpty)
                 if let opened {
-                    ShareLink(item: opened) { Label("Save or share \(opened.lastPathComponent)", systemImage: "square.and.arrow.up") }
+                    ShareLink(item: opened) { Label("Open or share \(opened.lastPathComponent)", systemImage: "square.and.arrow.up") }
                 }
             }
             Section { StatusLine(state: state) }
@@ -135,12 +151,13 @@ struct LinksView: View {
 
     private func open() {
         let url = openUrl.trimmingCharacters(in: .whitespacesAndNewlines)
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("opened").path
+        let directory = Sharely.directory("received").path
         state.perform("Downloading and decrypting…") {
             let link = try await sharely.call { try $0.openShareLink(url: url, outputDirectory: directory) }
             opened = URL(fileURLWithPath: link.path)
             openUrl = ""
-            return "Downloaded \(link.fileName) (\(formatBytes(link.sizeBytes)))."
+            let saved = Sharely.showInFiles(link.path)
+            return "\(link.fileName) (\(formatBytes(link.sizeBytes))) is \(saved ? "saved in the Files app, in the folder Sharely" : "in the app, under Files")."
         }
     }
 }

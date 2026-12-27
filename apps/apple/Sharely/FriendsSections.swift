@@ -39,6 +39,46 @@ private enum AddressBook {
         return Array(emails.prefix(most))
     }
 
+    /// Someone in the address book, with one way to write to them.
+    struct Contact: Identifiable {
+        let id: String
+        let name: String
+        let emails: [String]
+        let phone: String?
+    }
+
+    /// The whole address book. Blocks.
+    static func everyone() throws -> [Contact] {
+        var people: [Contact] = []
+        let keys = [
+            CNContactFormatter.descriptorForRequiredKeys(for: .fullName),
+            CNContactEmailAddressesKey as CNKeyDescriptor, CNContactPhoneNumbersKey as CNKeyDescriptor,
+        ]
+        let request = CNContactFetchRequest(keysToFetch: keys)
+        request.sortOrder = .userDefault
+        try CNContactStore().enumerateContacts(with: request) { one, _ in
+            guard let name = CNContactFormatter.string(from: one, style: .fullName) else { return }
+            let emails = one.emailAddresses.map { ($0.value as String).trimmingCharacters(in: .whitespaces).lowercased() }
+            let phone = one.phoneNumbers.first?.value.stringValue
+            if !emails.isEmpty || phone != nil { people.append(Contact(id: one.identifier, name: name, emails: emails, phone: phone)) }
+        }
+        return people
+    }
+
+    /// Mail or Messages with an invitation, which the user sends or not.
+    static func invitation(_ one: Contact, site: String, me: String?) -> URL? {
+        let text = "Join me on Sharely to chat and share files, end-to-end encrypted: \(site)" + (me.map { " My username is \($0)." } ?? "")
+        var safe = CharacterSet.alphanumerics
+        safe.insert(charactersIn: "-._~")
+        func coded(_ text: String) -> String { text.addingPercentEncoding(withAllowedCharacters: safe) ?? "" }
+        if let email = one.emails.first {
+            safe.insert("@")
+            return URL(string: "mailto:\(coded(email))?subject=\(coded("Join me on Sharely"))&body=\(coded(text))")
+        }
+        guard let phone = one.phone?.filter({ $0.isNumber || $0 == "+" }) else { return nil }
+        return URL(string: "sms:\(phone)&body=\(coded(text))")
+    }
+
     /// The server is asked at most once a day, since it allows only so many lookups; in
     /// between, what it said last. Blocks.
     static func friends(_ client: SharelyClient) throws -> [FoundPerson] {
@@ -63,12 +103,15 @@ struct FriendsSections: View {
     @State private var name = ""
     @State private var mayRead = AddressBook.allowed
     @State private var found: [FoundPerson]?
+    @State private var book: [AddressBook.Contact] = []
+    @State private var search = ""
 
     var body: some View {
         if let people = chats.list?.people {
             waiting(people)
             friends(people)
             fromContacts(people)
+            if found != nil { invites }
             groups(people)
             if !people.blocked.isEmpty {
                 Section("Blocked") {
@@ -180,17 +223,48 @@ struct FriendsSections: View {
                 Text(found == nil ? "Looking through your contacts…" : "None of your other contacts use Sharely yet.")
             }
             ForEach(news, id: \.userId) { one in
-                person(one.avatar, one.username, one.contact) { Button("Add friend") { add(one.username) } }
+                let called = book.first { $0.emails.contains(one.contact) }?.name
+                person(one.avatar, called ?? one.username, called == nil ? one.contact : "\(one.username) on Sharely") { Button("Add friend") { add(one.username) } }
             }
         } header: {
             Text("Friends from your contacts")
                 // Once allowed, contacts who join later are found without asking again.
                 .task(id: mayRead) {
                     guard mayRead else { return }
+                    book = (try? await Sharely.shared.call { _ in try AddressBook.everyone() }) ?? []
                     found = (try? await Sharely.shared.call { try AddressBook.friends($0) }) ?? []
                 }
         } footer: {
             Text("Sharely sends the email addresses in your contacts to your Sharely server, which compares them and does not keep them. While you allow it, it looks again once a day when you open this tab.")
+        }
+    }
+
+    /// Contacts who are not on Sharely yet.
+    @ViewBuilder
+    private var invites: some View {
+        let here = Set((found ?? []).map(\.contact))
+        let others = book.filter { !$0.emails.contains(where: here.contains) }
+        if !others.isEmpty {
+            let asked = search.trimmingCharacters(in: .whitespaces)
+            let fits = asked.isEmpty ? others : others.filter { $0.name.localizedCaseInsensitiveContains(asked) }
+            Section {
+                TextField("Search your contacts", text: $search).autocorrectionDisabled()
+                ForEach(fits.prefix(asked.isEmpty ? 5 : 20)) { one in
+                    person(nil, one.name, one.emails.first ?? one.phone) { Button("Invite") { invite(one) } }
+                }
+            } header: {
+                Text("Invite others")
+            } footer: {
+                Text("Opens Mail or Messages with an invitation. Nothing is sent until you send it.")
+            }
+        }
+    }
+
+    private func invite(_ one: AddressBook.Contact) {
+        Task {
+            let me = try? await Sharely.shared.call { try $0.loginInfo()?.username }
+            guard let url = AddressBook.invitation(one, site: Sharely.shared.serverUrl ?? "", me: me ?? nil) else { return }
+            if !(await UIApplication.shared.open(url)) { state.show("This phone cannot open Mail or Messages.", error: true) }
         }
     }
 

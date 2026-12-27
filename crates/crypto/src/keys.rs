@@ -156,6 +156,14 @@ impl DeviceKeys {
         })
     }
 
+    /// A key for what this device keeps for itself and should not lie open in its database.
+    pub fn storage_key(&self) -> Zeroizing<[u8; 32]> {
+        Zeroizing::new(blake3::derive_key(
+            "sharely 2026 device storage v1",
+            &self.to_seed()[..],
+        ))
+    }
+
     /// The 64-byte seed to hand to the keystore for sealing. Never store it unsealed.
     pub fn to_seed(&self) -> Zeroizing<[u8; SEED_LEN]> {
         let mut seed = Zeroizing::new([0u8; SEED_LEN]);

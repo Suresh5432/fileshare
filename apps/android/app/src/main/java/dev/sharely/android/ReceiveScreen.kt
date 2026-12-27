@@ -52,6 +52,7 @@ fun ReceiveScreen(sharely: Sharely, openedAt: Long, onClose: () -> Unit, onAll: 
     val requests by IncomingFiles.requests.collectAsState()
     val chats by Chats.list.collectAsState()
     val incoming by TransferService.arrivingFile.collectAsState()
+    val held by TransferService.isPaused.collectAsState()
     // The list outlives the screen; only what came since it was opened is news.
     val met by Met.people.collectAsState()
     // A stranger goes by the name of their account, or what their device calls itself.
@@ -159,10 +160,13 @@ fun ReceiveScreen(sharely: Sharely, openedAt: Long, onClose: () -> Unit, onAll: 
                         FileRow(
                             "Receiving a file",
                             strong = formatBytes(now.done.toULong()),
-                            detail = " / ${formatBytes(now.total.toULong())}",
+                            detail = " / ${formatBytes(now.total.toULong())}" + if (held) " · Paused" else "",
                             progress = now.fraction,
                             picture = { Badge(Icons.Receive, Tint.green, MaterialTheme.shapes.extraSmall, 60.dp, Tint.greenInk) },
-                        ) { IconAction(Icons.Close, "Stop receiving", { TransferService.cancel(context) }) }
+                        ) {
+                            IconAction(if (held) Icons.Play else Icons.Pause, if (held) "Go on" else "Pause", { TransferService.pause(!held) })
+                            IconAction(Icons.Close, "Stop receiving", { TransferService.cancel(context) })
+                        }
                     }
                 }
                 arrived.groupBy { it.from }.forEach { (from, files) ->

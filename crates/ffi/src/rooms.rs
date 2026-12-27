@@ -119,6 +119,8 @@ pub struct NearbyFile {
     pub done_bytes: u64,
     pub bytes_per_second: u64,
     pub status: NearbyFileStatus,
+    /// Held back on this device; see `set_paused`.
+    pub paused: bool,
     pub error: Option<String>,
     /// Where it is on this device.
     pub path: String,
@@ -333,6 +335,8 @@ struct State {
     expected: HashSet<String>,
     missing: HashMap<String, Instant>,
     word: (String, u64, bool),
+    /// How long files that move were held back, and since when they are now.
+    pauses: HashMap<String, (Duration, Option<Instant>)>,
     version: u64,
     closed: bool,
 }
@@ -770,11 +774,15 @@ impl<'a> Counter<'a> {
             return;
         }
         *shown = Instant::now();
-        let speed = done as f64 / self.began.elapsed().as_secs_f64().max(0.001);
         self.inner.update(|state| {
+            let held = state.pauses.get(self.id).map_or(Duration::ZERO, |one| {
+                one.0 + one.1.map_or(Duration::ZERO, |since| since.elapsed())
+            });
+            let took = self.began.elapsed().saturating_sub(held);
+            let speed = done as f64 / took.as_secs_f64().max(0.001);
             state.change(self.id, |file| {
                 file.done_bytes = done;
-                file.bytes_per_second = speed as u64;
+                file.bytes_per_second = if file.paused { 0 } else { speed as u64 };
             });
         });
     }
@@ -788,15 +796,20 @@ fn each_chunk(
 ) -> Result<(), Ended> {
     let next = AtomicU32::new(count.start);
     let stop = AtomicBool::new(false);
+    let paused = AtomicBool::new(false);
     let failure = Mutex::new(None);
     let (finished, done) = mpsc::channel::<()>();
     let ended = std::thread::scope(|scope| {
         for _ in 0..WIDTH.min(count.end.saturating_sub(count.start)) {
             let finished = finished.clone();
-            let (next, stop, failure, work) = (&next, &stop, &failure, &work);
+            let (next, stop, paused, failure, work) = (&next, &stop, &paused, &failure, &work);
             scope.spawn(move || {
                 let _finished = finished;
                 while !stop.load(Ordering::Relaxed) {
+                    if paused.load(Ordering::Relaxed) {
+                        std::thread::sleep(Duration::from_millis(50));
+                        continue;
+                    }
                     let index = next.fetch_add(1, Ordering::Relaxed);
                     if index >= count.end {
                         break;
@@ -825,6 +838,10 @@ fn each_chunk(
                 Err(mpsc::RecvTimeoutError::Disconnected)
             ) {
                 return Ok(());
+            }
+            if let Ok(state) = job.inner.state.lock() {
+                let held = state.pauses.get(&job.id).is_some_and(|one| one.1.is_some());
+                paused.store(held, Ordering::Relaxed);
             }
             if let Err(ended) = job.listen(Duration::ZERO) {
                 stop.store(true, Ordering::Relaxed);
@@ -1418,6 +1435,7 @@ impl Inner {
                     done_bytes: 0,
                     bytes_per_second: 0,
                     status: NearbyFileStatus::Waiting,
+                    paused: false,
                     error: None,
                     path: String::new(),
                     at: now(),
@@ -1574,6 +1592,7 @@ impl Inner {
                         done_bytes: 0,
                         bytes_per_second: 0,
                         status: NearbyFileStatus::Waiting,
+                        paused: false,
                         error: None,
                         path: source.to_string_lossy().into_owned(),
                         at: now(),
@@ -1764,7 +1783,9 @@ impl Inner {
         };
         self.update(|state| {
             state.jobs.remove(&job.id);
+            state.pauses.remove(&job.id);
             state.change(&job.id, |file| {
+                file.paused = false;
                 file.status = status;
                 file.error = error;
                 if status == NearbyFileStatus::Done {
@@ -1942,6 +1963,32 @@ impl NearbyRooms {
             if let Some((_, job)) = state.jobs.get(&file_id) {
                 let _ = job.send(json!({ "t": "stop", "why": "here" }));
             }
+        });
+    }
+
+    /// Hold back a file that is on its way, or let it go on. What was begun still finishes.
+    pub fn set_paused(&self, file_id: String, paused: bool) {
+        self.inner.update(|state| {
+            let moves =
+                |file: &NearbyFile| file.id == file_id && file.status == NearbyFileStatus::Moving;
+            if !state.files.iter().any(moves) {
+                return;
+            }
+            let (held, since) = state.pauses.entry(file_id.clone()).or_default();
+            match (paused, *since) {
+                (true, None) => *since = Some(Instant::now()),
+                (false, Some(began)) => {
+                    *held += began.elapsed();
+                    *since = None;
+                }
+                _ => {}
+            }
+            state.change(&file_id, |file| {
+                file.paused = paused;
+                if paused {
+                    file.bytes_per_second = 0;
+                }
+            });
         });
     }
 

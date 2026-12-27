@@ -43,11 +43,12 @@ fun SendingScreen(onClose: () -> Unit, onChat: (String) -> Unit, onInvite: () ->
             ConnectedCard(
                 from = listOf(Party("You", myFace())),
                 to = people.map { Party(it.name, it.avatar) },
-                moving = sending.running,
+                moving = sending.running && !sending.paused,
                 icon = if (!sending.running && allSent) Icons.Done else Icons.Upload,
                 status = when {
                     !sending.running && allSent -> if (sending.files.size == 1) "File sent" else "Files sent"
                     !sending.running -> "${sending.files.size - sending.sent} not sent"
+                    sending.paused -> "Paused"
                     people.size > 1 -> "Sending to ${sending.to.name}"
                     else -> "Sending files"
                 },
@@ -56,6 +57,7 @@ fun SendingScreen(onClose: () -> Unit, onChat: (String) -> Unit, onInvite: () ->
                 speed = when {
                     sending.files.any { it.note != null && it.stage == Stage.SENT } -> "–"
                     !sending.running -> if (allSent) "Done" else "–"
+                    sending.paused -> "–"
                     sending.bytesPerSecond > 0 -> "${formatBytes(sending.bytesPerSecond.toULong())}/s"
                     else -> "…"
                 },
@@ -69,7 +71,7 @@ fun SendingScreen(onClose: () -> Unit, onChat: (String) -> Unit, onInvite: () ->
                     PartyLine(Party(to.name, to.avatar), files.first().at, "To ${to.name}")
                     files.forEach { one ->
                         HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                        SentRow(one)
+                        SentRow(one, sending.paused)
                     }
                 }
             }
@@ -97,7 +99,7 @@ private fun titleOf(sending: Sending): String {
 }
 
 @Composable
-private fun SentRow(one: OutgoingFile) {
+private fun SentRow(one: OutgoingFile, paused: Boolean) {
     val size = formatBytes(one.file.size.toULong())
     val moving = one.stage == Stage.SENDING && one.done > 0
     FileRow(
@@ -105,7 +107,7 @@ private fun SentRow(one: OutgoingFile) {
         strong = if (moving) formatBytes(one.done.toULong()) else null,
         detail = when (one.stage) {
             Stage.WAITING -> "Waiting · $size"
-            Stage.SENDING -> if (moving) " / $size" else waiting(one.to)
+            Stage.SENDING -> if (moving) " / $size" + if (paused) " · Paused" else "" else waiting(one.to)
             Stage.SENT -> "${one.note ?: "Sent"} · $size"
             Stage.FAILED -> one.note ?: "Not sent"
             Stage.STOPPED -> "Stopped"
@@ -115,7 +117,11 @@ private fun SentRow(one: OutgoingFile) {
         picture = { FilePicture(one.file, 60.dp) },
     ) {
         when (one.stage) {
-            Stage.WAITING, Stage.SENDING -> IconAction(Icons.Close, "Do not send ${one.file.name}", { Outgoing.stop(one.id) })
+            Stage.WAITING, Stage.SENDING -> {
+                // What the phone uploads in the background goes by itself.
+                if (moving) IconAction(if (paused) Icons.Play else Icons.Pause, if (paused) "Go on with ${one.file.name}" else "Pause ${one.file.name}", { Outgoing.pause(!paused) })
+                IconAction(Icons.Close, "Do not send ${one.file.name}", { Outgoing.stop(one.id) })
+            }
             Stage.SENT -> Box(Modifier.padding(end = 10.dp)) { Drawing(Icons.Done, 20.dp, MaterialTheme.colorScheme.primary) }
             else -> Unit
         }

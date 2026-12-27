@@ -24,6 +24,27 @@ pub struct ProfileInfo {
     pub received: ProfileTotals,
 }
 
+/// A finished transfer of any of the account's devices. The server knows neither the file
+/// nor the other person.
+#[derive(Debug, Deserialize, uniffi::Record)]
+pub struct AccountTransfer {
+    pub id: i64,
+    /// "sent" or "received".
+    pub direction: String,
+    pub size_bytes: u64,
+    pub duration_ms: u64,
+    /// Seconds since 1970.
+    pub finished_at: i64,
+}
+
+#[derive(Debug, Deserialize, uniffi::Record)]
+pub struct AccountHistory {
+    /// Newest first.
+    pub transfers: Vec<AccountTransfer>,
+    /// Whether there are older ones: ask for those before the last one's id.
+    pub more: bool,
+}
+
 #[uniffi::export]
 impl SharelyClient {
     pub fn profile(&self) -> Result<ProfileInfo, SharelyError> {
@@ -35,6 +56,15 @@ impl SharelyClient {
     /// Choose a picture, or none. Friends, groups and people nearby see it.
     pub fn set_avatar(&self, avatar: Option<u16>) -> Result<(), SharelyError> {
         self.api("PUT", "/v1/profile", Some(json!({ "avatar": avatar })))
+    }
+
+    /// What all devices of the account sent and received, a page at a time.
+    pub fn account_history(&self, before: Option<i64>) -> Result<AccountHistory, SharelyError> {
+        let path = match before {
+            Some(before) => format!("/v1/profile/history?before={before}"),
+            None => "/v1/profile/history".into(),
+        };
+        self.api("GET", &path, None)
     }
 
     /// Clear the totals and the list of transfers that the server keeps for the account.
