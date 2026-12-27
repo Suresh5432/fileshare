@@ -160,7 +160,7 @@ export default function Account() {
             </div>
             <Screen name="home" screen={screen}>
               <Welcome />
-              <RecentTransfers transfers={transfers} kept />
+              <RecentTransfers transfers={transfers} kept files={view.files} onShow={view.open ? actions.showFiles : undefined} />
             </Screen>
             <Screen name="send-view" screen={screen}>
               {view.open && <SendFile view={view} radar={radar} nearby={nearby} target={target} actions={actions} onConnection={toConnection} />}
