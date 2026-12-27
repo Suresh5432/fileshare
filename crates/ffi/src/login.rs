@@ -255,6 +255,7 @@ impl SharelyClient {
             sends_codes(&server)?,
         )?;
         let entry = proto::encode(&first).map_err(operation_error)?;
+        self.start_notices(&user)?;
         let _: Value = server
             .anonymous(
                 "POST",

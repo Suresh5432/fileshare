@@ -509,9 +509,19 @@ fn news_is_told_once() {
     server.befriend(&mia, &leo, "leo");
     let to_leo = only_chat(&mia).key;
     mia.send_chat_text(to_leo.clone(), "Before".into()).unwrap();
-    assert_eq!(told(&leo), [], "what waited at the first look is no news");
-    mia.send_chat_text(to_leo.clone(), "Lunch?".into()).unwrap();
     let mia_name = server.username("mia");
+    // Nothing could wait for an account that was only then made.
+    assert_eq!(told(&leo), [(mia_name.clone(), "Before".into())]);
+    let tablet = server.device("leo-tablet");
+    tablet
+        .sign_in_with_password(server.username("leo"), PASSWORD.into(), None)
+        .unwrap();
+    assert_eq!(
+        told(&tablet),
+        [],
+        "what waited at the first look is no news"
+    );
+    mia.send_chat_text(to_leo.clone(), "Lunch?".into()).unwrap();
     assert_eq!(told(&leo), [(mia_name.clone(), "Lunch?".into())]);
     assert_eq!(told(&leo), []);
 
@@ -526,10 +536,10 @@ fn news_is_told_once() {
     mia.send_chat_text(to_leo.clone(), "Quiet".into()).unwrap();
     assert_eq!(told(&leo), []);
 
-    // Behind the bell are the two that were not muted, until they are cleared.
+    // Behind the bell are those that were not muted, until they are cleared.
     let earlier = leo.earlier_notices().unwrap();
     let texts: Vec<_> = earlier.iter().map(|one| one.text.as_str()).collect();
-    assert_eq!(texts, ["New message", "Lunch?"]);
+    assert_eq!(texts, ["New message", "Lunch?", "Before"]);
     assert!(earlier.iter().all(|one| !one.seen));
     leo.see_notices().unwrap();
     assert!(leo.earlier_notices().unwrap().iter().all(|one| one.seen));

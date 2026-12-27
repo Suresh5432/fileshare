@@ -244,6 +244,17 @@ impl SharelyClient {
 }
 
 impl SharelyClient {
+    /// Nothing can wait for an account that is only now made, so its first look tells too.
+    pub(crate) fn start_notices(&self, user: &[u8; 32]) -> Result<(), SharelyError> {
+        let told = Told {
+            user: hex(user),
+            ..Told::default()
+        };
+        let text = serde_json::to_string(&told).map_err(operation_error)?;
+        let engine = self.engine.lock().map_err(operation_error)?;
+        engine.set_setting(TOLD, &text).map_err(operation_error)
+    }
+
     fn notices_user(&self) -> Result<String, SharelyError> {
         let own = self.own_account()?.map(|own| hex(&own.user_id));
         Ok(own.unwrap_or_default())
