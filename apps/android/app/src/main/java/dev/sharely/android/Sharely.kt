@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.BroadcastReceiver
 import android.content.ClipboardManager
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -233,7 +234,9 @@ fun formatBytes(bytes: ULong): String {
 
 /** The name a document provider gives a picked file, made safe for a file name. */
 fun Context.displayName(uri: Uri): String {
-    val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+    // A file the app holds itself, such as a received one passed on, has no provider to ask.
+    val name = if (uri.scheme == ContentResolver.SCHEME_FILE) uri.lastPathSegment
+    else contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
         ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
     val cleaned = name.orEmpty().replace(Regex("[/\\\\:*?\"<>|\\p{Cntrl}]"), "_").trim().trimStart('.')
     return cleaned.ifEmpty { "shared-file" }
