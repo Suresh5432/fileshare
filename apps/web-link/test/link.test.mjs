@@ -15,6 +15,7 @@ import {
   parseLink,
   sanitizeName,
 } from "../src/lib/sharely-link-core.js";
+import { AES, CHACHA, chunkCipher, inOrder } from "../src/lib/chunks.js";
 import { validFor } from "../src/lib/format.js";
 import {
   accountDevices, approveJoin, callWasm, deviceIdentity, joinRequest, newAccount, newSeed, openShare, packChain,
@@ -82,6 +83,44 @@ test("reordered, truncated, tampered or wrongly keyed downloads are refused", as
   await assert.rejects(attempt({ chunks: flipped }), LinkError);
   await assert.rejects(attempt({ link: { key: new Uint8Array(32) } }), LinkError);
   await assert.rejects(attempt({ link: { linkId: "00".repeat(16) } }), LinkError);
+});
+
+test("the browser's own cipher makes and opens the same chunks as the native code", async () => {
+  const key = new Uint8Array(32).fill(9);
+  const share = new Uint8Array(16).fill(1);
+  const plain = new Uint8Array(70_000).map((_, index) => index * 7);
+  for (const cipher of [CHACHA, AES]) {
+    const chunks = await chunkCipher(crypto, cipher, key, share);
+    const native = crypto.encrypt(cipher, key, share, 258, true, plain);
+    assert.deepEqual(await chunks.seal(258, true, plain), native);
+    assert.deepEqual(await chunks.open(258, true, native), plain);
+    assert.equal(await chunks.open(258, false, native), ERR_AUTH);
+    assert.equal(await chunks.open(257, true, native), ERR_AUTH);
+  }
+});
+
+test("chunks are worked on together and used in order", async () => {
+  const run = async (options, fail) => {
+    const used = [];
+    let now = 0;
+    let most = 0;
+    let early = false;
+    await inOrder(9, options, async (index) => {
+      if (index > 0 && used.length === 0) early = true;
+      now += 1;
+      most = Math.max(most, now);
+      await new Promise((resolve) => setTimeout(resolve, (index * 5) % 7));
+      now -= 1;
+      if (index === fail) throw new Error("no");
+      return index;
+    }, async (result, index) => { assert.equal(result, index); used.push(index); });
+    return { used, most, early };
+  };
+  const { used, most, early } = await run({ width: 4, first: true });
+  assert.deepEqual(used, [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.ok(most > 1 && most <= 4);
+  assert.equal(early, false, "the first is done before others begin");
+  await assert.rejects(run({ width: 4 }, 5), /no/);
 });
 
 test("encrypt and decrypt agree for both ciphers", () => {
