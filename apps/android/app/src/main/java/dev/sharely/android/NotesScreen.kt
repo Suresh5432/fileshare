@@ -1,5 +1,11 @@
 package dev.sharely.android
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -17,7 +23,17 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 
 /** Notes that sync across the account's other devices and merge concurrent edits. */
 @Composable
-fun NotesScreen(sharely: Sharely) {
+fun NotesScreen(sharely: Sharely, onBack: () -> Unit) {
+    var view by remember { mutableIntStateOf(0) }
+    Column(Modifier.fillMaxSize()) {
+        TopLine("Notes and clipboard", onBack)
+        Column(Modifier.padding(horizontal = 16.dp)) { Segments(listOf("Notes", "Clipboard"), view) { view = it } }
+        if (view == 0) Notes(sharely) else ClipboardScreen(sharely)
+    }
+}
+
+@Composable
+private fun Notes(sharely: Sharely) {
     val notesViewModel: NotesViewModel = viewModel(
         factory = NotesViewModel.factory(sharely),
     )

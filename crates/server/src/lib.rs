@@ -367,6 +367,7 @@ pub fn router(state: AppState) -> Router {
                 .delete(profile::clear),
         )
         .route("/v1/people/find", post(people::find))
+        .route("/v1/people/devices", post(people::owners))
         .route("/v1/people/google", post(google_contacts::read))
         .route(
             "/v1/people/{user_id}/block",

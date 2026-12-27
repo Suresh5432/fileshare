@@ -6,38 +6,43 @@ struct WelcomeView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                Text("Welcome to Sharely").font(.largeTitle.bold())
-                Text("Move files straight between nearby devices, or send them through your account's inbox when a device is not around.")
-                point("wifi", "Nearby", "Choose a file, find a device on the same network, and send. To receive, keep Sharely open. iOS asks once whether Sharely may use your local network: nearby transfers need it.")
-                point("tray", "Inbox", "Send to your other devices, a contact or a group when they are not nearby. Received files stay private to Sharely until you save a copy.")
-                point("chart.pie", "Free plan", "Sending through the server has limits: files up to 2 GB, 5 GB waiting in inboxes, 10 recipients at a time, and 3 active links. Nearby transfers have none.")
-                point("bell", "Know when a file is waiting", "Sharely can tell you while it is closed. Allow notifications under Settings, and choose there what it may do in the background.")
-                point("checkmark.shield", "Check who receives your files", "Send to your devices or a contact when you can. After a nearby transfer with an unknown device, compare the fingerprint on both screens.")
+            VStack(spacing: 16) {
+                VStack(spacing: 12) {
+                    Logo(size: 84)
+                    Text("Welcome to Sharely").font(.largeTitle.bold())
+                    Hint("Send photos, videos and files, fast and private.")
+                }
+                .padding(.vertical, 28)
+                Card {
+                    point("wifi", 0xDFF5E8, 0x0B6B38, "People beside you", "On the same Wi-Fi, no internet and no size limit. iOS asks once whether Sharely may use your local network.")
+                    Divider().padding(.horizontal, 14)
+                    point("person.2", 0xE4E9FF, 0x3347DD, "Friends far away", "They get it as soon as they are back online")
+                    Divider().padding(.horizontal, 14)
+                    point("lock", 0xECE9FF, 0x5B48DB, "Only for them", "Files are locked on your phone. Nobody else can open them, not even we")
+                }
             }
-            .padding(24)
+            .padding(16)
         }
-        .background(Ribbon())
+        .background(Color.page.ignoresSafeArea())
         .safeAreaInset(edge: .bottom) {
-            Button(action: done) { Text("Get started").frame(maxWidth: .infinity) }
-                .buttonStyle(GlassButtonStyle())
-                .padding(24)
-                .background(.bar)
+            Button("Get started", action: done)
+                .buttonStyle(BigButtonStyle())
+                .padding(16)
+                .background(Color.page)
         }
         .interactiveDismissDisabled()
     }
 
-    private func point(_ symbol: String, _ title: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 16) {
-            Image(systemName: symbol).font(.title2).foregroundStyle(Color.sharely).frame(width: 32)
-                .accessibilityHidden(true)
+    private func point(_ symbol: String, _ back: UInt32, _ ink: UInt32, _ title: String, _ text: String) -> some View {
+        HStack(spacing: 12) {
+            Badge(symbol: symbol, back: Color(hex: back), ink: Color(hex: ink))
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline)
-                Text(text).foregroundStyle(.secondary)
+                Text(text).font(.footnote).foregroundStyle(.secondary)
             }
+            Spacer(minLength: 0)
         }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .padding(14)
+        .accessibilityElement(children: .combine)
     }
 }

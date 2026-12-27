@@ -3,8 +3,8 @@ import SwiftUI
 struct ContentView: View {
     @AppStorage(AppSettings.welcomedKey) private var welcomed = false
     @Environment(\.scenePhase) private var phase
-    @State private var selected = "Nearby"
-    @State private var requests = DirectRequests.waiting.count
+    @State private var requests = DirectRequests.waiting
+    @ObservedObject private var nav = Navigator.shared
     @ObservedObject private var chats = Chats.shared
 
     var body: some View {
@@ -14,22 +14,31 @@ struct ContentView: View {
                     .navigationTitle("Startup problem")
             }
         } else {
-            TabView(selection: $selected) {
-                tab(NearbyView(), "Nearby", "wifi")
-                tab(InboxView(), "Inbox", "tray").badge(requests)
-                tab(ChatsView(), "Chats", "bubble.left.and.bubble.right").badge(chats.unread)
-                tab(PeopleView(openChat: openChat), "People", "person.2").badge(chats.asks)
-                tab(LinksView(), "Links", "link")
-                tab(ClipboardView(), "Clipboard", "doc.on.clipboard")
-                tab(NotesView(), "Notes", "note.text")
-                tab(FoldersView(), "Folders", "folder")
-                tab(HistoryView(), "History", "clock.arrow.circlepath")
-                tab(SettingsView(), "Settings", "gearshape")
-                tab(AccountView(), "Account", "person.crop.circle")
+            TabView(selection: $nav.tab) {
+                NavigationStack(path: $nav.home) { HomeView().places() }
+                    .tabItem { Label("Home", systemImage: "house") }
+                    .tag(Tab.home)
+                NavigationStack { ChatsView().navigationTitle("Chats") }
+                    .tabItem { Label("Chats", systemImage: "bubble.left.and.bubble.right") }
+                    .badge(chats.unread)
+                    .tag(Tab.chats)
+                NavigationStack(path: $nav.people) { PeopleView().navigationTitle("People").places() }
+                    .tabItem { Label("People", systemImage: "person.2") }
+                    .badge(chats.asks)
+                    .tag(Tab.people)
+                NavigationStack(path: $nav.me) { MeView().navigationTitle("Me").places() }
+                    .tabItem { Label("Me", systemImage: "person.crop.circle") }
+                    .tag(Tab.me)
             }
             .overlay(alignment: .top) { banner }
             .fullScreenCover(isPresented: Binding(get: { !welcomed }, set: { welcomed = !$0 })) {
                 WelcomeView { welcomed = true }
+            }
+            .fullScreenCover(item: $nav.over) { over in
+                switch over {
+                case .send: SendFlow()
+                case .receive: ReceiveView()
+                }
             }
             // Files shared from another app wait to be sent from here.
             .onChange(of: phase) { now in
@@ -47,7 +56,7 @@ struct ContentView: View {
             }
             .onAppear { lookForSharedFiles() }
             .onReceive(NotificationCenter.default.publisher(for: .directRequestsChanged)) { _ in
-                requests = DirectRequests.waiting.count
+                requests = DirectRequests.waiting
             }
             // The tap may have started the app, before this screen was there.
             .onReceive(chats.$tapped) { about in
@@ -60,32 +69,42 @@ struct ContentView: View {
             .task(id: phase) {
                 if phase == .active { await chats.follow() }
             }
+            .task(id: phase) {
+                if phase == .active { await Myself.shared.look() }
+            }
             // Another device may ask to send while the app is open, push or no push.
             .task(id: phase) {
                 while phase == .active && !Task.isCancelled {
                     _ = try? await Task.detached { try DirectRequests.check(announce: false) }.value
-                    requests = DirectRequests.waiting.count
+                    requests = DirectRequests.waiting
                     try? await Task.sleep(nanoseconds: 10_000_000_000)
                 }
             }
         }
     }
 
-    private func openChat(_ key: String) {
-        selected = "Chats"
-        chats.open = key
-    }
-
     /// Go where a notice leads: to its chat, or to requests and invitations.
     private func follow(_ chat: String?) {
         chats.notice = nil
-        if let chat { openChat(chat) } else { selected = "People" }
+        if let chat {
+            nav.openChat(chat)
+        } else {
+            nav.over = nil
+            nav.tab = .people
+        }
     }
 
-    /// Something new in another chat, for some seconds.
+    /// A sender who waits, or something new in another chat for some seconds.
     @ViewBuilder
     private var banner: some View {
-        if let notice = chats.notice {
+        if let request = requests.first {
+            HStack(spacing: 12) {
+                Text("\(request.name) wants to send you a file").font(.subheadline.bold())
+                Spacer(minLength: 0)
+                Button("Open") { nav.over = .receive }.buttonStyle(PillStyle(strong: true))
+            }
+            .modifier(OnTop())
+        } else if let notice = chats.notice {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(notice.title).font(.subheadline.bold())
@@ -95,9 +114,7 @@ struct ContentView: View {
                 Button("Open") { follow(notice.chat) }
                 Button { chats.notice = nil } label: { Image(systemName: "xmark").accessibilityLabel("Dismiss") }
             }
-            .padding(14)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .padding(.horizontal, 12)
+            .modifier(OnTop())
             .task(id: "\(notice.title) \(notice.text)") {
                 try? await Task.sleep(nanoseconds: 8_000_000_000)
                 if !Task.isCancelled { chats.notice = nil }
@@ -107,14 +124,19 @@ struct ContentView: View {
 
     private func lookForSharedFiles() {
         SharedFolder.tidy()
-        if SharedFiles.shared.refresh() { selected = "Inbox" }
+        guard SharedFiles.shared.refresh() else { return }
+        Selection.shared.files = SharedFiles.shared.files.map { PickedFile($0) }
+        nav.send(at: .to)
     }
+}
 
-    private func tab<Content: View>(_ content: Content, _ title: String, _ symbol: String) -> some View {
-        NavigationStack {
-            content.navigationTitle(title)
-        }
-        .tabItem { Label(title, systemImage: symbol) }
-        .tag(title)
+/// The card a notice stands on, over the screens.
+private struct OnTop: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(14)
+            .background(Color.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .shadow(color: .black.opacity(0.15), radius: 14, y: 4)
+            .padding(.horizontal, 12)
     }
 }

@@ -13,11 +13,11 @@
 		A10000000000000000000004 /* SharelyFFI.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10000000000000000000014 /* SharelyFFI.xcframework */; };
 		A10000000000000000000101 /* Sharely.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000111 /* Sharely.swift */; };
 		A10000000000000000000102 /* AccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000112 /* AccountView.swift */; };
-		A10000000000000000000103 /* InboxView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000113 /* InboxView.swift */; };
+		A10000000000000000000103 /* ReceiveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000113 /* ReceiveView.swift */; };
 		A10000000000000000000104 /* LinksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000114 /* LinksView.swift */; };
 		A10000000000000000000105 /* ClipboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000115 /* ClipboardView.swift */; };
 		A10000000000000000000106 /* NotesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000116 /* NotesView.swift */; };
-		A10000000000000000000107 /* NearbyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000117 /* NearbyView.swift */; };
+		A10000000000000000000107 /* SendToView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000117 /* SendToView.swift */; };
 		A10000000000000000000108 /* PeopleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000118 /* PeopleView.swift */; };
 		A10000000000000000000109 /* FoldersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000119 /* FoldersView.swift */; };
 		A1000000000000000000010A /* Qr.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000011A /* Qr.swift */; };
@@ -30,7 +30,17 @@
 		A10000000000000000000122 /* CrashReports.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000172 /* CrashReports.swift */; };
 		A10000000000000000000123 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000173 /* SettingsView.swift */; };
 		A10000000000000000000124 /* WelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000174 /* WelcomeView.swift */; };
-		A10000000000000000000149 /* Glass.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000199 /* Glass.swift */; };
+		A10000000000000000000149 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000199 /* Theme.swift */; };
+		A10000000000000000000399 /* Connected.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000499 /* Connected.swift */; };
+		A10000000000000000000398 /* RecentPeople.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000498 /* RecentPeople.swift */; };
+		A10000000000000000000397 /* Met.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000497 /* Met.swift */; };
+		A10000000000000000000307 /* SendingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000407 /* SendingView.swift */; };
+		A10000000000000000000306 /* SelectView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000406 /* SelectView.swift */; };
+		A10000000000000000000305 /* MeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000405 /* MeView.swift */; };
+		A10000000000000000000304 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000404 /* HomeView.swift */; };
+		A10000000000000000000303 /* Outgoing.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000403 /* Outgoing.swift */; };
+		A10000000000000000000302 /* Navigator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000402 /* Navigator.swift */; };
+		A10000000000000000000301 /* Parts.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000401 /* Parts.swift */; };
 		A10000000000000000000245 /* SignInViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000295 /* SignInViews.swift */; };
 		A10000000000000000000244 /* FriendsSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000294 /* FriendsSections.swift */; };
 		A10000000000000000000243 /* ChatSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000293 /* ChatSheets.swift */; };
@@ -68,11 +78,11 @@
 		A10000000000000000000016 /* Sharely.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Sharely.entitlements; sourceTree = "<group>"; };
 		A10000000000000000000111 /* Sharely.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sharely.swift; sourceTree = "<group>"; };
 		A10000000000000000000112 /* AccountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountView.swift; sourceTree = "<group>"; };
-		A10000000000000000000113 /* InboxView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InboxView.swift; sourceTree = "<group>"; };
+		A10000000000000000000113 /* ReceiveView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReceiveView.swift; sourceTree = "<group>"; };
 		A10000000000000000000114 /* LinksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinksView.swift; sourceTree = "<group>"; };
 		A10000000000000000000115 /* ClipboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardView.swift; sourceTree = "<group>"; };
 		A10000000000000000000116 /* NotesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotesView.swift; sourceTree = "<group>"; };
-		A10000000000000000000117 /* NearbyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NearbyView.swift; sourceTree = "<group>"; };
+		A10000000000000000000117 /* SendToView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendToView.swift; sourceTree = "<group>"; };
 		A10000000000000000000118 /* PeopleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeopleView.swift; sourceTree = "<group>"; };
 		A10000000000000000000119 /* FoldersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoldersView.swift; sourceTree = "<group>"; };
 		A1000000000000000000011A /* Qr.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Qr.swift; sourceTree = "<group>"; };
@@ -85,7 +95,17 @@
 		A10000000000000000000172 /* CrashReports.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrashReports.swift; sourceTree = "<group>"; };
 		A10000000000000000000173 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		A10000000000000000000174 /* WelcomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeView.swift; sourceTree = "<group>"; };
-		A10000000000000000000199 /* Glass.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glass.swift; sourceTree = "<group>"; };
+		A10000000000000000000199 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		A10000000000000000000499 /* Connected.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Connected.swift; sourceTree = "<group>"; };
+		A10000000000000000000498 /* RecentPeople.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentPeople.swift; sourceTree = "<group>"; };
+		A10000000000000000000497 /* Met.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Met.swift; sourceTree = "<group>"; };
+		A10000000000000000000407 /* SendingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendingView.swift; sourceTree = "<group>"; };
+		A10000000000000000000406 /* SelectView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelectView.swift; sourceTree = "<group>"; };
+		A10000000000000000000405 /* MeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeView.swift; sourceTree = "<group>"; };
+		A10000000000000000000404 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		A10000000000000000000403 /* Outgoing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Outgoing.swift; sourceTree = "<group>"; };
+		A10000000000000000000402 /* Navigator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Navigator.swift; sourceTree = "<group>"; };
+		A10000000000000000000401 /* Parts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Parts.swift; sourceTree = "<group>"; };
 		A10000000000000000000295 /* SignInViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInViews.swift; sourceTree = "<group>"; };
 		A10000000000000000000294 /* FriendsSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendsSections.swift; sourceTree = "<group>"; };
 		A10000000000000000000293 /* ChatSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatSheets.swift; sourceTree = "<group>"; };
@@ -163,11 +183,11 @@
 				A10000000000000000000012 /* ContentView.swift */,
 				A10000000000000000000111 /* Sharely.swift */,
 				A10000000000000000000112 /* AccountView.swift */,
-				A10000000000000000000113 /* InboxView.swift */,
+				A10000000000000000000113 /* ReceiveView.swift */,
 				A10000000000000000000114 /* LinksView.swift */,
 				A10000000000000000000115 /* ClipboardView.swift */,
 				A10000000000000000000116 /* NotesView.swift */,
-				A10000000000000000000117 /* NearbyView.swift */,
+				A10000000000000000000117 /* SendToView.swift */,
 				A10000000000000000000118 /* PeopleView.swift */,
 				A10000000000000000000119 /* FoldersView.swift */,
 				A1000000000000000000011A /* Qr.swift */,
@@ -180,7 +200,17 @@
 				A10000000000000000000172 /* CrashReports.swift */,
 				A10000000000000000000173 /* SettingsView.swift */,
 				A10000000000000000000174 /* WelcomeView.swift */,
-				A10000000000000000000199 /* Glass.swift */,
+				A10000000000000000000199 /* Theme.swift */,
+				A10000000000000000000499 /* Connected.swift */,
+				A10000000000000000000498 /* RecentPeople.swift */,
+				A10000000000000000000497 /* Met.swift */,
+				A10000000000000000000407 /* SendingView.swift */,
+				A10000000000000000000406 /* SelectView.swift */,
+				A10000000000000000000405 /* MeView.swift */,
+				A10000000000000000000404 /* HomeView.swift */,
+				A10000000000000000000403 /* Outgoing.swift */,
+				A10000000000000000000402 /* Navigator.swift */,
+				A10000000000000000000401 /* Parts.swift */,
 				A10000000000000000000295 /* SignInViews.swift */,
 				A10000000000000000000294 /* FriendsSections.swift */,
 				A10000000000000000000293 /* ChatSheets.swift */,
@@ -287,11 +317,11 @@
 				A10000000000000000000002 /* ContentView.swift in Sources */,
 				A10000000000000000000101 /* Sharely.swift in Sources */,
 				A10000000000000000000102 /* AccountView.swift in Sources */,
-				A10000000000000000000103 /* InboxView.swift in Sources */,
+				A10000000000000000000103 /* ReceiveView.swift in Sources */,
 				A10000000000000000000104 /* LinksView.swift in Sources */,
 				A10000000000000000000105 /* ClipboardView.swift in Sources */,
 				A10000000000000000000106 /* NotesView.swift in Sources */,
-				A10000000000000000000107 /* NearbyView.swift in Sources */,
+				A10000000000000000000107 /* SendToView.swift in Sources */,
 				A10000000000000000000108 /* PeopleView.swift in Sources */,
 				A10000000000000000000109 /* FoldersView.swift in Sources */,
 				A1000000000000000000010A /* Qr.swift in Sources */,
@@ -304,7 +334,17 @@
 				A10000000000000000000122 /* CrashReports.swift in Sources */,
 				A10000000000000000000123 /* SettingsView.swift in Sources */,
 				A10000000000000000000124 /* WelcomeView.swift in Sources */,
-				A10000000000000000000149 /* Glass.swift in Sources */,
+				A10000000000000000000149 /* Theme.swift in Sources */,
+				A10000000000000000000399 /* Connected.swift in Sources */,
+				A10000000000000000000398 /* RecentPeople.swift in Sources */,
+				A10000000000000000000397 /* Met.swift in Sources */,
+				A10000000000000000000307 /* SendingView.swift in Sources */,
+				A10000000000000000000306 /* SelectView.swift in Sources */,
+				A10000000000000000000305 /* MeView.swift in Sources */,
+				A10000000000000000000304 /* HomeView.swift in Sources */,
+				A10000000000000000000303 /* Outgoing.swift in Sources */,
+				A10000000000000000000302 /* Navigator.swift in Sources */,
+				A10000000000000000000301 /* Parts.swift in Sources */,
 				A10000000000000000000245 /* SignInViews.swift in Sources */,
 				A10000000000000000000244 /* FriendsSections.swift in Sources */,
 				A10000000000000000000243 /* ChatSheets.swift in Sources */,

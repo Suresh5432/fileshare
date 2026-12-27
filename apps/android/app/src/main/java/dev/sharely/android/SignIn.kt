@@ -1,5 +1,6 @@
 package dev.sharely.android
 
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -205,6 +206,7 @@ private fun Totals(label: String, totals: ProfileTotals, modifier: Modifier) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProfileSection(sharely: Sharely, onSignedOut: () -> Unit) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val state = rememberActionState()
     var profile by remember { mutableStateOf<ProfileInfo?>(null) }
@@ -216,6 +218,7 @@ fun ProfileSection(sharely: Sharely, onSignedOut: () -> Unit) {
             val (mine, how) = io { sharely.client.profile() to sharely.client.loginInfo() }
             profile = mine
             login = how
+            Myself.refresh(context)
         } catch (error: Exception) {
             if (error is kotlinx.coroutines.CancellationException) throw error
             state.show(error.userMessage(), error = true)
@@ -292,6 +295,7 @@ fun ProfileSection(sharely: Sharely, onSignedOut: () -> Unit) {
             FormDialog("Sign out", yes = "Sign out", enabled = !here.busy && password.isNotEmpty(), state = here, onDismiss = { dialog = "" }, onYes = {
                 scope.perform(here, "Signing out…") {
                     io { sharely.client.signOut(password) }
+                    Myself.refresh(context)
                     dialog = ""
                     onSignedOut()
                     null

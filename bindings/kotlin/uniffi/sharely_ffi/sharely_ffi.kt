@@ -1131,6 +1131,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_people(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_people_met(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_public_groups(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_remove_person(
@@ -1379,11 +1381,11 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_clipboard(`ptr`: Long,`mime`: RustBuffer.ByValue,`data`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_file(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`shareId`: RustBuffer.ByValue,`peerAddress`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_file(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`shareId`: RustBuffer.ByValue,`peerAddress`: RustBuffer.ByValue,`watch`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_file_to_contact(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`shareId`: RustBuffer.ByValue,`peerAddress`: RustBuffer.ByValue,`contactId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_file_to_contact(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`shareId`: RustBuffer.ByValue,`peerAddress`: RustBuffer.ByValue,`contactId`: RustBuffer.ByValue,`watch`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_file_to_own_device(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`shareId`: RustBuffer.ByValue,`peerAddress`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_file_to_own_device(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`shareId`: RustBuffer.ByValue,`peerAddress`: RustBuffer.ByValue,`watch`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_share_via_mailbox(`ptr`: Long,`shareId`: RustBuffer.ByValue,`sourcePath`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1455,7 +1457,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_say_here(`ptr`: Long,`here`: Byte,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_chat_file(`ptr`: Long,`key`: RustBuffer.ByValue,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,uniffi_out_err: Pointer, 
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_chat_file(`ptr`: Long,`key`: RustBuffer.ByValue,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`watch`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_chat_sticker(`ptr`: Long,`key`: RustBuffer.ByValue,`sticker`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
@@ -1520,6 +1522,8 @@ internal object UniffiLib {
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_leave_group(`ptr`: Long,`groupId`: RustBuffer.ByValue,`userId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_people(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_people_met(`ptr`: Long,`deviceIds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_public_groups(`ptr`: Long,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1970,13 +1974,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_clipboard() and 0xFFFF) != 14118) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_file() and 0xFFFF) != 45485) {
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_file() and 0xFFFF) != 52621) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_contact() and 0xFFFF) != 42389) {
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_contact() and 0xFFFF) != 18602) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_own_device() and 0xFFFF) != 45768) {
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_own_device() and 0xFFFF) != 29481) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_share_via_mailbox() and 0xFFFF) != 1042) {
@@ -2084,7 +2088,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_say_here() and 0xFFFF) != 32777) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_chat_file() and 0xFFFF) != 8467) {
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_chat_file() and 0xFFFF) != 54127) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_chat_sticker() and 0xFFFF) != 46935) {
@@ -2111,7 +2115,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_over_internet() and 0xFFFF) != 58318) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_over_internet() and 0xFFFF) != 6467) {
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_over_internet() and 0xFFFF) != 18264) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_set_internet_mode() and 0xFFFF) != 25630) {
@@ -2183,6 +2187,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_people() and 0xFFFF) != 59550) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_people_met() and 0xFFFF) != 24754) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_public_groups() and 0xFFFF) != 19689) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2216,7 +2223,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_usage() and 0xFFFF) != 8519) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sharely_ffi_checksum_method_transferlistener_progress() and 0xFFFF) != 17465) {
+    if ((lib.uniffi_sharely_ffi_checksum_method_transferlistener_progress() and 0xFFFF) != 57776) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_transferwatch_cancel() and 0xFFFF) != 64280) {
@@ -3955,18 +3962,22 @@ public interface SharelyClientInterface {
      */
     fun `sendClipboard`(`mime`: kotlin.String, `data`: kotlin.ByteArray): kotlin.ULong
     
-    fun `sendFile`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray, `peerAddress`: kotlin.String): ShareSummary
+    /**
+     * Send to whichever device answers at `peer_address`. `watch` reports progress and
+     * can cancel, as for the receives.
+     */
+    fun `sendFile`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray, `peerAddress`: kotlin.String, `watch`: TransferWatch? = null): ShareSummary
     
     /**
      * Send only if the device at `peer_address` is one of the contact's devices.
      */
-    fun `sendFileToContact`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray, `peerAddress`: kotlin.String, `contactId`: kotlin.ByteArray): ShareSummary
+    fun `sendFileToContact`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray, `peerAddress`: kotlin.String, `contactId`: kotlin.ByteArray, `watch`: TransferWatch? = null): ShareSummary
     
     /**
      * Send only if the device at `peer_address` is another active device of
      * this account.
      */
-    fun `sendFileToOwnDevice`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray, `peerAddress`: kotlin.String): ShareSummary
+    fun `sendFileToOwnDevice`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray, `peerAddress`: kotlin.String, `watch`: TransferWatch? = null): ShareSummary
     
     /**
      * Put a share this device started over the LAN or the internet (same
@@ -4192,8 +4203,9 @@ public interface SharelyClientInterface {
     /**
      * Send a file to a friend or everyone in a group, on all their devices, and say so in
      * the chat. A plan limits the devices one upload is for, so a large group takes several.
+     * `watch` reports the upload, from the start for each, and can cancel it.
      */
-    fun `sendChatFile`(`key`: kotlin.String, `sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt)
+    fun `sendChatFile`(`key`: kotlin.String, `sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `watch`: TransferWatch? = null)
     
     fun `sendChatSticker`(`key`: kotlin.String, `sticker`: StickerPicture)
     
@@ -4237,8 +4249,8 @@ public interface SharelyClientInterface {
      * Send a file over the internet to another device of this account or a
      * contact's device. Signals it to receive, waits up to `timeout_seconds`
      * (1 to 600) for it to publish its presence, then connects. Only that device
-     * is accepted at the other end. `watch` can stop it, also while it waits; a send
-     * reports no progress.
+     * is accepted at the other end. `watch` reports progress and can stop it, also
+     * while it waits.
      */
     fun `sendFileOverInternet`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `deviceId`: kotlin.ByteArray, `timeoutSeconds`: kotlin.UInt, `watch`: TransferWatch? = null): ShareSummary
     
@@ -4357,6 +4369,13 @@ public interface SharelyClientInterface {
      * Friends, requests and groups. Also brings this device's contacts in step with them.
      */
     fun `people`(): PeopleInfo
+    
+    /**
+     * Whose devices these are, for people met in a transfer who are no contacts. Devices of
+     * this account and those nothing is known of are left out. Asks the server about new
+     * ones, and gives what is known if it cannot be reached.
+     */
+    fun `peopleMet`(`deviceIds`: List<kotlin.ByteArray>): List<MetPerson>
     
     /**
      * Friends' public groups, whose names have `name` in them.
@@ -6100,7 +6119,11 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     
 
     
-    @Throws(SharelyException::class)override fun `sendFile`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray, `peerAddress`: kotlin.String): ShareSummary {
+    /**
+     * Send to whichever device answers at `peer_address`. `watch` reports progress and
+     * can cancel, as for the receives.
+     */
+    @Throws(SharelyException::class)override fun `sendFile`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray, `peerAddress`: kotlin.String, `watch`: TransferWatch?): ShareSummary {
             return FfiConverterTypeShareSummary.lift(
     callWithHandle {
     uniffiRustCallWithError(SharelyException) { _status ->
@@ -6110,7 +6133,8 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         FfiConverterString.lower(`sourcePath`),
         FfiConverterUInt.lower(`chunkSize`),
         FfiConverterByteArray.lower(`shareId`),
-        FfiConverterString.lower(`peerAddress`),_status)
+        FfiConverterString.lower(`peerAddress`),
+        FfiConverterOptionalTypeTransferWatch.lower(`watch`),_status)
 }
     }
     )
@@ -6121,7 +6145,7 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     /**
      * Send only if the device at `peer_address` is one of the contact's devices.
      */
-    @Throws(SharelyException::class)override fun `sendFileToContact`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray, `peerAddress`: kotlin.String, `contactId`: kotlin.ByteArray): ShareSummary {
+    @Throws(SharelyException::class)override fun `sendFileToContact`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray, `peerAddress`: kotlin.String, `contactId`: kotlin.ByteArray, `watch`: TransferWatch?): ShareSummary {
             return FfiConverterTypeShareSummary.lift(
     callWithHandle {
     uniffiRustCallWithError(SharelyException) { _status ->
@@ -6132,7 +6156,8 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         FfiConverterUInt.lower(`chunkSize`),
         FfiConverterByteArray.lower(`shareId`),
         FfiConverterString.lower(`peerAddress`),
-        FfiConverterByteArray.lower(`contactId`),_status)
+        FfiConverterByteArray.lower(`contactId`),
+        FfiConverterOptionalTypeTransferWatch.lower(`watch`),_status)
 }
     }
     )
@@ -6144,7 +6169,7 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
      * Send only if the device at `peer_address` is another active device of
      * this account.
      */
-    @Throws(SharelyException::class)override fun `sendFileToOwnDevice`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray, `peerAddress`: kotlin.String): ShareSummary {
+    @Throws(SharelyException::class)override fun `sendFileToOwnDevice`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `shareId`: kotlin.ByteArray, `peerAddress`: kotlin.String, `watch`: TransferWatch?): ShareSummary {
             return FfiConverterTypeShareSummary.lift(
     callWithHandle {
     uniffiRustCallWithError(SharelyException) { _status ->
@@ -6154,7 +6179,8 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         FfiConverterString.lower(`sourcePath`),
         FfiConverterUInt.lower(`chunkSize`),
         FfiConverterByteArray.lower(`shareId`),
-        FfiConverterString.lower(`peerAddress`),_status)
+        FfiConverterString.lower(`peerAddress`),
+        FfiConverterOptionalTypeTransferWatch.lower(`watch`),_status)
 }
     }
     )
@@ -6856,8 +6882,9 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     /**
      * Send a file to a friend or everyone in a group, on all their devices, and say so in
      * the chat. A plan limits the devices one upload is for, so a large group takes several.
+     * `watch` reports the upload, from the start for each, and can cancel it.
      */
-    @Throws(SharelyException::class)override fun `sendChatFile`(`key`: kotlin.String, `sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt)
+    @Throws(SharelyException::class)override fun `sendChatFile`(`key`: kotlin.String, `sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `watch`: TransferWatch?)
         = 
     callWithHandle {
     uniffiRustCallWithError(SharelyException) { _status ->
@@ -6866,7 +6893,8 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         
         FfiConverterString.lower(`key`),
         FfiConverterString.lower(`sourcePath`),
-        FfiConverterUInt.lower(`chunkSize`),_status)
+        FfiConverterUInt.lower(`chunkSize`),
+        FfiConverterOptionalTypeTransferWatch.lower(`watch`),_status)
 }
     }
     
@@ -7018,8 +7046,8 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
      * Send a file over the internet to another device of this account or a
      * contact's device. Signals it to receive, waits up to `timeout_seconds`
      * (1 to 600) for it to publish its presence, then connects. Only that device
-     * is accepted at the other end. `watch` can stop it, also while it waits; a send
-     * reports no progress.
+     * is accepted at the other end. `watch` reports progress and can stop it, also
+     * while it waits.
      */
     @Throws(SharelyException::class)override fun `sendFileOverInternet`(`sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt, `deviceId`: kotlin.ByteArray, `timeoutSeconds`: kotlin.UInt, `watch`: TransferWatch?): ShareSummary {
             return FfiConverterTypeShareSummary.lift(
@@ -7464,6 +7492,26 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
 
     
     /**
+     * Whose devices these are, for people met in a transfer who are no contacts. Devices of
+     * this account and those nothing is known of are left out. Asks the server about new
+     * ones, and gives what is known if it cannot be reached.
+     */
+    @Throws(SharelyException::class)override fun `peopleMet`(`deviceIds`: List<kotlin.ByteArray>): List<MetPerson> {
+            return FfiConverterSequenceTypeMetPerson.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_people_met(
+        it,
+        
+        FfiConverterSequenceByteArray.lower(`deviceIds`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Friends' public groups, whose names have `name` in them.
      */
     @Throws(SharelyException::class)override fun `publicGroups`(`name`: kotlin.String): List<PublicGroup> {
@@ -7798,12 +7846,12 @@ public object FfiConverterTypeSharelyClient: FfiConverter<SharelyClient, Long> {
 
 
 /**
- * Told how a receive is going. Implemented by the app.
+ * Told how a receive or a send is going. Implemented by the app.
  */
 public interface TransferListener {
     
     /**
-     * Called on the thread running the receive: once the share is known, then
+     * Called on the thread running the transfer: once the share is known, then
      * after each chunk. Return quickly; this must not call back into the client.
      */
     fun `progress`(`progress`: TransferProgress)
@@ -7812,7 +7860,7 @@ public interface TransferListener {
 }
 
 /**
- * Told how a receive is going. Implemented by the app.
+ * Told how a receive or a send is going. Implemented by the app.
  */
 open class TransferListenerImpl: Disposable, AutoCloseable, TransferListener
 {
@@ -7922,7 +7970,7 @@ open class TransferListenerImpl: Disposable, AutoCloseable, TransferListener
 
     
     /**
-     * Called on the thread running the receive: once the share is known, then
+     * Called on the thread running the transfer: once the share is known, then
      * after each chunk. Return quickly; this must not call back into the client.
      */override fun `progress`(`progress`: TransferProgress)
         = 
@@ -8128,10 +8176,10 @@ public object FfiConverterTypeTransferListener: FfiConverter<TransferListener, L
 
 
 /**
- * Progress and cancellation for one receive. Create one, pass it to the
- * receive, and call `cancel` from any thread to stop it: a receive waiting for
+ * Progress and cancellation for one receive or send. Create one, pass it to the
+ * transfer, and call `cancel` from any thread to stop it: a receive waiting for
  * a sender, or in the middle of a share, ends with `SharelyError::Cancelled`.
- * Use a new one for each receive; once cancelled it stays cancelled.
+ * Use a new one for each transfer; once cancelled it stays cancelled.
  */
 public interface TransferWatchInterface {
     
@@ -8143,10 +8191,10 @@ public interface TransferWatchInterface {
 }
 
 /**
- * Progress and cancellation for one receive. Create one, pass it to the
- * receive, and call `cancel` from any thread to stop it: a receive waiting for
+ * Progress and cancellation for one receive or send. Create one, pass it to the
+ * transfer, and call `cancel` from any thread to stop it: a receive waiting for
  * a sender, or in the middle of a share, ends with `SharelyError::Cancelled`.
- * Use a new one for each receive; once cancelled it stays cancelled.
+ * Use a new one for each transfer; once cancelled it stays cancelled.
  */
 open class TransferWatch: Disposable, AutoCloseable, TransferWatchInterface
 {
@@ -10139,6 +10187,61 @@ public object FfiConverterTypeMailboxSendInfo: FfiConverterRustBuffer<MailboxSen
 
 
 
+/**
+ * Someone met in a transfer who is no contact.
+ */
+data class MetPerson (
+    var `deviceId`: kotlin.ByteArray
+    , 
+    /**
+     * Their account, once the server confirmed it. Without it `name` is only what their
+     * device says, which could be anybody's name.
+     */
+    var `userId`: kotlin.String?
+    , 
+    var `name`: kotlin.String
+    , 
+    var `avatar`: kotlin.UShort?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMetPerson: FfiConverterRustBuffer<MetPerson> {
+    override fun read(buf: ByteBuffer): MetPerson {
+        return MetPerson(
+            FfiConverterByteArray.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalUShort.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: MetPerson) = (
+            FfiConverterByteArray.allocationSize(value.`deviceId`) +
+            FfiConverterOptionalString.allocationSize(value.`userId`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalUShort.allocationSize(value.`avatar`)
+    )
+
+    override fun write(value: MetPerson, buf: ByteBuffer) {
+            FfiConverterByteArray.write(value.`deviceId`, buf)
+            FfiConverterOptionalString.write(value.`userId`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalUShort.write(value.`avatar`, buf)
+    }
+}
+
+
+
 data class Notice (
     /**
      * The chat a message is in; none for a request or an invitation.
@@ -10258,6 +10361,12 @@ data class PeerInfo (
      * The contact it belongs to, for a contact's device.
      */
     var `contactId`: kotlin.ByteArray?
+    , 
+    /**
+     * What a device that is not known calls itself: its owner's username, or the device's
+     * name. Nothing proves it, so show it as a claim and never trust by it.
+     */
+    var `saidName`: kotlin.String?
     
 ){
     
@@ -10279,6 +10388,7 @@ public object FfiConverterTypePeerInfo: FfiConverterRustBuffer<PeerInfo> {
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterOptionalByteArray.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
@@ -10287,7 +10397,8 @@ public object FfiConverterTypePeerInfo: FfiConverterRustBuffer<PeerInfo> {
             FfiConverterString.allocationSize(value.`address`) +
             FfiConverterOptionalString.allocationSize(value.`name`) +
             FfiConverterBoolean.allocationSize(value.`isOwnDevice`) +
-            FfiConverterOptionalByteArray.allocationSize(value.`contactId`)
+            FfiConverterOptionalByteArray.allocationSize(value.`contactId`) +
+            FfiConverterOptionalString.allocationSize(value.`saidName`)
     )
 
     override fun write(value: PeerInfo, buf: ByteBuffer) {
@@ -10296,6 +10407,7 @@ public object FfiConverterTypePeerInfo: FfiConverterRustBuffer<PeerInfo> {
             FfiConverterOptionalString.write(value.`name`, buf)
             FfiConverterBoolean.write(value.`isOwnDevice`, buf)
             FfiConverterOptionalByteArray.write(value.`contactId`, buf)
+            FfiConverterOptionalString.write(value.`saidName`, buf)
     }
 }
 
@@ -11373,13 +11485,14 @@ public object FfiConverterTypeSyncOpUpload: FfiConverterRustBuffer<SyncOpUpload>
 
 
 /**
- * How far a receive has come. Byte counts are estimates from the chunk size:
+ * How far a transfer has come. Byte counts are estimates from the chunk size:
  * only the last chunk may be smaller, so `bytes_done` and `total_bytes` can be
  * up to one chunk high.
  */
 data class TransferProgress (
     /**
-     * Chunks held, including any kept from an earlier attempt or another route.
+     * Chunks held, including any kept from an earlier attempt or another route; in a
+     * send, also those just sent.
      */
     var `chunksDone`: kotlin.UInt
     , 
@@ -13341,6 +13454,34 @@ public object FfiConverterSequenceTypeMailboxEntry: FfiConverterRustBuffer<List<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeMailboxEntry.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeMetPerson: FfiConverterRustBuffer<List<MetPerson>> {
+    override fun read(buf: ByteBuffer): List<MetPerson> {
+        val len = buf.getInt()
+        return List<MetPerson>(len) {
+            FfiConverterTypeMetPerson.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<MetPerson>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeMetPerson.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<MetPerson>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeMetPerson.write(it, buf)
         }
     }
 }

@@ -397,12 +397,13 @@ pub trait BackgroundUploader: Send + Sync {
     ) -> Result<(), SharelyError>;
 }
 
-/// How far a receive has come. Byte counts are estimates from the chunk size:
+/// How far a transfer has come. Byte counts are estimates from the chunk size:
 /// only the last chunk may be smaller, so `bytes_done` and `total_bytes` can be
 /// up to one chunk high.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct TransferProgress {
-    /// Chunks held, including any kept from an earlier attempt or another route.
+    /// Chunks held, including any kept from an earlier attempt or another route; in a
+    /// send, also those just sent.
     pub chunks_done: u32,
     pub chunk_count: u32,
     pub bytes_done: u64,
@@ -428,18 +429,18 @@ impl From<sharely_core::Progress> for TransferProgress {
     }
 }
 
-/// Told how a receive is going. Implemented by the app.
+/// Told how a receive or a send is going. Implemented by the app.
 #[uniffi::export(with_foreign)]
 pub trait TransferListener: Send + Sync {
-    /// Called on the thread running the receive: once the share is known, then
+    /// Called on the thread running the transfer: once the share is known, then
     /// after each chunk. Return quickly; this must not call back into the client.
     fn progress(&self, progress: TransferProgress);
 }
 
-/// Progress and cancellation for one receive. Create one, pass it to the
-/// receive, and call `cancel` from any thread to stop it: a receive waiting for
+/// Progress and cancellation for one receive or send. Create one, pass it to the
+/// transfer, and call `cancel` from any thread to stop it: a receive waiting for
 /// a sender, or in the middle of a share, ends with `SharelyError::Cancelled`.
-/// Use a new one for each receive; once cancelled it stays cancelled.
+/// Use a new one for each transfer; once cancelled it stays cancelled.
 #[derive(uniffi::Object)]
 pub struct TransferWatch {
     watch: sharely_core::Watch,
@@ -467,7 +468,7 @@ impl TransferWatch {
     }
 }
 
-/// The watch a receive reports to: the caller's, or one nobody looks at.
+/// The watch a transfer reports to: the caller's, or one nobody looks at.
 fn watch_of(watch: &Option<Arc<TransferWatch>>) -> Arc<TransferWatch> {
     watch.clone().unwrap_or_else(|| TransferWatch::new(None))
 }
@@ -512,6 +513,9 @@ pub struct PeerInfo {
     pub is_own_device: bool,
     /// The contact it belongs to, for a contact's device.
     pub contact_id: Option<Vec<u8>>,
+    /// What a device that is not known calls itself: its owner's username, or the device's
+    /// name. Nothing proves it, so show it as a claim and never trust by it.
+    pub said_name: Option<String>,
 }
 
 #[derive(Debug, uniffi::Record)]
@@ -1213,6 +1217,7 @@ impl SharelyClient {
                 self.send_via_mailbox(
                     source_path,
                     MailboxSource::New { chunk_size },
+                    &Watch::default(),
                     |engine, _| engine.contact_recipients(&contact_id),
                 )
             },
@@ -1249,6 +1254,7 @@ impl SharelyClient {
                 self.send_via_mailbox(
                     source_path,
                     MailboxSource::Existing(share_id),
+                    &Watch::default(),
                     |engine, _| {
                         let record = engine.known_device(&device_id)?.ok_or_else(|| {
                             anyhow::anyhow!(
@@ -1275,6 +1281,7 @@ impl SharelyClient {
                 self.send_via_mailbox(
                     source_path,
                     MailboxSource::New { chunk_size },
+                    &Watch::default(),
                     |engine, me| {
                         let devices = engine.own_other_devices(me)?;
                         anyhow::ensure!(!devices.is_empty(), "this account has no other devices");
@@ -1301,6 +1308,7 @@ impl SharelyClient {
                 self.send_via_mailbox(
                     source_path,
                     MailboxSource::New { chunk_size },
+                    &Watch::default(),
                     |engine, me| engine.group_recipients(&group_id, me),
                 )
             },
@@ -1758,27 +1766,41 @@ impl SharelyClient {
                     name: found.map(|device| device.name.clone()),
                     is_own_device: found.is_some_and(|device| device.contact_id.is_none()),
                     contact_id: found.and_then(|device| device.contact_id.map(|id| id.to_vec())),
+                    said_name: match found {
+                        Some(_) => None,
+                        None => peer.name.as_deref().and_then(people::claimed_name),
+                    },
                 }
             })
             .collect())
     }
 
+    /// Send to whichever device answers at `peer_address`. `watch` reports progress and
+    /// can cancel, as for the receives.
+    #[uniffi::method(default(watch = None))]
     pub fn send_file(
         &self,
         source_path: String,
         chunk_size: u32,
         share_id: Vec<u8>,
         peer_address: String,
+        watch: Option<Arc<TransferWatch>>,
     ) -> Result<ShareSummary, SharelyError> {
         let share_id: [u8; 16] = share_id
             .try_into()
             .map_err(|_| SharelyError::Operation("share id must be exactly 16 bytes".into()))?;
-        self.send_with_trust(source_path, chunk_size, share_id, peer_address, |_| {
-            Ok(TrustPolicy::FirstUse)
-        })
+        self.send_with_trust(
+            source_path,
+            chunk_size,
+            share_id,
+            peer_address,
+            watch,
+            |_| Ok(TrustPolicy::FirstUse),
+        )
     }
 
     /// Send only if the device at `peer_address` is one of the contact's devices.
+    #[uniffi::method(default(watch = None))]
     pub fn send_file_to_contact(
         &self,
         source_path: String,
@@ -1786,28 +1808,41 @@ impl SharelyClient {
         share_id: Vec<u8>,
         peer_address: String,
         contact_id: Vec<u8>,
+        watch: Option<Arc<TransferWatch>>,
     ) -> Result<ShareSummary, SharelyError> {
         let contact_id = id16(contact_id, "contact id")?;
         let share_id: [u8; 16] = id16(share_id, "share id")?;
-        self.send_with_trust(source_path, chunk_size, share_id, peer_address, |engine| {
-            engine.trust_for_contact(&contact_id)
-        })
+        self.send_with_trust(
+            source_path,
+            chunk_size,
+            share_id,
+            peer_address,
+            watch,
+            |engine| engine.trust_for_contact(&contact_id),
+        )
     }
 
     /// Send only if the device at `peer_address` is another active device of
     /// this account.
+    #[uniffi::method(default(watch = None))]
     pub fn send_file_to_own_device(
         &self,
         source_path: String,
         chunk_size: u32,
         share_id: Vec<u8>,
         peer_address: String,
+        watch: Option<Arc<TransferWatch>>,
     ) -> Result<ShareSummary, SharelyError> {
         let share_id: [u8; 16] = id16(share_id, "share id")?;
         let device = &self.device;
-        self.send_with_trust(source_path, chunk_size, share_id, peer_address, |engine| {
-            engine.trust_for_own_devices(device)
-        })
+        self.send_with_trust(
+            source_path,
+            chunk_size,
+            share_id,
+            peer_address,
+            watch,
+            |engine| engine.trust_for_own_devices(device),
+        )
     }
 
     /// Receive one share, accepting it only from another device of this account
@@ -1820,7 +1855,7 @@ impl SharelyClient {
         watch: Option<Arc<TransferWatch>>,
     ) -> Result<ShareSummary, SharelyError> {
         let device = &self.device;
-        self.receive_with_trust(output_directory, device_id, watch, |engine| {
+        self.receive_with_trust(output_directory, device_id, watch, false, |engine| {
             engine.trust_for_known_devices(device)
         })
     }
@@ -1834,7 +1869,7 @@ impl SharelyClient {
         device_id: Vec<u8>,
         watch: Option<Arc<TransferWatch>>,
     ) -> Result<ShareSummary, SharelyError> {
-        self.receive_with_trust(output_directory, device_id, watch, |_| {
+        self.receive_with_trust(output_directory, device_id, watch, true, |_| {
             Ok(TrustPolicy::FirstUse)
         })
     }
@@ -1847,7 +1882,7 @@ impl SharelyClient {
         device_id: Vec<u8>,
         watch: Option<Arc<TransferWatch>>,
     ) -> Result<ShareSummary, SharelyError> {
-        self.receive_with_trust(output_directory, device_id, watch, |engine| {
+        self.receive_with_trust(output_directory, device_id, watch, false, |engine| {
             engine.trust_for_all_contacts()
         })
     }
@@ -2801,6 +2836,7 @@ impl SharelyClient {
         chunk_size: u32,
         share_id: [u8; 16],
         peer_address: String,
+        watch: Option<Arc<TransferWatch>>,
         trust: impl FnOnce(&ShareEngine) -> anyhow::Result<TrustPolicy>,
     ) -> Result<ShareSummary, SharelyError> {
         self.recorded(
@@ -2810,18 +2846,22 @@ impl SharelyClient {
                 draft.peer(&summary.peer_device_id, summary.peer_contact_name.as_ref());
             },
             || {
+                let watch = watch_of(&watch);
+                let me = self.introduced()?;
                 let engine = self.engine.lock().map_err(operation_error)?;
                 let trust = trust(&engine).map_err(operation_error)?;
                 let (summary, peer) = send_file(
                     &engine,
-                    &self.device,
+                    &me,
                     Path::new(&source_path),
                     chunk_size,
                     share_id,
                     &peer_address,
                     &trust,
+                    &watch.watch,
                 )
-                .map_err(operation_error)?;
+                .map_err(transfer_error)?;
+                drop(engine);
                 self.remember(peer)?;
                 Ok(summary)
             },
@@ -2833,7 +2873,9 @@ impl SharelyClient {
         output_directory: String,
         device_id: Vec<u8>,
         watch: Option<Arc<TransferWatch>>,
-        trust: impl FnOnce(&ShareEngine) -> anyhow::Result<TrustPolicy>,
+        // Whether everyone who looks is told who waits here.
+        named: bool,
+        trust: impl Fn(&ShareEngine) -> anyhow::Result<TrustPolicy>,
     ) -> Result<ShareSummary, SharelyError> {
         let watch = watch_of(&watch);
         // Until a sender connects there is no transfer to remember.
@@ -2850,13 +2892,15 @@ impl SharelyClient {
             },
             || {
                 let device_id = id16(device_id, "device id")?;
-                let engine = self.engine.lock().map_err(operation_error)?;
-                let trust = trust(&engine).map_err(operation_error)?;
+                // Say at once if there is nobody to receive from.
+                trust(&*self.engine.lock().map_err(operation_error)?).map_err(operation_error)?;
+                let me = self.introduced()?;
                 let (summary, peer) = receive_file(
-                    &engine,
-                    &self.device,
+                    &self.engine,
+                    &me,
                     PathBuf::from(output_directory),
                     device_id,
+                    named,
                     &trust,
                     &watch.watch,
                     || connected.set(true),
@@ -2910,6 +2954,7 @@ impl SharelyClient {
     }
 
     fn remember(&self, peer: proto::DeviceRecord) -> Result<(), SharelyError> {
+        self.keep_claimed_name(&peer);
         self.recent_peers
             .lock()
             .map_err(operation_error)?
@@ -3130,6 +3175,7 @@ fn with_received_file(
     Ok(summary)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn send_file(
     engine: &ShareEngine,
     device: &LocalDevice,
@@ -3138,27 +3184,35 @@ fn send_file(
     share_id: [u8; 16],
     peer_address: &str,
     trust: &TrustPolicy,
+    watch: &Watch,
 ) -> anyhow::Result<(ShareSummary, proto::DeviceRecord)> {
     // The same share id sent again (a retry, or after the mailbox) keeps its key,
     // so the receiver keeps the chunks it has.
     let prepared = engine.file_share(source_path, chunk_size, share_id, device)?;
-    let connection = TcpConnection::connect(peer_address)?;
-    let receiver = block_on(engine.send_file(
+    watch.check()?;
+    let mut connection = TcpConnection::connect(peer_address)?;
+    watch.on_cancel(connection.closer()?);
+    let sent = block_on(engine.send_file_watched(
         &mut Blocking(connection),
         source_path,
         &prepared,
         device,
         trust,
-    ))?;
+        watch,
+    ));
+    watch.clear_hooks();
+    let receiver = closed_by_cancel(sent, watch)?;
     Ok((summary(engine, &prepared.header, &receiver)?, receiver))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn receive_file(
-    engine: &ShareEngine,
+    engine: &Mutex<ShareEngine>,
     device: &LocalDevice,
     output_directory: PathBuf,
     device_id: [u8; 16],
-    trust: &TrustPolicy,
+    named: bool,
+    trust: impl Fn(&ShareEngine) -> anyhow::Result<TrustPolicy>,
     watch: &Watch,
     connected: impl FnOnce(),
 ) -> anyhow::Result<(ShareSummary, proto::DeviceRecord)> {
@@ -3166,11 +3220,13 @@ fn receive_file(
     let address = server.local_addr()?;
     // A copy of the keys for the advertiser's thread, to sign presence answers.
     let keys = crypto::keys::DeviceKeys::from_seed(&device.keys.to_seed()[..])?;
-    let _advertiser = LanAdvertiser::start_with_presence(
-        device_id,
-        address.port(),
-        Box::new(move |message| keys.sign(crypto::keys::SignContext::LanPresence, message)),
-    )?;
+    let sign: transport::PresenceSigner =
+        Box::new(move |message| keys.sign(crypto::keys::SignContext::LanPresence, message));
+    let _advertiser = if named {
+        LanAdvertiser::start_with_name(device_id, address.port(), sign, &device.name)?
+    } else {
+        LanAdvertiser::start_with_presence(device_id, address.port(), sign)?
+    };
     receive_file_from_server(
         engine,
         device,
@@ -3184,13 +3240,14 @@ fn receive_file(
 
 /// Wait for one sender on `server` and receive its share, calling `connected` when it
 /// comes. Cancelling `watch`
-/// stops the wait, or closes the connection mid-transfer.
+/// stops the wait, or closes the connection mid-transfer. `engine` is free for other work
+/// until the sender is there.
 fn receive_file_from_server(
-    engine: &ShareEngine,
+    engine: &Mutex<ShareEngine>,
     device: &LocalDevice,
     output_directory: PathBuf,
     server: &TcpServer,
-    trust: &TrustPolicy,
+    trust: impl Fn(&ShareEngine) -> anyhow::Result<TrustPolicy>,
     watch: &Watch,
     connected: impl FnOnce(),
 ) -> anyhow::Result<(ShareSummary, proto::DeviceRecord)> {
@@ -3199,22 +3256,30 @@ fn receive_file_from_server(
         .ok_or(sharely_core::Cancelled)?;
     connected();
     watch.on_cancel(connection.closer()?);
+    let engine = engine
+        .lock()
+        .map_err(|_| anyhow::anyhow!("engine lock poisoned"))?;
+    let trust = trust(&engine)?;
     let received = block_on(receive_share(
-        engine,
+        &engine,
         device,
         output_directory,
         &mut Blocking(connection),
-        trust,
+        &trust,
         watch,
     ));
     // The connection is gone; a late cancel has nothing left to close.
     watch.clear_hooks();
-    // A read failing because cancel closed the socket is a cancellation.
-    match received {
+    closed_by_cancel(received, watch)
+}
+
+/// A read or write failing because cancel closed the socket is a cancellation.
+fn closed_by_cancel<T>(result: anyhow::Result<T>, watch: &Watch) -> anyhow::Result<T> {
+    match result {
         Err(error) if watch.is_cancelled() && !sharely_core::watch::is_cancelled(&error) => {
             Err(error.context(sharely_core::Cancelled))
         }
-        received => received,
+        result => result,
     }
 }
 
@@ -3801,6 +3866,7 @@ impl SharelyClient {
         &self,
         source_path: String,
         share: MailboxSource,
+        watch: &Watch,
         recipients: impl FnOnce(
             &ShareEngine,
             &LocalDevice,
@@ -3833,13 +3899,33 @@ impl SharelyClient {
         };
         let recipients = recipients(&engine, &self.device).map_err(operation_error)?;
         let created = std::cell::Cell::new(false);
+        // Chunks go up in order, so the next one's index is how many are there.
+        let progress = std::cell::Cell::new(sharely_core::Progress {
+            chunks_done: 0,
+            chunk_count: 0,
+            chunk_size: 0,
+        });
         let create = |header: &proto::ShareHeader, size: u64| {
+            watch.check()?;
             server.create_mailbox_share(keys, header, size)?;
             created.set(true);
+            progress.set(sharely_core::Progress {
+                chunks_done: 0,
+                chunk_count: header.chunk_count,
+                chunk_size: header.chunk_size,
+            });
+            watch.report(progress.get());
             Ok(())
         };
         let upload = |index: u32, ciphertext: &[u8]| {
-            Ok(server.upload_mailbox_chunk(keys, &share_id, index, ciphertext)?)
+            watch.check()?;
+            server.upload_mailbox_chunk(keys, &share_id, index, ciphertext)?;
+            progress.set(sharely_core::Progress {
+                chunks_done: index + 1,
+                ..progress.get()
+            });
+            watch.report(progress.get());
+            Ok(())
         };
         let complete = || Ok(server.complete_mailbox_share(keys, &share_id)?);
         let result = match (&share, &existing) {
@@ -3877,7 +3963,7 @@ impl SharelyClient {
                 if created.get() {
                     let _ = server.delete_mailbox_share(keys, &share_id);
                 }
-                Err(engine_error(error))
+                Err(transfer_error(error))
             }
         }
     }
@@ -4257,13 +4343,12 @@ mod tests {
         let receiver = std::thread::spawn(move || {
             let client =
                 SharelyClient::new(receiver_database.to_string_lossy().into_owned()).unwrap();
-            let engine = client.engine.lock().unwrap();
             let (summary, _) = receive_file_from_server(
-                &engine,
+                &client.engine,
                 &client.device,
                 receiver_directory,
                 &server,
-                &TrustPolicy::FirstUse,
+                |_| Ok(TrustPolicy::FirstUse),
                 &Watch::default(),
                 || (),
             )
@@ -4282,6 +4367,7 @@ mod tests {
                 [11; 16],
                 &address,
                 &TrustPolicy::FirstUse,
+                &Watch::default(),
             )
             .unwrap()
             .0
@@ -4336,6 +4422,19 @@ mod tests {
         payload: &[u8],
         watch: Arc<TransferWatch>,
     ) -> Result<ShareSummary, SharelyError> {
+        transfer_watched_at_both_ends(directory, payload, watch, TransferWatch::new(None)).1
+    }
+
+    /// The same, with what became of the send and of the receive.
+    fn transfer_watched_at_both_ends(
+        directory: &Path,
+        payload: &[u8],
+        watch: Arc<TransferWatch>,
+        sending: Arc<TransferWatch>,
+    ) -> (
+        Result<ShareSummary, SharelyError>,
+        Result<ShareSummary, SharelyError>,
+    ) {
         std::fs::create_dir_all(directory).unwrap();
         let source = directory.join("source.bin");
         std::fs::write(&source, payload).unwrap();
@@ -4346,13 +4445,12 @@ mod tests {
         let receiver = std::thread::spawn(move || {
             let client =
                 SharelyClient::new(receiver_database.to_string_lossy().into_owned()).unwrap();
-            let engine = client.engine.lock().unwrap();
             receive_file_from_server(
-                &engine,
+                &client.engine,
                 &client.device,
                 output_directory,
                 &server,
-                &TrustPolicy::FirstUse,
+                |_| Ok(TrustPolicy::FirstUse),
                 &watch.watch,
                 || (),
             )
@@ -4366,10 +4464,10 @@ mod tests {
                 .into_owned(),
         )
         .unwrap();
-        {
+        let sent = {
             let engine = sender.engine.lock().unwrap();
             // A cancelled receiver hangs up, so the sender may fail.
-            let _ = send_file(
+            send_file(
                 &engine,
                 &sender.device,
                 &source,
@@ -4377,9 +4475,50 @@ mod tests {
                 [12; 16],
                 &address,
                 &TrustPolicy::FirstUse,
-            );
-        }
-        receiver.join().unwrap()
+                &sending.watch,
+            )
+            .map(|(summary, _)| summary)
+            .map_err(transfer_error)
+        };
+        (sent, receiver.join().unwrap())
+    }
+
+    #[test]
+    fn a_watched_send_reports_each_chunk() {
+        let directory =
+            std::env::temp_dir().join(format!("sharely-ffi-sending-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        let (recorder, sending) = recorder(None);
+        let (sent, received) = transfer_watched_at_both_ends(
+            &directory,
+            &[7u8; 30],
+            TransferWatch::new(None),
+            sending,
+        );
+        assert_eq!(sent.unwrap().chunk_count, 4);
+        received.unwrap();
+        let seen = recorder.seen.lock().unwrap();
+        let done: Vec<u32> = seen.iter().map(|progress| progress.chunks_done).collect();
+        assert_eq!(done, vec![0, 1, 2, 3, 4]);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn cancelling_a_send_stops_it_at_both_ends() {
+        let directory =
+            std::env::temp_dir().join(format!("sharely-ffi-stop-send-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        let (recorder, sending) = recorder(Some(2));
+        let (sent, received) = transfer_watched_at_both_ends(
+            &directory,
+            &[9u8; 80],
+            TransferWatch::new(None),
+            sending,
+        );
+        assert!(matches!(sent, Err(SharelyError::Cancelled(_))), "{sent:?}");
+        assert!(received.is_err());
+        assert_eq!(recorder.seen.lock().unwrap().last().unwrap().chunks_done, 2);
+        std::fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
@@ -4437,14 +4576,21 @@ mod tests {
         });
         let started = std::time::Instant::now();
         let server = TcpTransport::listen("127.0.0.1:0").unwrap();
+        let client = Arc::new(client);
+        let other = client.clone();
+        let others = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            // The wait does not keep the app from its other work.
+            other.list_contacts().unwrap();
+            assert!(started.elapsed() < std::time::Duration::from_millis(190));
+        });
         let error = {
-            let engine = client.engine.lock().unwrap();
             receive_file_from_server(
-                &engine,
+                &client.engine,
                 &client.device,
                 directory.join("received"),
                 &server,
-                &TrustPolicy::FirstUse,
+                |_| Ok(TrustPolicy::FirstUse),
                 &watch.watch,
                 || (),
             )
@@ -4454,6 +4600,7 @@ mod tests {
         assert!(matches!(error, SharelyError::Cancelled(_)), "{error:?}");
         assert!(started.elapsed() < std::time::Duration::from_secs(3));
         cancelling.join().unwrap();
+        others.join().unwrap();
         drop(client);
         std::fs::remove_dir_all(directory).unwrap();
     }
@@ -4476,6 +4623,7 @@ mod tests {
                 SignContext::LanPresence,
                 &lan_presence_message(challenge, &[9; 16], port),
             )),
+            name: None,
         };
         let found = recognise(&challenge, &answer(&laptop, &challenge, 4000), &known);
         assert_eq!(found.map(|device| device.name.as_str()), Some("laptop"));
@@ -4539,6 +4687,7 @@ mod tests {
                     64,
                     vec![9; 16],
                     "127.0.0.1:9".into(),
+                    None,
                 )
                 .is_err()
         );
@@ -4552,18 +4701,22 @@ mod tests {
             let address = server.local_addr().unwrap().to_string();
             std::thread::scope(|scope| {
                 let receiving = scope.spawn(|| {
-                    let engine = receiver.engine.lock().unwrap();
                     let trust = if known_only {
-                        engine.trust_for_known_devices(&receiver.device).unwrap()
+                        receiver
+                            .engine
+                            .lock()
+                            .unwrap()
+                            .trust_for_known_devices(&receiver.device)
+                            .unwrap()
                     } else {
                         TrustPolicy::FirstUse
                     };
                     receive_file_from_server(
-                        &engine,
+                        &receiver.engine,
                         &receiver.device,
                         directory.join(format!("in-{share}")),
                         &server,
-                        &trust,
+                        |_| Ok(trust.clone()),
                         &Watch::default(),
                         || (),
                     )
@@ -4571,9 +4724,9 @@ mod tests {
                 });
                 let file = source.to_string_lossy().into_owned();
                 let sent = if own {
-                    sender.send_file_to_own_device(file, 64, vec![share; 16], address)
+                    sender.send_file_to_own_device(file, 64, vec![share; 16], address, None)
                 } else {
-                    sender.send_file(file, 64, vec![share; 16], address)
+                    sender.send_file(file, 64, vec![share; 16], address, None)
                 };
                 (sent, receiving.join().unwrap())
             })
@@ -4642,17 +4795,15 @@ mod tests {
                             TrustPolicy::FirstUse
                         }
                     };
-                    let engine = receiver.engine.lock().unwrap();
                     let result = receive_file_from_server(
-                        &engine,
+                        &receiver.engine,
                         &receiver.device,
                         directory.join(format!("in-{share}")),
                         &server,
-                        &trust,
+                        |_| Ok(trust.clone()),
                         &Watch::default(),
                         || (),
                     );
-                    drop(engine);
                     result.map(|(summary, peer)| {
                         receiver.remember(peer).unwrap();
                         summary
@@ -4665,12 +4816,14 @@ mod tests {
                         vec![share; 16],
                         address,
                         contact,
+                        None,
                     ),
                     None => sender.send_file(
                         source.to_string_lossy().into_owned(),
                         64,
                         vec![share; 16],
                         address,
+                        None,
                     ),
                 };
                 (sent, receiving.join().unwrap())
@@ -4682,6 +4835,11 @@ mod tests {
         let sent = sent.unwrap();
         assert_eq!(sent.peer_contact_name.as_deref(), Some("Bob"));
         let received = received.unwrap();
+        // Bob knows what the stranger's device calls itself, and that no account vouches.
+        let met = bob.people_met(vec![alice.device_info().device_id]).unwrap();
+        assert_eq!(met.len(), 1);
+        assert_eq!(met[0].name, alice.device.name);
+        assert_eq!(met[0].user_id, None);
         assert_eq!(received.peer_contact_name, None);
         let saved = bob
             .save_peer_as_contact(received.peer_device_id.clone(), "Alice".into(), false)

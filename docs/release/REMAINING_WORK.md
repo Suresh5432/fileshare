@@ -45,13 +45,13 @@ sessions; the server enforces both (section 1.5).
 
 | Area | Done | Open |
 |---|---|---|
-| 1. Shared work | 50 | 3 |
+| 1. Shared work | 51 | 3 |
 | 2. Android | 28 | 4 |
 | 3. iOS (optional) | 7 | 3 |
 | 4. Web (option A / B) | 2 / 10 | 1 / 1 |
 | 5. macOS and Windows | 10 | 5 |
 
-In total 107 items are done and 17 are open.
+In total 108 items are done and 17 are open.
 
 ### Left for the first release
 
@@ -106,6 +106,44 @@ macOS and Windows (5):
 - Devices (1): the local-network permission, tried on a Mac.
 - Signing and distribution (4): Apple Developer ID signing and notarization; a DMG or
   Mac App Store build; a Windows code-signing certificate; an MSIX or installer.
+
+## Website features the phone apps lack (2026-12-27)
+
+A comparison of the website's code with the Android and iPhone apps, feature by feature.
+These are not counted in the table above. Done so far:
+
+- [x] **Names instead of "Unknown device".** Apps that meet nearby tell each other the
+      account's username, a receiver open to anyone shows it on the sender's radar, and the
+      server confirms whose device it was (`POST /v1/people/devices`, `people_met`). Tested in
+      `crates/server/tests/people.rs`, `crates/ffi/tests/people_chat.rs` and the transport's
+      discovery test. iPhone screens compiled by CI only.
+- [x] **Recent people lead somewhere.** A tap opens a sheet: send files (to a friend over the
+      internet, to others on the same Wi-Fi), open the chat, or add them as a friend. After
+      receiving from someone who is no friend, the page offers "Add friend", as the website does.
+- [x] **Several files at once.** In the Files list, holding a file selects it; more taps add
+      to the choice, and Save or Delete then acts on all of them.
+
+Open, most useful first:
+
+- [ ] A phone and a browser see each other nearby. Today they cannot: the apps search the
+      Wi-Fi themselves, browsers meet through the server. Needs the apps to join the server's
+      nearby rooms. Large; the next four rest on it.
+- [ ] Receive code and QR, so that a sender can type or scan it, also from another network.
+- [ ] One connection where both sides send, with more people joining by ID or QR.
+- [ ] Choose who can see you nearby, and be seen while on Send as well as Receive.
+- [ ] Accept or decline a file from someone nearby who is not known, instead of the switch
+      "Only from people I know".
+- [ ] A bell with earlier notices, and switches for what notifies; ask for the notification
+      permission at the first start. Push for messages and friend requests while the app is
+      closed (needs the server to queue one).
+- [ ] Sign out on the phone that made the account, without a password.
+- [ ] Invite contacts who have no account, and show contacts' own names.
+- [ ] Inbox: file names, Save all, Delete; decline a file in a chat; an opened link saves by
+      itself; a QR and a kept list for links made.
+- [ ] Chat comforts: favourites, filters, keep a sticker, reaction counts, text size and
+      background, sound switch, see a file before it goes, retry a failed message.
+- [ ] Theme choice, support and privacy links, the account's history from all devices,
+      pause and resume, send to everyone nearby at once, a QR read from a saved picture.
 
 ## Audit findings to fix (2026-12-22)
 
@@ -256,7 +294,7 @@ other device is offline.
       upgrades an existing one (`verify_contact_by_qr`), recorded as `qr`
       verification.
 - [x] Device pairing screens: the account ID and the join request are shown and
-      scanned as QR codes (Google Play services code scanner on Android, VisionKit
+      scanned as QR codes (Sharely's own scanner on Android, VisionKit
       on iOS), or copied as text; approval shows the fingerprint to compare.
 - [x] Nearby transfers limited to known devices: send to "my other devices" or a
       contact, and receive only from own devices and contacts by default. Unchecked
@@ -414,6 +452,11 @@ Built and tested against mocked provider APIs; off until configured (`RUNBOOK.md
       leads to the web account, where a new link is offered as a QR code, to copy
       and to the share sheet. All web pages share one glass design, light and dark,
       and the web account shows a transfer's progress, with pause and cancel.
+- [x] One look for both phone apps: four tabs (Home, Chats, People, Me), choosing
+      several files at once from a photo grid or the system's picker, a radar and a
+      list of friends to send to, and one screen that shows each file on its way with
+      its speed. Sends report progress and can be cancelled per file
+      (`send_file_watched`); a nearby receiver takes file after file.
 
 ### 1.7 External gates
 
@@ -470,8 +513,8 @@ release version values still need to be chosen.
 - [x] Screens for contacts and recipient groups; the Inbox sends to a group.
 - [x] Synced-folder screens (Folders tab): create and delete folders, add, open,
       resend and remove files.
-- [x] QR pairing and QR contacts (Google Play services code scanner, no camera
-      permission).
+- [x] QR pairing and QR contacts, with a scanner in the app's own design that reads
+      the code on the phone.
 - [x] Nearby tab limited to own devices and contacts by default, with named devices
       in discovery.
 - [x] Delete account.
@@ -487,7 +530,7 @@ release version values still need to be chosen.
       to the recipients (ADR 0010), received files are saved under it, and "Save"
       offers it with its type. Needs crypto review of the sealed manifest.
 - [x] Share-sheet target (`ACTION_SEND`) accepts a file from another app and opens
-      the Nearby tab with that file selected.
+      the "Send to" screen with that file selected; several files work too.
 - [x] Transfer history: a History tab lists what this device sent and received
       (route, other end, size, when, and why a transfer failed), newest first, kept
       only on the device (last 500); received files can be saved again from it.

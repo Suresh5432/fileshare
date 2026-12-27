@@ -36,6 +36,9 @@ const LOOKUPS: usize = 1000;
 const OWNER_IS_FRIEND: &str = "EXISTS (SELECT 1 FROM connections f WHERE f.state = 'accepted'
      AND ((f.asker = $1 AND f.asked = g.owner) OR (f.asked = $1 AND f.asker = g.owner))
      AND NOT is_blocked(f.asker, f.asked))";
+/// Devices an app asks about: this many at once, and this many a day.
+const DEVICES: usize = 50;
+const DEVICES_A_DAY: f64 = 500.0;
 /// Requests and invitations from one account: this many at once, regained over a day.
 const ASKS: f64 = 50.0;
 const ASK_SECONDS: f64 = 86_400.0 / ASKS;
@@ -444,6 +447,79 @@ pub async fn find(
     })
     .collect();
     Ok(Json(FoundPeople { people }))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct DevicesRequest {
+    device_ids: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct DeviceOwner {
+    device_id: String,
+    user_id: String,
+    username: String,
+    avatar: Option<i16>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct DeviceOwners {
+    people: Vec<DeviceOwner>,
+}
+
+/// `POST /v1/people/devices`: whose devices these are. A device proves its key in a transfer,
+/// but only the server can say for sure which account it is in. Its ID follows from the key
+/// and cannot be guessed, so only who exchanged something with the device can ask.
+pub async fn owners(
+    auth: AuthDevice,
+    State(state): State<AppState>,
+    Json(request): Json<DevicesRequest>,
+) -> ApiResult<Json<DeviceOwners>> {
+    if request.device_ids.len() > DEVICES {
+        return Err(error(StatusCode::BAD_REQUEST, "too many devices at once"));
+    }
+    let devices = request
+        .device_ids
+        .iter()
+        .map(|id| unhex_array::<16>(id).map(|id| id.to_vec()))
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| error(StatusCode::BAD_REQUEST, "invalid device_id"))?;
+    let want = devices.len() as f64;
+    let granted: f64 = sqlx::query_scalar("SELECT granted FROM rate_limit_take($1, $2, $3, $4)")
+        .bind(format!("devices:{}", auth.user_id))
+        .bind(want)
+        .bind(DEVICES_A_DAY)
+        .bind(86_400.0 / DEVICES_A_DAY)
+        .fetch_one(&state.pool)
+        .await
+        .map_err(database_error)?;
+    if granted < want {
+        return Err(error(
+            StatusCode::TOO_MANY_REQUESTS,
+            "you have looked up many devices today; try again tomorrow",
+        ));
+    }
+    let people = sqlx::query(
+        "SELECT d.device_id, l.user_id, l.username, a.avatar
+         FROM devices d JOIN accounts a ON a.user_id = d.user_id
+         JOIN logins l ON l.user_id = d.user_id
+         WHERE d.device_id = ANY($2) AND d.revoked_at IS NULL AND d.user_id <> $1
+           AND NOT is_blocked($1, d.user_id)",
+    )
+    .bind(me(&auth)?.as_slice())
+    .bind(&devices)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(database_error)?
+    .iter()
+    .map(|row| DeviceOwner {
+        device_id: hex(&row.get::<Vec<u8>, _>("device_id")),
+        user_id: hex(&row.get::<Vec<u8>, _>("user_id")),
+        username: row.get("username"),
+        avatar: row.get("avatar"),
+    })
+    .collect();
+    Ok(Json(DeviceOwners { people }))
 }
 
 #[derive(Debug, Deserialize)]

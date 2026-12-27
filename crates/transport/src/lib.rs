@@ -453,6 +453,8 @@ pub struct LanPeer {
     /// challenge, if it sent one. Only a device that already has the receiver's
     /// public key can check it, so it tells nobody else who the receiver is.
     pub presence: Option<[u8; 64]>,
+    /// What the receiver calls itself, if it tells. Nothing proves it.
+    pub name: Option<String>,
 }
 
 /// Signs a presence message with the receiving device's key.
@@ -474,6 +476,9 @@ const ANSWER: u8 = 2;
 const PRESENCE: u8 = 3;
 const ANSWER_LEN: usize = 19;
 const PRESENCE_LEN: usize = 1 + 16 + 2 + 64;
+const NAME: u8 = 4;
+/// A name is cut to this many bytes.
+const NAME_BYTES: usize = 60;
 
 #[derive(Debug)]
 pub struct LanAdvertiser {
@@ -483,7 +488,7 @@ pub struct LanAdvertiser {
 
 impl LanAdvertiser {
     pub fn start(device_id: [u8; 16], tcp_port: u16) -> Result<Self> {
-        Self::spawn(device_id, tcp_port, None)
+        Self::spawn(device_id, tcp_port, None, None)
     }
 
     /// Advertise as `start` does, and also answer each probe that carries a
@@ -493,10 +498,35 @@ impl LanAdvertiser {
         tcp_port: u16,
         sign: PresenceSigner,
     ) -> Result<Self> {
-        Self::spawn(device_id, tcp_port, Some(sign))
+        Self::spawn(device_id, tcp_port, Some(sign), None)
     }
 
-    fn spawn(device_id: [u8; 16], tcp_port: u16, sign: Option<PresenceSigner>) -> Result<Self> {
+    /// As `start_with_presence`, and tell everyone who looks `name`. Only for a receiver
+    /// that takes files from anyone: the others are known by their signature.
+    pub fn start_with_name(
+        device_id: [u8; 16],
+        tcp_port: u16,
+        sign: PresenceSigner,
+        name: &str,
+    ) -> Result<Self> {
+        let mut end = name.len().min(NAME_BYTES);
+        while !name.is_char_boundary(end) {
+            end -= 1;
+        }
+        Self::spawn(
+            device_id,
+            tcp_port,
+            Some(sign),
+            Some(name[..end].to_owned()),
+        )
+    }
+
+    fn spawn(
+        device_id: [u8; 16],
+        tcp_port: u16,
+        sign: Option<PresenceSigner>,
+        name: Option<String>,
+    ) -> Result<Self> {
         let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, LAN_DISCOVERY_PORT))?;
         socket.set_read_timeout(Some(std::time::Duration::from_millis(100)))?;
         let running = Arc::new(std::sync::atomic::AtomicBool::new(true));
@@ -512,6 +542,12 @@ impl LanAdvertiser {
                     Ok((17, source)) if probe[0] == PROBE => {
                         // The plain answer first, which older senders understand.
                         let _ = socket.send_to(&answer, source);
+                        if let Some(name) = &name {
+                            let mut named = vec![NAME];
+                            named.extend_from_slice(&answer[1..19]);
+                            named.extend_from_slice(name.as_bytes());
+                            let _ = socket.send_to(&named, source);
+                        }
                         let mut challenge = [0u8; 16];
                         challenge.copy_from_slice(&probe[1..17]);
                         if let Some(sign) = &sign
@@ -592,7 +628,8 @@ fn discover_lan_peers_at(
         match socket.recv_from(&mut packet) {
             Ok((length, source))
                 if (length == ANSWER_LEN && packet[0] == ANSWER)
-                    || (length == PRESENCE_LEN && packet[0] == PRESENCE) =>
+                    || (length == PRESENCE_LEN && packet[0] == PRESENCE)
+                    || (length > ANSWER_LEN && packet[0] == NAME) =>
             {
                 let mut device_id = [0u8; 16];
                 device_id.copy_from_slice(&packet[1..17]);
@@ -601,7 +638,13 @@ fn discover_lan_peers_at(
                     device_id,
                     address: SocketAddr::new(source.ip(), tcp_port),
                     presence: None,
+                    name: None,
                 });
+                if packet[0] == NAME {
+                    peer.name = std::str::from_utf8(&packet[ANSWER_LEN..length])
+                        .ok()
+                        .map(str::to_owned);
+                }
                 if packet[0] == PRESENCE {
                     let mut signature = [0u8; 64];
                     signature.copy_from_slice(&packet[19..PRESENCE_LEN]);
@@ -815,6 +858,22 @@ mod tests {
         assert!(peers.iter().any(|peer| {
             peer.device_id == device_id && peer.address.port() == 7878 && peer.presence.is_none()
         }));
+
+        // A receiver for anyone tells its name, cut where a letter ends.
+        let long = format!("mia {}", "é".repeat(40));
+        let advertiser =
+            LanAdvertiser::start_with_name(device_id, 7880, Box::new(|_| [0; 64]), &long).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let peers = discover_lan_peers_at(
+            std::time::Duration::from_millis(250),
+            SocketAddr::new(Ipv4Addr::LOCALHOST.into(), LAN_DISCOVERY_PORT),
+            [0; 16],
+        )
+        .unwrap();
+        drop(advertiser);
+        let name = peers[0].name.clone().unwrap();
+        assert_eq!(name, format!("mia {}", "é".repeat(28)));
+        assert_eq!(peers[0].address.port(), 7880);
 
         // With a signer, a probe's challenge is answered with a presence signature
         // over the message for that challenge; a probe without one gets none.

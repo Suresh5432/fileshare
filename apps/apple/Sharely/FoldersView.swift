@@ -19,7 +19,7 @@ struct FoldersView: View {
     @State private var deleting: DocumentSummary?
 
     var body: some View {
-        GlassForm {
+        CardForm {
             if let folder = open {
                 Section {
                     TextField("Put new files in (optional), e.g. 2026/trip", text: $subfolder)

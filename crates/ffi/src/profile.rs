@@ -27,7 +27,9 @@ pub struct ProfileInfo {
 #[uniffi::export]
 impl SharelyClient {
     pub fn profile(&self) -> Result<ProfileInfo, SharelyError> {
-        self.api("GET", "/v1/profile", None)
+        let profile: ProfileInfo = self.api("GET", "/v1/profile", None)?;
+        self.keep_my_name(profile.username.as_deref());
+        Ok(profile)
     }
 
     /// Choose a picture, or none. Friends, groups and people nearby see it.

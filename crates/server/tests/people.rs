@@ -13,6 +13,7 @@ use common::*;
 struct Someone {
     name: String,
     user: String,
+    device: String,
     token: String,
 }
 
@@ -31,6 +32,7 @@ async fn someone(app: &Router, tag: &str) -> Someone {
     Someone {
         name,
         user: made["user_id"].as_str().unwrap().to_owned(),
+        device: hex(&keys.public().device_id()),
         token,
     }
 }
@@ -522,6 +524,60 @@ async fn sees(app: &Router, token: &str) -> Value {
     let body = Some(json!({ "version": "" }));
     let (_, news) = call(app, Method::POST, "/v1/nearby/news", Some(token), body).await;
     news["peers"].clone()
+}
+
+#[tokio::test]
+async fn a_device_met_nearby_is_named_by_its_account() {
+    let Some(app) = app().await else { return };
+    let (ann, ben) = (someone(&app, "ann").await, someone(&app, "ben").await);
+    let ask = |who: &Someone, ids: Vec<String>| {
+        let (app, token) = (app.clone(), who.token.clone());
+        async move {
+            let body = json!({ "device_ids": ids });
+            call(
+                &app,
+                Method::POST,
+                "/v1/people/devices",
+                Some(&token),
+                Some(body),
+            )
+            .await
+        }
+    };
+    // Ben's device, one nobody has, and Ann's own, which she need not be told of.
+    let unknown = hex(&crypto::random_key()[..16]);
+    let (status, found) = ask(&ann, vec![ben.device.clone(), unknown, ann.device.clone()]).await;
+    assert_eq!(status, StatusCode::OK, "{found}");
+    assert_eq!(
+        found["people"],
+        json!([{ "device_id": ben.device, "user_id": ben.user, "username": ben.name, "avatar": null }])
+    );
+
+    // Nothing is told of someone who blocked the asker, or whom the asker blocked.
+    let path = format!("/v1/people/{}/block", ann.user);
+    let blocked = call(&app, Method::PUT, &path, Some(&ben.token), None).await;
+    assert_eq!(blocked.0, StatusCode::NO_CONTENT);
+    for (who, device) in [(&ann, &ben.device), (&ben, &ann.device)] {
+        assert_eq!(ask(who, vec![device.clone()]).await.1["people"], json!([]));
+    }
+
+    assert_eq!(
+        ask(&ann, vec!["zz".into()]).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        ask(&ann, vec![ben.device.clone(); 51]).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    let nobody = call(
+        &app,
+        Method::POST,
+        "/v1/people/devices",
+        None,
+        Some(json!({ "device_ids": [] })),
+    )
+    .await;
+    assert_eq!(nobody.0, StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]

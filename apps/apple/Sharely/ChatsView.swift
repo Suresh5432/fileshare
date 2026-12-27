@@ -9,6 +9,12 @@ private func day(_ unix: Int64) -> String {
     Date(timeIntervalSince1970: TimeInterval(unix)).formatted(date: .abbreviated, time: .omitted)
 }
 
+/// The time today, the day before that.
+private func lastTime(_ unix: Int64) -> String {
+    let date = Date(timeIntervalSince1970: TimeInterval(unix))
+    return Calendar.current.isDateInToday(date) ? clock(unix) : date.formatted(date: .numeric, time: .omitted)
+}
+
 private func inWords(_ message: ChatMessage?) -> String {
     guard let message else { return "No messages yet" }
     let said: String
@@ -42,25 +48,33 @@ struct ChatsView: View {
     @ObservedObject private var chats = Chats.shared
     @StateObject private var state = ActionState()
     @State private var sheet: ChatSheet?
+    @State private var search = ""
 
     var body: some View {
-        GlassForm {
+        CardForm {
             if let known = chats.list {
                 Section {
-                    if known.chats.isEmpty { Text("No chats yet. Add a friend on the People tab, or start a group.") }
-                    ForEach(known.chats, id: \.key) { chat in
+                    if known.chats.isEmpty { Text("No chats yet. Add a friend under People, or start a group.") }
+                    ForEach(known.chats.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }, id: \.key) { chat in
                         Button { chats.open = chat.key } label: { row(chat) }.foregroundStyle(.primary)
                     }
                 }
-                Section {
-                    Button("New group") { sheet = .newGroup }
-                    Button("Find a group") { sheet = .findGroup }
-                    Button("Chat settings") { sheet = .settings }
-                }
+                Section { Button("Find a public group") { sheet = .findGroup } }
             } else {
-                Text("To chat with friends, sign in or create an account on the Account tab.")
+                Text("Sign in to chat with friends and share files with them.")
+                Button("Sign in or create an account") { Navigator.shared.open(.account) }
             }
             Section { StatusLine(state: state) }
+        }
+        .searchable(text: $search)
+        .toolbar {
+            ToolbarItemGroup(placement: .navigationBarTrailing) {
+                if chats.list != nil {
+                    Button { sheet = .settings } label: { Image(systemName: "gearshape") }.accessibilityLabel("Chat settings")
+                    Button { sheet = .newGroup } label: { Label("New group", systemImage: "plus").labelStyle(.titleAndIcon) }
+                        .buttonStyle(PillStyle(strong: true))
+                }
+            }
         }
         .task {
             do { try await chats.look() } catch { state.show(describe(error), error: true) }
@@ -73,21 +87,26 @@ struct ChatsView: View {
 
     private func row(_ chat: ChatInfo) -> some View {
         HStack(spacing: 12) {
-            Face(avatar: chat.avatar, name: chat.name, online: chat.online)
+            Face(avatar: chat.avatar, name: chat.name, size: 50, online: chat.online)
             VStack(alignment: .leading, spacing: 2) {
                 Text(chat.name).font(.headline).lineLimit(1)
                 Text(inWords(chat.last)).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
-            if chat.muted { Image(systemName: "bell.slash").accessibilityLabel("Muted") }
-            if chat.unread > 0 {
-                Text(chat.unread > 99 ? "99+" : "\(chat.unread)")
-                    .font(.caption.bold())
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Color.red, in: Capsule())
-                    .accessibilityLabel("\(chat.unread) unread")
+            VStack(alignment: .trailing, spacing: 5) {
+                if let last = chat.last { Text(lastTime(last.atUnix)).font(.caption).foregroundStyle(.secondary) }
+                HStack(spacing: 5) {
+                    if chat.muted { Image(systemName: "bell.slash").font(.caption).accessibilityLabel("Muted") }
+                    if chat.unread > 0 {
+                        Text(chat.unread > 99 ? "99+" : "\(chat.unread)")
+                            .font(.caption.bold())
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Color(hex: 0xC62647), in: Capsule())
+                            .accessibilityLabel("\(chat.unread) unread")
+                    }
+                }
             }
         }
         .contentShape(Rectangle())
@@ -160,7 +179,7 @@ struct RoomView: View {
 
     private var framed: some View {
         conversation
-            .background(Ribbon())
+            .background(Color.page.ignoresSafeArea())
             .safeAreaInset(edge: .bottom) { foot }
             .navigationTitle(chat?.name ?? "Chat")
             .navigationBarTitleDisplayMode(.inline)
@@ -215,7 +234,11 @@ struct RoomView: View {
                         sheet = .stickers(emoji: { draft += $0 }, sticker: { send($0) })
                     } label: { Image(systemName: "face.smiling") }
                         .accessibilityLabel("Stickers and emoji")
-                    TextField("Message", text: $draft, axis: .vertical).lineLimit(1...5)
+                    TextField("Message", text: $draft, axis: .vertical)
+                        .lineLimit(1...5)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(Color.quiet, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                     Button { sendText() } label: { Image(systemName: "arrow.up.circle.fill") }
                         .accessibilityLabel("Send")
                         .disabled(state.busy || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -224,7 +247,7 @@ struct RoomView: View {
             }
         }
         .padding(12)
-        .background(.regularMaterial)
+        .background(Color.card.ignoresSafeArea())
     }
 
     @ViewBuilder
@@ -366,7 +389,7 @@ struct RoomView: View {
             try await chats.receive(share) { client, folder in
                 try client.receiveChatFile(sender: message.sender, shareId: share, outputDirectory: folder, watch: nil)
             }
-            return "Saved. Tap the file to save it in Files or Photos."
+            return "Saved in the Files app, in the folder Sharely."
         }
     }
 }
@@ -409,7 +432,7 @@ private struct Bubble: View {
             .background {
                 if !loose {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(message.mine ? AnyShapeStyle(Color(red: 0.23, green: 0.32, blue: 0.93)) : AnyShapeStyle(.regularMaterial))
+                        .fill(message.mine ? AnyShapeStyle(Color(red: 0.23, green: 0.32, blue: 0.93)) : AnyShapeStyle(Color.card))
                 }
             }
             .frame(maxWidth: 300, alignment: message.mine ? .trailing : .leading)
@@ -420,7 +443,7 @@ private struct Bubble: View {
                     Text(Set(message.reactions.map(\.emoji)).sorted().joined())
                         .padding(.horizontal, 8)
                         .padding(.vertical, 2)
-                        .background(.regularMaterial, in: Capsule())
+                        .background(Color.card, in: Capsule())
                 }
                 .accessibilityLabel(message.reactions.map { "\($0.name) \($0.emoji)" }.joined(separator: ", "))
             }

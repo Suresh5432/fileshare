@@ -1647,18 +1647,22 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      */
     func sendClipboard(mime: String, data: Data) throws  -> UInt64
     
-    func sendFile(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String) throws  -> ShareSummary
+    /**
+     * Send to whichever device answers at `peer_address`. `watch` reports progress and
+     * can cancel, as for the receives.
+     */
+    func sendFile(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String, watch: TransferWatch?) throws  -> ShareSummary
     
     /**
      * Send only if the device at `peer_address` is one of the contact's devices.
      */
-    func sendFileToContact(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String, contactId: Data) throws  -> ShareSummary
+    func sendFileToContact(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String, contactId: Data, watch: TransferWatch?) throws  -> ShareSummary
     
     /**
      * Send only if the device at `peer_address` is another active device of
      * this account.
      */
-    func sendFileToOwnDevice(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String) throws  -> ShareSummary
+    func sendFileToOwnDevice(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String, watch: TransferWatch?) throws  -> ShareSummary
     
     /**
      * Put a share this device started over the LAN or the internet (same
@@ -1884,8 +1888,9 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     /**
      * Send a file to a friend or everyone in a group, on all their devices, and say so in
      * the chat. A plan limits the devices one upload is for, so a large group takes several.
+     * `watch` reports the upload, from the start for each, and can cancel it.
      */
-    func sendChatFile(key: String, sourcePath: String, chunkSize: UInt32) throws 
+    func sendChatFile(key: String, sourcePath: String, chunkSize: UInt32, watch: TransferWatch?) throws 
     
     func sendChatSticker(key: String, sticker: StickerPicture) throws 
     
@@ -1929,8 +1934,8 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * Send a file over the internet to another device of this account or a
      * contact's device. Signals it to receive, waits up to `timeout_seconds`
      * (1 to 600) for it to publish its presence, then connects. Only that device
-     * is accepted at the other end. `watch` can stop it, also while it waits; a send
-     * reports no progress.
+     * is accepted at the other end. `watch` reports progress and can stop it, also
+     * while it waits.
      */
     func sendFileOverInternet(sourcePath: String, chunkSize: UInt32, deviceId: Data, timeoutSeconds: UInt32, watch: TransferWatch?) throws  -> ShareSummary
     
@@ -2049,6 +2054,13 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * Friends, requests and groups. Also brings this device's contacts in step with them.
      */
     func people() throws  -> PeopleInfo
+    
+    /**
+     * Whose devices these are, for people met in a transfer who are no contacts. Devices of
+     * this account and those nothing is known of are left out. Asks the server about new
+     * ones, and gives what is known if it cannot be reached.
+     */
+    func peopleMet(deviceIds: [Data]) throws  -> [MetPerson]
     
     /**
      * Friends' public groups, whose names have `name` in them.
@@ -3344,7 +3356,11 @@ open func sendClipboard(mime: String, data: Data)throws  -> UInt64  {
 })
 }
     
-open func sendFile(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String)throws  -> ShareSummary  {
+    /**
+     * Send to whichever device answers at `peer_address`. `watch` reports progress and
+     * can cancel, as for the receives.
+     */
+open func sendFile(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String, watch: TransferWatch? = nil)throws  -> ShareSummary  {
     return try  FfiConverterTypeShareSummary_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
     uniffi_sharely_ffi_fn_method_sharelyclient_send_file(
@@ -3352,7 +3368,8 @@ open func sendFile(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAdd
         FfiConverterString.lower(sourcePath),
         FfiConverterUInt32.lower(chunkSize),
         FfiConverterData.lower(shareId),
-        FfiConverterString.lower(peerAddress),uniffiCallStatus
+        FfiConverterString.lower(peerAddress),
+        FfiConverterOptionTypeTransferWatch.lower(watch),uniffiCallStatus
     )
 })
 }
@@ -3360,7 +3377,7 @@ open func sendFile(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAdd
     /**
      * Send only if the device at `peer_address` is one of the contact's devices.
      */
-open func sendFileToContact(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String, contactId: Data)throws  -> ShareSummary  {
+open func sendFileToContact(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String, contactId: Data, watch: TransferWatch? = nil)throws  -> ShareSummary  {
     return try  FfiConverterTypeShareSummary_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
     uniffi_sharely_ffi_fn_method_sharelyclient_send_file_to_contact(
@@ -3369,7 +3386,8 @@ open func sendFileToContact(sourcePath: String, chunkSize: UInt32, shareId: Data
         FfiConverterUInt32.lower(chunkSize),
         FfiConverterData.lower(shareId),
         FfiConverterString.lower(peerAddress),
-        FfiConverterData.lower(contactId),uniffiCallStatus
+        FfiConverterData.lower(contactId),
+        FfiConverterOptionTypeTransferWatch.lower(watch),uniffiCallStatus
     )
 })
 }
@@ -3378,7 +3396,7 @@ open func sendFileToContact(sourcePath: String, chunkSize: UInt32, shareId: Data
      * Send only if the device at `peer_address` is another active device of
      * this account.
      */
-open func sendFileToOwnDevice(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String)throws  -> ShareSummary  {
+open func sendFileToOwnDevice(sourcePath: String, chunkSize: UInt32, shareId: Data, peerAddress: String, watch: TransferWatch? = nil)throws  -> ShareSummary  {
     return try  FfiConverterTypeShareSummary_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
     uniffi_sharely_ffi_fn_method_sharelyclient_send_file_to_own_device(
@@ -3386,7 +3404,8 @@ open func sendFileToOwnDevice(sourcePath: String, chunkSize: UInt32, shareId: Da
         FfiConverterString.lower(sourcePath),
         FfiConverterUInt32.lower(chunkSize),
         FfiConverterData.lower(shareId),
-        FfiConverterString.lower(peerAddress),uniffiCallStatus
+        FfiConverterString.lower(peerAddress),
+        FfiConverterOptionTypeTransferWatch.lower(watch),uniffiCallStatus
     )
 })
 }
@@ -3910,14 +3929,16 @@ open func sayHere(here: Bool)throws   {try rustCallWithError(FfiConverterTypeSha
     /**
      * Send a file to a friend or everyone in a group, on all their devices, and say so in
      * the chat. A plan limits the devices one upload is for, so a large group takes several.
+     * `watch` reports the upload, from the start for each, and can cancel it.
      */
-open func sendChatFile(key: String, sourcePath: String, chunkSize: UInt32)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+open func sendChatFile(key: String, sourcePath: String, chunkSize: UInt32, watch: TransferWatch? = nil)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
         uniffiCallStatus in
     uniffi_sharely_ffi_fn_method_sharelyclient_send_chat_file(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(key),
         FfiConverterString.lower(sourcePath),
-        FfiConverterUInt32.lower(chunkSize),uniffiCallStatus
+        FfiConverterUInt32.lower(chunkSize),
+        FfiConverterOptionTypeTransferWatch.lower(watch),uniffiCallStatus
     )
 }
 }
@@ -4027,8 +4048,8 @@ open func receiveFileOverInternet(outputDirectory: String, timeoutSeconds: UInt3
      * Send a file over the internet to another device of this account or a
      * contact's device. Signals it to receive, waits up to `timeout_seconds`
      * (1 to 600) for it to publish its presence, then connects. Only that device
-     * is accepted at the other end. `watch` can stop it, also while it waits; a send
-     * reports no progress.
+     * is accepted at the other end. `watch` reports progress and can stop it, also
+     * while it waits.
      */
 open func sendFileOverInternet(sourcePath: String, chunkSize: UInt32, deviceId: Data, timeoutSeconds: UInt32, watch: TransferWatch? = nil)throws  -> ShareSummary  {
     return try  FfiConverterTypeShareSummary_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
@@ -4353,6 +4374,21 @@ open func people()throws  -> PeopleInfo  {
 }
     
     /**
+     * Whose devices these are, for people met in a transfer who are no contacts. Devices of
+     * this account and those nothing is known of are left out. Asks the server about new
+     * ones, and gives what is known if it cannot be reached.
+     */
+open func peopleMet(deviceIds: [Data])throws  -> [MetPerson]  {
+    return try  FfiConverterSequenceTypeMetPerson.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_people_met(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceData.lower(deviceIds),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Friends' public groups, whose names have `name` in them.
      */
 open func publicGroups(name: String)throws  -> [PublicGroup]  {
@@ -4530,19 +4566,19 @@ public func FfiConverterTypeSharelyClient_lift(_ handle: UInt64) throws -> Share
 
 
 /**
- * Told how a receive is going. Implemented by the app.
+ * Told how a receive or a send is going. Implemented by the app.
  */
 public protocol TransferListener: AnyObject, Sendable {
     
     /**
-     * Called on the thread running the receive: once the share is known, then
+     * Called on the thread running the transfer: once the share is known, then
      * after each chunk. Return quickly; this must not call back into the client.
      */
     func progress(progress: TransferProgress) 
     
 }
 /**
- * Told how a receive is going. Implemented by the app.
+ * Told how a receive or a send is going. Implemented by the app.
  */
 open class TransferListenerImpl: TransferListener, @unchecked Sendable {
     fileprivate let handle: UInt64
@@ -4598,7 +4634,7 @@ open class TransferListenerImpl: TransferListener, @unchecked Sendable {
 
     
     /**
-     * Called on the thread running the receive: once the share is known, then
+     * Called on the thread running the transfer: once the share is known, then
      * after each chunk. Return quickly; this must not call back into the client.
      */
 open func progress(progress: TransferProgress)  {try! rustCall() {
@@ -4744,10 +4780,10 @@ public func FfiConverterTypeTransferListener_lift(_ handle: UInt64) throws -> Tr
 
 
 /**
- * Progress and cancellation for one receive. Create one, pass it to the
- * receive, and call `cancel` from any thread to stop it: a receive waiting for
+ * Progress and cancellation for one receive or send. Create one, pass it to the
+ * transfer, and call `cancel` from any thread to stop it: a receive waiting for
  * a sender, or in the middle of a share, ends with `SharelyError::Cancelled`.
- * Use a new one for each receive; once cancelled it stays cancelled.
+ * Use a new one for each transfer; once cancelled it stays cancelled.
  */
 public protocol TransferWatchProtocol: AnyObject, Sendable {
     
@@ -4757,10 +4793,10 @@ public protocol TransferWatchProtocol: AnyObject, Sendable {
     
 }
 /**
- * Progress and cancellation for one receive. Create one, pass it to the
- * receive, and call `cancel` from any thread to stop it: a receive waiting for
+ * Progress and cancellation for one receive or send. Create one, pass it to the
+ * transfer, and call `cancel` from any thread to stop it: a receive waiting for
  * a sender, or in the middle of a share, ends with `SharelyError::Cancelled`.
- * Use a new one for each receive; once cancelled it stays cancelled.
+ * Use a new one for each transfer; once cancelled it stays cancelled.
  */
 open class TransferWatch: TransferWatchProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
@@ -7302,6 +7338,79 @@ public func FfiConverterTypeMailboxSendInfo_lift(_ buf: RustBuffer) throws -> Ma
 }
 
 
+/**
+ * Someone met in a transfer who is no contact.
+ */
+public struct MetPerson: Equatable, Hashable {
+    public var deviceId: Data
+    /**
+     * Their account, once the server confirmed it. Without it `name` is only what their
+     * device says, which could be anybody's name.
+     */
+    public var userId: String?
+    public var name: String
+    public var avatar: UInt16?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(deviceId: Data, 
+        /**
+         * Their account, once the server confirmed it. Without it `name` is only what their
+         * device says, which could be anybody's name.
+         */userId: String?, name: String, avatar: UInt16?) {
+        self.deviceId = deviceId
+        self.userId = userId
+        self.name = name
+        self.avatar = avatar
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MetPerson: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMetPerson: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MetPerson {
+        return
+            try MetPerson(
+                deviceId: FfiConverterData.read(from: &buf), 
+                userId: FfiConverterOptionString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                avatar: FfiConverterOptionUInt16.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MetPerson, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.deviceId, into: &buf)
+        FfiConverterOptionString.write(value.userId, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterOptionUInt16.write(value.avatar, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMetPerson_lift(_ buf: RustBuffer) throws -> MetPerson {
+    return try FfiConverterTypeMetPerson.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeMetPerson_lower(_ value: MetPerson) -> RustBuffer {
+    return FfiConverterTypeMetPerson.lower(value)
+}
+
+
 public struct Notice: Equatable, Hashable {
     /**
      * The chat a message is in; none for a request or an invitation.
@@ -7456,6 +7565,11 @@ public struct PeerInfo: Equatable, Hashable {
      * The contact it belongs to, for a contact's device.
      */
     public var contactId: Data?
+    /**
+     * What a device that is not known calls itself: its owner's username, or the device's
+     * name. Nothing proves it, so show it as a claim and never trust by it.
+     */
+    public var saidName: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -7470,12 +7584,17 @@ public struct PeerInfo: Equatable, Hashable {
          */name: String?, isOwnDevice: Bool, 
         /**
          * The contact it belongs to, for a contact's device.
-         */contactId: Data?) {
+         */contactId: Data?, 
+        /**
+         * What a device that is not known calls itself: its owner's username, or the device's
+         * name. Nothing proves it, so show it as a claim and never trust by it.
+         */saidName: String?) {
         self.deviceId = deviceId
         self.address = address
         self.name = name
         self.isOwnDevice = isOwnDevice
         self.contactId = contactId
+        self.saidName = saidName
     }
 
     
@@ -7498,7 +7617,8 @@ public struct FfiConverterTypePeerInfo: FfiConverterRustBuffer {
                 address: FfiConverterString.read(from: &buf), 
                 name: FfiConverterOptionString.read(from: &buf), 
                 isOwnDevice: FfiConverterBool.read(from: &buf), 
-                contactId: FfiConverterOptionData.read(from: &buf)
+                contactId: FfiConverterOptionData.read(from: &buf), 
+                saidName: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -7508,6 +7628,7 @@ public struct FfiConverterTypePeerInfo: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.name, into: &buf)
         FfiConverterBool.write(value.isOwnDevice, into: &buf)
         FfiConverterOptionData.write(value.contactId, into: &buf)
+        FfiConverterOptionString.write(value.saidName, into: &buf)
     }
 }
 
@@ -8953,13 +9074,14 @@ public func FfiConverterTypeSyncOpUpload_lift(_ buf: RustBuffer) throws -> SyncO
 
 
 /**
- * How far a receive has come. Byte counts are estimates from the chunk size:
+ * How far a transfer has come. Byte counts are estimates from the chunk size:
  * only the last chunk may be smaller, so `bytes_done` and `total_bytes` can be
  * up to one chunk high.
  */
 public struct TransferProgress: Equatable, Hashable {
     /**
-     * Chunks held, including any kept from an earlier attempt or another route.
+     * Chunks held, including any kept from an earlier attempt or another route; in a
+     * send, also those just sent.
      */
     public var chunksDone: UInt32
     public var chunkCount: UInt32
@@ -8974,7 +9096,8 @@ public struct TransferProgress: Equatable, Hashable {
     // declare one manually.
     public init(
         /**
-         * Chunks held, including any kept from an earlier attempt or another route.
+         * Chunks held, including any kept from an earlier attempt or another route; in a
+         * send, also those just sent.
          */chunksDone: UInt32, chunkCount: UInt32, bytesDone: UInt64, totalBytes: UInt64, 
         /**
          * From 0 to 1; 1 for an empty file.
@@ -10965,6 +11088,31 @@ fileprivate struct FfiConverterSequenceTypeMailboxEntry: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeMetPerson: FfiConverterRustBuffer {
+    typealias SwiftType = [MetPerson]
+
+    public static func write(_ value: [MetPerson], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMetPerson.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MetPerson] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MetPerson]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMetPerson.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeNotice: FfiConverterRustBuffer {
     typealias SwiftType = [Notice]
 
@@ -11702,13 +11850,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_clipboard() != 14118) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_file() != 45485) {
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_file() != 52621) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_contact() != 42389) {
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_contact() != 18602) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_own_device() != 45768) {
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_to_own_device() != 29481) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_share_via_mailbox() != 1042) {
@@ -11816,7 +11964,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_say_here() != 32777) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_chat_file() != 8467) {
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_chat_file() != 54127) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_chat_sticker() != 46935) {
@@ -11843,7 +11991,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_over_internet() != 58318) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_over_internet() != 6467) {
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_over_internet() != 18264) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_set_internet_mode() != 25630) {
@@ -11915,6 +12063,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_people() != 59550) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_people_met() != 24754) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_public_groups() != 19689) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -11948,7 +12099,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_usage() != 8519) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sharely_ffi_checksum_method_transferlistener_progress() != 17465) {
+    if (uniffi_sharely_ffi_checksum_method_transferlistener_progress() != 57776) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_transferwatch_cancel() != 64280) {
