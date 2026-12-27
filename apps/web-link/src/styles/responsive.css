@@ -1,15 +1,19 @@
 /* --- Smaller screens ----------------------------------------------------------------------- */
 
 @media (max-width: 980px) {
-  .hero { grid-template-columns: 1fr; padding-top: var(--space-7); text-align: center; }
+  .hero { grid-template-columns: minmax(0, 1fr); padding: var(--space-6) 0 var(--space-7); text-align: center; }
+  .hero h1 { font-size: clamp(40px, 11vw, 74px); }
   .hero .lead { margin-inline: auto; }
   .hero-actions, .trust { justify-content: center; }
-  .features, .flow { grid-template-columns: 1fr; }
+  .flow { grid-template-columns: 1fr; gap: 28px; }
+  .flow li + li { padding-top: 28px; border-left: 0; border-top: 1px solid var(--field-border); }
+  .feature, .feature:first-child { grid-column: span 3; }
+  .feature:first-child { grid-column: 1 / -1; }
   .auth { grid-template-columns: 1fr; gap: var(--space-5); padding: var(--space-5) 0; }
   .auth .card { justify-self: center; }
   .auth-art { text-align: center; }
   .auth-art .lead { margin-inline: auto; }
-  .auth-art .scene { width: min(70%, 340px); }
+  .auth-art .scene { display: none; }
 
   /* The side menu becomes a bar along the bottom. */
   #dashboard { grid-template-columns: minmax(0, 1fr); }
@@ -29,7 +33,7 @@
   .tabs a:hover { transform: none; }
   .friends { grid-template-columns: minmax(0, 1fr); }
   .friends.chatting .chat-list, .chat-none { display: none; }
-  .panel.chat-list { height: auto; min-height: calc(100dvh - 210px); }
+  .panel.chat-list { height: auto; min-height: calc(100dvh - 222px); }
   /* The open chat takes the whole screen. */
   .panel.chat { position: fixed; inset: 0; z-index: 25; height: 100dvh; border: 0; border-radius: 0; background: var(--bg); }
   .panel.chat .composer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
@@ -40,9 +44,19 @@
   body { place-items: start center; padding: max(16px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom)); }
   body.site, body.app { padding-left: 0; padding-right: 0; padding-top: 0; }
   .card { padding: 24px 20px; border-radius: 20px; margin: auto 0; }
-  .panel { padding: 18px; border-radius: 20px; }
+  .panel { padding: 18px; border-radius: 24px; }
+  .panel.steps-pane { padding: 28px 0; }
+  .section .steps-pane > :is(h2, .lead) { margin-inline: 24px; }
+  .flow li { padding-inline: 24px; }
+  .panel.section-head { padding: 26px 24px; }
+  .panel.feature { padding: 24px; }
+  .panel.cta { padding: 44px 24px; border-radius: 32px; }
+  .section { padding-bottom: 40px; }
   h1 { font-size: clamp(22px, 6.4vw, 28px); }
   .topbar h1 { display: none; }
+  /* Its picture says it, where there is no room for the name. */
+  #dashboard:not([hidden]) { padding-top: 16px; }
+  .topbar:has(#forget:not([hidden])) .brand { gap: 0; font-size: 0; }
   .topbar #forget { font-size: 13px; padding: 9px 12px; }
   .actions, .send-buttons { grid-template-columns: 1fr; }
   .nav-actions a.button.ghost:not(#account-link) { display: none; }

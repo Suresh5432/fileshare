@@ -125,7 +125,13 @@ handles offers, and `src/lib/direct.js` moves a file over WebRTC. Tests:
 - `src/styles/`: the design system. Colours, type and spacing are in `tokens.css`. Light
   and dark follow the system unless `theme.js` has a choice stored. The
   Content-Security-Policy allows no `style` attributes in the HTML and no outside fonts or
-  images, so the 3D illustration is plain elements and CSS.
+  images, so the example on the home page is plain elements and CSS.
+- Glass: `.panel`, `.card` and `.glass` are panes over a ribbon in the shape of Sharely's
+  arrow. How they are filled, frosted and edged are the `--glass…` and `--frost` tokens. Phones
+  get less blur and a fainter ribbon; without `backdrop-filter`, or for visitors who ask for
+  reduced transparency, panes are solid. `src/ribbon.webp` is `src/ribbon.svg` drawn once,
+  because browsers blur an SVG again while the page scrolls. After changing one, make the other.
+- `src/components/CodeFold.jsx`: the six digits of an emailed code, which fold into a tick.
 - `public/`: made by the build; holds the WebAssembly.
 
 ## Working on the pages

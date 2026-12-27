@@ -581,6 +581,7 @@ fn asset_type(file: &str) -> Option<&'static str> {
         "css" => Some("text/css; charset=utf-8"),
         "wasm" => Some("application/wasm"),
         "svg" => Some("image/svg+xml"),
+        "webp" => Some("image/webp"),
         _ => None,
     }
 }
@@ -701,6 +702,7 @@ mod tests {
             "mount-D7kp8SAc.css",
             "sharely_link.wasm",
             "logo-B1x9_a-Z.svg",
+            "ribbon-qpQgioO2.webp",
         ] {
             assert!(asset_type(good).is_some(), "{good}");
         }

@@ -42,7 +42,7 @@
 #groups:not(:empty) { margin-bottom: 18px; }
 .choices { display: flex; flex-wrap: wrap; gap: 8px; }
 .form .choice, .list li .choice { width: auto; margin: 0; padding: 8px 14px; border-radius: 999px; font-size: 14px; color: var(--text); background: var(--track); box-shadow: none; }
-.form .choice[aria-pressed="true"] { color: #fff; background: linear-gradient(135deg, #3350e0, #6238f0); }
+.form .choice[aria-pressed="true"] { color: #fff; background: var(--gradient); }
 .list li [hidden] { display: none; }
 .list .words:has(strong) { flex: 1 1 170px; }
 .list .words small:empty { display: none; }

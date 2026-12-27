@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { useAction } from "../hooks/useAction.js";
+import { CodeFold, useCodeFold } from "./CodeFold.jsx";
 
 /// A form whose button, or the Enter key, runs `action`. A real form, so password
 /// managers can fill it and offer to save. What is typed is read from the fields when it
@@ -22,15 +23,17 @@ export const UsernameField = ({ id = "username", ...rest }) => (
 );
 
 /// A form that may need a code sent by email first. `send` sends it and returns where to, or
-/// `null` when none is needed; `action` then gets the typed code. `children` are asked for
+/// `null` when none is needed; `action` then gets the typed code, and a function to await once
+/// the code was accepted, which shows that it was. `children` are asked for
 /// before, and keep what was typed; `then` is asked for with the code. `first` is what
 /// the button reads before.
 export function CodeForm({ id, buttonId, button, first = button, send, action, then, children }) {
   const code = useRef(null);
   const [sentTo, setSentTo] = useState(null);
+  const [phase, check, setPhase] = useCodeFold();
   const submit = async () => {
     if (sentTo) {
-      await action(code.current.value);
+      await check((accepted) => action(code.current.value, accepted));
       return;
     }
     const to = await send();
@@ -44,8 +47,7 @@ export function CodeForm({ id, buttonId, button, first = button, send, action, t
         {sentTo && (
           <>
             <label htmlFor={`${id}-code`}>Code from the email</label>
-            <input id={`${id}-code`} ref={code} className="code" inputMode="numeric" autoComplete="one-time-code" maxLength={9}
-              placeholder="123456" autoFocus />
+            <CodeFold id={`${id}-code`} ref={code} phase={phase} onType={() => setPhase("typing")} autoFocus />
             <p className="note">We sent 6 digits to {sentTo}. They work for 10 minutes. Look in the spam folder too.</p>
             {then}
           </>
@@ -54,7 +56,7 @@ export function CodeForm({ id, buttonId, button, first = button, send, action, t
       {sentTo && (
         <p className="link-row">
           <LinkButton action={send}>Send a new code</LinkButton>
-          <button type="button" className="link" onClick={() => setSentTo(null)}>Change what you typed</button>
+          <button type="button" className="link" onClick={() => { setPhase("typing"); setSentTo(null); }}>Change what you typed</button>
         </p>
       )}
     </>

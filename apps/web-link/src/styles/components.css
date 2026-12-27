@@ -1,12 +1,49 @@
 /* --- Glass surfaces ---------------------------------------------------------------- */
 
-.card, .panel {
+.card, .panel, .glass {
+  position: relative;
   background: var(--glass);
-  border: 1px solid var(--glass-border);
   border-radius: var(--radius-l);
-  box-shadow: var(--shadow);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
-  backdrop-filter: blur(22px) saturate(160%);
+  box-shadow: var(--shadow), var(--shine);
+  -webkit-backdrop-filter: var(--frost);
+  backdrop-filter: var(--frost);
+}
+.panel { padding: var(--space-5); }
+/* Light caught by the edge of the glass, brightest at two corners. */
+:is(.card, .panel, .glass, .tabs)::after, :is(.site-nav, .topbar)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1.2px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--glass-edge);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+
+/* The bar at the top: a pill of glass that floats over the page. It is drawn behind the bar,
+   not as it, since what opens from the bar is placed by the window. */
+.site-nav, .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  --side: max(14px, (100% - 1240px) / 2);
+  padding: 20px calc(var(--side) + 10px) 12px calc(var(--side) + 18px);
+}
+:is(.site-nav, .topbar)::before, :is(.site-nav, .topbar)::after { inset: 11px var(--side) 3px; border-radius: 999px; }
+:is(.site-nav, .topbar)::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  background: var(--glass);
+  box-shadow: var(--shadow), var(--shine);
+  -webkit-backdrop-filter: var(--frost);
+  backdrop-filter: var(--frost);
 }
 
 .card {
@@ -41,7 +78,7 @@
   height: 32px;
   border-radius: 9px;
   background: url("../logo.svg") center / contain no-repeat;
-  box-shadow: 0 6px 16px rgb(66 99 255 / 35%);
+  box-shadow: 0 6px 16px rgb(59 82 238 / 35%);
 }
 
 /* --- Buttons ------------------------------------------------------------------------ */
@@ -52,20 +89,20 @@ button, a.button {
   justify-content: center;
   gap: 8px;
   border: 0;
-  border-radius: var(--radius-m);
-  padding: 13px 20px;
+  border-radius: 999px;
+  padding: 13px 22px;
   font: inherit;
   font-weight: 650;
   text-decoration: none;
   color: var(--on-gradient);
   background: var(--gradient);
-  box-shadow: 0 8px 22px rgb(66 99 255 / 34%), inset 0 1px 0 rgb(255 255 255 / 30%);
+  box-shadow: 0 10px 24px rgb(59 82 238 / 30%), inset 0 1px 0 rgb(255 255 255 / 45%);
   cursor: pointer;
   transition: transform 0.2s var(--ease), box-shadow 0.2s var(--ease), filter 0.2s;
 }
 button:hover:not(:disabled), a.button:hover {
   transform: translateY(-2px);
-  box-shadow: 0 14px 30px rgb(66 99 255 / 42%), inset 0 1px 0 rgb(255 255 255 / 30%);
+  box-shadow: 0 16px 34px rgb(59 82 238 / 40%), inset 0 1px 0 rgb(255 255 255 / 45%);
   filter: saturate(115%);
 }
 button:active:not(:disabled), a.button:active { transform: translateY(0) scale(0.98); }
@@ -78,37 +115,21 @@ button:disabled { opacity: 0.6; cursor: progress; }
 #forget, #refresh, #retry, #change-password, #full > button, #check, #manage, #share-link,
 #devices button, #links button, #inbox .done {
   color: var(--text);
-  background: var(--track);
-  box-shadow: inset 0 0 0 1px var(--field-border);
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--field-border), var(--shine);
 }
 .ghost:hover:not(:disabled), a.button.ghost:hover,
 #forget:hover, #refresh:hover:not(:disabled), #retry:hover:not(:disabled), #change-password:hover:not(:disabled), #full > button:hover:not(:disabled), #check:hover:not(:disabled),
 #manage:hover:not(:disabled), #share-link:hover:not(:disabled),
 #devices button:hover:not(:disabled),
 #links button:hover:not(:disabled), #inbox .done:hover:not(:disabled) {
-  box-shadow: inset 0 0 0 1px var(--primary), 0 8px 20px rgb(66 99 255 / 18%);
+  box-shadow: inset 0 0 0 1px var(--primary), 0 8px 20px rgb(59 82 238 / 18%);
 }
 
 /* --- Text helpers ------------------------------------------------------------------- */
 
 .meta { margin: 0 0 22px; color: var(--muted); font-size: 15px; }
 .note { margin: 24px 0 0; font-size: 13px; color: var(--muted); line-height: 1.55; }
-.eyebrow {
-  margin: 0 0 10px;
-  font-size: var(--text-xs);
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--link);
-}
-
-.gradient-text {
-  background: linear-gradient(120deg, var(--primary), var(--secondary) 55%, var(--accent));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
 /* --- Status, progress ----------------------------------------------------------------- */
 
 .status { min-height: 1.4em; margin: 14px 0 0; font-size: 15px; }
@@ -131,7 +152,7 @@ button:disabled { opacity: 0.6; cursor: progress; }
   height: 100%;
   width: 0;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--primary), var(--secondary), var(--accent), var(--primary));
+  background: linear-gradient(90deg, #3b52ee, #28bdf0, #3b52ee);
   background-size: 300% 100%;
   animation: flow 2.4s linear infinite;
   transition: width 0.25s var(--ease);
@@ -147,10 +168,8 @@ button:disabled { opacity: 0.6; cursor: progress; }
   color: var(--on-gradient);
   font-size: 28px;
   font-weight: 700;
-  background:
-    radial-gradient(circle at 30% 22%, rgb(255 255 255 / 55%), transparent 45%),
-    var(--gradient);
-  box-shadow: 0 14px 30px rgb(66 99 255 / 40%), inset 0 -6px 12px rgb(20 20 90 / 25%);
+  background: var(--gradient);
+  box-shadow: 0 14px 30px rgb(59 82 238 / 34%), inset 0 1px 0 rgb(255 255 255 / 45%);
   animation: float 6s ease-in-out infinite;
 }
 .card.is-error .state-icon {
@@ -172,14 +191,15 @@ button:disabled { opacity: 0.6; cursor: progress; }
   color: var(--text);
   background: var(--field);
   border: 1px solid var(--field-border);
-  border-radius: var(--radius-s);
+  border-radius: 14px;
   transition: border-color 0.2s, box-shadow 0.2s;
 }
+::placeholder { color: var(--muted); opacity: 0.8; }
 .form textarea { resize: vertical; font-family: var(--mono); font-size: 13px; }
 .form input:focus-visible, .form select:focus-visible, .form textarea:focus-visible {
   outline: 0;
   border-color: var(--primary);
-  box-shadow: 0 0 0 4px rgb(66 99 255 / 22%);
+  box-shadow: 0 0 0 4px rgb(59 82 238 / 22%);
 }
 .form button { margin-top: 14px; }
 

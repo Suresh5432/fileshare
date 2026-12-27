@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 2420" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="body" gradientUnits="userSpaceOnUse" x1="1300" y1="0" x2="200" y2="2300">
+      <stop offset="0" stop-color="#46dcff"/>
+      <stop offset=".2" stop-color="#3f7bff"/>
+      <stop offset=".42" stop-color="#5a4bff"/>
+      <stop offset=".6" stop-color="#2fc6ff"/>
+      <stop offset=".8" stop-color="#4263ff"/>
+      <stop offset="1" stop-color="#7a4dff"/>
+    </linearGradient>
+    <linearGradient id="light" gradientUnits="userSpaceOnUse" x1="1300" y1="0" x2="200" y2="2300">
+      <stop offset="0" stop-color="#fff" stop-opacity=".8"/>
+      <stop offset=".3" stop-color="#bfe9ff" stop-opacity=".5"/>
+      <stop offset=".6" stop-color="#fff" stop-opacity=".65"/>
+      <stop offset="1" stop-color="#cfc4ff" stop-opacity=".5"/>
+    </linearGradient>
+    <filter id="soft" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="5"/></filter>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="46"/></filter>
+    <path id="arrow" d="M1520 60C1180 20 820 130 850 380 880 640 1500 420 1400 780 1320 1060 420 760 60 1010-230 1230 180 1480 640 1440 1130 1400 1560 1420 1390 1760 1260 2030 700 1860 330 2010 100 2100 20 2260-80 2400"/>
+  </defs>
+  <g fill="none" stroke-linecap="round">
+    <use href="#arrow" stroke="url(#body)" stroke-width="210" opacity=".34" filter="url(#glow)" transform="translate(0 50)"/>
+    <use href="#arrow" stroke="url(#body)" stroke-width="150" filter="url(#soft)"/>
+    <use href="#arrow" stroke="#1b2bd0" stroke-opacity=".28" stroke-width="34" filter="url(#soft)" transform="translate(0 54)"/>
+    <use href="#arrow" stroke="url(#light)" stroke-width="26" filter="url(#soft)" transform="translate(0 -48)"/>
+  </g>
+</svg>

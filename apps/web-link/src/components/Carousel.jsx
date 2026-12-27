@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 
-/// Cards with the middle one sharp and the others further back. Built pages show it
-/// before any script runs, so every card is in the HTML.
+/// Cards side by side. On a phone, a carousel with the middle one sharp and the others
+/// further back (`styles/landing.css`). Built pages show it before any script runs, so every
+/// card is in the HTML.
 export function Carousel({ cards }) {
   const [middle, setMiddle] = useState(0);
   const start = useRef(null);
@@ -26,11 +27,13 @@ export function Carousel({ cards }) {
         onPointerDown={(event) => { start.current = event.clientX; }}
         onPointerCancel={() => { start.current = null; }}
         onPointerUp={release}>
-        {cards.map(({ title, tone, icon, text }, index) => (
+        {cards.map(({ title, art, text }, index) => (
           <article key={title} className="panel feature" data-place={place(index)}>
-            <div className={`orb ${tone}`} aria-hidden="true">{icon}</div>
-            <h3>{title}</h3>
-            <p>{text}</p>
+            {art}
+            <div>
+              <h3>{title}</h3>
+              <p>{text}</p>
+            </div>
           </article>
         ))}
       </div>

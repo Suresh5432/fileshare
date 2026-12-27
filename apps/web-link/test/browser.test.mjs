@@ -20,7 +20,7 @@ const policy = /const PAGE_CSP: &str = "([^"]+)"/.exec(
   await readFile(new URL("../../crates/server/src/links.rs", root), "utf8"))[1].replace(/\\\n\s*/g, "");
 
 // Serves the built files the way the server does, and one link's public API.
-const types = { html: "text/html", js: "text/javascript", css: "text/css", wasm: "application/wasm", svg: "image/svg+xml" };
+const types = { html: "text/html", js: "text/javascript", css: "text/css", wasm: "application/wasm", svg: "image/svg+xml", webp: "image/webp" };
 const server = createServer(async (req, res) => {
   const { pathname } = new URL(req.url, "http://localhost");
   const file = async (name) => res

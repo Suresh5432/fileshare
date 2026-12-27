@@ -42,7 +42,7 @@
 /* --- The account's screens ---------------------------------------------------------- */
 
 .screens { display: grid; align-content: start; min-width: 0; }
-.views > .note { grid-column: 1 / -1; }
+.views > .note { grid-column: 1 / -1; color: var(--text); }
 .views[hidden] { display: none; }
 .views.always:not(:empty) { margin-bottom: var(--space-5); }
 .scan { display: grid; justify-items: center; gap: 6px; margin: 14px 0; text-align: center; transition: opacity 0.3s; }

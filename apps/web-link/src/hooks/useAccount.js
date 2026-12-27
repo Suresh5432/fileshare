@@ -318,9 +318,11 @@ export function useAccount(say) {
           throw error;
         }
       },
-      async create(typed) {
+      /// `accepted`, here and below, shows that the emailed code was right.
+      async create(typed, accepted) {
         say("Creating your account…");
         await account.createAccount(typed);
+        await accepted?.();
         await showStored();
         say("Account created.");
       },
@@ -340,9 +342,10 @@ export function useAccount(say) {
         say("If that account has a confirmed email address, a code is on its way to it.");
         return "your email address";
       },
-      async reset(name, code, password) {
+      async reset(name, code, password, accepted) {
         say("Checking the code…");
         unlocked.current = await account.reset(name, code, password);
+        await accepted?.();
         await enter();
       },
       /// Remove a device from a full account, then sign in.
@@ -358,8 +361,9 @@ export function useAccount(say) {
         unlocked.current = null;
         setGate({});
       },
-      async setLogin(typed) {
+      async setLogin(typed, accepted) {
         await account.setLogin(session.current, typed);
+        await accepted?.();
         await showLogin();
         say("You can now sign in with your password in any browser.", false, undefined, { to: "settings" });
       },
@@ -368,8 +372,9 @@ export function useAccount(say) {
         await showLogin();
         say("Your password was changed.", false, undefined, { to: "settings" });
       },
-      async changeContact(login, typed, code) {
+      async changeContact(login, typed, code, accepted) {
         await account.changeContact(session.current, login, typed, code);
+        await accepted?.();
         await showLogin();
         say("Saved. Sign in with it from now on.", false, undefined, { to: "settings" });
       },
