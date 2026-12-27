@@ -110,7 +110,7 @@ fun SelectScreen(selection: Selection, kind: Kind, onKind: (Kind) -> Unit, onBac
                     Hint("To list your ${kind.label.lowercase()} here, Sharely needs your OK to see them. Only what you send leaves your phone.")
                     WideButton("Allow") { permission.launch(libraryPermissions(kind)!!) }
                     // After two refusals Android does not ask again; this way always works.
-                    WideButton("Choose from the phone's own list") { picker.launch(kind.types.toTypedArray()) }
+                    BigButton("Choose from the phone's own list", kind.icon, null, Modifier.fillMaxWidth()) { picker.launch(kind.types.toTypedArray()) }
                     if (selection.files.isNotEmpty()) ChosenRows(selection)
                 }
                 else -> Grid(

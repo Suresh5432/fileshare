@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import uniffi.sharely_ffi.AccountDeviceInfo
 import uniffi.sharely_ffi.ChatList
@@ -43,6 +44,8 @@ fun SendToScreen(sharely: Sharely, selection: Selection, onBack: () -> Unit, onS
     var stranger by remember { mutableStateOf<Receiver.Nearby?>(null) }
     var direct by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
+    /** Why nobody nearby can be found, while that lasts. */
+    var unreachable by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         others = runCatching {
@@ -61,8 +64,14 @@ fun SendToScreen(sharely: Sharely, selection: Selection, onBack: () -> Unit, onS
             // A device that misses one look is not gone yet.
             var missed = 0
             while (true) {
-                val found = runCatching { io { context.withMulticastLock { sharely.client.discoverPeers(900u) } } }
-                    .onFailure { problem = it.userMessage() }.getOrDefault(emptyList())
+                val found = try {
+                    io { context.withMulticastLock { sharely.client.discoverPeers(900u) } }.also { unreachable = null }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    unreachable = error.userMessage()
+                    emptyList()
+                }
                 missed = if (found.isEmpty()) missed + 1 else 0
                 if (found.isNotEmpty() || missed > 2) peers = found
                 delay(600)
@@ -93,7 +102,7 @@ fun SendToScreen(sharely: Sharely, selection: Selection, onBack: () -> Unit, onS
                 if (peers.isEmpty()) "Looking for people nearby. Ask them to open Sharely and tap Receive, on the same Wi-Fi."
                 else "Tap a picture to send.",
             )
-            problem?.let { Hint(it, isError = true) }
+            (problem ?: unreachable)?.let { Hint(it, isError = true) }
             if (sending?.running == true) Pill("See what is being sent", Icons.Up, strong = false, onClick = onSending)
 
             val friends = chats?.chats.orEmpty().filter { it.canWrite && !it.blocked }

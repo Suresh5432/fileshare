@@ -12,6 +12,8 @@ struct SendToView: View {
     @State private var groups: [RecipientGroupInfo] = []
     @State private var stranger: PeerInfo?
     @State private var problem: String?
+    /// Why nobody nearby can be found, while that lasts.
+    @State private var unreachable: String?
     @State private var showsDirect = false
 
     private var friends: [ChatInfo] { (chats.list?.chats ?? []).filter { $0.canWrite && !$0.blocked } }
@@ -22,7 +24,7 @@ struct SendToView: View {
             Hint(peers.isEmpty
                 ? "Looking for people nearby. Ask them to open Sharely and tap Receive, on the same Wi-Fi."
                 : "Tap a picture to send.")
-            if let problem { Hint(problem, isError: true) }
+            if let problem = problem ?? unreachable { Hint(problem, isError: true) }
             if outgoing.running { Button("See what is being sent") { nav.steps = [.sending] }.buttonStyle(PillStyle()) }
             friendsPart
             mine
@@ -151,8 +153,9 @@ struct SendToView: View {
                 let found = try await sharely.wait { try $0.discoverPeers(timeoutMs: 900) }
                 missed = found.isEmpty ? missed + 1 : 0
                 if !found.isEmpty || missed > 2 { peers = found }
+                unreachable = nil
             } catch {
-                problem = describe(error)
+                unreachable = describe(error)
             }
             try? await Task.sleep(nanoseconds: 600_000_000)
         }
