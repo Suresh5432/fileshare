@@ -108,6 +108,8 @@ jobs:
           target/release/Sharely &
           app=$!
           sleep 15
+          # A busy runner can take longer than that to start it.
+          for _ in $(seq 45); do test -s "$data/sharely.sqlite" && break; sleep 1; done
           kill -0 "$app"
           test -s "$data/sharely.sqlite"
           kill "$app"
