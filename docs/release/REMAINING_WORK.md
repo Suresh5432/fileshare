@@ -45,13 +45,13 @@ sessions; the server enforces both (section 1.5).
 
 | Area | Done | Open |
 |---|---|---|
-| 1. Shared work | 50 | 3 |
+| 1. Shared work | 51 | 3 |
 | 2. Android | 28 | 4 |
 | 3. iOS (optional) | 7 | 3 |
 | 4. Web (option A / B) | 2 / 10 | 1 / 1 |
 | 5. macOS and Windows | 10 | 5 |
 
-In total 107 items are done and 17 are open.
+In total 108 items are done and 17 are open.
 
 ### Left for the first release
 
@@ -414,6 +414,11 @@ Built and tested against mocked provider APIs; off until configured (`RUNBOOK.md
       leads to the web account, where a new link is offered as a QR code, to copy
       and to the share sheet. All web pages share one glass design, light and dark,
       and the web account shows a transfer's progress, with pause and cancel.
+- [x] One look for both phone apps: four tabs (Home, Chats, People, Me), choosing
+      several files at once from a photo grid or the system's picker, a radar and a
+      list of friends to send to, and one screen that shows each file on its way with
+      its speed. Sends report progress and can be cancelled per file
+      (`send_file_watched`); a nearby receiver takes file after file.
 
 ### 1.7 External gates
 
@@ -487,7 +492,7 @@ release version values still need to be chosen.
       to the recipients (ADR 0010), received files are saved under it, and "Save"
       offers it with its type. Needs crypto review of the sealed manifest.
 - [x] Share-sheet target (`ACTION_SEND`) accepts a file from another app and opens
-      the Nearby tab with that file selected.
+      the "Send to" screen with that file selected; several files work too.
 - [x] Transfer history: a History tab lists what this device sent and received
       (route, other end, size, when, and why a transfer failed), newest first, kept
       only on the device (last 500); received files can be saved again from it.

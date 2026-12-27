@@ -29,6 +29,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.delay
+
+private const val RETRY_MILLIS = 5_000L
 
 /** While this screen is open, the phone is there for nearby devices to send to. */
 @Composable
@@ -57,7 +60,12 @@ fun ReceiveScreen(sharely: Sharely, onClose: () -> Unit) {
         if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
     // Also after a change of the rule, which ends the wait.
-    LaunchedEffect(state.knownOnly, waiting) { if (!waiting) vm.listen() }
+    LaunchedEffect(state.knownOnly, waiting) {
+        if (waiting) return@LaunchedEffect
+        // Without Wi-Fi it ends at once each time, so not without a pause.
+        if (state.isError) delay(RETRY_MILLIS)
+        vm.listen()
+    }
 
     Column(Modifier.fillMaxSize()) {
         TopLine("Receive", onClose, close = true)

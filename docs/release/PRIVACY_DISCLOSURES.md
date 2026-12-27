@@ -78,6 +78,12 @@ numbers) to Sharely's server, again at most once a day while the People tab is u
 server compares them and does not store or log them. The matches are kept on the phone.
 Withdrawing the permission in the system's settings ends this.
 
+The phone apps ask to see the phone's photos, videos and (Android) music, only when the user
+opens such a list to choose what to send. The list is read and shown on the phone; only the
+files the user sends leave it, encrypted. Without the permission the user can still choose
+files with the system's own picker. Google Play asks for a declaration why the app needs
+`READ_MEDIA_IMAGES` and `READ_MEDIA_VIDEO` (choosing files to share is its main purpose).
+
 The web page keeps the names and keys of the links it made in that browser, sealed with a key
 only it has, so that they can be copied again. The server gets neither, and signing out
 removes them.
