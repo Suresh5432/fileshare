@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import * as account from "../lib/account.js";
 import { loadSeed } from "../lib/keys.js";
 import { countTransfer, loadProfile } from "../lib/profile.js";
+import { addFile } from "../lib/file-history.js";
 import { loadPeople } from "../lib/people.js";
 import { createNearby } from "../lib/nearby.js";
 import { createTransfers } from "../lib/transfers.js";
@@ -25,7 +26,10 @@ export function useNearby(say) {
     return mine;
   }, []);
   const [transfers] = useState(() => createTransfers({ onDone: (done) => countTransfer(session.current, done) }));
-  const [nearby] = useState(() => createNearby({ say, transfers, getSession }));
+  const [nearby] = useState(() => createNearby({
+    say, transfers, getSession,
+    onMoved: (file) => { if (session.current) addFile(session.current, file).catch(() => {}); },
+  }));
   const state = useSyncExternalStore(nearby.subscribe, nearby.getState, nearby.getFirst);
 
   useEffect(() => {

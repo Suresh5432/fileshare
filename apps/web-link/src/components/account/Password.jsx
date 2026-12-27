@@ -13,7 +13,7 @@ function SetLogin({ actions }) {
   });
   return (
     <CodeForm id="login-form" buttonId="save-login" button="Save"
-      send={() => actions.sendCode(typed())} action={(code) => actions.setLogin({ ...typed(), code })}>
+      send={() => actions.sendCode(typed())} action={(code, accepted) => actions.setLogin({ ...typed(), code }, accepted)}>
       <ContactField ref={contact} id="login-contact" />
       <UsernameField ref={username} id="login-username" />
       <PasswordField ref={password} id="login-password" isNew />
@@ -40,8 +40,8 @@ function ChangeContact({ login, actions, onDone }) {
   return (
     <CodeForm id="contact-form" buttonId="save-contact" button="Save"
       send={() => actions.sendCode({ contact: contact.current.value })}
-      action={async (code) => {
-        await actions.changeContact(login, contact.current.value, code);
+      action={async (code, accepted) => {
+        await actions.changeContact(login, contact.current.value, code, accepted);
         onDone();
       }}>
       <ContactField ref={contact} id="login-contact" defaultValue={login.contact} />

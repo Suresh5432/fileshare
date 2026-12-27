@@ -34,6 +34,12 @@ const hidden = ({ from }) => from === "group" || from === "public";
 /// Whether files from `sender` may be saved without asking: not from someone who is only
 /// in the same public group.
 export const isTrusted = (sender) => Boolean(sender) && sender.contact?.from !== "public";
+/// Whether a file from `sender` is one of a chat: with a friend, or a group that is not public.
+export const isInChat = (sender, people) => {
+  const { from, user } = sender?.contact ?? {};
+  return from === "friend" || from === "group"
+    || Boolean(user) && from !== "public" && people.some((one) => one.state === "friend" && one.user_id === user);
+};
 /// Those the page lists come first, so that their places in the list are the same.
 const orderPeople = (contacts) => [...contacts.filter((one) => !hidden(one)), ...contacts.filter(hidden)];
 export const listed = (contacts) => contacts.filter((one) => !hidden(one));

@@ -39,7 +39,7 @@ function CreateAccount({ actions }) {
   });
   return (
     <CodeForm id="create-form" buttonId="create" button="Create account"
-      send={() => actions.sendCode(typed())} action={(code) => actions.create({ ...typed(), code })}>
+      send={() => actions.sendCode(typed())} action={(code, accepted) => actions.create({ ...typed(), code }, accepted)}>
       <ContactField ref={contact} />
       <UsernameField ref={username} />
       <PasswordField ref={password} isNew aria-describedby="password-note" />
@@ -56,7 +56,7 @@ function Reset({ actions, onMode }) {
       <p className="meta">We email a 6-digit code to your account's address. With it you choose a new password.</p>
       <CodeForm id="reset-form" buttonId="reset" button="Set password and sign in" first="Send code"
         send={() => actions.sendReset(name.current.value)}
-        action={(code) => actions.reset(name.current.value, code, password.current.value)}
+        action={(code, accepted) => actions.reset(name.current.value, code, password.current.value, accepted)}
         then={<PasswordField ref={password} label="New password" isNew />}>
         <NameField ref={name} />
       </CodeForm>
@@ -154,8 +154,7 @@ export function SignIn({ hidden, stored, gate, guest, actions }) {
   return (
     <div className="auth" hidden={hidden}>
       <div className="auth-art">
-        <p className="eyebrow">Send. Receive. Anywhere.</p>
-        <h2>Share anything. <Decoded className="gradient-text">Anywhere.</Decoded></h2>
+        <h2>Share anything. <Decoded>Anywhere.</Decoded></h2>
         <p className="lead">Your files, seamlessly connected across every device.</p>
         <Scene />
       </div>

@@ -3,19 +3,6 @@
 /* What slides in from the side makes no phone page wider. */
 body.app { overflow-x: clip; display: block; place-items: normal; padding: 0 0 96px; }
 
-.topbar {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  padding: 12px max(16px, calc((100vw - 1240px) / 2));
-  background: color-mix(in srgb, var(--bg) 70%, transparent);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
-  backdrop-filter: blur(18px) saturate(160%);
-  border-bottom: 1px solid var(--glass-border);
-}
 .topbar .brand { margin: 0; }
 .topbar h1 {
   margin: 0;
@@ -28,7 +15,8 @@ body.app { overflow-x: clip; display: block; place-items: normal; padding: 0 0 9
   background: var(--track);
 }
 .topbar .nav-actions { margin-left: auto; }
-.topbar #forget { padding: 10px 14px; font-size: 14px; }
+.topbar #forget { padding: 10px 14px; font-size: 14px; white-space: nowrap; }
+.nav-actions .icon-button { flex: none; }
 
 #app { width: min(1240px, 100% - 32px); margin: 0 auto; }
 
@@ -48,7 +36,6 @@ body.app { overflow-x: clip; display: block; place-items: normal; padding: 0 0 9
 .auth .segmented button { padding-inline: 8px; white-space: nowrap; }
 #guest-share { display: grid; gap: 14px; }
 #guest-share > * { min-width: 0; margin: 0; }
-.form input.code { text-align: center; font-size: 24px; letter-spacing: 0.3em; }
 
 /* A password with its "Show" button inside the field. */
 .password { position: relative; }
@@ -63,7 +50,7 @@ button.link:hover:not(:disabled) { transform: none; box-shadow: none; text-decor
 /* What the page says: a pile of messages. `#status` holds the latest for screen
    readers; the pile is what is seen. */
 body.app #status { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); box-shadow: none; }
-.toasts { position: fixed; right: max(16px, calc((100vw - 1240px) / 2)); top: 78px; z-index: 40; width: min(290px, 100% - 32px); }
+.toasts { position: fixed; right: max(16px, calc((100vw - 1240px) / 2)); top: 88px; z-index: 40; width: min(290px, 100% - 32px); }
 .toasts:empty { display: none; }
 .toast { transition: margin 0.4s var(--ease), scale 0.4s var(--ease), opacity 0.25s; animation: toast-in 0.45s var(--ease); }
 .toast.leaving { opacity: 0; pointer-events: none; }
@@ -73,17 +60,16 @@ body.app #status { position: absolute; width: 1px; height: 1px; min-height: 0; m
 
 .tabs {
   position: sticky;
-  top: 84px;
+  top: 92px;
   align-self: start;
   display: grid;
   gap: 4px;
   padding: 10px;
   border-radius: var(--radius-l);
   background: var(--glass);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--shadow);
-  -webkit-backdrop-filter: blur(22px);
-  backdrop-filter: blur(22px);
+  box-shadow: var(--shadow), var(--shine);
+  -webkit-backdrop-filter: var(--frost);
+  backdrop-filter: var(--frost);
 }
 .tabs a {
   display: flex;
@@ -99,7 +85,7 @@ body.app #status { position: absolute; width: 1px; height: 1px; min-height: 0; m
 }
 .tabs a svg { width: 20px; height: 20px; flex: none; }
 .tabs a:hover { color: var(--text); background: var(--track); transform: translateX(2px); }
-.tabs a[aria-current="page"] { color: #fff; background: linear-gradient(135deg, #3350e0, #6238f0); box-shadow: 0 8px 20px rgb(66 99 255 / 34%); }
+.tabs a[aria-current="page"] { color: #fff; background: var(--gradient); box-shadow: 0 8px 20px rgb(59 82 238 / 34%); }
 
 .views { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--space-5); }
 .views > .panel { grid-column: span 12; animation: rise 0.5s var(--ease) both; }
@@ -108,19 +94,8 @@ body.app #status { position: absolute; width: 1px; height: 1px; min-height: 0; m
 .panel > .meta { margin-bottom: 16px; font-size: 14px; }
 .panel h3 { margin: 22px 0 6px; font-size: 15px; }
 
-.welcome {
-  position: relative;
-  overflow: hidden;
-  color: #fff;
-  border: 0;
-  background:
-    radial-gradient(50% 120% at 100% 0%, rgb(64 217 255 / 30%), transparent 60%),
-    linear-gradient(135deg, #3350e0, #6238f0);
-  box-shadow: var(--shadow-lift);
-}
-.welcome h2 { font-size: clamp(24px, 3vw, 34px); letter-spacing: -0.025em; }
-.welcome p { margin: 4px 0 0; }
-.welcome .eyebrow { color: #fff; }
+.welcome h2 { font-size: clamp(26px, 3.4vw, 40px); font-weight: 720; letter-spacing: -0.028em; }
+.welcome p { margin: 4px 0 0; color: var(--muted); }
 
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); margin-top: var(--space-5); perspective: 900px; }
 .action {
@@ -131,12 +106,11 @@ body.app #status { position: absolute; width: 1px; height: 1px; min-height: 0; m
   border-radius: var(--radius-l);
   color: var(--text);
   text-decoration: none;
-  background: var(--glass-strong);
-  border: 1px solid var(--glass-border);
-  box-shadow: 0 16px 34px rgb(10 14 60 / 28%);
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--field-border), var(--shine);
   transition: transform 0.35s var(--ease), box-shadow 0.35s var(--ease);
 }
-.action:hover { transform: translateY(-5px) rotateX(5deg); box-shadow: 0 26px 50px rgb(10 14 60 / 36%); }
+.action:hover { transform: translateY(-5px) rotateX(5deg); box-shadow: inset 0 0 0 1px var(--field-border), var(--shine), var(--shadow-lift); }
 .action strong { display: block; font-size: 18px; letter-spacing: -0.01em; color: var(--text); }
 .action > span:last-child { font-size: 14px; color: var(--muted); }
 .action .orb { flex: none; animation: float 6s ease-in-out infinite; }
@@ -152,7 +126,7 @@ body.app #status { position: absolute; width: 1px; height: 1px; min-height: 0; m
   padding: 30px 20px;
   border-radius: var(--radius-l);
   border: 2px dashed var(--field-border);
-  background: var(--gradient-soft);
+  background: var(--field);
   text-align: center;
   font-weight: 400;
   cursor: pointer;
@@ -161,7 +135,7 @@ body.app #status { position: absolute; width: 1px; height: 1px; min-height: 0; m
 .dropzone:hover, .dropzone.over, .dropzone:focus-within {
   border-color: var(--primary);
   transform: translateY(-2px);
-  box-shadow: 0 16px 34px rgb(66 99 255 / 20%);
+  box-shadow: 0 16px 34px rgb(59 82 238 / 20%);
 }
 .dropzone.over { border-style: solid; }
 .dropzone strong { font-size: 17px; }
@@ -188,7 +162,7 @@ body.app #status { position: absolute; width: 1px; height: 1px; min-height: 0; m
   border: 1px solid var(--field-border);
   animation: rise 0.3s var(--ease) both;
 }
-.picked .badge, .transfer .badge, #links .badge, #inbox .badge {
+.picked .badge, .transfer .badge, #links .badge, #inbox .badge, .moved-files .badge {
   flex: none;
   display: grid;
   place-items: center;
@@ -199,8 +173,8 @@ body.app #status { position: absolute; width: 1px; height: 1px; min-height: 0; m
   font-weight: 800;
   letter-spacing: 0.04em;
   color: #fff;
-  background: linear-gradient(135deg, #3350e0, #6238f0);
-  box-shadow: 0 8px 18px rgb(66 99 255 / 30%);
+  background: var(--gradient);
+  box-shadow: 0 8px 18px rgb(59 82 238 / 30%);
 }
 .picked strong { display: block; overflow-wrap: anywhere; }
 .picked span { font-size: 13px; color: var(--muted); }
@@ -268,7 +242,7 @@ body.app #status { position: absolute; width: 1px; height: 1px; min-height: 0; m
 
 .send-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 /* With nobody to send to, a link is the one way to send. */
-#send[hidden] + #upload { grid-column: 1 / -1; color: var(--on-gradient); background: var(--gradient); box-shadow: 0 8px 22px rgb(66 99 255 / 34%); }
+#send[hidden] + #upload { grid-column: 1 / -1; color: var(--on-gradient); background: var(--gradient); box-shadow: 0 8px 22px rgb(59 82 238 / 34%); }
 
 #created-tools .note { margin-top: 4px; text-align: center; }
 
@@ -298,14 +272,12 @@ body.app #status { position: absolute; width: 1px; height: 1px; min-height: 0; m
   width: 36px;
   height: 36px;
   border-radius: 12px;
-  background:
-    radial-gradient(circle at 30% 22%, rgb(255 255 255 / 60%), transparent 45%),
-    var(--gradient);
-  box-shadow: 0 6px 14px rgb(66 99 255 / 28%);
+  background: var(--gradient);
+  box-shadow: 0 6px 14px rgb(59 82 238 / 28%);
 }
-#inbox li::before { background: radial-gradient(circle at 30% 22%, rgb(255 255 255 / 60%), transparent 45%), linear-gradient(135deg, var(--accent), var(--primary)); }
-#contacts li::before { border-radius: 50%; background: radial-gradient(circle at 30% 22%, rgb(255 255 255 / 60%), transparent 45%), linear-gradient(135deg, #a183ff, var(--secondary)); }
-#devices li::before { background: radial-gradient(circle at 30% 22%, rgb(255 255 255 / 60%), transparent 45%), linear-gradient(135deg, #48dfb0, #0f9f6e); }
+#inbox li::before { background: linear-gradient(135deg, var(--accent), var(--primary)); }
+#contacts li::before { border-radius: 50%; background: linear-gradient(135deg, #a183ff, var(--secondary)); }
+#devices li::before { background: linear-gradient(135deg, #48dfb0, #0f9f6e); }
 
 /* A row pulled to the left: it slides, and its buttons stretch in behind. */
 #inbox li, #links li, #devices li, #contacts li { overflow: hidden; touch-action: pan-y; }
@@ -363,15 +335,15 @@ body.app #status { position: absolute; width: 1px; height: 1px; min-height: 0; m
 #usage progress::-webkit-progress-value { border-radius: 999px; background: linear-gradient(90deg, var(--primary), var(--accent)); }
 #usage progress::-moz-progress-bar { border-radius: 999px; background: linear-gradient(90deg, var(--primary), var(--accent)); }
 
-.segmented { display: inline-flex; padding: 4px; border-radius: 16px; background: var(--track); box-shadow: inset 0 0 0 1px var(--field-border); }
-.segmented button { padding: 9px 16px; font-size: 14px; border-radius: 12px; color: var(--muted); background: transparent; box-shadow: none; }
+.segmented { display: inline-flex; padding: 4px; border-radius: 999px; background: var(--track); box-shadow: inset 0 0 0 1px var(--field-border); }
+.segmented button { padding: 9px 16px; font-size: 14px; border-radius: 999px; color: var(--muted); background: transparent; box-shadow: none; }
 .segmented button:hover:not(:disabled) { transform: none; box-shadow: none; color: var(--text); }
-.segmented button[aria-pressed="true"] { color: #fff; background: linear-gradient(135deg, #3350e0, #6238f0); box-shadow: 0 6px 16px rgb(66 99 255 / 34%); }
+.segmented button[aria-pressed="true"] { color: #fff; background: var(--gradient); box-shadow: 0 6px 16px rgb(59 82 238 / 34%); }
 
 .link-row { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 14px 0 0; font-size: 14px; }
 
 /* Links someone made, and one they were sent. */
-#links .words strong, #links .words small { display: block; }
+:is(#links, .moved-files) .words strong, :is(#links, .moved-files) .words small { display: block; }
 #links .link-code { flex-basis: 100%; min-width: 0; display: grid; justify-items: center; gap: 12px; padding: 6px 0; text-align: center; }
 #links .link-code .qr { width: min(240px, 100%); height: auto; }
 .created-name { margin: 4px 0 0; text-align: center; overflow-wrap: anywhere; }

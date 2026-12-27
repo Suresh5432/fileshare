@@ -569,6 +569,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       await waitFor("the key to be forgotten", () => chrome.evaluate(
         `document.getElementById("forget").hidden && document.getElementById("dashboard").hidden`));
       assert.equal(await text("history-list"), "", "the names of moved files are forgotten too");
+      assert.equal(await chrome.evaluate(`Object.keys(localStorage).some((key) => key.startsWith("sharely-files-"))`), false);
       await chrome.navigate("about:blank");
       await chrome.navigate(`${base}/l/dashboard`);
       await opened();
@@ -678,8 +679,20 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       await waitFor("the form", () => has(late, "#reset-form"));
       const last = mailbox.mails.findLast((mail) => mail.to === emailOf(username)).subject.slice(0, 6);
       await fill(late, { name: username }, "reset");
+      // A wrong code splits open again, and the right one folds into a tick.
+      await waitFor("the code field", () => has(late, ".fold"));
+      await late.evaluate(`{
+        const fold = document.querySelector(".fold");
+        window.phases = [];
+        new MutationObserver(() => window.phases.push(fold.dataset.phase)).observe(fold, { attributeFilter: ["data-phase"] });
+      }`);
+      await waitFor("the next code", () => mailbox.mails.findLast((mail) => mail.to === emailOf(username)).subject.slice(0, 6) !== last);
+      const right = mailbox.mails.findLast((mail) => mail.to === emailOf(username)).subject.slice(0, 6);
+      await fill(late, { "reset-form-code": right === "111111" ? "222222" : "111111", password: "another fine password" }, "reset");
+      await waitFor("the refusal", () => late.evaluate(`window.phases.at(-1) === "wrong"`));
       await enterCode(late, "reset-form", "reset", emailOf(username), { password: "another fine password" }, last);
       await waitFor("the account", () => has(late, "#dashboard"));
+      assert.deepEqual(await late.evaluate("window.phases"), ["joined", "wrong", "joined", "folded", "tick"]);
       await confirm(late, "#forget");
       await says(late, "Signed out.");
       await fill(late, { name: username, password: PASSWORD }, "signin");

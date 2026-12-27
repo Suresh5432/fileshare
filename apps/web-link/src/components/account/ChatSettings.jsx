@@ -1,5 +1,6 @@
 import { useAction } from "../../hooks/useAction.js";
 import { useChatPrefs } from "../../hooks/useChatPrefs.js";
+import { startAnew } from "../../lib/autosave.js";
 import { LOOKS, SIZES, setChatPrefs } from "../../lib/chat-prefs.js";
 import { personName } from "../../lib/people.js";
 import { ActionButton } from "../ActionButton.jsx";
@@ -38,6 +39,12 @@ export function ChatSettings({ shown, blocked = [], actions, onClose }) {
           ))}
         </ul>
         <h3>In this browser</h3>
+        <Toggle id="chat-files" label="Save files automatically" checked={prefs.files} onChange={({ target }) => {
+          // What already waits still asks.
+          if (target.checked) startAnew();
+          setChatPrefs({ files: target.checked });
+          if (target.checked) actions.look().catch(() => {});
+        }} note="New files from friends and groups go to your downloads while Sharely is open. Files over 1 GB, and those from people you only know from a public group, ask first." />
         <div className="setting"><span>Text size</span><Segmented label="Text size" choices={SIZES} value={prefs.size} onChoose={(size) => setChatPrefs({ size })} /></div>
         <div className="setting"><span>Background</span><Segmented label="Background" choices={LOOKS} value={prefs.look} onChoose={(look) => setChatPrefs({ look })} /></div>
         <Toggle id="chat-enter" label="Enter sends the message" note="Off, Enter starts a new line, and Ctrl and Enter send." {...toggle("enter")} />

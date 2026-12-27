@@ -87,7 +87,7 @@ export default function Privacy() {
         both in the menu of a chat. While you and a friend both have
         your chat open, your browsers connect directly and learn each other&apos;s
         network address. What is listed under the bell,
-        and stickers you make or keep, are kept in your browser, encrypted, until you clear it or sign out. If you allow notifications in your browser, your device
+        the names of files you sent and received and who with, and stickers you make or keep, are kept in your browser, encrypted, until you clear it or sign out. If you allow notifications in your browser, your device
         may show messages on its locked screen.
       </p>
 
@@ -96,7 +96,7 @@ export default function Privacy() {
         The server keeps the picture you choose, and for each file you send or receive
         on the web whether it was sent or received, its size, the time and how long it
         took, so that your profile can show them. It does not keep file names or who
-        the other person was. You can clear this on your profile. Friends, groups and
+        the other person was: that list is only in your browser, and you can clear it on the Send and Receive pages. You can clear this on your profile. Friends, groups and
         people near you see your picture.
       </p>
 

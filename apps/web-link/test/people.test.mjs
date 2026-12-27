@@ -53,6 +53,17 @@ const openInfo = async (browser, name) => {
   await browser.evaluate(`document.getElementById("chat-about") || document.getElementById("chat-info").click(), 0`);
   await waitFor("the info", () => browser.evaluate(`Boolean(document.getElementById("chat-about"))`));
 };
+/// Switch saving the files of chats on or off, in the settings that every chat's menu has.
+const saveFromChats = async (browser, chat, on) => {
+  await openChat(browser, chat);
+  await waitFor("Chat settings", () => browser.evaluate(pressInMenu("#chat", "Chat settings")), 40);
+  await waitFor("the switch", () => browser.evaluate(`(() => {
+    const box = document.getElementById("chat-files");
+    if (box && box.checked !== ${on}) box.click();
+    return box?.checked === ${on};
+  })()`), 40);
+  await browser.evaluate(`document.querySelector("#chat-settings .icon").click()`);
+};
 /// Press a button that asks to be pressed again.
 const twice = async (browser, find) => {
   await browser.evaluate(`${find}.click()`);
@@ -213,19 +224,30 @@ test("people and groups", { skip }, async (t) => {
   await t.test("files are saved without asking once that is switched on", async () => {
     // Even where the browser has a save dialog, a file that was accepted needs none.
     await ann.evaluate(`window.showSaveFilePicker = () => { throw new Error("asked"); }`);
-    await chooseInbox(ann, "Save files automatically");
+    // What already waits still asks.
+    await send(ben, annName, "earlier.txt", "wait");
+    await see(ann, "inbox", "earlier.txt");
+    await saveFromChats(ann, benName, true);
     await send(ben, annName, "by-itself.txt", "no click");
     await ann.evaluate(LOOK);
     await saved(ann, "by-itself.txt", "no click");
     await see(ann, "inbox", "in your downloads");
+    assert.ok(!(await readdir(ann.downloads)).includes("earlier.txt"));
+    await choose(ann, "inbox", "earlier.txt", "Delete");
+    await see(ann, "inbox", "earlier.txt", false);
+    await waitFor("the menu to close", () => ann.evaluate(`!document.querySelector(".menu")`));
     await choose(ann, "inbox", "by-itself.txt", "Delete");
     await see(ann, "inbox", "by-itself.txt", false);
     await waitFor("the menu to close", () => ann.evaluate(`!document.querySelector(".menu")`));
+    await saveFromChats(ann, benName, false);
+    // The inbox's own switch is about other files.
     await chooseInbox(ann, "Save files automatically");
     await send(ben, annName, "asks-again.txt", "wait");
     await see(ann, "inbox", "asks-again.txt");
     assert.ok(!(await readdir(ann.downloads)).includes("asks-again.txt"));
     await choose(ann, "inbox", "asks-again.txt", "Delete");
+    await waitFor("the menu to close", () => ann.evaluate(`!document.querySelector(".menu")`));
+    await chooseInbox(ann, "Save files automatically");
   });
 
   await t.test("a group's file reaches everyone who joined", async () => {
@@ -243,12 +265,14 @@ test("people and groups", { skip }, async (t) => {
     await openInfo(ben, "Trip");
     await waitFor("Cat in Ben's group", () => ben.evaluate(`${LOOK}, ${about()}.includes("${catName}") && !${about()}.includes("has not joined yet")`), 40);
     assert.equal(await ben.evaluate(`${row("chats", catName)} === undefined`), true);
+    // Cat has files from chats saved, Ann does not.
+    await saveFromChats(cat, "Trip", true);
     await send(ben, "Trip", "plan.txt", "everyone");
-    for (const browser of [ann, cat]) {
-      await see(browser, "inbox", `From ${benName}`);
-      await choose(browser, "inbox", "plan.txt", "Save file");
-      await saved(browser, "plan.txt", "everyone");
-    }
+    await see(ann, "inbox", `From ${benName}`);
+    await choose(ann, "inbox", "plan.txt", "Save file");
+    for (const browser of [ann, cat]) await saved(browser, "plan.txt", "everyone");
+    await see(cat, "inbox", "in your downloads");
+    await saveFromChats(cat, "Trip", false);
   });
 
   await t.test("who leaves a group, or is removed, is out", async () => {

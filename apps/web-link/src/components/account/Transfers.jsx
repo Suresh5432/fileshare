@@ -40,7 +40,7 @@ export function TransferCard({ transfers }) {
 const FILTERS = { all: "All", sent: "Sent", received: "Received" };
 const RESULTS = { done: "Complete", failed: "Failed", cancelled: "Cancelled" };
 
-export function RecentTransfers({ transfers }) {
+export function RecentTransfers({ transfers, kept }) {
   const { history } = useTransfers(transfers);
   const [filter, setFilter] = useState("all");
   const rows = history.filter(({ direction }) => filter === "all" || direction === filter);
@@ -49,7 +49,7 @@ export function RecentTransfers({ transfers }) {
       <div className="panel-head">
         <div>
           <h2>Recent transfers</h2>
-          <p className="meta">Since you opened this page. The list is not saved, so no file names are left behind. Totals and times are on <a href="#profile">your profile</a>.</p>
+          <p className="meta">Since you opened this page. {kept ? <>Everything before is under <a href="/l/dashboard#send-view">Send</a> and <a href="/l/dashboard#receive">Receive</a> in your account.</> : "The list is not saved, so no file names are left behind."}</p>
         </div>
         <Segmented label="Show" choices={FILTERS} value={filter} onChoose={setFilter} />
       </div>

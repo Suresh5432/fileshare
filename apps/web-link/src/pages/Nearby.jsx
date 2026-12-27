@@ -147,7 +147,7 @@ function Finder({ signedIn, avatar, state, transfers, nearby }) {
         </div>
       </section>
       <div className="half-slot"><People signedIn={signedIn} state={state} mode={mode} file={file} nearby={nearby} /></div>
-      <RecentTransfers transfers={transfers} />
+      <RecentTransfers transfers={transfers} kept={signedIn} />
       <p className="note">You are visible only while this page is open, and nothing is saved before you accept it, or connect with whoever sends it. Files are encrypted, and go straight between the two browsers where possible.</p>
     </div>
   );

@@ -16,16 +16,28 @@ body {
   color: var(--text);
   font-size: var(--text-m);
   line-height: 1.5;
-  background:
-    radial-gradient(60vw 60vw at 8% -10%, var(--bg-glow-1), transparent 60%),
-    radial-gradient(50vw 50vw at 100% 0%, var(--bg-glow-2), transparent 60%),
-    radial-gradient(60vw 50vw at 60% 110%, var(--bg-glow-3), transparent 60%),
-    var(--bg);
-  background-attachment: fixed;
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(170deg, var(--bg), var(--bg-end)) fixed;
   padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
     max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
   -webkit-font-smoothing: antialiased;
 }
+
+/* Sharely's arrow as a ribbon of light, behind the glass. The home page's runs down all of
+   it; elsewhere it stays still and fainter, as there is more to read. `ribbon.webp` is
+   `ribbon.svg` drawn once: a browser would blur the latter again while the page scrolls. */
+body::before {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background: url("../ribbon.webp") center / 100% 100% no-repeat;
+  opacity: calc(var(--ribbon) * 0.6);
+}
+body.site::before { position: absolute; opacity: var(--ribbon); }
+body.app::before { opacity: calc(var(--ribbon) * 0.45); }
 
 a { color: var(--link); text-underline-offset: 3px; }
 a:focus-visible, button:focus-visible, summary:focus-visible {

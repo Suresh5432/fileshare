@@ -1,5 +1,5 @@
 // The transfer the page shows, and the ones before it, without the DOM. The list lives
-// in the open page only, so no file names are kept.
+// in the open page only, so it keeps no file names: `file-history.js` does.
 import { timeLeft } from "./format.js";
 import { formatBytes } from "./sharely-link-core.js";
 
