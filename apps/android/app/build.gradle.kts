@@ -124,8 +124,11 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")
     implementation("net.java.dev.jna:jna:5.17.0@aar")
-    // The system QR scanner from Google Play services: no camera permission.
-    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // The QR scanner: the camera, and reading codes on the phone itself. See Scanner.kt.
+    implementation("androidx.camera:camera-camera2:1.4.1")
+    implementation("androidx.camera:camera-lifecycle:1.4.1")
+    implementation("androidx.camera:camera-view:1.4.1")
+    implementation("com.google.zxing:core:3.5.3")
     // Push wake-ups that carry no content; see Push.kt.
     implementation("com.google.firebase:firebase-messaging:24.1.0")
     // Google Play subscriptions; purchases are verified by the server.

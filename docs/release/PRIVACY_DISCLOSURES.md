@@ -187,10 +187,9 @@ or the App Store must be cancelled in that store.
 
 ## Camera and QR scanning
 
-Pairing a device and adding a contact can use QR codes. On Android the scanner is Google Play services'
-code scanner: it runs in Play services, so the app requests no camera permission and
-receives only the decoded text. Google's ML Kit terms apply to that component,
-including any usage data it sends to Google; list it among third-party SDKs. On iOS
+Pairing a device and adding a contact can use QR codes. On Android the scanner is
+part of the app: it asks for the camera permission (`CAMERA`) when it is first opened,
+reads the code on the phone (CameraX and ZXing) and keeps or sends no pictures. On iOS
 the app uses the camera through VisionKit on the device (`NSCameraUsageDescription`)
 and keeps no images.
 

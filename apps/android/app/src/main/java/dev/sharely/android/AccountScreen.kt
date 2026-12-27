@@ -68,7 +68,7 @@ fun AccountScreen(sharely: Sharely, devicesOnly: Boolean, onBack: () -> Unit) {
         }
     }
 
-    val scanAccountId = rememberQrScanner(state) { scanned ->
+    val scanAccountId = rememberQrScanner { scanned ->
         if (scanned.hexToBytes()?.size == 32) {
             joinUserId = scanned
             state.show("Account ID scanned. Now make the join request.")
@@ -76,7 +76,7 @@ fun AccountScreen(sharely: Sharely, devicesOnly: Boolean, onBack: () -> Unit) {
             state.show("That QR code is not a Sharely account ID.", error = true)
         }
     }
-    val scanJoinRequest = rememberQrScanner(state) { scanned ->
+    val scanJoinRequest = rememberQrScanner { scanned ->
         approveText = scanned
         pending = null
         checkRequest(scanned)

@@ -112,9 +112,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Where(sharely: Sharely) {
         val back = navigation::back
-        val scanState = rememberActionState()
-        val scan = rememberQrScanner(scanState, ::scanned)
-        LaunchedEffect(scanState.outcome) { scanState.message?.let { toast(it) } }
+        val scan = rememberQrScanner(::scanned)
         BackHandler(navigation.screen != null || navigation.tab != Tab.HOME) {
             if (navigation.screen != null) back() else navigation.show(Tab.HOME)
         }

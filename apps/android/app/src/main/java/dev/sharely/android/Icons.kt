@@ -37,6 +37,7 @@ object Icons {
     val Link = lines("M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1", "M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1")
     val Phone = lines("M9 2h6a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3z", "M11 18h2")
     val Scan = lines("M4 9V4h5", "M15 4h5v5", "M20 15v5h-5", "M9 20H4v-5", "M8 12h8")
+    val Light = lines("M13 3L5 14h6l-1 7 8-11h-6z")
     val Search = lines("M5 11a6 6 0 1 0 12 0a6 6 0 1 0-12 0", "M16 16l5 5")
     val Back = lines("M15 5l-7 7 7 7")
     val Next = lines("M9 5l7 7-7 7")

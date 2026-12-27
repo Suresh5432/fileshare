@@ -45,16 +45,15 @@ fun ContactsScreen(sharely: Sharely, scanned: String?, onScannedTaken: () -> Uni
     val context = LocalContext.current
     val peopleViewModel: PeopleViewModel = viewModel(factory = PeopleViewModel.factory(sharely))
     val state = peopleViewModel.state
-    val qrState = rememberActionState()
     var verifying by remember { mutableStateOf<ContactInfo?>(null) }
     var renaming by remember { mutableStateOf<ContactInfo?>(null) }
     var removing by remember { mutableStateOf<ContactInfo?>(null) }
     var deletingGroup by remember { mutableStateOf<RecipientGroupInfo?>(null) }
 
-    val scanNewContact = rememberQrScanner(qrState) { scanned ->
+    val scanNewContact = rememberQrScanner { scanned ->
         peopleViewModel.addFromQr(scanned)
     }
-    val scanToVerify = rememberQrScanner(qrState) { scanned ->
+    val scanToVerify = rememberQrScanner { scanned ->
         verifying?.let { peopleViewModel.verifyByQr(it, scanned) }
         verifying = null
     }
@@ -216,7 +215,6 @@ fun ContactsScreen(sharely: Sharely, scanned: String?, onScannedTaken: () -> Uni
                 color = if (state.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        StatusLine(qrState)
     }
     }
 

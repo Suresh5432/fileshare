@@ -13,6 +13,9 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <!-- Asked for only when the user looks for friends among their contacts. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Only to scan QR codes, asked for when the scanner opens. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
     <application
         android:name=".SharelyApp"

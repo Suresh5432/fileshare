@@ -256,7 +256,7 @@ other device is offline.
       upgrades an existing one (`verify_contact_by_qr`), recorded as `qr`
       verification.
 - [x] Device pairing screens: the account ID and the join request are shown and
-      scanned as QR codes (Google Play services code scanner on Android, VisionKit
+      scanned as QR codes (Sharely's own scanner on Android, VisionKit
       on iOS), or copied as text; approval shows the fingerprint to compare.
 - [x] Nearby transfers limited to known devices: send to "my other devices" or a
       contact, and receive only from own devices and contacts by default. Unchecked
@@ -475,8 +475,8 @@ release version values still need to be chosen.
 - [x] Screens for contacts and recipient groups; the Inbox sends to a group.
 - [x] Synced-folder screens (Folders tab): create and delete folders, add, open,
       resend and remove files.
-- [x] QR pairing and QR contacts (Google Play services code scanner, no camera
-      permission).
+- [x] QR pairing and QR contacts, with a scanner in the app's own design that reads
+      the code on the phone.
 - [x] Nearby tab limited to own devices and contacts by default, with named devices
       in discovery.
 - [x] Delete account.
