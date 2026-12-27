@@ -153,7 +153,7 @@ class TransferService : Service() {
                 // One sender who is refused or drops out does not end it for the next.
                 failures = if (SystemClock.elapsedRealtime() - began < 1_000) failures + 1 else 0
                 if (failures == 3) throw error
-                result(OP_NEARBY, null, null, error.userMessage())
+                result(OP_NEARBY, null, null, if (knownOnly && "not trusted" in error.userMessage()) REFUSED else error.userMessage())
             }
         }
     }
@@ -253,6 +253,7 @@ class TransferService : Service() {
     }
 
     companion object {
+        private const val REFUSED = "A device you do not know tried to send, and was refused. To let it, turn off \"Only from people I know\"."
         const val ACTION_RESULT = "dev.sharely.android.TRANSFER_RESULT"
         private const val ACTION_CANCEL = "dev.sharely.android.TRANSFER_CANCEL"
         const val EXTRA_SAVED = "saved"

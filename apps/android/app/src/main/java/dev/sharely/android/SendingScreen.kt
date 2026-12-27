@@ -66,7 +66,7 @@ fun SendingScreen(onClose: () -> Unit, onChat: (String) -> Unit, onInvite: () ->
             people.forEach { to ->
                 val files = sending.files.filter { it.to.id == to.id }
                 Column(Modifier.fillMaxWidth().card()) {
-                    PartyLine(Party("To ${to.name}", to.avatar), files.first().at)
+                    PartyLine(Party(to.name, to.avatar), files.first().at, "To ${to.name}")
                     files.forEach { one ->
                         HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.outlineVariant)
                         SentRow(one)

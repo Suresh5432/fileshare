@@ -33,7 +33,7 @@ struct ConnectedCard<Extra: View>: View {
         Card {
             HStack(alignment: .top, spacing: 4) {
                 Side(people: from)
-                Way(moving: moving).frame(maxWidth: .infinity).frame(height: 68)
+                Way(moving: moving).frame(maxWidth: .infinity).frame(height: 72)
                 Side(people: to)
             }
             .padding(.horizontal, 12)
@@ -64,8 +64,8 @@ private struct Side: View {
                         .background(Color.card, in: Circle())
                 }
             }
-            .frame(height: 68)
-            Text(namesOf(people.map(\.name))).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
+            .frame(height: 72)
+            Text(people.count == 1 ? people[0].name : "\(people.count) people").font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
         }
         .frame(width: 104)
     }
@@ -121,12 +121,13 @@ private struct Way: View {
 struct PartyLine: View {
     let party: Party
     let at: Date
+    var title: String?
 
     var body: some View {
         HStack(spacing: 10) {
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 2) {
-                Text(party.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(title ?? party.name).font(.subheadline.weight(.semibold)).lineLimit(1)
                 Text(when).font(.caption).foregroundStyle(.secondary)
             }
             Face(avatar: party.avatar, name: party.name, size: 38)

@@ -296,9 +296,15 @@ final class Outgoing: ObservableObject {
             let stopped = watch.isCancelled()
             change(id) {
                 $0.stage = stopped ? .stopped : .failed
-                $0.note = stopped ? nil : describe(error)
+                $0.note = stopped ? nil : Self.why(error, to)
             }
         }
+    }
+
+    private static func why(_ error: Error, _ to: Receiver) -> String {
+        let said = describe(error)
+        guard case .nearby(let name, _, _, _, _) = to, said.contains("os error") else { return said }
+        return "Lost the connection to \(name). Ask them to keep Receive open, then try again."
     }
 
     /// Blocks until the file is there, or handed to the uploader.

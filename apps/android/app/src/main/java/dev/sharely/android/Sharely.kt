@@ -184,6 +184,7 @@ suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
 fun Throwable.userMessage(): String = when (this) {
     is SharelyException.Network -> "Could not reach the server: $v1"
     is SharelyException.LimitReached -> v1
+    is SharelyException.Operation -> v1
     is SharelyException.StaleAccountChain -> "This device's account list is out of date. Refresh the account and try again."
     is SharelyException.Cancelled -> "Cancelled. What already arrived is kept, so receiving the same share again continues from there."
     else -> message ?: javaClass.simpleName

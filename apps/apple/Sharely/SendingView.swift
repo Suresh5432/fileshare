@@ -111,7 +111,7 @@ struct SendingView: View {
     private func part(_ to: Receiver) -> some View {
         let files = outgoing.files.filter { $0.to.id == to.id }
         return Card {
-            PartyLine(party: Party(name: "To \(to.name)", avatar: to.avatar), at: files.first?.at ?? Date())
+            PartyLine(party: Party(name: to.name, avatar: to.avatar), at: files.first?.at ?? Date(), title: "To \(to.name)")
             ForEach(files) { one in
                 Divider().padding(.horizontal, 14)
                 row(one)

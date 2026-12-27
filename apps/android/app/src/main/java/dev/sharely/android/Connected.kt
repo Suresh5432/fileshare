@@ -69,7 +69,7 @@ fun ConnectedCard(
             verticalAlignment = Alignment.Top,
         ) {
             Side(from)
-            Way(moving, Modifier.weight(1f).height(68.dp).padding(horizontal = 4.dp))
+            Way(moving, Modifier.weight(1f).height(72.dp).padding(horizontal = 4.dp))
             Side(to)
         }
         Drawing(icon, 28.dp, MaterialTheme.colorScheme.primary)
@@ -92,7 +92,7 @@ private fun Side(people: List<Party>) {
         val some = people.take(3)
         val size = if (some.size == 1) 68.dp else 48.dp
         Row(
-            Modifier.height(68.dp),
+            Modifier.height(72.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (some.size == 1) 0.dp else (-20).dp),
         ) {
@@ -101,7 +101,7 @@ private fun Side(people: List<Party>) {
             }
         }
         Text(
-            namesOf(people.map { it.name }),
+            people.singleOrNull()?.name ?: "${people.size} people",
             style = MaterialTheme.typography.titleSmall,
             textAlign = TextAlign.Center,
             maxLines = 2,
@@ -162,7 +162,7 @@ private fun DrawScope.tile(part: Float, color: Color) {
 
 /** Whose files follow, and since when; it stands at the right. */
 @Composable
-fun PartyLine(party: Party, atMillis: Long) {
+fun PartyLine(party: Party, atMillis: Long, title: String = party.name) {
     val context = LocalContext.current
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
@@ -170,7 +170,7 @@ fun PartyLine(party: Party, atMillis: Long) {
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
     ) {
         Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.End) {
-            Text(party.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 "${dayName(atMillis / 1000)} ${DateFormat.getTimeFormat(context).format(Date(atMillis))}",
                 style = MaterialTheme.typography.bodySmall,

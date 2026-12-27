@@ -91,7 +91,10 @@ final class Incoming: ObservableObject {
                 } else {
                     // One sender who is refused or drops out does not end it for the next.
                     failures = Date().timeIntervalSince(began) < 1 ? failures + 1 : 0
-                    problem = describe(error)
+                    let said = describe(error)
+                    problem = knownOnly && said.contains("not trusted")
+                        ? "A device you do not know tried to send, and was refused. To let it, turn off \"Only from people I know\"."
+                        : said
                     if failures == 3 {
                         extraTime?.end()
                         return

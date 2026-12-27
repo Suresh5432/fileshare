@@ -219,7 +219,12 @@ object Outgoing {
                 stage = Stage.STOPPED
             } catch (error: Exception) {
                 stage = if (watch.isCancelled()) Stage.STOPPED else Stage.FAILED
-                note = error.userMessage()
+                val said = error.userMessage()
+                note = if (file.to is Receiver.Nearby && "os error" in said) {
+                    "Lost the connection to ${file.to.name}. Ask them to keep Receive open, then try again."
+                } else {
+                    said
+                }
             } finally {
                 copy?.parentFile?.deleteRecursively()
                 watch.close()
