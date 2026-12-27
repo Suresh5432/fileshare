@@ -5,6 +5,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -34,6 +36,14 @@ fun HistoryScreen(sharely: Sharely, onBack: () -> Unit) {
     var only by remember { mutableIntStateOf(0) }
     var clearing by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf<ReceivedFile?>(null) }
+    // Holding a file starts choosing several, to save or delete together.
+    var chosen by remember { mutableStateOf(emptySet<Long>()) }
+    var deleting by remember { mutableStateOf(false) }
+    val choosing = chosen.isNotEmpty()
+    fun keptFile(transfer: TransferRecord) = transfer.path?.let(::File)?.takeIf {
+        transfer.direction == TransferDirection.RECEIVED && transfer.succeeded && it.isFile
+    }
+    androidx.activity.compose.BackHandler(choosing) { chosen = emptySet() }
     val saver = rememberLauncherForActivityResult(SaveReceivedFile()) { uri ->
         val file = saving?.file ?: return@rememberLauncherForActivityResult
         if (uri != null) {
@@ -45,7 +55,19 @@ fun HistoryScreen(sharely: Sharely, onBack: () -> Unit) {
     LaunchedEffect(state.uploads.isNotEmpty()) { historyViewModel.watchUploads() }
 
     Column(Modifier.fillMaxSize()) {
-        TopLine("Files", onBack) { if (state.transfers.isNotEmpty()) Pill("Clear", strong = false, enabled = !state.busy) { clearing = true } }
+        if (choosing) {
+            val picked = state.transfers.filter { it.id in chosen }
+            TopLine("${chosen.size} selected", { chosen = emptySet() }, close = true) {
+                Pill("Save", enabled = !state.busy && picked.any { keptFile(it) != null }) {
+                    historyViewModel.saveAll(picked.mapNotNull(::keptFile))
+                    chosen = emptySet()
+                }
+                androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
+                Pill("Delete", strong = false, enabled = !state.busy) { deleting = true }
+            }
+        } else {
+            TopLine("Files", onBack) { if (state.transfers.isNotEmpty()) Pill("Clear", strong = false, enabled = !state.busy) { clearing = true } }
+        }
         Page {
             Segments(listOf("All", "Sent", "Received"), only) { only = it }
             if (state.uploads.isNotEmpty()) {
@@ -63,16 +85,24 @@ fun HistoryScreen(sharely: Sharely, onBack: () -> Unit) {
                 only == 0 || (it.direction == TransferDirection.SENT) == (only == 1)
             }
             if (shown.isEmpty()) Hint(if (state.busy) "Looking…" else "Nothing here yet.")
+            else if (choosing) Pill(if (shown.all { it.id in chosen }) "Select none" else "Select all", strong = false) {
+                chosen = if (shown.all { it.id in chosen }) emptySet() else shown.map { it.id }.toSet()
+            }
+            else Hint("Hold a file to select several.")
             shown.groupBy { dayName(it.atUnix) }.forEach { (day, transfers) ->
                 Heading(day)
                 RowsCard(transfers) { transfer ->
                     androidx.compose.runtime.key(transfer.id) {
-                        val kept = transfer.path?.let(::File)?.takeIf {
-                            transfer.direction == TransferDirection.RECEIVED && transfer.succeeded && it.isFile
-                        }
+                        val kept = keptFile(transfer)
                         var menu by remember { mutableStateOf(false) }
-                        TransferRow(transfer, onClick = kept?.let { file -> { context.openReceived(file, transfer.fileName.ifEmpty { file.name }) } }) {
-                            Box {
+                        val toggle = { chosen = if (transfer.id in chosen) chosen - transfer.id else chosen + transfer.id }
+                        TransferRow(
+                            transfer,
+                            onClick = if (choosing) toggle else kept?.let { file -> { context.openReceived(file, transfer.fileName.ifEmpty { file.name }) } },
+                            selected = if (choosing) transfer.id in chosen else null,
+                            onHold = toggle,
+                        ) {
+                            if (!choosing) Box {
                                 IconAction(Icons.More, "More for ${transfer.fileName}", { menu = true })
                                 DropdownMenu(menu, { menu = false }) {
                                     if (kept != null) DropdownMenuItem({ Text("Save a copy…") }, {
@@ -94,6 +124,21 @@ fun HistoryScreen(sharely: Sharely, onBack: () -> Unit) {
             state.message?.let { Hint(it, state.isError) }
             Hint("This list is kept only on this phone.")
         }
+    }
+
+    if (deleting) {
+        val picked = state.transfers.filter { it.id in chosen }
+        ConfirmDialog(
+            title = if (picked.size == 1) "Delete this file?" else "Delete ${picked.size} files?",
+            text = "They leave this list, and Sharely's own copies of received files are deleted. Copies in Downloads and the files you sent stay.",
+            confirm = "Delete",
+            onConfirm = {
+                deleting = false
+                historyViewModel.delete(picked)
+                chosen = emptySet()
+            },
+            onDismiss = { deleting = false },
+        )
     }
 
     if (clearing) {

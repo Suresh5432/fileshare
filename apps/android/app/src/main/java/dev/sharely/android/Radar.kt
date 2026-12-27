@@ -67,7 +67,7 @@ fun Radar(peers: List<PeerInfo>, chats: ChatList?, looking: Boolean, onPick: (Pe
         peers.forEachIndexed { at, peer ->
             val turn = -PI / 2 + 2 * PI * at / peers.size + 0.5
             val far = if (peers.size > 5 && at % 2 == 1) 0.24f else 0.36f
-            val name = peer.name ?: "Unknown device"
+            val name = peer.name ?: peer.saidName ?: "Unknown device"
             Column(
                 Modifier
                     .offset(side * (far * cos(turn).toFloat()), side * (far * sin(turn).toFloat()))

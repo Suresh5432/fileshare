@@ -1,5 +1,10 @@
 package dev.sharely.android
 
+import uniffi.sharely_ffi.MetPerson
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -48,7 +53,14 @@ fun ReceiveScreen(sharely: Sharely, openedAt: Long, onClose: () -> Unit, onAll: 
     val chats by Chats.list.collectAsState()
     val incoming by TransferService.arrivingFile.collectAsState()
     // The list outlives the screen; only what came since it was opened is news.
-    val arrived = state.arrived.filter { it.at >= openedAt }
+    val met by Met.people.collectAsState()
+    // A stranger goes by the name of their account, or what their device calls itself.
+    val arrived = state.arrived.filter { it.at >= openedAt }.map { one ->
+        one.stranger?.let { met[it.toHex()] }?.let { one.copy(from = it.name) } ?: one
+    }
+    val strangers = state.arrived.mapNotNull { it.stranger }
+    LaunchedEffect(strangers.size) { Met.look(context, strangers) }
+    var asked by remember { mutableStateOf(setOf<String>()) }
     val connected = incoming != null || arrived.isNotEmpty()
     // It only shows the progress outside the app, so receiving works without it too.
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -148,6 +160,12 @@ fun ReceiveScreen(sharely: Sharely, openedAt: Long, onClose: () -> Unit, onAll: 
                     }
                 }
                 if (Build.VERSION.SDK_INT >= 29 && arrived.any { it.inDownloads }) Hint("Saved by itself in Downloads, in the folder Sharely")
+                // As on the website: whoever just sent something can become a friend with one tap.
+                val people = chats?.people?.people.orEmpty().map { it.userId }
+                arrived.mapNotNull { one -> one.stranger?.let { met[it.toHex()] } }
+                    .filter { it.userId != null && it.userId !in people && it.userId !in asked }
+                    .distinctBy { it.userId }
+                    .forEach { one -> AddFriend(one) { asked = asked + one.userId.orEmpty() } }
             }
 
             Column(Modifier.fillMaxWidth().card()) {
@@ -192,5 +210,29 @@ fun Context.openReceived(file: java.io.File, name: String) {
             if (Build.VERSION.SDK_INT >= 29) "No app on this phone opens this file. It is in Downloads, in the folder Sharely."
             else "No app on this phone opens this file.",
         )
+    }
+}
+
+/** Offer to ask someone who is no friend yet. [onDone] when it was answered either way. */
+@Composable
+fun AddFriend(person: MetPerson, onDone: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val state = rememberActionState()
+    Column(Modifier.fillMaxWidth().card()) {
+        CardRow("Add ${person.name} as a friend?", "Then you can send to each other anywhere, and chat", start = { Face(person.avatar, person.name, 44.dp) })
+        Row(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Pill("Add friend", enabled = !state.busy) {
+                scope.perform(state, "Asking…") {
+                    io { Sharely.get(context).client.askPerson(person.name) }
+                    runCatching { Chats.refresh(context.applicationContext) }
+                    context.toast("Request sent to ${person.name}.")
+                    onDone()
+                    null
+                }
+            }
+            Pill("Not now", strong = false, onClick = onDone)
+        }
+        StatusLine(state)
     }
 }

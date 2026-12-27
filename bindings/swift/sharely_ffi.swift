@@ -2056,6 +2056,13 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
     func people() throws  -> PeopleInfo
     
     /**
+     * Whose devices these are, for people met in a transfer who are no contacts. Devices of
+     * this account and those nothing is known of are left out. Asks the server about new
+     * ones, and gives what is known if it cannot be reached.
+     */
+    func peopleMet(deviceIds: [Data]) throws  -> [MetPerson]
+    
+    /**
      * Friends' public groups, whose names have `name` in them.
      */
     func publicGroups(name: String) throws  -> [PublicGroup]
@@ -4362,6 +4369,21 @@ open func people()throws  -> PeopleInfo  {
         uniffiCallStatus in
     uniffi_sharely_ffi_fn_method_sharelyclient_people(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Whose devices these are, for people met in a transfer who are no contacts. Devices of
+     * this account and those nothing is known of are left out. Asks the server about new
+     * ones, and gives what is known if it cannot be reached.
+     */
+open func peopleMet(deviceIds: [Data])throws  -> [MetPerson]  {
+    return try  FfiConverterSequenceTypeMetPerson.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_people_met(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceData.lower(deviceIds),uniffiCallStatus
     )
 })
 }
@@ -7316,6 +7338,79 @@ public func FfiConverterTypeMailboxSendInfo_lift(_ buf: RustBuffer) throws -> Ma
 }
 
 
+/**
+ * Someone met in a transfer who is no contact.
+ */
+public struct MetPerson: Equatable, Hashable {
+    public var deviceId: Data
+    /**
+     * Their account, once the server confirmed it. Without it `name` is only what their
+     * device says, which could be anybody's name.
+     */
+    public var userId: String?
+    public var name: String
+    public var avatar: UInt16?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(deviceId: Data, 
+        /**
+         * Their account, once the server confirmed it. Without it `name` is only what their
+         * device says, which could be anybody's name.
+         */userId: String?, name: String, avatar: UInt16?) {
+        self.deviceId = deviceId
+        self.userId = userId
+        self.name = name
+        self.avatar = avatar
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MetPerson: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMetPerson: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MetPerson {
+        return
+            try MetPerson(
+                deviceId: FfiConverterData.read(from: &buf), 
+                userId: FfiConverterOptionString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                avatar: FfiConverterOptionUInt16.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MetPerson, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.deviceId, into: &buf)
+        FfiConverterOptionString.write(value.userId, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterOptionUInt16.write(value.avatar, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMetPerson_lift(_ buf: RustBuffer) throws -> MetPerson {
+    return try FfiConverterTypeMetPerson.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeMetPerson_lower(_ value: MetPerson) -> RustBuffer {
+    return FfiConverterTypeMetPerson.lower(value)
+}
+
+
 public struct Notice: Equatable, Hashable {
     /**
      * The chat a message is in; none for a request or an invitation.
@@ -7470,6 +7565,11 @@ public struct PeerInfo: Equatable, Hashable {
      * The contact it belongs to, for a contact's device.
      */
     public var contactId: Data?
+    /**
+     * What a device that is not known calls itself: its owner's username, or the device's
+     * name. Nothing proves it, so show it as a claim and never trust by it.
+     */
+    public var saidName: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -7484,12 +7584,17 @@ public struct PeerInfo: Equatable, Hashable {
          */name: String?, isOwnDevice: Bool, 
         /**
          * The contact it belongs to, for a contact's device.
-         */contactId: Data?) {
+         */contactId: Data?, 
+        /**
+         * What a device that is not known calls itself: its owner's username, or the device's
+         * name. Nothing proves it, so show it as a claim and never trust by it.
+         */saidName: String?) {
         self.deviceId = deviceId
         self.address = address
         self.name = name
         self.isOwnDevice = isOwnDevice
         self.contactId = contactId
+        self.saidName = saidName
     }
 
     
@@ -7512,7 +7617,8 @@ public struct FfiConverterTypePeerInfo: FfiConverterRustBuffer {
                 address: FfiConverterString.read(from: &buf), 
                 name: FfiConverterOptionString.read(from: &buf), 
                 isOwnDevice: FfiConverterBool.read(from: &buf), 
-                contactId: FfiConverterOptionData.read(from: &buf)
+                contactId: FfiConverterOptionData.read(from: &buf), 
+                saidName: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -7522,6 +7628,7 @@ public struct FfiConverterTypePeerInfo: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.name, into: &buf)
         FfiConverterBool.write(value.isOwnDevice, into: &buf)
         FfiConverterOptionData.write(value.contactId, into: &buf)
+        FfiConverterOptionString.write(value.saidName, into: &buf)
     }
 }
 
@@ -10981,6 +11088,31 @@ fileprivate struct FfiConverterSequenceTypeMailboxEntry: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeMetPerson: FfiConverterRustBuffer {
+    typealias SwiftType = [MetPerson]
+
+    public static func write(_ value: [MetPerson], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMetPerson.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MetPerson] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MetPerson]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMetPerson.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeNotice: FfiConverterRustBuffer {
     typealias SwiftType = [Notice]
 
@@ -11929,6 +12061,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_people() != 59550) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_people_met() != 24754) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_public_groups() != 19689) {

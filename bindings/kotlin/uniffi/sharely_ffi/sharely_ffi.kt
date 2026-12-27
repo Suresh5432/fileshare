@@ -1131,6 +1131,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_people(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_people_met(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_public_groups(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_remove_person(
@@ -1520,6 +1522,8 @@ internal object UniffiLib {
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_leave_group(`ptr`: Long,`groupId`: RustBuffer.ByValue,`userId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_people(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_people_met(`ptr`: Long,`deviceIds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_public_groups(`ptr`: Long,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -2181,6 +2185,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_people() and 0xFFFF) != 59550) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_people_met() and 0xFFFF) != 24754) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_public_groups() and 0xFFFF) != 19689) {
@@ -4362,6 +4369,13 @@ public interface SharelyClientInterface {
      * Friends, requests and groups. Also brings this device's contacts in step with them.
      */
     fun `people`(): PeopleInfo
+    
+    /**
+     * Whose devices these are, for people met in a transfer who are no contacts. Devices of
+     * this account and those nothing is known of are left out. Asks the server about new
+     * ones, and gives what is known if it cannot be reached.
+     */
+    fun `peopleMet`(`deviceIds`: List<kotlin.ByteArray>): List<MetPerson>
     
     /**
      * Friends' public groups, whose names have `name` in them.
@@ -7478,6 +7492,26 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
 
     
     /**
+     * Whose devices these are, for people met in a transfer who are no contacts. Devices of
+     * this account and those nothing is known of are left out. Asks the server about new
+     * ones, and gives what is known if it cannot be reached.
+     */
+    @Throws(SharelyException::class)override fun `peopleMet`(`deviceIds`: List<kotlin.ByteArray>): List<MetPerson> {
+            return FfiConverterSequenceTypeMetPerson.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_people_met(
+        it,
+        
+        FfiConverterSequenceByteArray.lower(`deviceIds`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Friends' public groups, whose names have `name` in them.
      */
     @Throws(SharelyException::class)override fun `publicGroups`(`name`: kotlin.String): List<PublicGroup> {
@@ -10153,6 +10187,61 @@ public object FfiConverterTypeMailboxSendInfo: FfiConverterRustBuffer<MailboxSen
 
 
 
+/**
+ * Someone met in a transfer who is no contact.
+ */
+data class MetPerson (
+    var `deviceId`: kotlin.ByteArray
+    , 
+    /**
+     * Their account, once the server confirmed it. Without it `name` is only what their
+     * device says, which could be anybody's name.
+     */
+    var `userId`: kotlin.String?
+    , 
+    var `name`: kotlin.String
+    , 
+    var `avatar`: kotlin.UShort?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMetPerson: FfiConverterRustBuffer<MetPerson> {
+    override fun read(buf: ByteBuffer): MetPerson {
+        return MetPerson(
+            FfiConverterByteArray.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalUShort.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: MetPerson) = (
+            FfiConverterByteArray.allocationSize(value.`deviceId`) +
+            FfiConverterOptionalString.allocationSize(value.`userId`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalUShort.allocationSize(value.`avatar`)
+    )
+
+    override fun write(value: MetPerson, buf: ByteBuffer) {
+            FfiConverterByteArray.write(value.`deviceId`, buf)
+            FfiConverterOptionalString.write(value.`userId`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalUShort.write(value.`avatar`, buf)
+    }
+}
+
+
+
 data class Notice (
     /**
      * The chat a message is in; none for a request or an invitation.
@@ -10272,6 +10361,12 @@ data class PeerInfo (
      * The contact it belongs to, for a contact's device.
      */
     var `contactId`: kotlin.ByteArray?
+    , 
+    /**
+     * What a device that is not known calls itself: its owner's username, or the device's
+     * name. Nothing proves it, so show it as a claim and never trust by it.
+     */
+    var `saidName`: kotlin.String?
     
 ){
     
@@ -10293,6 +10388,7 @@ public object FfiConverterTypePeerInfo: FfiConverterRustBuffer<PeerInfo> {
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterOptionalByteArray.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
@@ -10301,7 +10397,8 @@ public object FfiConverterTypePeerInfo: FfiConverterRustBuffer<PeerInfo> {
             FfiConverterString.allocationSize(value.`address`) +
             FfiConverterOptionalString.allocationSize(value.`name`) +
             FfiConverterBoolean.allocationSize(value.`isOwnDevice`) +
-            FfiConverterOptionalByteArray.allocationSize(value.`contactId`)
+            FfiConverterOptionalByteArray.allocationSize(value.`contactId`) +
+            FfiConverterOptionalString.allocationSize(value.`saidName`)
     )
 
     override fun write(value: PeerInfo, buf: ByteBuffer) {
@@ -10310,6 +10407,7 @@ public object FfiConverterTypePeerInfo: FfiConverterRustBuffer<PeerInfo> {
             FfiConverterOptionalString.write(value.`name`, buf)
             FfiConverterBoolean.write(value.`isOwnDevice`, buf)
             FfiConverterOptionalByteArray.write(value.`contactId`, buf)
+            FfiConverterOptionalString.write(value.`saidName`, buf)
     }
 }
 
@@ -13356,6 +13454,34 @@ public object FfiConverterSequenceTypeMailboxEntry: FfiConverterRustBuffer<List<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeMailboxEntry.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeMetPerson: FfiConverterRustBuffer<List<MetPerson>> {
+    override fun read(buf: ByteBuffer): List<MetPerson> {
+        val len = buf.getInt()
+        return List<MetPerson>(len) {
+            FfiConverterTypeMetPerson.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<MetPerson>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeMetPerson.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<MetPerson>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeMetPerson.write(it, buf)
         }
     }
 }

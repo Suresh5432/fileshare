@@ -513,6 +513,9 @@ pub struct PeerInfo {
     pub is_own_device: bool,
     /// The contact it belongs to, for a contact's device.
     pub contact_id: Option<Vec<u8>>,
+    /// What a device that is not known calls itself: its owner's username, or the device's
+    /// name. Nothing proves it, so show it as a claim and never trust by it.
+    pub said_name: Option<String>,
 }
 
 #[derive(Debug, uniffi::Record)]
@@ -1763,6 +1766,10 @@ impl SharelyClient {
                     name: found.map(|device| device.name.clone()),
                     is_own_device: found.is_some_and(|device| device.contact_id.is_none()),
                     contact_id: found.and_then(|device| device.contact_id.map(|id| id.to_vec())),
+                    said_name: match found {
+                        Some(_) => None,
+                        None => peer.name.as_deref().and_then(people::claimed_name),
+                    },
                 }
             })
             .collect())
@@ -1848,7 +1855,7 @@ impl SharelyClient {
         watch: Option<Arc<TransferWatch>>,
     ) -> Result<ShareSummary, SharelyError> {
         let device = &self.device;
-        self.receive_with_trust(output_directory, device_id, watch, |engine| {
+        self.receive_with_trust(output_directory, device_id, watch, false, |engine| {
             engine.trust_for_known_devices(device)
         })
     }
@@ -1862,7 +1869,7 @@ impl SharelyClient {
         device_id: Vec<u8>,
         watch: Option<Arc<TransferWatch>>,
     ) -> Result<ShareSummary, SharelyError> {
-        self.receive_with_trust(output_directory, device_id, watch, |_| {
+        self.receive_with_trust(output_directory, device_id, watch, true, |_| {
             Ok(TrustPolicy::FirstUse)
         })
     }
@@ -1875,7 +1882,7 @@ impl SharelyClient {
         device_id: Vec<u8>,
         watch: Option<Arc<TransferWatch>>,
     ) -> Result<ShareSummary, SharelyError> {
-        self.receive_with_trust(output_directory, device_id, watch, |engine| {
+        self.receive_with_trust(output_directory, device_id, watch, false, |engine| {
             engine.trust_for_all_contacts()
         })
     }
@@ -2840,11 +2847,12 @@ impl SharelyClient {
             },
             || {
                 let watch = watch_of(&watch);
+                let me = self.introduced()?;
                 let engine = self.engine.lock().map_err(operation_error)?;
                 let trust = trust(&engine).map_err(operation_error)?;
                 let (summary, peer) = send_file(
                     &engine,
-                    &self.device,
+                    &me,
                     Path::new(&source_path),
                     chunk_size,
                     share_id,
@@ -2853,6 +2861,7 @@ impl SharelyClient {
                     &watch.watch,
                 )
                 .map_err(transfer_error)?;
+                drop(engine);
                 self.remember(peer)?;
                 Ok(summary)
             },
@@ -2864,6 +2873,8 @@ impl SharelyClient {
         output_directory: String,
         device_id: Vec<u8>,
         watch: Option<Arc<TransferWatch>>,
+        // Whether everyone who looks is told who waits here.
+        named: bool,
         trust: impl Fn(&ShareEngine) -> anyhow::Result<TrustPolicy>,
     ) -> Result<ShareSummary, SharelyError> {
         let watch = watch_of(&watch);
@@ -2883,11 +2894,13 @@ impl SharelyClient {
                 let device_id = id16(device_id, "device id")?;
                 // Say at once if there is nobody to receive from.
                 trust(&*self.engine.lock().map_err(operation_error)?).map_err(operation_error)?;
+                let me = self.introduced()?;
                 let (summary, peer) = receive_file(
                     &self.engine,
-                    &self.device,
+                    &me,
                     PathBuf::from(output_directory),
                     device_id,
+                    named,
                     &trust,
                     &watch.watch,
                     || connected.set(true),
@@ -2941,6 +2954,7 @@ impl SharelyClient {
     }
 
     fn remember(&self, peer: proto::DeviceRecord) -> Result<(), SharelyError> {
+        self.keep_claimed_name(&peer);
         self.recent_peers
             .lock()
             .map_err(operation_error)?
@@ -3191,11 +3205,13 @@ fn send_file(
     Ok((summary(engine, &prepared.header, &receiver)?, receiver))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn receive_file(
     engine: &Mutex<ShareEngine>,
     device: &LocalDevice,
     output_directory: PathBuf,
     device_id: [u8; 16],
+    named: bool,
     trust: impl Fn(&ShareEngine) -> anyhow::Result<TrustPolicy>,
     watch: &Watch,
     connected: impl FnOnce(),
@@ -3204,11 +3220,13 @@ fn receive_file(
     let address = server.local_addr()?;
     // A copy of the keys for the advertiser's thread, to sign presence answers.
     let keys = crypto::keys::DeviceKeys::from_seed(&device.keys.to_seed()[..])?;
-    let _advertiser = LanAdvertiser::start_with_presence(
-        device_id,
-        address.port(),
-        Box::new(move |message| keys.sign(crypto::keys::SignContext::LanPresence, message)),
-    )?;
+    let sign: transport::PresenceSigner =
+        Box::new(move |message| keys.sign(crypto::keys::SignContext::LanPresence, message));
+    let _advertiser = if named {
+        LanAdvertiser::start_with_name(device_id, address.port(), sign, &device.name)?
+    } else {
+        LanAdvertiser::start_with_presence(device_id, address.port(), sign)?
+    };
     receive_file_from_server(
         engine,
         device,
@@ -4605,6 +4623,7 @@ mod tests {
                 SignContext::LanPresence,
                 &lan_presence_message(challenge, &[9; 16], port),
             )),
+            name: None,
         };
         let found = recognise(&challenge, &answer(&laptop, &challenge, 4000), &known);
         assert_eq!(found.map(|device| device.name.as_str()), Some("laptop"));
@@ -4816,6 +4835,11 @@ mod tests {
         let sent = sent.unwrap();
         assert_eq!(sent.peer_contact_name.as_deref(), Some("Bob"));
         let received = received.unwrap();
+        // Bob knows what the stranger's device calls itself, and that no account vouches.
+        let met = bob.people_met(vec![alice.device_info().device_id]).unwrap();
+        assert_eq!(met.len(), 1);
+        assert_eq!(met[0].name, alice.device.name);
+        assert_eq!(met[0].user_id, None);
         assert_eq!(received.peer_contact_name, None);
         let saved = bob
             .save_peer_as_contact(received.peer_device_id.clone(), "Alice".into(), false)

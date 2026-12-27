@@ -118,7 +118,16 @@ class MainActivity : ComponentActivity() {
             if (navigation.screen != null) back() else navigation.show(Tab.HOME)
         }
         when (navigation.screen) {
-            Screen.SELECT -> SelectScreen(selection, navigation.kind, { navigation.kind = it }, back) { navigation.open(Screen.SEND_TO) }
+            Screen.SELECT -> SelectScreen(selection, navigation.kind, { navigation.kind = it }, back) {
+                val to = navigation.sendTo
+                if (to != null && Outgoing.start(this, selection.files.toList(), to)) {
+                    selection.files.clear()
+                    navigation.sendTo = null
+                    navigation.replaceAll(Screen.SENDING)
+                } else {
+                    navigation.open(Screen.SEND_TO)
+                }
+            }
             Screen.SEND_TO -> SendToScreen(
                 sharely, selection, back,
                 onSending = { navigation.replaceAll(Screen.SENDING) },
@@ -154,7 +163,7 @@ class MainActivity : ComponentActivity() {
             Screen.ACCOUNT -> AccountScreen(sharely, devicesOnly = false, onBack = back)
             Screen.CONTACTS -> ContactsScreen(sharely, navigation.scannedCode, { navigation.scannedCode = null }, back)
             null -> when (navigation.tab) {
-                Tab.HOME -> HomeScreen(sharely, navigation::select, navigation::open, scan, navigation::openChat)
+                Tab.HOME -> HomeScreen(sharely, { navigation.select(it) }, navigation::open, scan, navigation::openChat) { navigation.select(Kind.IMAGES, it) }
                 Tab.CHATS -> ChatsScreen(navigation.chat, { navigation.open(Screen.ACCOUNT) }) { navigation.chat = it }
                 Tab.PEOPLE -> PeopleScreen(navigation::openChat, { navigation.open(Screen.CONTACTS) }, scan) { navigation.open(Screen.ACCOUNT) }
                 Tab.ME -> MeScreen(navigation::open)

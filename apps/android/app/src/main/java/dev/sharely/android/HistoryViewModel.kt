@@ -39,6 +39,19 @@ class HistoryRepository(context: Context, private val sharely: Sharely) {
         io { sharely.client.deleteTransfer(id) }
     }
 
+    /** Take these off the list, with the app's own copies of what was received. */
+    suspend fun delete(transfers: List<TransferRecord>) = io {
+        transfers.forEach { transfer ->
+            sharely.client.deleteTransfer(transfer.id)
+            if (transfer.direction == uniffi.sharely_ffi.TransferDirection.RECEIVED) transfer.path?.let { java.io.File(it).delete() }
+        }
+    }
+
+    /** Copies into Downloads, in the folder Sharely. How many are there afterwards. */
+    suspend fun saveAll(files: List<java.io.File>): Int = io {
+        files.count { file -> runCatching { appContext.addToDownloads(file, mediaTypeOf(file.name)) }.isSuccess }
+    }
+
     suspend fun clear() {
         io { sharely.client.clearTransferHistory() }
     }
@@ -66,6 +79,23 @@ class HistoryViewModel(private val repository: HistoryRepository) : ViewModel() 
         repository.forget(transfer.id)
         state = state.copy(transfers = state.transfers.filterNot { it.id == transfer.id })
         null
+    }
+
+    fun delete(transfers: List<TransferRecord>) = perform("Deleting…") {
+        repository.delete(transfers)
+        val gone = transfers.map { it.id }.toSet()
+        state = state.copy(transfers = state.transfers.filterNot { it.id in gone })
+        if (transfers.size == 1) "Deleted." else "${transfers.size} deleted."
+    }
+
+    fun saveAll(files: List<java.io.File>) = perform("Saving…") {
+        val saved = repository.saveAll(files)
+        when {
+            files.isEmpty() -> "Only received files that are still in the app can be saved."
+            saved < files.size -> error("$saved of ${files.size} saved in Downloads. The others could not be copied.")
+            saved == 1 -> "Saved in Downloads, in the folder Sharely."
+            else -> "$saved files saved in Downloads, in the folder Sharely."
+        }
     }
 
     suspend fun watchUploads() {

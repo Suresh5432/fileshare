@@ -91,3 +91,16 @@ also use the requests and groups described here, with the same calls to the serv
 one who is only in a shared group is known for that group's files, but not listed as a
 contact. The phone apps can look for friends in the address book, once the user allows it:
 they send the email addresses to the server, at most once a day.
+
+## Who a device nearby is
+
+Between apps, nearby files go straight from device to device, and a device that is no contact
+used to be "Unknown device". Now each side introduces itself by its account's username (the
+`name` of its `DeviceRecord`), and a receiver open to anyone says the same name in its answer
+to a search. That name is only a claim: it is shown, and never trusted. For a device it
+exchanged a file with, an app asks `POST /v1/people/devices`, and the server answers with the
+account's ID, username and picture. Only that answer names someone for sure and lets the app
+offer "Add friend", which is the usual request by username. A device ID follows from the
+device's keys and is not guessable, so the question can only be asked about a device one has
+met; 500 a day, and never about a blocked account. The apps keep the answers, for a day, or
+ten minutes when there was none.

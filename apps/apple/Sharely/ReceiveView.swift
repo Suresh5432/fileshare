@@ -8,7 +8,9 @@ final class Incoming: ObservableObject {
     struct Arrived: Identifiable {
         let id = UUID()
         let url: URL
-        let from: String
+        var from: String
+        /// The sender's device, when it is no contact: `Met` may know whose it is.
+        let stranger: Data?
         /// Whether the Files app shows it too.
         let inFiles: Bool
         let at = Date()
@@ -16,6 +18,7 @@ final class Incoming: ObservableObject {
         init(_ summary: ShareSummary, from: String) {
             url = URL(fileURLWithPath: summary.path)
             self.from = from
+            stranger = summary.peerContactName == nil && summary.peerDeviceId.count == 16 ? summary.peerDeviceId : nil
             inFiles = Sharely.showInFiles(summary.path)
         }
     }
@@ -120,6 +123,9 @@ struct ReceiveView: View {
     @ObservedObject private var incoming = Incoming.shared
     @ObservedObject private var chats = Chats.shared
     @ObservedObject private var myself = Myself.shared
+    @ObservedObject private var met = Met.shared
+    /// Whom the user was offered as a friend and answered about.
+    @State private var asked = Set<String>()
     /// The list outlives the screen; only what came since it was opened is news.
     @State private var openedAt = Date()
     @StateObject private var state = ActionState()
@@ -150,6 +156,7 @@ struct ReceiveView: View {
         .onChange(of: phase) { now in if now == .active { incoming.start() } }
         .onChange(of: knownOnly) { _ in incoming.again() }
         .task { await look() }
+        .task(id: incoming.arrived.count) { await met.look(incoming.arrived.compactMap(\.stranger)) }
         .onReceive(NotificationCenter.default.publisher(for: .mailboxChanged)) { _ in Task { await look() } }
         .onReceive(NotificationCenter.default.publisher(for: .directRequestsChanged)) { _ in requests = DirectRequests.waiting }
     }
@@ -215,7 +222,25 @@ struct ReceiveView: View {
         }
     }
 
-    private var arrived: [Incoming.Arrived] { incoming.arrived.filter { $0.at >= openedAt } }
+    /// A stranger goes by the name of their account, or what their device calls itself.
+    private var arrived: [Incoming.Arrived] {
+        incoming.arrived.filter { $0.at >= openedAt }.map { one in
+            guard let name = one.stranger.flatMap({ met.people[$0.hex] })?.name else { return one }
+            var named = one
+            named.from = name
+            return named
+        }
+    }
+
+    /// Who just sent something and could become a friend with one tap.
+    private var strangers: [MetPerson] {
+        let people = Set((chats.list?.people.people ?? []).map(\.userId))
+        var seen = Set<String>()
+        return arrived.compactMap { one in one.stranger.flatMap { met.people[$0.hex] } }.filter { one in
+            guard let account = one.userId, !people.contains(account), !asked.contains(account) else { return false }
+            return seen.insert(account).inserted
+        }
+    }
     private var connected: Bool { incoming.moving != nil || !arrived.isEmpty }
 
     private func sender(_ name: String) -> Party {
@@ -269,6 +294,9 @@ struct ReceiveView: View {
                 }
             }
             if arrived.contains(where: \.inFiles) { Hint("Saved by itself in the Files app, in the folder Sharely") }
+            ForEach(strangers, id: \.userId) { one in
+                AddFriend(person: one) { asked.insert(one.userId ?? "") }
+            }
             if arrived.contains(where: { !$0.inFiles }) {
                 Hint("Not every file could be put in the Files app. Tap Share to save it.", isError: true)
             }

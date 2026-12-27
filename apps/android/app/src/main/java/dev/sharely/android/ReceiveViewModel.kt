@@ -14,7 +14,16 @@ import kotlinx.coroutines.launch
 import uniffi.sharely_ffi.MailboxEntry
 
 /** A file that came while the Receive screen was open. */
-data class Arrived(val file: File, val name: String, val mediaType: String, val from: String, val at: Long, val inDownloads: Boolean)
+data class Arrived(
+    val file: File,
+    val name: String,
+    val mediaType: String,
+    val from: String,
+    val at: Long,
+    val inDownloads: Boolean,
+    /** The sender's device, when it is no contact: [Met] may know whose it is. */
+    val stranger: ByteArray? = null,
+)
 
 data class ReceiveUiState(
     val knownOnly: Boolean = true,
@@ -82,7 +91,7 @@ class ReceiveViewModel(private val context: Context, private val sharely: Sharel
         val path = intent.getStringExtra(TransferService.EXTRA_FILE) ?: return
         val from = summary.peerContactName ?: if (!nearby || state.knownOnly) "one of your devices" else "a device nearby"
         state = state.copy(
-            arrived = listOf(Arrived(File(path), summary.fileName.ifEmpty { File(path).name }, summary.mediaType, from, System.currentTimeMillis(), intent.getBooleanExtra(TransferService.EXTRA_SAVED, true))) + state.arrived,
+            arrived = listOf(Arrived(File(path), summary.fileName.ifEmpty { File(path).name }, summary.mediaType, from, System.currentTimeMillis(), intent.getBooleanExtra(TransferService.EXTRA_SAVED, true), summary.peerDeviceId.takeIf { summary.peerContactName == null && it.size == 16 })) + state.arrived,
             inbox = state.inbox.filterNot { it.shareId.contentEquals(summary.shareId) },
             message = null,
         )

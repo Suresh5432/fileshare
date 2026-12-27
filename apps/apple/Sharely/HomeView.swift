@@ -7,6 +7,8 @@ struct HomeView: View {
     @ObservedObject private var chats = Chats.shared
     @State private var recent: [TransferRecord] = []
     @State private var contacts: [ContactInfo] = []
+    @ObservedObject private var met = Met.shared
+    @State private var picked: RecentPerson?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -21,12 +23,10 @@ struct HomeView: View {
             Page {
                 categories
                 if outgoing.running, let to = outgoing.to { onItsWay(to) }
-                let people = RecentPerson.among(recent, chats.list?.chats ?? [], contacts)
+                let people = RecentPerson.among(recent, chats.list?.chats ?? [], contacts, met.people)
                 if !people.isEmpty {
                     Heading("Recent people")
-                    RecentPeople(people: people) { one in
-                        if let chat = one.chat { nav.openChat(chat.key) } else { nav.select(.images) }
-                    }
+                    RecentPeople(people: people) { picked = $0 }
                 }
                 Heading(text: "Recent files") {
                     if !recent.isEmpty { NavigationLink("See all", value: Place.history) }
@@ -66,6 +66,7 @@ struct HomeView: View {
         }
         .background(Color.page.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
+        .sheet(item: $picked) { one in PersonSheet(person: one).presentationDetents([.medium, .large]) }
         .onAppear { Task { await load() } }
         .task(id: "\(chats.changes) \(outgoing.running) \(nav.over == nil)") { await load() }
     }
@@ -108,6 +109,8 @@ struct HomeView: View {
     private func load() async {
         if let some = try? await Sharely.shared.call({ try $0.transferHistory(limit: 200) }) { recent = some }
         if let some = try? await Sharely.shared.call({ try $0.listContacts() }) { contacts = some }
+        // Who the devices are that are no contacts: their accounts' names, if they have any.
+        await met.look(recent.filter { $0.succeeded && $0.peerName == nil }.map(\.peerDeviceId))
     }
 
     private static var space: String? {

@@ -521,3 +521,32 @@ fn news_is_told_once() {
     assert_eq!(told(&leo), [("Group invitation".into(), invited)]);
     assert_eq!(told(&leo), []);
 }
+
+#[test]
+fn someone_met_is_named_by_their_account() {
+    let Some(server) = start() else { return };
+    let (mia, leo) = (server.account("mia"), server.account("leo"));
+    let (mine, theirs) = (mia.device_info().device_id, leo.device_info().device_id);
+    let nobody = vec![9; 16];
+
+    // Her own device is nobody she met, and neither is one without an account.
+    let met = mia
+        .people_met(vec![theirs.clone(), mine, nobody, vec![1, 2]])
+        .unwrap();
+    assert_eq!(met.len(), 1);
+    assert_eq!(met[0].device_id, theirs);
+    assert_eq!(met[0].name, server.username("leo"));
+    let leo_id = leo.people().unwrap();
+    assert!(leo_id.people.is_empty());
+    let user = met[0].user_id.clone().unwrap();
+
+    // The account is enough to ask them, and what was learnt stays without the server.
+    assert_eq!(
+        mia.ask_person(server.username("leo")).unwrap(),
+        PersonState::Asked
+    );
+    assert_eq!(leo.people().unwrap().people[0].state, PersonState::Asks);
+    mia.connect_server("http://127.0.0.1:9".into()).unwrap();
+    let kept = mia.people_met(vec![theirs]).unwrap();
+    assert_eq!(kept[0].user_id.as_deref(), Some(user.as_str()));
+}

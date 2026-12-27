@@ -193,7 +193,8 @@ fun SendToScreen(sharely: Sharely, selection: Selection, onBack: () -> Unit, onS
             title = { Text("Send to a device you do not know?") },
             text = {
                 Text(
-                    "Sharely cannot check whose device this is. Send only if the person is beside you.",
+                    if (to.name == "Unknown device") "Sharely cannot check whose device this is. Send only if the person is beside you."
+                    else "It calls itself ${to.name}, but Sharely cannot check whose device this is. Send only if the person is beside you.",
                 )
             },
             confirmButton = {
@@ -211,7 +212,7 @@ fun SendToScreen(sharely: Sharely, selection: Selection, onBack: () -> Unit, onS
 private fun nearby(peer: PeerInfo, chats: ChatList?): Receiver.Nearby {
     val contact = peer.contactId
     return Receiver.Nearby(
-        name = peer.name ?: "Unknown device",
+        name = peer.name ?: peer.saidName ?: "Unknown device",
         avatar = faceOf(peer, chats),
         device = peer.deviceId,
         address = peer.address,

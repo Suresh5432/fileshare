@@ -42,8 +42,9 @@ struct SendToView: View {
         .alert("Send to a device you do not know?", isPresented: shown($stranger), presenting: stranger) { peer in
             Button("Send") { send(nearby(peer)) }
             Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("Sharely cannot check whose device this is. Send only if the person is beside you.")
+        } message: { peer in
+            Text(peer.saidName.map { "It calls itself \($0), but " } ?? "")
+                + Text("Sharely cannot check whose device this is. Send only if the person is beside you.")
         }
     }
 
@@ -169,7 +170,7 @@ struct SendToView: View {
     private func nearby(_ peer: PeerInfo) -> Receiver {
         let trust: Trust = peer.isOwnDevice ? .mine : peer.contactId.map { Trust.contact($0) } ?? .anyone
         return .nearby(
-            name: peer.name ?? "Unknown device", avatar: chats.picture(of: peer), device: peer.deviceId, address: peer.address, trust: trust
+            name: peer.name ?? peer.saidName ?? "Unknown device", avatar: chats.picture(of: peer), device: peer.deviceId, address: peer.address, trust: trust
         )
     }
 

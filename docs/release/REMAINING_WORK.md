@@ -107,6 +107,44 @@ macOS and Windows (5):
 - Signing and distribution (4): Apple Developer ID signing and notarization; a DMG or
   Mac App Store build; a Windows code-signing certificate; an MSIX or installer.
 
+## Website features the phone apps lack (2026-12-27)
+
+A comparison of the website's code with the Android and iPhone apps, feature by feature.
+These are not counted in the table above. Done so far:
+
+- [x] **Names instead of "Unknown device".** Apps that meet nearby tell each other the
+      account's username, a receiver open to anyone shows it on the sender's radar, and the
+      server confirms whose device it was (`POST /v1/people/devices`, `people_met`). Tested in
+      `crates/server/tests/people.rs`, `crates/ffi/tests/people_chat.rs` and the transport's
+      discovery test. iPhone screens compiled by CI only.
+- [x] **Recent people lead somewhere.** A tap opens a sheet: send files (to a friend over the
+      internet, to others on the same Wi-Fi), open the chat, or add them as a friend. After
+      receiving from someone who is no friend, the page offers "Add friend", as the website does.
+- [x] **Several files at once.** In the Files list, holding a file selects it; more taps add
+      to the choice, and Save or Delete then acts on all of them.
+
+Open, most useful first:
+
+- [ ] A phone and a browser see each other nearby. Today they cannot: the apps search the
+      Wi-Fi themselves, browsers meet through the server. Needs the apps to join the server's
+      nearby rooms. Large; the next four rest on it.
+- [ ] Receive code and QR, so that a sender can type or scan it, also from another network.
+- [ ] One connection where both sides send, with more people joining by ID or QR.
+- [ ] Choose who can see you nearby, and be seen while on Send as well as Receive.
+- [ ] Accept or decline a file from someone nearby who is not known, instead of the switch
+      "Only from people I know".
+- [ ] A bell with earlier notices, and switches for what notifies; ask for the notification
+      permission at the first start. Push for messages and friend requests while the app is
+      closed (needs the server to queue one).
+- [ ] Sign out on the phone that made the account, without a password.
+- [ ] Invite contacts who have no account, and show contacts' own names.
+- [ ] Inbox: file names, Save all, Delete; decline a file in a chat; an opened link saves by
+      itself; a QR and a kept list for links made.
+- [ ] Chat comforts: favourites, filters, keep a sticker, reaction counts, text size and
+      background, sound switch, see a file before it goes, retry a failed message.
+- [ ] Theme choice, support and privacy links, the account's history from all devices,
+      pause and resume, send to everyone nearby at once, a QR read from a saved picture.
+
 ## Audit findings to fix (2026-12-22)
 
 A code audit of the 76 ticked items, plus a check of master's download page,

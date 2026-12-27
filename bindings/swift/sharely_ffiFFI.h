@@ -1129,6 +1129,11 @@ void uniffi_sharely_ffi_fn_method_sharelyclient_leave_group(uint64_t ptr, RustBu
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_people(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_PEOPLE_MET
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_PEOPLE_MET
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_people_met(uint64_t ptr, RustBuffer device_ids, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_PUBLIC_GROUPS
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_PUBLIC_GROUPS
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_public_groups(uint64_t ptr, RustBuffer name, RustCallStatus *_Nonnull out_status
@@ -2503,6 +2508,12 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_leave_group(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_PEOPLE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_PEOPLE
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_people(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_PEOPLE_MET
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_PEOPLE_MET
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_people_met(void
     
 );
 #endif

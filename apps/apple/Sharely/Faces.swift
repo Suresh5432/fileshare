@@ -152,13 +152,13 @@ struct Radar: View {
                     let place = self.place(at, side: side)
                     Button { pick(peer) } label: {
                         VStack(spacing: 2) {
-                            Face(avatar: chats.picture(of: peer), name: peer.name ?? "?", size: 52)
-                            Text(peer.name ?? "Unknown device").font(.caption).lineLimit(1)
+                            Face(avatar: chats.picture(of: peer), name: peer.name ?? peer.saidName ?? "?", size: 52)
+                            Text(peer.name ?? peer.saidName ?? "Unknown device").font(.caption).lineLimit(1)
                         }
                         .frame(width: 96)
                     }
                     .buttonStyle(.borderless)
-                    .accessibilityLabel("Send to \(peer.name ?? "an unknown device")")
+                    .accessibilityLabel("Send to \(peer.name ?? peer.saidName ?? "an unknown device")")
                     .offset(place)
                 }
             }

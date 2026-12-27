@@ -11,6 +11,12 @@ struct HistoryView: View {
     /// Files on their way to the server while the user does something else.
     @State private var uploads: [BackgroundSendInfo] = []
     @State private var canceling: BackgroundSendInfo?
+    /// Holding a file starts choosing several, to save or delete together.
+    @State private var chosen = Set<Int64>()
+    @State private var deleting = false
+
+    private var choosing: Bool { !chosen.isEmpty }
+    private var picked: [TransferRecord] { transfers.filter { chosen.contains($0.id) } }
 
     private var listed: [TransferRecord] { transfers.filter { only == nil || $0.direction == only } }
 
@@ -28,7 +34,19 @@ struct HistoryView: View {
             Section {
                 if listed.isEmpty { Text("Nothing here yet.").foregroundStyle(.secondary) }
                 ForEach(listed, id: \.id) { transfer in
-                    TransferRow(transfer: transfer, saves: true)
+                    HStack(spacing: 0) {
+                        if choosing {
+                            Image(systemName: chosen.contains(transfer.id) ? "checkmark.circle.fill" : "circle")
+                                .font(.title3)
+                                .foregroundStyle(chosen.contains(transfer.id) ? Color.button : Color.secondary)
+                                .padding(.leading, 14)
+                                .accessibilityLabel(chosen.contains(transfer.id) ? "Selected" : "Not selected")
+                        }
+                        TransferRow(transfer: transfer, saves: !choosing)
+                    }
+                        .contentShape(Rectangle())
+                        .onTapGesture { if choosing { toggle(transfer) } }
+                        .onLongPressGesture { toggle(transfer) }
                         .listRowInsets(EdgeInsets())
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                             Button(role: .destructive) { forget(transfer) } label: {
@@ -37,14 +55,35 @@ struct HistoryView: View {
                         }
                 }
             } footer: {
-                Text("This list is kept only on this phone. Received files stay private to Sharely until you save them.")
+                Text("Hold a file to select several. This list is kept only on this phone.")
             }
             Section { StatusLine(state: state) }
         }
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button("Clear") { clearing = true }.disabled(transfers.isEmpty || state.busy)
+            ToolbarItemGroup(placement: .primaryAction) {
+                if choosing {
+                    Button("Save") { saveChosen() }.disabled(state.busy || !picked.contains { Self.kept($0) != nil })
+                    Button("Delete", role: .destructive) { deleting = true }.disabled(state.busy)
+                } else {
+                    Button("Clear") { clearing = true }.disabled(transfers.isEmpty || state.busy)
+                }
             }
+            ToolbarItemGroup(placement: .bottomBar) {
+                if choosing {
+                    Button(listed.allSatisfy { chosen.contains($0.id) } ? "Select none" : "Select all") {
+                        chosen = listed.allSatisfy { chosen.contains($0.id) } ? [] : Set(listed.map(\.id))
+                    }
+                    Spacer()
+                    Text("\(chosen.count) selected").font(.subheadline)
+                    Spacer()
+                    Button("Done") { chosen = [] }
+                }
+            }
+        }
+        .confirmationDialog(chosen.count == 1 ? "Delete this file?" : "Delete \(chosen.count) files?", isPresented: $deleting, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) { deleteChosen() }
+        } message: {
+            Text("They leave this list, and Sharely's own copies of received files are deleted. Copies in the Files app and the files you sent stay.")
         }
         .refreshable { await reload() }
         .onAppear { Task { await reload() } }
@@ -119,6 +158,46 @@ struct HistoryView: View {
             _ = try await sharely.call { try $0.deleteTransfer(id: transfer.id) }
             withAnimation { transfers.removeAll { $0.id == transfer.id } }
             return nil
+        }
+    }
+
+    /// A received file that is still where the app keeps it.
+    private static func kept(_ transfer: TransferRecord) -> String? {
+        guard transfer.direction == .received, transfer.succeeded, let path = transfer.path,
+              FileManager.default.fileExists(atPath: path) else { return nil }
+        return path
+    }
+
+    private func toggle(_ transfer: TransferRecord) {
+        if chosen.contains(transfer.id) { chosen.remove(transfer.id) } else { chosen.insert(transfer.id) }
+    }
+
+    /// Copies of the chosen files in the Files app, in the folder Sharely.
+    private func saveChosen() {
+        let paths = picked.compactMap(Self.kept)
+        chosen = []
+        state.perform("Saving…") {
+            let saved = paths.filter { Sharely.showInFiles($0) }.count
+            if saved < paths.count {
+                throw AppError("\(saved) of \(paths.count) saved. The others could not be copied.")
+            }
+            return saved == 1 ? "Saved in the Files app, in the folder Sharely." : "\(saved) files saved in the Files app, in the folder Sharely."
+        }
+    }
+
+    private func deleteChosen() {
+        let gone = picked
+        chosen = []
+        state.perform("Deleting…") {
+            try await sharely.call { client -> Void in
+                for one in gone {
+                    _ = try client.deleteTransfer(id: one.id)
+                    if let path = Self.kept(one) { try? FileManager.default.removeItem(atPath: path) }
+                }
+            }
+            let ids = Set(gone.map(\.id))
+            withAnimation { transfers.removeAll { ids.contains($0.id) } }
+            return gone.count == 1 ? "Deleted." : "\(gone.count) deleted."
         }
     }
 

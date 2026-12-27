@@ -29,6 +29,9 @@ class Navigation : ViewModel() {
     /** Which files the Select files screen opens with. */
     var kind by mutableStateOf(Kind.IMAGES)
 
+    /** Whom the chosen files go to at once, when the user started from a person. */
+    var sendTo by mutableStateOf<Receiver?>(null)
+
     /** A Sharely link that was scanned, for the Links screen. */
     var scannedLink by mutableStateOf<String?>(null)
 
@@ -68,7 +71,8 @@ class Navigation : ViewModel() {
         show(Tab.CHATS)
     }
 
-    fun select(kind: Kind) {
+    fun select(kind: Kind, to: Receiver? = null) {
+        sendTo = to
         this.kind = kind
         open(Screen.SELECT)
     }

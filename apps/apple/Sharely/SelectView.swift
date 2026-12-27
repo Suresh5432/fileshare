@@ -152,6 +152,17 @@ struct SelectView: View {
         }
     }
 
+    /// To the person the user started from, or else to the choice of people.
+    private func next() {
+        if let to = nav.sendTo, Outgoing.shared.start(selection.files, to: to) {
+            selection.files = []
+            nav.sendTo = nil
+            nav.steps = [.sending]
+        } else {
+            nav.steps = [.to]
+        }
+    }
+
     private var foot: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
@@ -160,7 +171,7 @@ struct SelectView: View {
                 if let size = selection.size { Text(formatBytes(size)).font(.footnote).foregroundStyle(.secondary) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button { nav.steps = [.to] } label: { Label("Send", systemImage: "paperplane.fill") }
+            Button { next() } label: { Label("Send", systemImage: "paperplane.fill") }
                 .buttonStyle(BigButtonStyle())
                 .disabled(selection.files.isEmpty)
         }

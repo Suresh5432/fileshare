@@ -42,13 +42,19 @@ import uniffi.sharely_ffi.TransferRecord
 
 /** The first screen: what to send, what went before, and the two big buttons. */
 @Composable
-fun HomeScreen(sharely: Sharely, onKind: (Kind) -> Unit, onOpen: (Screen) -> Unit, onScan: () -> Unit, onChat: (String) -> Unit) {
+fun HomeScreen(sharely: Sharely, onKind: (Kind) -> Unit, onOpen: (Screen) -> Unit, onScan: () -> Unit, onChat: (String) -> Unit, onSendTo: (Receiver?) -> Unit) {
     val context = LocalContext.current
     val sending by Outgoing.sending.collectAsState()
     val changes by Chats.changes.collectAsState()
     val chats by Chats.list.collectAsState()
     var recent by remember { mutableStateOf<List<TransferRecord>?>(null) }
     var contacts by remember { mutableStateOf<List<ContactInfo>>(emptyList()) }
+    val met by Met.people.collectAsState()
+    var picked by remember { mutableStateOf<RecentPerson?>(null) }
+    // Who the devices are that are no contacts: their accounts' names, if they have any.
+    LaunchedEffect(recent) {
+        Met.look(context, recent.orEmpty().filter { it.succeeded && it.peerName == null }.map { it.peerDeviceId })
+    }
     LaunchedEffect(changes, sending?.running) {
         runCatching { io { sharely.client.transferHistory(200u) } }.onSuccess { recent = it }
         runCatching { io { sharely.client.listContacts() } }.onSuccess { contacts = it }
@@ -85,10 +91,10 @@ fun HomeScreen(sharely: Sharely, onKind: (Kind) -> Unit, onOpen: (Screen) -> Uni
                 }
             }
             val before = recent.orEmpty()
-            val people = remember(recent, chats, contacts) { recentPeople(before, chats, contacts) }
+            val people = remember(recent, chats, contacts, met) { recentPeople(before, chats, contacts, met) }
             if (people.isNotEmpty()) {
                 Heading("Recent people")
-                RecentPeople(people) { one -> if (one.chat == null) onKind(Kind.IMAGES) else onChat(one.chat.key) }
+                RecentPeople(people) { picked = it }
             }
             Heading("Recent files", if (before.isEmpty()) null else "See all") { onOpen(Screen.HISTORY) }
             if (before.isEmpty()) {
@@ -109,6 +115,25 @@ fun HomeScreen(sharely: Sharely, onKind: (Kind) -> Unit, onOpen: (Screen) -> Uni
                     )
                 }
             }
+        }
+        picked?.let { one ->
+            // As the list knows them now: a request may have been sent meanwhile.
+            PersonSheet(
+                one, chats,
+                onSend = {
+                    picked = null
+                    onSendTo(it)
+                },
+                onChat = {
+                    picked = null
+                    onChat(it)
+                },
+                onSignIn = {
+                    picked = null
+                    onOpen(Screen.ACCOUNT)
+                },
+                onDismiss = { picked = null },
+            )
         }
         Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             BigButton("Send", Icons.Send, SendBlue, Modifier.weight(1f)) { onKind(Kind.IMAGES) }
@@ -131,7 +156,14 @@ private fun Category(label: String, icon: ImageVector, color: Color, modifier: M
 
 /** One line of the history. */
 @Composable
-fun TransferRow(transfer: TransferRecord, onClick: (() -> Unit)? = null, end: @Composable () -> Unit = {}) {
+fun TransferRow(
+    transfer: TransferRecord,
+    onClick: (() -> Unit)? = null,
+    /** Whether it is one of the chosen ones, while the user chooses several; null otherwise. */
+    selected: Boolean? = null,
+    onHold: (() -> Unit)? = null,
+    end: @Composable () -> Unit = {},
+) {
     val sent = transfer.direction == TransferDirection.SENT
     val name = transfer.fileName.ifEmpty { "Unknown file" }
     // The app's own copy can be gone while the list still remembers the file.
@@ -141,7 +173,12 @@ fun TransferRow(transfer: TransferRecord, onClick: (() -> Unit)? = null, end: @C
         if (gone) "No longer in the app · ${describe(transfer)}" else if (transfer.succeeded) describe(transfer) else "${if (sent) "Not sent" else "Not received"}: ${transfer.error ?: "unknown error"}",
         onClick,
         isError = !transfer.succeeded,
+        onHold = onHold,
         start = {
+            if (selected != null) {
+                androidx.compose.material3.Checkbox(selected, null)
+                return@CardRow
+            }
             val path = transfer.path?.let(::File)?.takeIf { it.isFile }
             if (path == null) KindBadge(Kind.of(mediaTypeOf(name)))
             else FilePicture(PickedFile(android.net.Uri.fromFile(path), name, transfer.sizeBytes.toLong(), mediaTypeOf(name)))

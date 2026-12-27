@@ -2,6 +2,7 @@ package dev.sharely.android
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -147,6 +148,7 @@ fun <T> RowsCard(rows: List<T>, row: @Composable (T) -> Unit) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun CardRow(
     title: String,
@@ -155,13 +157,20 @@ fun CardRow(
     enabled: Boolean = true,
     isError: Boolean = false,
     progress: Float? = null,
+    onHold: (() -> Unit)? = null,
     start: @Composable () -> Unit,
     end: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
         Modifier
             .fillMaxWidth()
-            .then(if (onClick == null) Modifier else Modifier.clickable(enabled = enabled, onClick = onClick))
+            .then(
+                when {
+                    onHold != null -> Modifier.combinedClickable(enabled = enabled, onLongClick = onHold, onClick = onClick ?: {})
+                    onClick != null -> Modifier.clickable(enabled = enabled, onClick = onClick)
+                    else -> Modifier
+                },
+            )
             .heightIn(min = 64.dp)
             .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,

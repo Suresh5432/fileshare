@@ -27,12 +27,15 @@ final class Navigator: ObservableObject {
     @Published var steps: [Step] = []
     /// What the Select files screen starts with.
     @Published var kind = Kind.images
+    /// Whom the chosen files go to at once, when the user started from a person.
+    var sendTo: Receiver?
     /// A file to make a link for, a link and someone's code, on their way to their screens.
     @Published var linkFile: URL?
     @Published var scannedLink: String?
     @Published var scannedCode: String?
 
-    func select(_ kind: Kind) {
+    func select(_ kind: Kind, to: Receiver? = nil) {
+        sendTo = to
         self.kind = kind
         steps = []
         over = .send

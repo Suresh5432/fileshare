@@ -70,6 +70,14 @@ The server stores who asked whom to connect and whether they accepted, and each 
 name, owner and members, until they are removed or the account is deleted. The other person
 sees the username, never the email address. It cannot read the files sent (ADR 0015).
 
+Two apps that exchange a file nearby tell each other a name: the account's username, or the
+device's name without an account. An app that waits for files from anyone also tells that
+name to every device on the same network that looks for receivers; one that takes files
+only from known people does not. To check a name, and to offer the sender as a friend, the
+app asks the server whose device it met, by the device's ID (`POST /v1/people/devices`). The
+server answers with the username and picture, not for a blocked account, and keeps nothing
+of the question. The app keeps the answers on the device.
+
 Someone can look for friends among contacts they pick on their phone or open from a file. The
 browser reads them and sends only their email addresses and phone numbers, which are looked up
 and not stored or logged. An account can switch off being found by its address.
