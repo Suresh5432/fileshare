@@ -25,7 +25,7 @@ import uniffi.sharely_ffi.RecipientGroupInfo
 
 /** Contacts (other people's accounts or single devices) and recipient groups. */
 @Composable
-fun PeopleScreen(sharely: Sharely) {
+fun PeopleScreen(sharely: Sharely, onOpenChat: (String) -> Unit) {
     val context = LocalContext.current
     val peopleViewModel: PeopleViewModel = viewModel(factory = PeopleViewModel.factory(sharely))
     val state = peopleViewModel.state
@@ -46,6 +46,8 @@ fun PeopleScreen(sharely: Sharely) {
     LaunchedEffect(peopleViewModel) { peopleViewModel.load() }
 
     ScreenColumn {
+        FriendsSection(onOpenChat)
+
         SectionTitle("Your details")
         InfoCard {
             val id = state.accountId
@@ -136,7 +138,8 @@ fun PeopleScreen(sharely: Sharely) {
             }
         }
 
-        SectionTitle("Groups")
+        SectionTitle("Contact groups")
+        Text("Lists of contacts to send to at once, on this device only.", style = MaterialTheme.typography.bodySmall)
         state.groups.forEach { group ->
             InfoCard {
                 Text(group.name, style = MaterialTheme.typography.titleSmall)
@@ -150,7 +153,7 @@ fun PeopleScreen(sharely: Sharely) {
             OutlinedTextField(
                 value = state.groupName,
                 onValueChange = peopleViewModel::setGroupName,
-                label = { Text("New group name") },
+                label = { Text("New contact group name") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -165,7 +168,7 @@ fun PeopleScreen(sharely: Sharely) {
                 }
             }
             WideButton(
-                "Create group",
+                "Create contact group",
                 enabled = !state.busy && state.groupName.isNotBlank() && state.groupMembers.isNotEmpty(),
             ) { peopleViewModel.createGroup(state.groupName, state.groupMembers) }
             Text(

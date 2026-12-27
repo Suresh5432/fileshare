@@ -108,6 +108,14 @@ fun NearbyScreen(sharely: Sharely, incomingFile: Uri? = null) {
         WideButton("Find devices", enabled = !state.busy) {
             vm.discover(context)
         }
+        // Tapping a face picks that device, and sends if a file is chosen.
+        Radar(state.peers, state.selectedPeer, looking = state.busy) { peer, label ->
+            vm.select(peer, label)
+            val uri = vm.state.picked
+            val to = vm.state.target
+            // To a stranger only with the button below, after what is said there.
+            if (uri != null && to != null && peer.name != null && !state.busy) vm.send(uri, peer.address, to)
+        }
         // Known devices first; they proved who they are to this search.
         state.peers.sortedBy { it.name == null }.forEach { peer ->
             val label = peer.name?.let { name -> if (peer.isOwnDevice) "$name (my device)" else name }

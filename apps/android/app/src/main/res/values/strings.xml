@@ -3,5 +3,6 @@
     <string name="transfer_channel_name">Transfers</string>
     <string name="transfer_notification_title">Sharely transfer</string>
     <string name="incoming_channel_name">Incoming files</string>
+    <string name="messages_channel_name">Messages and friends</string>
     <string name="transfer_cancel">Cancel</string>
 </resources>

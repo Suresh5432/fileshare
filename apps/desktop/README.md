@@ -53,7 +53,7 @@ On any system with Chrome and a PostgreSQL (see `CLAUDE.md`):
 
 ```sh
 cargo build -p sharely-server && cargo build -p sharely-desktop --example serve
-TEST_DATABASE_URL=postgres://... node --test apps/desktop/test/screens.test.mjs
+TEST_DATABASE_URL=postgres://... node --test apps/desktop/test/screens.test.mjs apps/desktop/test/chats.test.mjs
 ```
 
 This runs the real logic and server behind the real screens; only `bridge.js` is replaced.

@@ -38,11 +38,14 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import uniffi.sharely_ffi.ChatList
+import uniffi.sharely_ffi.PersonState
 
 class MainActivity : ComponentActivity() {
     private var sharedFile by mutableStateOf<Uri?>(null)
     private var selectedTab by mutableIntStateOf(0)
     private var showWelcome by mutableStateOf(false)
+    private var openChat by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,9 +59,11 @@ class MainActivity : ComponentActivity() {
         if (sharely.backgroundDocumentSyncEnabled) DocumentSyncWorker.enable(this)
         val openError = sharely.openError
         sharedFile = sharedFileUri(intent)
-        selectedTab = if (intent?.getBooleanExtra(EXTRA_OPEN_INBOX, false) == true) INBOX_TAB else 0
+        // Not again when the activity is made anew, for example as the phone turns.
+        if (savedInstanceState == null) follow(intent)
         showWelcome = !getSharedPreferences("sharely", MODE_PRIVATE).getBoolean("welcome_complete", false)
         if (openError == null) {
+            ChatWorker.enable(this)
             // Another device may ask to send while the app is open, push or no push.
             lifecycleScope.launch {
                 repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -115,7 +120,11 @@ class MainActivity : ComponentActivity() {
                             divider = {},
                         ) {
                             TABS.forEachIndexed { index, title ->
-                                Tab(selected = selectedTab == index, onClick = { selectedTab = index }, text = { Text(title) })
+                                Tab(selected = selectedTab == index, onClick = { selectedTab = index }, text = {
+                                    val chats by Chats.list.collectAsState()
+                                    val waiting = chats?.let { waitingOn(index, it) } ?: 0
+                                    Text(if (waiting > 0) "$title ($waiting)" else title)
+                                })
                             }
                         }
                         val requests by IncomingFiles.requests.collectAsState()
@@ -128,16 +137,46 @@ class MainActivity : ComponentActivity() {
                                 TextButton(onClick = { selectedTab = INBOX_TAB }) { Text("Open") }
                             }
                         }
+                        val news by Chats.notice.collectAsState()
+                        news?.let { notice ->
+                            LaunchedEffect(notice) {
+                                delay(NOTICE_MILLIS)
+                                Chats.notice.value = null
+                            }
+                            Row(
+                                Modifier
+                                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                                    .glass(MaterialTheme.shapes.medium)
+                                    .padding(start = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(notice.title, style = MaterialTheme.typography.titleSmall)
+                                    Text(notice.text, maxLines = 2)
+                                }
+                                TextButton(onClick = {
+                                    Chats.notice.value = null
+                                    openChat = notice.chat ?: openChat
+                                    selectedTab = if (notice.chat == null) PEOPLE_TAB else CHATS_TAB
+                                }) { Text("Open") }
+                                TextButton(onClick = { Chats.notice.value = null }) { Text("Dismiss") }
+                            }
+                        }
+                        fun showChat(key: String) {
+                            openChat = key
+                            selectedTab = CHATS_TAB
+                        }
                         when (selectedTab) {
                             0 -> NearbyScreen(sharely, sharedFile)
                             1 -> InboxScreen(sharely)
-                            2 -> PeopleScreen(sharely)
-                            3 -> LinksScreen(sharely)
-                            4 -> ClipboardScreen(sharely)
-                            5 -> NotesScreen(sharely)
-                            6 -> FoldersScreen(sharely)
-                            7 -> HistoryScreen(sharely)
-                            8 -> SettingsScreen(sharely)
+                            CHATS_TAB -> ChatsScreen(openChat) { openChat = it }
+                            PEOPLE_TAB -> PeopleScreen(sharely, ::showChat)
+                            4 -> LinksScreen(sharely)
+                            5 -> ClipboardScreen(sharely)
+                            6 -> NotesScreen(sharely)
+                            7 -> FoldersScreen(sharely)
+                            8 -> HistoryScreen(sharely)
+                            9 -> SettingsScreen(sharely)
                             else -> AccountScreen(sharely)
                         }
                     }
@@ -150,18 +189,40 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         sharedFile = sharedFileUri(intent)
-        if (sharedFile != null) selectedTab = 0
-        else if (intent.getBooleanExtra(EXTRA_OPEN_INBOX, false)) selectedTab = INBOX_TAB
+        follow(intent)
+    }
+
+    /** Go where a notification, or a file shared with the app, leads. */
+    private fun follow(intent: Intent?) {
+        val chat = intent?.getStringExtra(EXTRA_OPEN_CHAT)
+        when {
+            sharedFile != null -> selectedTab = 0
+            chat != null -> {
+                openChat = chat
+                selectedTab = CHATS_TAB
+            }
+            intent?.getBooleanExtra(EXTRA_OPEN_PEOPLE, false) == true -> selectedTab = PEOPLE_TAB
+            intent?.getBooleanExtra(EXTRA_OPEN_INBOX, false) == true -> selectedTab = INBOX_TAB
+        }
     }
 
     override fun onStart() {
         super.onStart()
         IncomingFiles.appVisible = true
+        Chats.show(this)
     }
 
     override fun onStop() {
         IncomingFiles.appVisible = false
+        Chats.hide()
         super.onStop()
+    }
+
+    /** Unread messages for the Chats tab; requests and invitations for the People tab. */
+    private fun waitingOn(tab: Int, chats: ChatList): Int = when (tab) {
+        CHATS_TAB -> chats.chats.filterNot { it.muted }.sumOf { it.unread.toInt() }
+        PEOPLE_TAB -> chats.people.people.count { it.state == PersonState.ASKS } + chats.people.groups.count { !it.accepted }
+        else -> 0
     }
 
     private fun sharedFileUri(intent: Intent?): Uri? = when {
@@ -174,8 +235,14 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** Set on the intent of a notification about an incoming file. */
         const val EXTRA_OPEN_INBOX = "open_inbox"
+        /** The key of the chat a notification is about. */
+        const val EXTRA_OPEN_CHAT = "open_chat"
+        const val EXTRA_OPEN_PEOPLE = "open_people"
         private const val INBOX_TAB = 1
+        private const val CHATS_TAB = 2
+        private const val PEOPLE_TAB = 3
+        private const val NOTICE_MILLIS = 8_000L
         private const val REQUEST_POLL_MILLIS = 5_000L
-        private val TABS = listOf("Nearby", "Inbox", "People", "Links", "Clipboard", "Notes", "Folders", "History", "Settings", "Account")
+        private val TABS = listOf("Nearby", "Inbox", "Chats", "People", "Links", "Clipboard", "Notes", "Folders", "History", "Settings", "Account")
     }
 }

@@ -82,6 +82,8 @@ final class BackgroundWork: @unchecked Sendable {
         guard sharely.serverUrl != nil, try sharely.callNow({ try $0.ownAccount() }) != nil else { return }
         // Whether or not this works, there may be files in the mailbox.
         try? DirectRequests.check(announce: true)
+        // New messages too, and which files the chats save by themselves.
+        let fromChats = (try? Chats.lookInBackground()) ?? []
         if AppSettings.backgroundDocumentSync {
             _ = try sharely.callNow { try $0.syncDocuments(waitSeconds: 0) }
         }
@@ -94,7 +96,7 @@ final class BackgroundWork: @unchecked Sendable {
         defer { UserDefaults.standard.set(Array(announced), forKey: Self.announcedKey) }
         for entry in waiting where !isStopped {
             let sender = entry.senderName ?? ""
-            if AppSettings.receiveByItself, let file = try receive(entry) {
+            if AppSettings.receiveByItself || fromChats.contains(entry.shareId), let file = try receive(entry) {
                 Notices.show(id: entry.shareId.hex, title: "Received \(file) from \(sender)", text: "It is in History.")
             } else if !announced.contains(entry.shareId.hex) {
                 announced.insert(entry.shareId.hex)
@@ -145,11 +147,13 @@ final class BackgroundWork: @unchecked Sendable {
 
 /// Messages on the lock screen, if the user allows them.
 enum Notices {
-    static func show(id: String, title: String, text: String) {
+    /// `about` is the chat it is about, or "people": where a tap on it leads.
+    static func show(id: String, title: String, text: String, about: String? = nil) {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = text
         content.sound = .default
+        if let about { content.userInfo = ["about": about] }
         // Showing the same id again replaces the earlier notice.
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
     }

@@ -86,5 +86,8 @@ does not want to rely on this adds the person by the account ID they give direct
 ## The apps
 
 The apps have contacts and recipient groups of their own, kept on the device. They do not
-use requests or these groups yet. Both sides of a file must know each other, so an app user
-has to add the web user's account ID as before.
+also use the requests and groups described here, with the same calls to the server
+(`crates/ffi/src/people.rs`): a friend becomes a contact with a pinned device chain, and
+one who is only in a shared group is known for that group's files, but not listed as a
+contact. The phone apps can look for friends in the address book, once the user allows it:
+they send the email addresses to the server, at most once a day.

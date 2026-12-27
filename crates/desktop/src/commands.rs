@@ -22,6 +22,7 @@ const SEARCH_MS: u32 = 1000;
 pub(crate) const MOVING: &[&str] = &[
     "send_nearby",
     "send_mailbox",
+    "send_chat_file",
     "send_internet",
     "create_link",
     "open_link",
@@ -33,6 +34,9 @@ pub(crate) const MOVING: &[&str] = &[
 pub(crate) fn run(app: &Desktop, command: &str, args: &Value) -> Reply {
     let client = &app.client;
     let args = Args(args);
+    if let Some(reply) = crate::social::run(app, command, &args) {
+        return reply;
+    }
     match command {
         "status" => status(app),
         "set_server" => set_server(app, &args),
@@ -340,7 +344,7 @@ fn wait(args: &Args) -> Result<u64, Failure> {
 }
 
 /// The file the user chose to send.
-fn source(args: &Args) -> Result<String, Failure> {
+pub(crate) fn source(args: &Args) -> Result<String, Failure> {
     let path = args.text("path")?;
     if !Path::new(&path).is_file() {
         return Err(Failure::new("Choose a file. Folders cannot be sent."));

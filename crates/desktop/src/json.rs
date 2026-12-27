@@ -29,6 +29,7 @@ pub(crate) fn contact(contact: &ContactInfo) -> Value {
         "name": contact.name,
         "verification": contact.verification,
         "isAccount": contact.user_id.is_some(),
+        "user": contact.user_id.as_deref().map(hex),
         "devices": list(&contact.devices, |device| json!({
             "name": device.name,
             "fingerprint": device.fingerprint,

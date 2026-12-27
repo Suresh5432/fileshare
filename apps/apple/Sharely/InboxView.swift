@@ -4,6 +4,7 @@ import SwiftUI
 struct InboxView: View {
     private let sharely = Sharely.shared
     @StateObject private var state = ActionState()
+    @ObservedObject private var chats = Chats.shared
     @State private var picking = false
     @State private var picked: URL?
     @State private var contacts: [ContactInfo] = []
@@ -62,8 +63,12 @@ struct InboxView: View {
                     }
                     .disabled(state.busy || picked == nil)
                 }
+                ForEach((chats.list?.people.groups ?? []).filter(\.canWrite), id: \.groupId) { group in
+                    Button("Send to group \(group.name)") { send(to: group) }
+                        .disabled(state.busy || picked == nil)
+                }
                 ForEach(groups, id: \.groupId) { group in
-                    Button("Send to group \(group.name)") {
+                    Button("Send to contact group \(group.name)") {
                         sendInBackground(to: group.name) { client, path, staging in
                             try client.sendToGroupInBackground(
                                 sourcePath: path, chunkSize: chunkSize, groupId: group.groupId,
@@ -203,6 +208,21 @@ struct InboxView: View {
             SharedFiles.shared.sent(url)
             backgroundSends = try await sharely.call { try $0.backgroundSends() }
             return "Queued \(formatBytes(info.sizeBytes)) for \(label) (\(info.recipientDevices) device(s)). Upload continues in the background."
+        }
+    }
+
+    /// To everyone in a group of the People tab; it stands in the group's chat too.
+    private func send(to group: SharedGroup) {
+        guard let url = picked else { return }
+        state.perform("Encrypting and sending to \(group.name)…") {
+            try await sharely.call { client in
+                let source = try Sharely.copyPicked(url)
+                defer { try? FileManager.default.removeItem(at: source.deletingLastPathComponent()) }
+                try client.sendChatFile(key: "group:\(group.groupId)", sourcePath: source.path, chunkSize: chunkSize)
+            }
+            picked = nil
+            SharedFiles.shared.sent(url)
+            return "Sent to \(group.name). It is in the group's chat too."
         }
     }
 

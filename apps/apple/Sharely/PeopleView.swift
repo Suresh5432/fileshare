@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Contacts (other people's accounts or single devices) and recipient groups.
 struct PeopleView: View {
+    let openChat: (String) -> Void
     private let sharely = Sharely.shared
     @StateObject private var state = ActionState()
     @State private var accountId: String?
@@ -27,6 +28,7 @@ struct PeopleView: View {
 
     var body: some View {
         GlassForm {
+            FriendsSections(state: state, openChat: openChat)
             Section {
                 Text("Let the other person scan this on their People tab:")
                 QrImage(text: accountId ?? deviceKey)
@@ -110,7 +112,7 @@ struct PeopleView: View {
                 if contacts.isEmpty {
                     Text("Add contacts to make a group.")
                 } else {
-                    TextField("New group name", text: $groupName)
+                    TextField("New contact group name", text: $groupName)
                     ForEach(contacts, id: \.contactId) { contact in
                         Toggle(contact.name, isOn: Binding(
                             get: { groupMembers.contains(contact.contactId) },
@@ -119,11 +121,11 @@ struct PeopleView: View {
                             }
                         ))
                     }
-                    Button("Create group") { createGroup() }
+                    Button("Create contact group") { createGroup() }
                         .disabled(state.busy || groupName.trimmingCharacters(in: .whitespaces).isEmpty || groupMembers.isEmpty)
                 }
             } header: {
-                Text("Groups")
+                Text("Contact groups")
             } footer: {
                 Text("A group sends to every device of its contacts, including devices they add later.")
             }

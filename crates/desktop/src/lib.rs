@@ -14,6 +14,7 @@ pub mod firewall;
 mod internet;
 mod json;
 mod settings;
+mod social;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};

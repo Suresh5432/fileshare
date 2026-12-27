@@ -63,7 +63,8 @@ anyone could claim another person's number, which its owner could then not use.
 
 - A strong password now matters. Someone with a copy of the database can guess at it, at
   one Argon2id run a guess, and success opens the account. Accounts without
-  a login are unaffected, and the apps do not set one.
+  a login are unaffected. The apps can sign in, make an account and set a password as the
+  pages do, and can still make an account without one.
 - Signing in does not reveal whether a name has an account. Creating an account does.
 - Whoever can read the person's email can take the account over, as with most services.
 - Without mail configured, nothing confirms that a contact is the

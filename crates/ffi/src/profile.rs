@@ -1,0 +1,80 @@
+//! The account's profile: its picture, and what it sent and received (ADR 0016).
+
+use super::*;
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+#[derive(Debug, Deserialize, uniffi::Record)]
+pub struct ProfileTotals {
+    pub files: u64,
+    pub size_bytes: u64,
+    pub duration_ms: u64,
+}
+
+#[derive(Debug, Deserialize, uniffi::Record)]
+pub struct ProfileInfo {
+    pub username: Option<String>,
+    #[serde(rename = "contact")]
+    pub email: Option<String>,
+    /// The number of the picture they chose, from 0 to 39.
+    pub avatar: Option<u16>,
+    /// Seconds since 1970.
+    pub created_at: i64,
+    pub sent: ProfileTotals,
+    pub received: ProfileTotals,
+}
+
+#[uniffi::export]
+impl SharelyClient {
+    pub fn profile(&self) -> Result<ProfileInfo, SharelyError> {
+        self.api("GET", "/v1/profile", None)
+    }
+
+    /// Choose a picture, or none. Friends, groups and people nearby see it.
+    pub fn set_avatar(&self, avatar: Option<u16>) -> Result<(), SharelyError> {
+        self.api("PUT", "/v1/profile", Some(json!({ "avatar": avatar })))
+    }
+
+    /// Clear the totals and the list of transfers that the server keeps for the account.
+    pub fn clear_profile_history(&self) -> Result<(), SharelyError> {
+        self.api("DELETE", "/v1/profile/history", None)
+    }
+}
+
+impl SharelyClient {
+    /// A request to the server as this device.
+    pub(crate) fn api<T: serde::de::DeserializeOwned>(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<Value>,
+    ) -> Result<T, SharelyError> {
+        self.server()?
+            .authorized(&self.device.keys, method, path, body)
+            .map_err(network_error)
+    }
+
+    /// Count a finished transfer in the profile: its direction, size and time, nothing else.
+    /// Nobody waits for it, and it does not matter if it fails.
+    pub(crate) fn count_transfer(&self, sent: bool, size: u64, took: Duration) {
+        let (Ok(server), Ok(_)) = (self.server(), self.own_user_id()) else {
+            return;
+        };
+        let Ok(keys) = crypto::keys::DeviceKeys::from_seed(self.device.keys.to_seed().as_slice())
+        else {
+            return;
+        };
+        if size == 0 {
+            return;
+        }
+        std::thread::spawn(move || {
+            let report = json!({
+                "transfer_id": hex(&crypto::random_key()[..16]),
+                "direction": if sent { "sent" } else { "received" },
+                "size_bytes": size,
+                "duration_ms": u64::try_from(took.as_millis()).unwrap_or(0),
+            });
+            let _ = server.authorized::<Value>(&keys, "POST", "/v1/profile/history", Some(report));
+        });
+    }
+}

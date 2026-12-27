@@ -18,14 +18,34 @@ use zeroize::Zeroizing;
 
 uniffi::setup_scaffolding!();
 
+mod chat;
 mod directory;
 mod history;
 use history::{Draft, TransferRoute as Route};
 pub use sharely_core::directory::DirectoryReport;
 mod internet;
+mod login;
+mod notices;
+mod people;
+mod pictures;
+mod profile;
 mod usage;
+pub use chat::{
+    ChatFile, ChatInfo, ChatList, ChatMessage, ChatNews, ChatPage, ChatReaction, ChatSettings,
+    chat_reactions,
+};
 pub use history::{TransferDirection, TransferRecord, TransferRoute};
 pub use internet::{InternetMode, RECEIVE_SIGNAL_KIND};
+pub use login::LoginInfo;
+pub use notices::{Looked, Notice};
+pub use people::{
+    FoundPerson, GroupMember, PeopleInfo, PersonInfo, PersonState, PublicGroup, SharedGroup,
+};
+pub use pictures::{
+    AvatarInfo, EmojiGroup, StickerInfo, StickerPicture, avatar_picture, avatars, chat_emoji,
+    sticker_picture, stickers,
+};
+pub use profile::{ProfileInfo, ProfileTotals};
 pub use usage::{UsageInfo, UsageLine, format_bytes};
 
 #[derive(Debug, Error, uniffi::Error)]
@@ -568,6 +588,7 @@ pub struct SharelyClient {
     uploader: Mutex<Option<Arc<dyn BackgroundUploader>>>,
     /// Set by `set_internet_mode`.
     internet_mode: Mutex<InternetMode>,
+    chat: Mutex<chat::ChatState>,
 }
 
 #[uniffi::export]
@@ -591,6 +612,7 @@ impl SharelyClient {
             server: Mutex::default(),
             uploader: Mutex::default(),
             internet_mode: Mutex::new(InternetMode::Relayed),
+            chat: Mutex::default(),
         }))
     }
 
@@ -619,6 +641,7 @@ impl SharelyClient {
             server: Mutex::default(),
             uploader: Mutex::default(),
             internet_mode: Mutex::new(InternetMode::Relayed),
+            chat: Mutex::default(),
         }))
     }
 
@@ -797,6 +820,7 @@ impl SharelyClient {
         let server = self.server()?;
         let user_id = self.own_user_id()?;
         self.refresh_account()?;
+        self.check_not_key_device(&device_id)?;
         let chain = self
             .engine
             .lock()
@@ -1505,68 +1529,7 @@ impl SharelyClient {
         output_directory: String,
         watch: Option<Arc<TransferWatch>>,
     ) -> Result<ShareSummary, SharelyError> {
-        let watch = watch_of(&watch);
-        self.recorded(
-            {
-                let mut draft = Draft::receive(Route::Mailbox);
-                draft.share_id(&share_id);
-                draft
-            },
-            |draft, summary: &ShareSummary| {
-                draft.share_id(&summary.share_id);
-                draft.peer(&summary.peer_device_id, summary.peer_contact_name.as_ref());
-                if !summary.path.is_empty() {
-                    draft.saved(&summary.path, &summary.file_name);
-                }
-            },
-            || {
-                let share_id = id16(share_id, "share id")?;
-                let server = self.server()?;
-                let keys = &self.device.keys;
-                let header = server
-                    .mailbox_header(keys, &share_id)
-                    .map_err(network_error)?;
-                let directory = PathBuf::from(output_directory);
-                std::fs::create_dir_all(&directory).map_err(operation_error)?;
-                let output = directory.join(received_file_name(&share_id));
-                let received = {
-                    let engine = self.engine.lock().map_err(operation_error)?;
-                    engine
-                        .receive_via_mailbox_watched(
-                            &header,
-                            &output,
-                            &self.device,
-                            |index| Ok(server.download_mailbox_chunk(keys, &share_id, index)?),
-                            &watch.watch,
-                        )
-                        .map_err(transfer_error)?
-                };
-                server
-                    .mark_mailbox_downloaded(keys, &share_id)
-                    .map_err(network_error)?;
-                let peer = received.sender.clone();
-                let contact = {
-                    let engine = self.engine.lock().map_err(operation_error)?;
-                    engine
-                        .contact_for_device(&peer.device_id)
-                        .map_err(operation_error)?
-                };
-                let summary = ShareSummary {
-                    share_id: share_id.to_vec(),
-                    chunk_count: received.header.chunk_count,
-                    peer_fingerprint: fingerprint(&public_keys(&peer).map_err(operation_error)?),
-                    peer_device_id: peer.device_id.to_vec(),
-                    peer_contact_name: contact.map(|contact| contact.name),
-                    path: String::new(),
-                    file_name: String::new(),
-                    media_type: String::new(),
-                };
-                let summary = with_received_file(summary, &output, received.manifest.as_ref())
-                    .map_err(operation_error)?;
-                self.remember(peer)?;
-                Ok(summary)
-            },
-        )
+        self.receive_mailbox_share(share_id, output_directory, watch, None)
     }
 
     /// Encrypt a file and upload it as a share link anyone with the link can open
@@ -1951,6 +1914,7 @@ impl SharelyClient {
             .contacts()
             .map_err(operation_error)?
             .iter()
+            .filter(|contact| !people::only_from_a_group(&engine, contact))
             .map(contact_info)
             .collect()
     }
@@ -3749,6 +3713,86 @@ impl SharelyClient {
             .ok_or_else(|| {
                 SharelyError::Operation("this device has no account; call create_account".into())
             })
+    }
+}
+
+impl SharelyClient {
+    /// `author` is the account that sent it, if its sender need not be a contact.
+    fn receive_mailbox_share(
+        &self,
+        share_id: Vec<u8>,
+        output_directory: String,
+        watch: Option<Arc<TransferWatch>>,
+        author: Option<[u8; 32]>,
+    ) -> Result<ShareSummary, SharelyError> {
+        let watch = watch_of(&watch);
+        self.recorded(
+            {
+                let mut draft = Draft::receive(Route::Mailbox);
+                draft.share_id(&share_id);
+                draft
+            },
+            |draft, summary: &ShareSummary| {
+                draft.share_id(&summary.share_id);
+                draft.peer(&summary.peer_device_id, summary.peer_contact_name.as_ref());
+                if !summary.path.is_empty() {
+                    draft.saved(&summary.path, &summary.file_name);
+                }
+            },
+            || {
+                let share_id = id16(share_id, "share id")?;
+                let server = self.server()?;
+                let keys = &self.device.keys;
+                let header = server
+                    .mailbox_header(keys, &share_id)
+                    .map_err(network_error)?;
+                let directory = PathBuf::from(output_directory);
+                std::fs::create_dir_all(&directory).map_err(operation_error)?;
+                let output = directory.join(received_file_name(&share_id));
+                // Someone who is no contact, but whose account the caller vouches for.
+                let author = match author {
+                    Some(user) => self.devices_of(&user)?.active.remove(&header.sender),
+                    None => None,
+                };
+                let received = {
+                    let engine = self.engine.lock().map_err(operation_error)?;
+                    engine
+                        .receive_via_mailbox_from(
+                            author,
+                            &header,
+                            &output,
+                            &self.device,
+                            |index| Ok(server.download_mailbox_chunk(keys, &share_id, index)?),
+                            &watch.watch,
+                        )
+                        .map_err(transfer_error)?
+                };
+                server
+                    .mark_mailbox_downloaded(keys, &share_id)
+                    .map_err(network_error)?;
+                let peer = received.sender.clone();
+                let contact = {
+                    let engine = self.engine.lock().map_err(operation_error)?;
+                    engine
+                        .contact_for_device(&peer.device_id)
+                        .map_err(operation_error)?
+                };
+                let summary = ShareSummary {
+                    share_id: share_id.to_vec(),
+                    chunk_count: received.header.chunk_count,
+                    peer_fingerprint: fingerprint(&public_keys(&peer).map_err(operation_error)?),
+                    peer_device_id: peer.device_id.to_vec(),
+                    peer_contact_name: contact.map(|contact| contact.name),
+                    path: String::new(),
+                    file_name: String::new(),
+                    media_type: String::new(),
+                };
+                let summary = with_received_file(summary, &output, received.manifest.as_ref())
+                    .map_err(operation_error)?;
+                self.remember(peer)?;
+                Ok(summary)
+            },
+        )
     }
 }
 

@@ -133,15 +133,16 @@ fun AccountScreen(sharely: Sharely) {
             }
         }
         if (current == null) {
-            SectionTitle("Start")
-            Text("Create a new account with this device, or add this device to an account you already use.")
-            WideButton("Create account", enabled = !state.busy) {
+            SignInSection(sharely, scope, state) { account = it }
+            SectionTitle("Without a password")
+            Text("Create a new account with this device only. You can add a password later.")
+            WideButton("Create without a password", enabled = !state.busy) {
                 scope.perform(state, "Creating the account…") {
                     account = repository.createAccount()
                     "Account created."
                 }
             }
-            SectionTitle("Join an existing account")
+            SectionTitle("Join with another device")
             Text("On a device already in the account, open Account: scan the QR code it shows under Add a device, or copy its account ID.")
             WideButton("Scan account ID", enabled = !state.busy) { scanAccountId() }
             OutlinedTextField(
@@ -180,6 +181,10 @@ fun AccountScreen(sharely: Sharely) {
                 }
             }
         } else {
+            ProfileSection(sharely) {
+                account = null
+                state.show("You are signed out.", success = true)
+            }
             SectionTitle("Account")
             val userIdHex = current.userId.toHex()
             InfoCard {

@@ -42,6 +42,10 @@ struct AccountView: View {
             }
 
             if let account {
+                ProfileSection {
+                    self.account = nil
+                    state.show("You are signed out.", success: true)
+                }
                 accountSections(account)
             } else {
                 if left == .deleted || left == .removed {
@@ -143,9 +147,10 @@ struct AccountView: View {
 
     @ViewBuilder
     private var startSections: some View {
-        Section("Start") {
-            Text("Create a new account with this device, or add this device to an account you already use.")
-            Button("Create account") {
+        SignInSections(state: state) { account = $0 }
+        Section("Without a password") {
+            Text("Create a new account with this device only. You can add a password later.")
+            Button("Create without a password") {
                 state.perform("Creating the account…") {
                     account = try await sharely.call { try $0.createAccount() }
                     await Push.register()

@@ -1,6 +1,6 @@
 # Remaining build work
 
-Updated: 2026-12-26
+Updated: 2026-12-27
 
 This document lists what still has to be built before Sharely can be released on the
 Play Store, the web, macOS and Windows, with the iOS app as an optional extra target.
@@ -45,13 +45,13 @@ sessions; the server enforces both (section 1.5).
 
 | Area | Done | Open |
 |---|---|---|
-| 1. Shared work | 49 | 3 |
+| 1. Shared work | 50 | 3 |
 | 2. Android | 28 | 4 |
 | 3. iOS (optional) | 7 | 3 |
 | 4. Web (option A / B) | 2 / 10 | 1 / 1 |
 | 5. macOS and Windows | 10 | 5 |
 
-In total 106 items are done and 17 are open.
+In total 107 items are done and 17 are open.
 
 ### Left for the first release
 
@@ -423,6 +423,21 @@ provider sandbox evidence and release-signing evidence.
 - [ ] Run both apps on physical phones and record the results
       (`DEVICE_MATRIX.md`). Nothing has been tried on a real device.
 
+### 1.8 The website's features in the apps
+
+- [x] Signing in with a password, a profile, friends, shared groups and chat on Android,
+      iOS, macOS and Windows, with the same accounts as the website. All of it is in the
+      shared core (`crates/ffi/src/{login,people,chat,profile,notices,pictures}.rs`), and
+      each app has screens for it: friend requests, friends found among the phone's contacts
+      (phones only), public and private groups, chat with stickers, reactions, editing and
+      files that save themselves, a radar on Nearby, and notices of what is new. Tested in
+      `crates/ffi/tests/people_chat.rs`, and on the desktop with two running apps
+      (`apps/desktop/test/chats.test.mjs`). The Android and iOS screens have not been used
+      on a device. Not in the apps: the connection page and receive codes, which need
+      WebRTC (the apps send nearby and over the internet their own way), a bell with
+      earlier notices, and chatting without internet. While an app is closed, a message is
+      noticed only when the system lets the app look, on Android about every 15 minutes.
+
 ## 2. Android (Play Store)
 
 ### Project setup
@@ -623,10 +638,8 @@ mailbox and links only.
       and sharing a file by link with no account. Emailed codes confirm the
       address and reset the password, a known browser signs in by itself, and signing
       out frees the device's place (`docs/adr/0013-password-sign-in.md`,
-      `crates/server/tests/logins.rs`, `apps/web-link/test/e2e.test.mjs`). The apps still
-      join by QR code or join request, which only another app can approve: before they
-      are released they need this sign-in too, or an account made on the web cannot be
-      opened in them. Phone numbers are not taken: confirming one needs
+      `crates/server/tests/logins.rs`, `apps/web-link/test/e2e.test.mjs`). The apps have
+      this sign-in too (section 1.8). Phone numbers are not taken: confirming one needs
       a paid SMS service. Before a release: set the mail settings on the live server.
 - [x] Nearby sharing between browsers at `/l/nearby`: anyone on the same internet
       connection, the account's devices and mutual contacts, or whoever types the same
@@ -640,8 +653,7 @@ mailbox and links only.
       and join, and its admin can be the only one who sends. The inbox names each file and lets the
       person accept or decline it, or saves files from friends by itself if they choose. Two
       people who shared a file nearby can become friends with a press each (`docs/adr/0015-people-and-groups.md`,
-      `crates/server/tests/people.rs`, `apps/web-link/test/people.test.mjs`). The apps
-      do not have requests or shared groups yet.
+      `crates/server/tests/people.rs`, `apps/web-link/test/people.test.mjs`).
 - [x] A profile page: 40 pictures to choose from, the account's age, and totals, times
       and a history of what was sent and received, without file names
       (`docs/adr/0016-profile.md`, `crates/server/tests/profile.rs`,
@@ -656,7 +668,7 @@ mailbox and links only.
       you (everyone, contacts or friends), and each menu item has its own
       screen (`docs/adr/0017-chat.md`, `crates/server/tests/chat.rs`,
       `apps/web-link/test/people.test.mjs`). Not built: notifications once the page is
-      closed (web push), and chat in the apps. The symbol (`apps/web-link/src/logo.svg`)
+      closed (web push). The symbol (`apps/web-link/src/logo.svg`)
       is on the web only; the apps still have their earlier icons.
 - [ ] Download links on the web home page for Android, iPhone, Mac and Windows, with the
       one for the visitor's own device first. Each goes in once that app is released.

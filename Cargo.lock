@@ -4321,6 +4321,7 @@ name = "sharely-desktop"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.23.1",
  "keystore",
  "rand 0.10.5",
  "serde_json",
@@ -4338,11 +4339,13 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
+ "base64 0.23.1",
  "blake3",
  "crypto",
  "proto",
  "qrcode",
  "rusqlite",
+ "serde",
  "serde_json",
  "sharely-core",
  "sharely-net",
@@ -4351,6 +4354,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "transport",
+ "unicode-normalization",
  "uniffi",
  "zeroize",
 ]

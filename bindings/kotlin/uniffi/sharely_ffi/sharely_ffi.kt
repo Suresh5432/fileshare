@@ -807,6 +807,18 @@ internal object IntegrityCheckingUniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_sharely_ffi_checksum_func_qr_code(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_func_chat_reactions(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_func_avatar_picture(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_func_avatars(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_func_chat_emoji(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_func_sticker_picture(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_func_stickers(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_backgrounduploader_enqueue(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_keystore_seal(
@@ -1029,6 +1041,40 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_withdraw_presence(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_chat_files_to_save(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_chat_messages(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_chat_news(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_chat_settings(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_chats(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_clear_chat(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_delete_chat_message(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_edit_chat_message(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_mark_chat_read(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_react_to_message(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_receive_chat_file(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_say_here(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_chat_file(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_chat_sticker(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_chat_text(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_set_chat_settings(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_set_chat_shown(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_clear_transfer_history(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_delete_transfer(
@@ -1040,6 +1086,70 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_file_over_internet(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_set_internet_mode(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_change_email(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_create_account_with_password(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_devices_with_password(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_login_info(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_reset_password(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_email_code(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_reset_code(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_send_sign_up_code(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_set_login(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_sign_in_with_password(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_sign_out(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_look_for_notices(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_accept_person(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_ask_person(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_change_shared_group(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_create_shared_group(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_delete_shared_group(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_find_people(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_invite_to_group(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_join_group(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_leave_group(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_people(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_public_groups(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_remove_person(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_set_blocked(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_set_findable(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_add_own_sticker(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_own_stickers(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_remove_own_sticker(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_clear_profile_history(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_profile(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_set_avatar(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_usage(
     ): Int
@@ -1321,6 +1431,40 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_withdraw_presence(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_chat_files_to_save(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_chat_messages(`ptr`: Long,`key`: RustBuffer.ByValue,`before`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_chat_news(`ptr`: Long,`after`: Long,`mark`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_chat_settings(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_chats(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_clear_chat(`ptr`: Long,`key`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_delete_chat_message(`ptr`: Long,`messageId`: RustBuffer.ByValue,`everyone`: Byte,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_edit_chat_message(`ptr`: Long,`key`: RustBuffer.ByValue,`messageId`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_mark_chat_read(`ptr`: Long,`key`: RustBuffer.ByValue,`id`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_react_to_message(`ptr`: Long,`key`: RustBuffer.ByValue,`messageId`: RustBuffer.ByValue,`emoji`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_receive_chat_file(`ptr`: Long,`sender`: RustBuffer.ByValue,`shareId`: RustBuffer.ByValue,`outputDirectory`: RustBuffer.ByValue,`watch`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_say_here(`ptr`: Long,`here`: Byte,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_chat_file(`ptr`: Long,`key`: RustBuffer.ByValue,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_chat_sticker(`ptr`: Long,`key`: RustBuffer.ByValue,`sticker`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_chat_text(`ptr`: Long,`key`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_set_chat_settings(`ptr`: Long,`settings`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_set_chat_shown(`ptr`: Long,`seen`: Byte,`online`: Byte,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_clear_transfer_history(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_delete_transfer(`ptr`: Long,`id`: Long,uniffi_out_err: Pointer, 
@@ -1332,6 +1476,70 @@ internal object UniffiLib {
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_file_over_internet(`ptr`: Long,`sourcePath`: RustBuffer.ByValue,`chunkSize`: Int,`deviceId`: RustBuffer.ByValue,`timeoutSeconds`: Int,`watch`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_set_internet_mode(`ptr`: Long,`mode`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_change_email(`ptr`: Long,`email`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_create_account_with_password(`ptr`: Long,`email`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_devices_with_password(`ptr`: Long,`name`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_login_info(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_reset_password(`ptr`: Long,`name`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_email_code(`ptr`: Long,`email`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_reset_code(`ptr`: Long,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_send_sign_up_code(`ptr`: Long,`email`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_set_login(`ptr`: Long,`email`: RustBuffer.ByValue,`username`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_sign_in_with_password(`ptr`: Long,`name`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,`replace`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_sign_out(`ptr`: Long,`password`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_look_for_notices(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_accept_person(`ptr`: Long,`userId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_ask_person(`ptr`: Long,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_change_shared_group(`ptr`: Long,`groupId`: RustBuffer.ByValue,`public`: Byte,`adminOnly`: Byte,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_create_shared_group(`ptr`: Long,`name`: RustBuffer.ByValue,`members`: RustBuffer.ByValue,`public`: Byte,`adminOnly`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_delete_shared_group(`ptr`: Long,`groupId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_find_people(`ptr`: Long,`contacts`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_invite_to_group(`ptr`: Long,`groupId`: RustBuffer.ByValue,`members`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_join_group(`ptr`: Long,`groupId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_leave_group(`ptr`: Long,`groupId`: RustBuffer.ByValue,`userId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_people(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_public_groups(`ptr`: Long,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_remove_person(`ptr`: Long,`userId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_set_blocked(`ptr`: Long,`userId`: RustBuffer.ByValue,`blocked`: Byte,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_set_findable(`ptr`: Long,`findable`: Byte,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_add_own_sticker(`ptr`: Long,`picture`: RustBuffer.ByValue,`words`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_own_stickers(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_remove_own_sticker(`ptr`: Long,`picture`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_clear_profile_history(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_profile(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_set_avatar(`ptr`: Long,`avatar`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_fetch_usage(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1354,6 +1562,18 @@ internal object UniffiLib {
     external fun uniffi_sharely_ffi_fn_method_transferwatch_is_cancelled(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_sharely_ffi_fn_func_qr_code(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_func_chat_reactions(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_func_avatar_picture(`number`: Short,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_func_avatars(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_func_chat_emoji(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_func_sticker_picture(`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_func_stickers(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_sharely_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1475,6 +1695,24 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_func_qr_code() and 0xFFFF) != 36253) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_func_chat_reactions() and 0xFFFF) != 52830) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_func_avatar_picture() and 0xFFFF) != 34715) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_func_avatars() and 0xFFFF) != 62298) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_func_chat_emoji() and 0xFFFF) != 46960) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_func_sticker_picture() and 0xFFFF) != 29549) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_func_stickers() and 0xFFFF) != 19275) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_backgrounduploader_enqueue() and 0xFFFF) != 47221) {
@@ -1810,6 +2048,57 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_withdraw_presence() and 0xFFFF) != 63263) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_chat_files_to_save() and 0xFFFF) != 30669) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_chat_messages() and 0xFFFF) != 22431) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_chat_news() and 0xFFFF) != 18067) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_chat_settings() and 0xFFFF) != 21647) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_chats() and 0xFFFF) != 18784) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_clear_chat() and 0xFFFF) != 50446) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_delete_chat_message() and 0xFFFF) != 63761) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_edit_chat_message() and 0xFFFF) != 25641) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_mark_chat_read() and 0xFFFF) != 11267) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_react_to_message() and 0xFFFF) != 28278) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_receive_chat_file() and 0xFFFF) != 33260) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_say_here() and 0xFFFF) != 32777) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_chat_file() and 0xFFFF) != 8467) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_chat_sticker() and 0xFFFF) != 46935) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_chat_text() and 0xFFFF) != 15261) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_set_chat_settings() and 0xFFFF) != 28094) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_set_chat_shown() and 0xFFFF) != 64743) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_clear_transfer_history() and 0xFFFF) != 41528) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1826,6 +2115,102 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_set_internet_mode() and 0xFFFF) != 25630) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_change_email() and 0xFFFF) != 37791) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_create_account_with_password() and 0xFFFF) != 729) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_devices_with_password() and 0xFFFF) != 41977) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_login_info() and 0xFFFF) != 57723) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_reset_password() and 0xFFFF) != 48196) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_email_code() and 0xFFFF) != 23626) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_reset_code() and 0xFFFF) != 26074) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_send_sign_up_code() and 0xFFFF) != 54953) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_set_login() and 0xFFFF) != 22) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_sign_in_with_password() and 0xFFFF) != 55438) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_sign_out() and 0xFFFF) != 13682) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_look_for_notices() and 0xFFFF) != 15384) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_accept_person() and 0xFFFF) != 16843) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_ask_person() and 0xFFFF) != 48047) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_change_shared_group() and 0xFFFF) != 842) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_create_shared_group() and 0xFFFF) != 36479) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_delete_shared_group() and 0xFFFF) != 6845) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_find_people() and 0xFFFF) != 37613) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_invite_to_group() and 0xFFFF) != 64354) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_join_group() and 0xFFFF) != 17138) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_leave_group() and 0xFFFF) != 55260) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_people() and 0xFFFF) != 59550) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_public_groups() and 0xFFFF) != 19689) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_remove_person() and 0xFFFF) != 7495) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_set_blocked() and 0xFFFF) != 34049) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_set_findable() and 0xFFFF) != 49728) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_add_own_sticker() and 0xFFFF) != 19456) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_own_stickers() and 0xFFFF) != 3048) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_remove_own_sticker() and 0xFFFF) != 61556) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_clear_profile_history() and 0xFFFF) != 3240) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_profile() and 0xFFFF) != 43799) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_set_avatar() and 0xFFFF) != 24182) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_usage() and 0xFFFF) != 8519) {
@@ -3742,6 +4127,87 @@ public interface SharelyClientInterface {
     fun `withdrawPresence`()
     
     /**
+     * The files from friends and private groups to save without asking, for
+     * `receive_from_mailbox`: none if the setting is off, nor those that waited when it was
+     * switched on, nor large ones. Look when the app starts and when there is news.
+     */
+    fun `chatFilesToSave`(): List<kotlin.ByteArray>
+    
+    /**
+     * The newest messages of a chat, or those before the one with the id `before`.
+     */
+    fun `chatMessages`(`key`: kotlin.String, `before`: kotlin.Long? = null): ChatPage
+    
+    /**
+     * Wait, for up to 20 seconds, for a message newer than `after` or another `mark`. Both
+     * are from the last answer; start with 0 and an empty mark.
+     */
+    fun `chatNews`(`after`: kotlin.Long, `mark`: kotlin.String): ChatNews
+    
+    fun `chatSettings`(): ChatSettings
+    
+    /**
+     * Every chat, with friends, requests and groups.
+     */
+    fun `chats`(): ChatList
+    
+    /**
+     * Empty a chat for this account only.
+     */
+    fun `clearChat`(`key`: kotlin.String)
+    
+    /**
+     * Delete a message for this account, or an own one for everyone, with its file where
+     * that still waits.
+     */
+    fun `deleteChatMessage`(`messageId`: kotlin.String, `everyone`: kotlin.Boolean)
+    
+    /**
+     * Put other words in the place of an own message.
+     */
+    fun `editChatMessage`(`key`: kotlin.String, `messageId`: kotlin.String, `text`: kotlin.String)
+    
+    /**
+     * Everything up to the message with this id was seen.
+     */
+    fun `markChatRead`(`key`: kotlin.String, `id`: kotlin.Long)
+    
+    /**
+     * React with an emoji in place of the one before, or with none take it back.
+     */
+    fun `reactToMessage`(`key`: kotlin.String, `messageId`: kotlin.String, `emoji`: kotlin.String?)
+    
+    /**
+     * Download a file of a chat into `output_directory`, as `receive_from_mailbox` does.
+     * `sender` is that of the message that brought it: in a public group they need not be
+     * a contact.
+     */
+    fun `receiveChatFile`(`sender`: kotlin.String, `shareId`: kotlin.ByteArray, `outputDirectory`: kotlin.String, `watch`: TransferWatch? = null): ShareSummary
+    
+    /**
+     * Say that the app is on the screen, again within 45 seconds, or no longer is.
+     */
+    fun `sayHere`(`here`: kotlin.Boolean)
+    
+    /**
+     * Send a file to a friend or everyone in a group, on all their devices, and say so in
+     * the chat. A plan limits the devices one upload is for, so a large group takes several.
+     */
+    fun `sendChatFile`(`key`: kotlin.String, `sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt)
+    
+    fun `sendChatSticker`(`key`: kotlin.String, `sticker`: StickerPicture)
+    
+    fun `sendChatText`(`key`: kotlin.String, `text`: kotlin.String)
+    
+    fun `setChatSettings`(`settings`: ChatSettings)
+    
+    /**
+     * Whether others see how far this account has read, and when it is online. Without
+     * one, this account does not see that of others either.
+     */
+    fun `setChatShown`(`seen`: kotlin.Boolean, `online`: kotlin.Boolean)
+    
+    /**
      * Forget every transfer; files are untouched.
      */
     fun `clearTransferHistory`()
@@ -3780,6 +4246,158 @@ public interface SharelyClientInterface {
      * Choose how internet transfers connect. `Relayed` until set.
      */
     fun `setInternetMode`(`mode`: InternetMode)
+    
+    /**
+     * Sign in with another email address from now on. `code` is as in `set_login`.
+     */
+    fun `changeEmail`(`email`: kotlin.String, `password`: kotlin.String, `code`: kotlin.String?)
+    
+    /**
+     * Start an account with this device as its first one, and an email address, username
+     * and password that open it on others, in the web pages too.
+     */
+    fun `createAccountWithPassword`(`email`: kotlin.String, `username`: kotlin.String, `password`: kotlin.String, `code`: kotlin.String?): AccountInfo
+    
+    /**
+     * The account's devices that can make room, for someone who knows its password.
+     */
+    fun `devicesWithPassword`(`name`: kotlin.String, `password`: kotlin.String): List<AccountDeviceInfo>
+    
+    /**
+     * The names this account is signed in to with, or nothing while it has no password.
+     */
+    fun `loginInfo`(): LoginInfo?
+    
+    /**
+     * Set a new password with an emailed code, and sign this device in.
+     */
+    fun `resetPassword`(`name`: kotlin.String, `code`: kotlin.String, `password`: kotlin.String): AccountInfo
+    
+    /**
+     * Send a code to an address that this account is to be signed in to with. False if the
+     * server sends none, or if the account has that address already.
+     */
+    fun `sendEmailCode`(`email`: kotlin.String): kotlin.Boolean
+    
+    /**
+     * Email a code that sets a forgotten password, if there is an account with this name.
+     */
+    fun `sendResetCode`(`name`: kotlin.String)
+    
+    /**
+     * Send a code to the address for a new account, after checking what was typed. False
+     * if this server sends none; then the account is made without one.
+     */
+    fun `sendSignUpCode`(`email`: kotlin.String, `username`: kotlin.String, `password`: kotlin.String): kotlin.Boolean
+    
+    /**
+     * Give the account an email address, username and password, in place of any it has.
+     * `code` is needed for an address that `send_email_code` sent one to.
+     */
+    fun `setLogin`(`email`: kotlin.String, `username`: kotlin.String, `password`: kotlin.String, `code`: kotlin.String?)
+    
+    /**
+     * Make this device one of an account's, with either of its names and its password.
+     * `LimitReached` means that the plan allows no more devices: `devices_with_password`
+     * lists them, and `replace` names the one to remove.
+     */
+    fun `signInWithPassword`(`name`: kotlin.String, `password`: kotlin.String, `replace`: kotlin.ByteArray?): AccountInfo
+    
+    /**
+     * Take this device out of the account, which its password can bring back. Contacts,
+     * received files and notes stay here.
+     */
+    fun `signOut`(`password`: kotlin.String)
+    
+    /**
+     * Every chat, and what the user was not told of yet. The first look on a device tells
+     * of nothing: what waits then is no news.
+     */
+    fun `lookForNotices`(): Looked
+    
+    fun `acceptPerson`(`userId`: kotlin.String)
+    
+    /**
+     * Ask someone to connect, by username or email address. `Friend` means that they had
+     * asked already.
+     */
+    fun `askPerson`(`name`: kotlin.String): PersonState
+    
+    fun `changeSharedGroup`(`groupId`: kotlin.String, `public`: kotlin.Boolean, `adminOnly`: kotlin.Boolean)
+    
+    /**
+     * Start a group and invite friends to it. Returns its id.
+     */
+    fun `createSharedGroup`(`name`: kotlin.String, `members`: List<kotlin.String>, `public`: kotlin.Boolean, `adminOnly`: kotlin.Boolean): kotlin.String
+    
+    /**
+     * End a group for everyone, with its chat.
+     */
+    fun `deleteSharedGroup`(`groupId`: kotlin.String)
+    
+    /**
+     * Who of these email addresses has an account. They are sent to the server as they
+     * are, so only after the user asked for it.
+     */
+    fun `findPeople`(`contacts`: List<kotlin.String>): List<FoundPerson>
+    
+    fun `inviteToGroup`(`groupId`: kotlin.String, `members`: List<kotlin.String>)
+    
+    /**
+     * Accept an invitation, or join a public group.
+     */
+    fun `joinGroup`(`groupId`: kotlin.String)
+    
+    /**
+     * Leave a group or decline its invitation, or as its admin take `user_id` out.
+     */
+    fun `leaveGroup`(`groupId`: kotlin.String, `userId`: kotlin.String? = null)
+    
+    /**
+     * Friends, requests and groups. Also brings this device's contacts in step with them.
+     */
+    fun `people`(): PeopleInfo
+    
+    /**
+     * Friends' public groups, whose names have `name` in them.
+     */
+    fun `publicGroups`(`name`: kotlin.String): List<PublicGroup>
+    
+    /**
+     * Decline a request, take one back, or end a friendship and with it the chat.
+     */
+    fun `removePerson`(`userId`: kotlin.String)
+    
+    /**
+     * While someone is blocked, neither of the two reaches the other.
+     */
+    fun `setBlocked`(`userId`: kotlin.String, `blocked`: kotlin.Boolean)
+    
+    fun `setFindable`(`findable`: kotlin.Boolean)
+    
+    /**
+     * Keep a sticker made of a picture, with a few words that are drawn on it already.
+     */
+    fun `addOwnSticker`(`picture`: kotlin.ByteArray, `words`: kotlin.String?): StickerPicture
+    
+    /**
+     * The stickers made on this device, the newest first.
+     */
+    fun `ownStickers`(): List<StickerPicture>
+    
+    fun `removeOwnSticker`(`picture`: kotlin.ByteArray)
+    
+    /**
+     * Clear the totals and the list of transfers that the server keeps for the account.
+     */
+    fun `clearProfileHistory`()
+    
+    fun `profile`(): ProfileInfo
+    
+    /**
+     * Choose a picture, or none. Friends, groups and people nearby see it.
+     */
+    fun `setAvatar`(`avatar`: kotlin.UShort?)
     
     /**
      * What this account uses of its plan's server allowances. LAN and internet
@@ -6015,6 +6633,310 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
 
     
     /**
+     * The files from friends and private groups to save without asking, for
+     * `receive_from_mailbox`: none if the setting is off, nor those that waited when it was
+     * switched on, nor large ones. Look when the app starts and when there is news.
+     */
+    @Throws(SharelyException::class)override fun `chatFilesToSave`(): List<kotlin.ByteArray> {
+            return FfiConverterSequenceByteArray.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_chat_files_to_save(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The newest messages of a chat, or those before the one with the id `before`.
+     */
+    @Throws(SharelyException::class)override fun `chatMessages`(`key`: kotlin.String, `before`: kotlin.Long?): ChatPage {
+            return FfiConverterTypeChatPage.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_chat_messages(
+        it,
+        
+        FfiConverterString.lower(`key`),
+        FfiConverterOptionalLong.lower(`before`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Wait, for up to 20 seconds, for a message newer than `after` or another `mark`. Both
+     * are from the last answer; start with 0 and an empty mark.
+     */
+    @Throws(SharelyException::class)override fun `chatNews`(`after`: kotlin.Long, `mark`: kotlin.String): ChatNews {
+            return FfiConverterTypeChatNews.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_chat_news(
+        it,
+        
+        FfiConverterLong.lower(`after`),
+        FfiConverterString.lower(`mark`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(SharelyException::class)override fun `chatSettings`(): ChatSettings {
+            return FfiConverterTypeChatSettings.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_chat_settings(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Every chat, with friends, requests and groups.
+     */
+    @Throws(SharelyException::class)override fun `chats`(): ChatList {
+            return FfiConverterTypeChatList.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_chats(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Empty a chat for this account only.
+     */
+    @Throws(SharelyException::class)override fun `clearChat`(`key`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_clear_chat(
+        it,
+        
+        FfiConverterString.lower(`key`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Delete a message for this account, or an own one for everyone, with its file where
+     * that still waits.
+     */
+    @Throws(SharelyException::class)override fun `deleteChatMessage`(`messageId`: kotlin.String, `everyone`: kotlin.Boolean)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_delete_chat_message(
+        it,
+        
+        FfiConverterString.lower(`messageId`),
+        FfiConverterBoolean.lower(`everyone`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Put other words in the place of an own message.
+     */
+    @Throws(SharelyException::class)override fun `editChatMessage`(`key`: kotlin.String, `messageId`: kotlin.String, `text`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_edit_chat_message(
+        it,
+        
+        FfiConverterString.lower(`key`),
+        FfiConverterString.lower(`messageId`),
+        FfiConverterString.lower(`text`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Everything up to the message with this id was seen.
+     */
+    @Throws(SharelyException::class)override fun `markChatRead`(`key`: kotlin.String, `id`: kotlin.Long)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_mark_chat_read(
+        it,
+        
+        FfiConverterString.lower(`key`),
+        FfiConverterLong.lower(`id`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * React with an emoji in place of the one before, or with none take it back.
+     */
+    @Throws(SharelyException::class)override fun `reactToMessage`(`key`: kotlin.String, `messageId`: kotlin.String, `emoji`: kotlin.String?)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_react_to_message(
+        it,
+        
+        FfiConverterString.lower(`key`),
+        FfiConverterString.lower(`messageId`),
+        FfiConverterOptionalString.lower(`emoji`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Download a file of a chat into `output_directory`, as `receive_from_mailbox` does.
+     * `sender` is that of the message that brought it: in a public group they need not be
+     * a contact.
+     */
+    @Throws(SharelyException::class)override fun `receiveChatFile`(`sender`: kotlin.String, `shareId`: kotlin.ByteArray, `outputDirectory`: kotlin.String, `watch`: TransferWatch?): ShareSummary {
+            return FfiConverterTypeShareSummary.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_receive_chat_file(
+        it,
+        
+        FfiConverterString.lower(`sender`),
+        FfiConverterByteArray.lower(`shareId`),
+        FfiConverterString.lower(`outputDirectory`),
+        FfiConverterOptionalTypeTransferWatch.lower(`watch`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Say that the app is on the screen, again within 45 seconds, or no longer is.
+     */
+    @Throws(SharelyException::class)override fun `sayHere`(`here`: kotlin.Boolean)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_say_here(
+        it,
+        
+        FfiConverterBoolean.lower(`here`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Send a file to a friend or everyone in a group, on all their devices, and say so in
+     * the chat. A plan limits the devices one upload is for, so a large group takes several.
+     */
+    @Throws(SharelyException::class)override fun `sendChatFile`(`key`: kotlin.String, `sourcePath`: kotlin.String, `chunkSize`: kotlin.UInt)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_send_chat_file(
+        it,
+        
+        FfiConverterString.lower(`key`),
+        FfiConverterString.lower(`sourcePath`),
+        FfiConverterUInt.lower(`chunkSize`),_status)
+}
+    }
+    
+    
+
+    
+    @Throws(SharelyException::class)override fun `sendChatSticker`(`key`: kotlin.String, `sticker`: StickerPicture)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_send_chat_sticker(
+        it,
+        
+        FfiConverterString.lower(`key`),
+        FfiConverterTypeStickerPicture.lower(`sticker`),_status)
+}
+    }
+    
+    
+
+    
+    @Throws(SharelyException::class)override fun `sendChatText`(`key`: kotlin.String, `text`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_send_chat_text(
+        it,
+        
+        FfiConverterString.lower(`key`),
+        FfiConverterString.lower(`text`),_status)
+}
+    }
+    
+    
+
+    
+    @Throws(SharelyException::class)override fun `setChatSettings`(`settings`: ChatSettings)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_set_chat_settings(
+        it,
+        
+        FfiConverterTypeChatSettings.lower(`settings`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Whether others see how far this account has read, and when it is online. Without
+     * one, this account does not see that of others either.
+     */
+    @Throws(SharelyException::class)override fun `setChatShown`(`seen`: kotlin.Boolean, `online`: kotlin.Boolean)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_set_chat_shown(
+        it,
+        
+        FfiConverterBoolean.lower(`seen`),
+        FfiConverterBoolean.lower(`online`),_status)
+}
+    }
+    
+    
+
+    
+    /**
      * Forget every transfer; files are untouched.
      */
     @Throws(SharelyException::class)override fun `clearTransferHistory`()
@@ -6129,6 +7051,576 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         it,
         
         FfiConverterTypeInternetMode.lower(`mode`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Sign in with another email address from now on. `code` is as in `set_login`.
+     */
+    @Throws(SharelyException::class)override fun `changeEmail`(`email`: kotlin.String, `password`: kotlin.String, `code`: kotlin.String?)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_change_email(
+        it,
+        
+        FfiConverterString.lower(`email`),
+        FfiConverterString.lower(`password`),
+        FfiConverterOptionalString.lower(`code`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Start an account with this device as its first one, and an email address, username
+     * and password that open it on others, in the web pages too.
+     */
+    @Throws(SharelyException::class)override fun `createAccountWithPassword`(`email`: kotlin.String, `username`: kotlin.String, `password`: kotlin.String, `code`: kotlin.String?): AccountInfo {
+            return FfiConverterTypeAccountInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_create_account_with_password(
+        it,
+        
+        FfiConverterString.lower(`email`),
+        FfiConverterString.lower(`username`),
+        FfiConverterString.lower(`password`),
+        FfiConverterOptionalString.lower(`code`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The account's devices that can make room, for someone who knows its password.
+     */
+    @Throws(SharelyException::class)override fun `devicesWithPassword`(`name`: kotlin.String, `password`: kotlin.String): List<AccountDeviceInfo> {
+            return FfiConverterSequenceTypeAccountDeviceInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_devices_with_password(
+        it,
+        
+        FfiConverterString.lower(`name`),
+        FfiConverterString.lower(`password`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The names this account is signed in to with, or nothing while it has no password.
+     */
+    @Throws(SharelyException::class)override fun `loginInfo`(): LoginInfo? {
+            return FfiConverterOptionalTypeLoginInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_login_info(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Set a new password with an emailed code, and sign this device in.
+     */
+    @Throws(SharelyException::class)override fun `resetPassword`(`name`: kotlin.String, `code`: kotlin.String, `password`: kotlin.String): AccountInfo {
+            return FfiConverterTypeAccountInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_reset_password(
+        it,
+        
+        FfiConverterString.lower(`name`),
+        FfiConverterString.lower(`code`),
+        FfiConverterString.lower(`password`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Send a code to an address that this account is to be signed in to with. False if the
+     * server sends none, or if the account has that address already.
+     */
+    @Throws(SharelyException::class)override fun `sendEmailCode`(`email`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_send_email_code(
+        it,
+        
+        FfiConverterString.lower(`email`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Email a code that sets a forgotten password, if there is an account with this name.
+     */
+    @Throws(SharelyException::class)override fun `sendResetCode`(`name`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_send_reset_code(
+        it,
+        
+        FfiConverterString.lower(`name`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Send a code to the address for a new account, after checking what was typed. False
+     * if this server sends none; then the account is made without one.
+     */
+    @Throws(SharelyException::class)override fun `sendSignUpCode`(`email`: kotlin.String, `username`: kotlin.String, `password`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_send_sign_up_code(
+        it,
+        
+        FfiConverterString.lower(`email`),
+        FfiConverterString.lower(`username`),
+        FfiConverterString.lower(`password`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Give the account an email address, username and password, in place of any it has.
+     * `code` is needed for an address that `send_email_code` sent one to.
+     */
+    @Throws(SharelyException::class)override fun `setLogin`(`email`: kotlin.String, `username`: kotlin.String, `password`: kotlin.String, `code`: kotlin.String?)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_set_login(
+        it,
+        
+        FfiConverterString.lower(`email`),
+        FfiConverterString.lower(`username`),
+        FfiConverterString.lower(`password`),
+        FfiConverterOptionalString.lower(`code`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Make this device one of an account's, with either of its names and its password.
+     * `LimitReached` means that the plan allows no more devices: `devices_with_password`
+     * lists them, and `replace` names the one to remove.
+     */
+    @Throws(SharelyException::class)override fun `signInWithPassword`(`name`: kotlin.String, `password`: kotlin.String, `replace`: kotlin.ByteArray?): AccountInfo {
+            return FfiConverterTypeAccountInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_sign_in_with_password(
+        it,
+        
+        FfiConverterString.lower(`name`),
+        FfiConverterString.lower(`password`),
+        FfiConverterOptionalByteArray.lower(`replace`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Take this device out of the account, which its password can bring back. Contacts,
+     * received files and notes stay here.
+     */
+    @Throws(SharelyException::class)override fun `signOut`(`password`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_sign_out(
+        it,
+        
+        FfiConverterString.lower(`password`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Every chat, and what the user was not told of yet. The first look on a device tells
+     * of nothing: what waits then is no news.
+     */
+    @Throws(SharelyException::class)override fun `lookForNotices`(): Looked {
+            return FfiConverterTypeLooked.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_look_for_notices(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(SharelyException::class)override fun `acceptPerson`(`userId`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_accept_person(
+        it,
+        
+        FfiConverterString.lower(`userId`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Ask someone to connect, by username or email address. `Friend` means that they had
+     * asked already.
+     */
+    @Throws(SharelyException::class)override fun `askPerson`(`name`: kotlin.String): PersonState {
+            return FfiConverterTypePersonState.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_ask_person(
+        it,
+        
+        FfiConverterString.lower(`name`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(SharelyException::class)override fun `changeSharedGroup`(`groupId`: kotlin.String, `public`: kotlin.Boolean, `adminOnly`: kotlin.Boolean)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_change_shared_group(
+        it,
+        
+        FfiConverterString.lower(`groupId`),
+        FfiConverterBoolean.lower(`public`),
+        FfiConverterBoolean.lower(`adminOnly`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Start a group and invite friends to it. Returns its id.
+     */
+    @Throws(SharelyException::class)override fun `createSharedGroup`(`name`: kotlin.String, `members`: List<kotlin.String>, `public`: kotlin.Boolean, `adminOnly`: kotlin.Boolean): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_create_shared_group(
+        it,
+        
+        FfiConverterString.lower(`name`),
+        FfiConverterSequenceString.lower(`members`),
+        FfiConverterBoolean.lower(`public`),
+        FfiConverterBoolean.lower(`adminOnly`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * End a group for everyone, with its chat.
+     */
+    @Throws(SharelyException::class)override fun `deleteSharedGroup`(`groupId`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_delete_shared_group(
+        it,
+        
+        FfiConverterString.lower(`groupId`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Who of these email addresses has an account. They are sent to the server as they
+     * are, so only after the user asked for it.
+     */
+    @Throws(SharelyException::class)override fun `findPeople`(`contacts`: List<kotlin.String>): List<FoundPerson> {
+            return FfiConverterSequenceTypeFoundPerson.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_find_people(
+        it,
+        
+        FfiConverterSequenceString.lower(`contacts`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(SharelyException::class)override fun `inviteToGroup`(`groupId`: kotlin.String, `members`: List<kotlin.String>)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_invite_to_group(
+        it,
+        
+        FfiConverterString.lower(`groupId`),
+        FfiConverterSequenceString.lower(`members`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Accept an invitation, or join a public group.
+     */
+    @Throws(SharelyException::class)override fun `joinGroup`(`groupId`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_join_group(
+        it,
+        
+        FfiConverterString.lower(`groupId`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Leave a group or decline its invitation, or as its admin take `user_id` out.
+     */
+    @Throws(SharelyException::class)override fun `leaveGroup`(`groupId`: kotlin.String, `userId`: kotlin.String?)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_leave_group(
+        it,
+        
+        FfiConverterString.lower(`groupId`),
+        FfiConverterOptionalString.lower(`userId`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Friends, requests and groups. Also brings this device's contacts in step with them.
+     */
+    @Throws(SharelyException::class)override fun `people`(): PeopleInfo {
+            return FfiConverterTypePeopleInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_people(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Friends' public groups, whose names have `name` in them.
+     */
+    @Throws(SharelyException::class)override fun `publicGroups`(`name`: kotlin.String): List<PublicGroup> {
+            return FfiConverterSequenceTypePublicGroup.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_public_groups(
+        it,
+        
+        FfiConverterString.lower(`name`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Decline a request, take one back, or end a friendship and with it the chat.
+     */
+    @Throws(SharelyException::class)override fun `removePerson`(`userId`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_remove_person(
+        it,
+        
+        FfiConverterString.lower(`userId`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * While someone is blocked, neither of the two reaches the other.
+     */
+    @Throws(SharelyException::class)override fun `setBlocked`(`userId`: kotlin.String, `blocked`: kotlin.Boolean)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_set_blocked(
+        it,
+        
+        FfiConverterString.lower(`userId`),
+        FfiConverterBoolean.lower(`blocked`),_status)
+}
+    }
+    
+    
+
+    
+    @Throws(SharelyException::class)override fun `setFindable`(`findable`: kotlin.Boolean)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_set_findable(
+        it,
+        
+        FfiConverterBoolean.lower(`findable`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Keep a sticker made of a picture, with a few words that are drawn on it already.
+     */
+    @Throws(SharelyException::class)override fun `addOwnSticker`(`picture`: kotlin.ByteArray, `words`: kotlin.String?): StickerPicture {
+            return FfiConverterTypeStickerPicture.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_add_own_sticker(
+        it,
+        
+        FfiConverterByteArray.lower(`picture`),
+        FfiConverterOptionalString.lower(`words`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The stickers made on this device, the newest first.
+     */
+    @Throws(SharelyException::class)override fun `ownStickers`(): List<StickerPicture> {
+            return FfiConverterSequenceTypeStickerPicture.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_own_stickers(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(SharelyException::class)override fun `removeOwnSticker`(`picture`: kotlin.ByteArray)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_remove_own_sticker(
+        it,
+        
+        FfiConverterByteArray.lower(`picture`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Clear the totals and the list of transfers that the server keeps for the account.
+     */
+    @Throws(SharelyException::class)override fun `clearProfileHistory`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_clear_profile_history(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    @Throws(SharelyException::class)override fun `profile`(): ProfileInfo {
+            return FfiConverterTypeProfileInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_profile(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Choose a picture, or none. Friends, groups and people nearby see it.
+     */
+    @Throws(SharelyException::class)override fun `setAvatar`(`avatar`: kotlin.UShort?)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_set_avatar(
+        it,
+        
+        FfiConverterOptionalUShort.lower(`avatar`),_status)
 }
     }
     
@@ -6920,6 +8412,47 @@ public object FfiConverterTypeAccountInfo: FfiConverterRustBuffer<AccountInfo> {
 
 
 
+data class AvatarInfo (
+    var `number`: kotlin.UShort
+    , 
+    /**
+     * What it shows, for a screen reader.
+     */
+    var `label`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAvatarInfo: FfiConverterRustBuffer<AvatarInfo> {
+    override fun read(buf: ByteBuffer): AvatarInfo {
+        return AvatarInfo(
+            FfiConverterUShort.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AvatarInfo) = (
+            FfiConverterUShort.allocationSize(value.`number`) +
+            FfiConverterString.allocationSize(value.`label`)
+    )
+
+    override fun write(value: AvatarInfo, buf: ByteBuffer) {
+            FfiConverterUShort.write(value.`number`, buf)
+            FfiConverterString.write(value.`label`, buf)
+    }
+}
+
+
+
 /**
  * A mailbox send handed to the platform's background upload service.
  */
@@ -7001,6 +8534,520 @@ public object FfiConverterTypeBackgroundSendInfo: FfiConverterRustBuffer<Backgro
             FfiConverterUInt.write(value.`recipientDevices`, buf)
             FfiConverterString.write(value.`state`, buf)
             FfiConverterOptionalString.write(value.`error`, buf)
+    }
+}
+
+
+
+data class ChatFile (
+    var `name`: kotlin.String
+    , 
+    var `sizeBytes`: kotlin.ULong
+    , 
+    /**
+     * The mailbox share to pass to `receive_chat_file`, while it waits for this device.
+     */
+    var `waitingShare`: kotlin.ByteArray?
+    , 
+    /**
+     * Where this device saved it. It may since have been moved or deleted.
+     */
+    var `savedPath`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeChatFile: FfiConverterRustBuffer<ChatFile> {
+    override fun read(buf: ByteBuffer): ChatFile {
+        return ChatFile(
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalByteArray.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ChatFile) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterULong.allocationSize(value.`sizeBytes`) +
+            FfiConverterOptionalByteArray.allocationSize(value.`waitingShare`) +
+            FfiConverterOptionalString.allocationSize(value.`savedPath`)
+    )
+
+    override fun write(value: ChatFile, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterULong.write(value.`sizeBytes`, buf)
+            FfiConverterOptionalByteArray.write(value.`waitingShare`, buf)
+            FfiConverterOptionalString.write(value.`savedPath`, buf)
+    }
+}
+
+
+
+data class ChatInfo (
+    var `key`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    var `avatar`: kotlin.UShort?
+    , 
+    /**
+     * The group, if it is one's chat.
+     */
+    var `group`: SharedGroup?
+    , 
+    var `canWrite`: kotlin.Boolean
+    , 
+    var `blocked`: kotlin.Boolean
+    , 
+    /**
+     * The id of the newest message, 0 for none.
+     */
+    var `newest`: kotlin.Long
+    , 
+    var `last`: ChatMessage?
+    , 
+    /**
+     * At most 100 are counted.
+     */
+    var `unread`: kotlin.UInt
+    , 
+    /**
+     * Everyone else has read up to the message with this id, as far as they show it.
+     */
+    var `seen`: kotlin.Long
+    , 
+    var `online`: kotlin.Boolean
+    , 
+    /**
+     * When the friend last was, in seconds since 1970, if they show it.
+     */
+    var `lastOnline`: kotlin.Long?
+    , 
+    var `muted`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeChatInfo: FfiConverterRustBuffer<ChatInfo> {
+    override fun read(buf: ByteBuffer): ChatInfo {
+        return ChatInfo(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalUShort.read(buf),
+            FfiConverterOptionalTypeSharedGroup.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterOptionalTypeChatMessage.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ChatInfo) = (
+            FfiConverterString.allocationSize(value.`key`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalUShort.allocationSize(value.`avatar`) +
+            FfiConverterOptionalTypeSharedGroup.allocationSize(value.`group`) +
+            FfiConverterBoolean.allocationSize(value.`canWrite`) +
+            FfiConverterBoolean.allocationSize(value.`blocked`) +
+            FfiConverterLong.allocationSize(value.`newest`) +
+            FfiConverterOptionalTypeChatMessage.allocationSize(value.`last`) +
+            FfiConverterUInt.allocationSize(value.`unread`) +
+            FfiConverterLong.allocationSize(value.`seen`) +
+            FfiConverterBoolean.allocationSize(value.`online`) +
+            FfiConverterOptionalLong.allocationSize(value.`lastOnline`) +
+            FfiConverterBoolean.allocationSize(value.`muted`)
+    )
+
+    override fun write(value: ChatInfo, buf: ByteBuffer) {
+            FfiConverterString.write(value.`key`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalUShort.write(value.`avatar`, buf)
+            FfiConverterOptionalTypeSharedGroup.write(value.`group`, buf)
+            FfiConverterBoolean.write(value.`canWrite`, buf)
+            FfiConverterBoolean.write(value.`blocked`, buf)
+            FfiConverterLong.write(value.`newest`, buf)
+            FfiConverterOptionalTypeChatMessage.write(value.`last`, buf)
+            FfiConverterUInt.write(value.`unread`, buf)
+            FfiConverterLong.write(value.`seen`, buf)
+            FfiConverterBoolean.write(value.`online`, buf)
+            FfiConverterOptionalLong.write(value.`lastOnline`, buf)
+            FfiConverterBoolean.write(value.`muted`, buf)
+    }
+}
+
+
+
+data class ChatList (
+    /**
+     * The one with the newest message first.
+     */
+    var `chats`: List<ChatInfo>
+    , 
+    var `people`: PeopleInfo
+    , 
+    /**
+     * Whether this account shows how far it has read, and is shown the same.
+     */
+    var `showsSeen`: kotlin.Boolean
+    , 
+    /**
+     * The same for when it is online.
+     */
+    var `showsOnline`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeChatList: FfiConverterRustBuffer<ChatList> {
+    override fun read(buf: ByteBuffer): ChatList {
+        return ChatList(
+            FfiConverterSequenceTypeChatInfo.read(buf),
+            FfiConverterTypePeopleInfo.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ChatList) = (
+            FfiConverterSequenceTypeChatInfo.allocationSize(value.`chats`) +
+            FfiConverterTypePeopleInfo.allocationSize(value.`people`) +
+            FfiConverterBoolean.allocationSize(value.`showsSeen`) +
+            FfiConverterBoolean.allocationSize(value.`showsOnline`)
+    )
+
+    override fun write(value: ChatList, buf: ByteBuffer) {
+            FfiConverterSequenceTypeChatInfo.write(value.`chats`, buf)
+            FfiConverterTypePeopleInfo.write(value.`people`, buf)
+            FfiConverterBoolean.write(value.`showsSeen`, buf)
+            FfiConverterBoolean.write(value.`showsOnline`, buf)
+    }
+}
+
+
+
+/**
+ * With no `text`, `sticker` or `file` it cannot be read here, as when it was written
+ * before this device joined the account.
+ */
+data class ChatMessage (
+    /**
+     * Grows with every message; `mark_chat_read` and `chat_messages` take it.
+     */
+    var `id`: kotlin.Long
+    , 
+    var `messageId`: kotlin.String
+    , 
+    /**
+     * The user id of who wrote it; `receive_chat_file` takes it.
+     */
+    var `sender`: kotlin.String
+    , 
+    var `senderName`: kotlin.String
+    , 
+    var `senderAvatar`: kotlin.UShort?
+    , 
+    var `mine`: kotlin.Boolean
+    , 
+    /**
+     * Seconds since 1970.
+     */
+    var `atUnix`: kotlin.Long
+    , 
+    var `edited`: kotlin.Boolean
+    , 
+    /**
+     * Deleted for everyone.
+     */
+    var `deleted`: kotlin.Boolean
+    , 
+    var `text`: kotlin.String?
+    , 
+    var `sticker`: StickerPicture?
+    , 
+    var `file`: ChatFile?
+    , 
+    var `reactions`: List<ChatReaction>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeChatMessage: FfiConverterRustBuffer<ChatMessage> {
+    override fun read(buf: ByteBuffer): ChatMessage {
+        return ChatMessage(
+            FfiConverterLong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalUShort.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalTypeStickerPicture.read(buf),
+            FfiConverterOptionalTypeChatFile.read(buf),
+            FfiConverterSequenceTypeChatReaction.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ChatMessage) = (
+            FfiConverterLong.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`messageId`) +
+            FfiConverterString.allocationSize(value.`sender`) +
+            FfiConverterString.allocationSize(value.`senderName`) +
+            FfiConverterOptionalUShort.allocationSize(value.`senderAvatar`) +
+            FfiConverterBoolean.allocationSize(value.`mine`) +
+            FfiConverterLong.allocationSize(value.`atUnix`) +
+            FfiConverterBoolean.allocationSize(value.`edited`) +
+            FfiConverterBoolean.allocationSize(value.`deleted`) +
+            FfiConverterOptionalString.allocationSize(value.`text`) +
+            FfiConverterOptionalTypeStickerPicture.allocationSize(value.`sticker`) +
+            FfiConverterOptionalTypeChatFile.allocationSize(value.`file`) +
+            FfiConverterSequenceTypeChatReaction.allocationSize(value.`reactions`)
+    )
+
+    override fun write(value: ChatMessage, buf: ByteBuffer) {
+            FfiConverterLong.write(value.`id`, buf)
+            FfiConverterString.write(value.`messageId`, buf)
+            FfiConverterString.write(value.`sender`, buf)
+            FfiConverterString.write(value.`senderName`, buf)
+            FfiConverterOptionalUShort.write(value.`senderAvatar`, buf)
+            FfiConverterBoolean.write(value.`mine`, buf)
+            FfiConverterLong.write(value.`atUnix`, buf)
+            FfiConverterBoolean.write(value.`edited`, buf)
+            FfiConverterBoolean.write(value.`deleted`, buf)
+            FfiConverterOptionalString.write(value.`text`, buf)
+            FfiConverterOptionalTypeStickerPicture.write(value.`sticker`, buf)
+            FfiConverterOptionalTypeChatFile.write(value.`file`, buf)
+            FfiConverterSequenceTypeChatReaction.write(value.`reactions`, buf)
+    }
+}
+
+
+
+data class ChatNews (
+    /**
+     * The id of the newest message in any chat.
+     */
+    var `newest`: kotlin.Long
+    , 
+    /**
+     * Changes when others have read further, a friend comes or goes, or a message changed.
+     */
+    var `mark`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeChatNews: FfiConverterRustBuffer<ChatNews> {
+    override fun read(buf: ByteBuffer): ChatNews {
+        return ChatNews(
+            FfiConverterLong.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ChatNews) = (
+            FfiConverterLong.allocationSize(value.`newest`) +
+            FfiConverterString.allocationSize(value.`mark`)
+    )
+
+    override fun write(value: ChatNews, buf: ByteBuffer) {
+            FfiConverterLong.write(value.`newest`, buf)
+            FfiConverterString.write(value.`mark`, buf)
+    }
+}
+
+
+
+data class ChatPage (
+    /**
+     * Oldest first.
+     */
+    var `messages`: List<ChatMessage>
+    , 
+    /**
+     * Whether there are older ones.
+     */
+    var `more`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeChatPage: FfiConverterRustBuffer<ChatPage> {
+    override fun read(buf: ByteBuffer): ChatPage {
+        return ChatPage(
+            FfiConverterSequenceTypeChatMessage.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ChatPage) = (
+            FfiConverterSequenceTypeChatMessage.allocationSize(value.`messages`) +
+            FfiConverterBoolean.allocationSize(value.`more`)
+    )
+
+    override fun write(value: ChatPage, buf: ByteBuffer) {
+            FfiConverterSequenceTypeChatMessage.write(value.`messages`, buf)
+            FfiConverterBoolean.write(value.`more`, buf)
+    }
+}
+
+
+
+data class ChatReaction (
+    var `name`: kotlin.String
+    , 
+    var `mine`: kotlin.Boolean
+    , 
+    var `emoji`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeChatReaction: FfiConverterRustBuffer<ChatReaction> {
+    override fun read(buf: ByteBuffer): ChatReaction {
+        return ChatReaction(
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ChatReaction) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterBoolean.allocationSize(value.`mine`) +
+            FfiConverterString.allocationSize(value.`emoji`)
+    )
+
+    override fun write(value: ChatReaction, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterBoolean.write(value.`mine`, buf)
+            FfiConverterString.write(value.`emoji`, buf)
+    }
+}
+
+
+
+/**
+ * How chats behave on this device. Kept here only.
+ */
+data class ChatSettings (
+    /**
+     * Files from friends and groups are saved as they come.
+     */
+    var `saveFiles`: kotlin.Boolean
+    , 
+    /**
+     * Notifications say what was written.
+     */
+    var `showWords`: kotlin.Boolean
+    , 
+    /**
+     * The keys of chats without notifications.
+     */
+    var `muted`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeChatSettings: FfiConverterRustBuffer<ChatSettings> {
+    override fun read(buf: ByteBuffer): ChatSettings {
+        return ChatSettings(
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ChatSettings) = (
+            FfiConverterBoolean.allocationSize(value.`saveFiles`) +
+            FfiConverterBoolean.allocationSize(value.`showWords`) +
+            FfiConverterSequenceString.allocationSize(value.`muted`)
+    )
+
+    override fun write(value: ChatSettings, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`saveFiles`, buf)
+            FfiConverterBoolean.write(value.`showWords`, buf)
+            FfiConverterSequenceString.write(value.`muted`, buf)
     }
 }
 
@@ -7381,6 +9428,44 @@ public object FfiConverterTypeDocumentSyncReport: FfiConverterRustBuffer<Documen
 
 
 
+data class EmojiGroup (
+    var `name`: kotlin.String
+    , 
+    var `emoji`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeEmojiGroup: FfiConverterRustBuffer<EmojiGroup> {
+    override fun read(buf: ByteBuffer): EmojiGroup {
+        return EmojiGroup(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: EmojiGroup) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterSequenceString.allocationSize(value.`emoji`)
+    )
+
+    override fun write(value: EmojiGroup, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterSequenceString.write(value.`emoji`, buf)
+    }
+}
+
+
+
 data class EntitlementInfo (
     var `planId`: kotlin.String
     , 
@@ -7519,6 +9604,118 @@ public object FfiConverterTypeFolderFile: FfiConverterRustBuffer<FolderFile> {
             FfiConverterOptionalByteArray.write(value.`shareId`, buf)
             FfiConverterULong.write(value.`modified`, buf)
             FfiConverterBoolean.write(value.`keptOnServer`, buf)
+    }
+}
+
+
+
+/**
+ * Someone from an address book who has an account.
+ */
+data class FoundPerson (
+    var `contact`: kotlin.String
+    , 
+    var `userId`: kotlin.String
+    , 
+    var `username`: kotlin.String
+    , 
+    var `avatar`: kotlin.UShort?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFoundPerson: FfiConverterRustBuffer<FoundPerson> {
+    override fun read(buf: ByteBuffer): FoundPerson {
+        return FoundPerson(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalUShort.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FoundPerson) = (
+            FfiConverterString.allocationSize(value.`contact`) +
+            FfiConverterString.allocationSize(value.`userId`) +
+            FfiConverterString.allocationSize(value.`username`) +
+            FfiConverterOptionalUShort.allocationSize(value.`avatar`)
+    )
+
+    override fun write(value: FoundPerson, buf: ByteBuffer) {
+            FfiConverterString.write(value.`contact`, buf)
+            FfiConverterString.write(value.`userId`, buf)
+            FfiConverterString.write(value.`username`, buf)
+            FfiConverterOptionalUShort.write(value.`avatar`, buf)
+    }
+}
+
+
+
+data class GroupMember (
+    var `userId`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    var `avatar`: kotlin.UShort?
+    , 
+    /**
+     * False while they were only invited.
+     */
+    var `accepted`: kotlin.Boolean
+    , 
+    var `isAdmin`: kotlin.Boolean
+    , 
+    var `isMe`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeGroupMember: FfiConverterRustBuffer<GroupMember> {
+    override fun read(buf: ByteBuffer): GroupMember {
+        return GroupMember(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalUShort.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: GroupMember) = (
+            FfiConverterString.allocationSize(value.`userId`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalUShort.allocationSize(value.`avatar`) +
+            FfiConverterBoolean.allocationSize(value.`accepted`) +
+            FfiConverterBoolean.allocationSize(value.`isAdmin`) +
+            FfiConverterBoolean.allocationSize(value.`isMe`)
+    )
+
+    override fun write(value: GroupMember, buf: ByteBuffer) {
+            FfiConverterString.write(value.`userId`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalUShort.write(value.`avatar`, buf)
+            FfiConverterBoolean.write(value.`accepted`, buf)
+            FfiConverterBoolean.write(value.`isAdmin`, buf)
+            FfiConverterBoolean.write(value.`isMe`, buf)
     }
 }
 
@@ -7737,6 +9934,85 @@ public object FfiConverterTypeLinkPackage: FfiConverterRustBuffer<LinkPackage> {
 
 
 /**
+ * The names an account can be signed in to with.
+ */
+data class LoginInfo (
+    var `username`: kotlin.String
+    , 
+    var `email`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLoginInfo: FfiConverterRustBuffer<LoginInfo> {
+    override fun read(buf: ByteBuffer): LoginInfo {
+        return LoginInfo(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LoginInfo) = (
+            FfiConverterString.allocationSize(value.`username`) +
+            FfiConverterString.allocationSize(value.`email`)
+    )
+
+    override fun write(value: LoginInfo, buf: ByteBuffer) {
+            FfiConverterString.write(value.`username`, buf)
+            FfiConverterString.write(value.`email`, buf)
+    }
+}
+
+
+
+data class Looked (
+    var `chats`: ChatList
+    , 
+    var `notices`: List<Notice>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLooked: FfiConverterRustBuffer<Looked> {
+    override fun read(buf: ByteBuffer): Looked {
+        return Looked(
+            FfiConverterTypeChatList.read(buf),
+            FfiConverterSequenceTypeNotice.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Looked) = (
+            FfiConverterTypeChatList.allocationSize(value.`chats`) +
+            FfiConverterSequenceTypeNotice.allocationSize(value.`notices`)
+    )
+
+    override fun write(value: Looked, buf: ByteBuffer) {
+            FfiConverterTypeChatList.write(value.`chats`, buf)
+            FfiConverterSequenceTypeNotice.write(value.`notices`, buf)
+    }
+}
+
+
+
+/**
  * A mailbox share waiting for this device.
  */
 data class MailboxEntry (
@@ -7863,6 +10139,52 @@ public object FfiConverterTypeMailboxSendInfo: FfiConverterRustBuffer<MailboxSen
 
 
 
+data class Notice (
+    /**
+     * The chat a message is in; none for a request or an invitation.
+     */
+    var `chat`: kotlin.String?
+    , 
+    var `title`: kotlin.String
+    , 
+    var `text`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNotice: FfiConverterRustBuffer<Notice> {
+    override fun read(buf: ByteBuffer): Notice {
+        return Notice(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Notice) = (
+            FfiConverterOptionalString.allocationSize(value.`chat`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`text`)
+    )
+
+    override fun write(value: Notice, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`chat`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`text`, buf)
+    }
+}
+
+
+
 /**
  * A share link downloaded by `open_share_link`.
  */
@@ -7979,6 +10301,116 @@ public object FfiConverterTypePeerInfo: FfiConverterRustBuffer<PeerInfo> {
 
 
 
+data class PeopleInfo (
+    /**
+     * Friends and open requests.
+     */
+    var `people`: List<PersonInfo>
+    , 
+    var `groups`: List<SharedGroup>
+    , 
+    var `blocked`: List<PersonInfo>
+    , 
+    /**
+     * Whether others can find this account by its email address.
+     */
+    var `findable`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePeopleInfo: FfiConverterRustBuffer<PeopleInfo> {
+    override fun read(buf: ByteBuffer): PeopleInfo {
+        return PeopleInfo(
+            FfiConverterSequenceTypePersonInfo.read(buf),
+            FfiConverterSequenceTypeSharedGroup.read(buf),
+            FfiConverterSequenceTypePersonInfo.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PeopleInfo) = (
+            FfiConverterSequenceTypePersonInfo.allocationSize(value.`people`) +
+            FfiConverterSequenceTypeSharedGroup.allocationSize(value.`groups`) +
+            FfiConverterSequenceTypePersonInfo.allocationSize(value.`blocked`) +
+            FfiConverterBoolean.allocationSize(value.`findable`)
+    )
+
+    override fun write(value: PeopleInfo, buf: ByteBuffer) {
+            FfiConverterSequenceTypePersonInfo.write(value.`people`, buf)
+            FfiConverterSequenceTypeSharedGroup.write(value.`groups`, buf)
+            FfiConverterSequenceTypePersonInfo.write(value.`blocked`, buf)
+            FfiConverterBoolean.write(value.`findable`, buf)
+    }
+}
+
+
+
+data class PersonInfo (
+    /**
+     * The account's id in hex. A friend's is also the key of the chat with them.
+     */
+    var `userId`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    var `avatar`: kotlin.UShort?
+    , 
+    var `state`: PersonState
+    , 
+    var `blocked`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePersonInfo: FfiConverterRustBuffer<PersonInfo> {
+    override fun read(buf: ByteBuffer): PersonInfo {
+        return PersonInfo(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalUShort.read(buf),
+            FfiConverterTypePersonState.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PersonInfo) = (
+            FfiConverterString.allocationSize(value.`userId`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalUShort.allocationSize(value.`avatar`) +
+            FfiConverterTypePersonState.allocationSize(value.`state`) +
+            FfiConverterBoolean.allocationSize(value.`blocked`)
+    )
+
+    override fun write(value: PersonInfo, buf: ByteBuffer) {
+            FfiConverterString.write(value.`userId`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalUShort.write(value.`avatar`, buf)
+            FfiConverterTypePersonState.write(value.`state`, buf)
+            FfiConverterBoolean.write(value.`blocked`, buf)
+    }
+}
+
+
+
 /**
  * How to reach a device, as it published it with `publish_presence`.
  */
@@ -8020,6 +10452,169 @@ public object FfiConverterTypePresenceInfo: FfiConverterRustBuffer<PresenceInfo>
             FfiConverterByteArray.write(value.`deviceId`, buf)
             FfiConverterOptionalString.write(value.`relayUrl`, buf)
             FfiConverterSequenceString.write(value.`endpoints`, buf)
+    }
+}
+
+
+
+data class ProfileInfo (
+    var `username`: kotlin.String?
+    , 
+    var `email`: kotlin.String?
+    , 
+    /**
+     * The number of the picture they chose, from 0 to 39.
+     */
+    var `avatar`: kotlin.UShort?
+    , 
+    /**
+     * Seconds since 1970.
+     */
+    var `createdAt`: kotlin.Long
+    , 
+    var `sent`: ProfileTotals
+    , 
+    var `received`: ProfileTotals
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeProfileInfo: FfiConverterRustBuffer<ProfileInfo> {
+    override fun read(buf: ByteBuffer): ProfileInfo {
+        return ProfileInfo(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalUShort.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterTypeProfileTotals.read(buf),
+            FfiConverterTypeProfileTotals.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ProfileInfo) = (
+            FfiConverterOptionalString.allocationSize(value.`username`) +
+            FfiConverterOptionalString.allocationSize(value.`email`) +
+            FfiConverterOptionalUShort.allocationSize(value.`avatar`) +
+            FfiConverterLong.allocationSize(value.`createdAt`) +
+            FfiConverterTypeProfileTotals.allocationSize(value.`sent`) +
+            FfiConverterTypeProfileTotals.allocationSize(value.`received`)
+    )
+
+    override fun write(value: ProfileInfo, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`username`, buf)
+            FfiConverterOptionalString.write(value.`email`, buf)
+            FfiConverterOptionalUShort.write(value.`avatar`, buf)
+            FfiConverterLong.write(value.`createdAt`, buf)
+            FfiConverterTypeProfileTotals.write(value.`sent`, buf)
+            FfiConverterTypeProfileTotals.write(value.`received`, buf)
+    }
+}
+
+
+
+data class ProfileTotals (
+    var `files`: kotlin.ULong
+    , 
+    var `sizeBytes`: kotlin.ULong
+    , 
+    var `durationMs`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeProfileTotals: FfiConverterRustBuffer<ProfileTotals> {
+    override fun read(buf: ByteBuffer): ProfileTotals {
+        return ProfileTotals(
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ProfileTotals) = (
+            FfiConverterULong.allocationSize(value.`files`) +
+            FfiConverterULong.allocationSize(value.`sizeBytes`) +
+            FfiConverterULong.allocationSize(value.`durationMs`)
+    )
+
+    override fun write(value: ProfileTotals, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`files`, buf)
+            FfiConverterULong.write(value.`sizeBytes`, buf)
+            FfiConverterULong.write(value.`durationMs`, buf)
+    }
+}
+
+
+
+data class PublicGroup (
+    var `groupId`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    /**
+     * The username of its admin.
+     */
+    var `admin`: kotlin.String?
+    , 
+    var `members`: kotlin.UInt
+    , 
+    var `adminOnly`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePublicGroup: FfiConverterRustBuffer<PublicGroup> {
+    override fun read(buf: ByteBuffer): PublicGroup {
+        return PublicGroup(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PublicGroup) = (
+            FfiConverterString.allocationSize(value.`groupId`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalString.allocationSize(value.`admin`) +
+            FfiConverterUInt.allocationSize(value.`members`) +
+            FfiConverterBoolean.allocationSize(value.`adminOnly`)
+    )
+
+    override fun write(value: PublicGroup, buf: ByteBuffer) {
+            FfiConverterString.write(value.`groupId`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalString.write(value.`admin`, buf)
+            FfiConverterUInt.write(value.`members`, buf)
+            FfiConverterBoolean.write(value.`adminOnly`, buf)
     }
 }
 
@@ -8401,6 +10996,83 @@ public object FfiConverterTypeShareSummary: FfiConverterRustBuffer<ShareSummary>
 
 
 
+data class SharedGroup (
+    var `groupId`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    /**
+     * False for an invitation this account has not answered.
+     */
+    var `accepted`: kotlin.Boolean
+    , 
+    var `isAdmin`: kotlin.Boolean
+    , 
+    /**
+     * The admin's friends can find and join it.
+     */
+    var `public`: kotlin.Boolean
+    , 
+    var `adminOnly`: kotlin.Boolean
+    , 
+    /**
+     * Whether this account can write and send files in it.
+     */
+    var `canWrite`: kotlin.Boolean
+    , 
+    var `members`: List<GroupMember>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSharedGroup: FfiConverterRustBuffer<SharedGroup> {
+    override fun read(buf: ByteBuffer): SharedGroup {
+        return SharedGroup(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceTypeGroupMember.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SharedGroup) = (
+            FfiConverterString.allocationSize(value.`groupId`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterBoolean.allocationSize(value.`accepted`) +
+            FfiConverterBoolean.allocationSize(value.`isAdmin`) +
+            FfiConverterBoolean.allocationSize(value.`public`) +
+            FfiConverterBoolean.allocationSize(value.`adminOnly`) +
+            FfiConverterBoolean.allocationSize(value.`canWrite`) +
+            FfiConverterSequenceTypeGroupMember.allocationSize(value.`members`)
+    )
+
+    override fun write(value: SharedGroup, buf: ByteBuffer) {
+            FfiConverterString.write(value.`groupId`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterBoolean.write(value.`accepted`, buf)
+            FfiConverterBoolean.write(value.`isAdmin`, buf)
+            FfiConverterBoolean.write(value.`public`, buf)
+            FfiConverterBoolean.write(value.`adminOnly`, buf)
+            FfiConverterBoolean.write(value.`canWrite`, buf)
+            FfiConverterSequenceTypeGroupMember.write(value.`members`, buf)
+    }
+}
+
+
+
 /**
  * A signal from one of this account's devices or a contact's device.
  */
@@ -8501,6 +11173,102 @@ public object FfiConverterTypeSkippedOp: FfiConverterRustBuffer<SkippedOp> {
     override fun write(value: SkippedOp, buf: ByteBuffer) {
             FfiConverterByteArray.write(value.`docId`, buf)
             FfiConverterString.write(value.`reason`, buf)
+    }
+}
+
+
+
+data class StickerInfo (
+    var `id`: kotlin.String
+    , 
+    var `words`: kotlin.String
+    , 
+    /**
+     * What it shows, for a screen reader.
+     */
+    var `shows`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStickerInfo: FfiConverterRustBuffer<StickerInfo> {
+    override fun read(buf: ByteBuffer): StickerInfo {
+        return StickerInfo(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: StickerInfo) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`words`) +
+            FfiConverterString.allocationSize(value.`shows`)
+    )
+
+    override fun write(value: StickerInfo, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`words`, buf)
+            FfiConverterString.write(value.`shows`, buf)
+    }
+}
+
+
+
+/**
+ * A sticker in a message: one of Sharely's by its `id`, or a `picture` that someone made,
+ * a WebP or JPEG of at most 11,000 bytes.
+ */
+data class StickerPicture (
+    var `id`: kotlin.String?
+    , 
+    var `picture`: kotlin.ByteArray?
+    , 
+    /**
+     * What it says, if anything.
+     */
+    var `words`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStickerPicture: FfiConverterRustBuffer<StickerPicture> {
+    override fun read(buf: ByteBuffer): StickerPicture {
+        return StickerPicture(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalByteArray.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: StickerPicture) = (
+            FfiConverterOptionalString.allocationSize(value.`id`) +
+            FfiConverterOptionalByteArray.allocationSize(value.`picture`) +
+            FfiConverterOptionalString.allocationSize(value.`words`)
+    )
+
+    override fun write(value: StickerPicture, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`id`, buf)
+            FfiConverterOptionalByteArray.write(value.`picture`, buf)
+            FfiConverterOptionalString.write(value.`words`, buf)
     }
 }
 
@@ -9125,6 +11893,47 @@ public object FfiConverterTypeInternetMode : FfiConverterRustBuffer<InternetMode
 
 
 
+enum class PersonState {
+    
+    FRIEND,
+    /**
+     * This account asked them.
+     */
+    ASKED,
+    /**
+     * They ask this account.
+     */
+    ASKS;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePersonState: FfiConverterRustBuffer<PersonState> {
+    override fun read(buf: ByteBuffer) = try {
+        PersonState.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: PersonState) = 4UL
+
+    override fun write(value: PersonState, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
 
 sealed class SharelyException: kotlin.Exception() {
     
@@ -9462,6 +12271,38 @@ public object FfiConverterTypeTransferRoute: FfiConverterRustBuffer<TransferRout
 /**
  * @suppress
  */
+public object FfiConverterOptionalUShort: FfiConverterRustBuffer<kotlin.UShort?> {
+    override fun read(buf: ByteBuffer): kotlin.UShort? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterUShort.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.UShort?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterUShort.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.UShort?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterUShort.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalUInt: FfiConverterRustBuffer<kotlin.UInt?> {
     override fun read(buf: ByteBuffer): kotlin.UInt? {
         if (buf.get().toInt() == 0) {
@@ -9516,6 +12357,38 @@ public object FfiConverterOptionalULong: FfiConverterRustBuffer<kotlin.ULong?> {
         } else {
             buf.put(1)
             FfiConverterULong.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalLong: FfiConverterRustBuffer<kotlin.Long?> {
+    override fun read(buf: ByteBuffer): kotlin.Long? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterLong.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Long?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterLong.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Long?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterLong.write(value, buf)
         }
     }
 }
@@ -9686,6 +12559,70 @@ public object FfiConverterOptionalTypeAccountInfo: FfiConverterRustBuffer<Accoun
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeChatFile: FfiConverterRustBuffer<ChatFile?> {
+    override fun read(buf: ByteBuffer): ChatFile? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeChatFile.read(buf)
+    }
+
+    override fun allocationSize(value: ChatFile?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeChatFile.allocationSize(value)
+        }
+    }
+
+    override fun write(value: ChatFile?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeChatFile.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeChatMessage: FfiConverterRustBuffer<ChatMessage?> {
+    override fun read(buf: ByteBuffer): ChatMessage? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeChatMessage.read(buf)
+    }
+
+    override fun allocationSize(value: ChatMessage?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeChatMessage.allocationSize(value)
+        }
+    }
+
+    override fun write(value: ChatMessage?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeChatMessage.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeClipboardClip: FfiConverterRustBuffer<ClipboardClip?> {
     override fun read(buf: ByteBuffer): ClipboardClip? {
         if (buf.get().toInt() == 0) {
@@ -9750,6 +12687,38 @@ public object FfiConverterOptionalTypeEntitlementInfo: FfiConverterRustBuffer<En
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeLoginInfo: FfiConverterRustBuffer<LoginInfo?> {
+    override fun read(buf: ByteBuffer): LoginInfo? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeLoginInfo.read(buf)
+    }
+
+    override fun allocationSize(value: LoginInfo?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeLoginInfo.allocationSize(value)
+        }
+    }
+
+    override fun write(value: LoginInfo?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeLoginInfo.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypePresenceInfo: FfiConverterRustBuffer<PresenceInfo?> {
     override fun read(buf: ByteBuffer): PresenceInfo? {
         if (buf.get().toInt() == 0) {
@@ -9772,6 +12741,70 @@ public object FfiConverterOptionalTypePresenceInfo: FfiConverterRustBuffer<Prese
         } else {
             buf.put(1)
             FfiConverterTypePresenceInfo.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeSharedGroup: FfiConverterRustBuffer<SharedGroup?> {
+    override fun read(buf: ByteBuffer): SharedGroup? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeSharedGroup.read(buf)
+    }
+
+    override fun allocationSize(value: SharedGroup?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeSharedGroup.allocationSize(value)
+        }
+    }
+
+    override fun write(value: SharedGroup?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeSharedGroup.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeStickerPicture: FfiConverterRustBuffer<StickerPicture?> {
+    override fun read(buf: ByteBuffer): StickerPicture? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeStickerPicture.read(buf)
+    }
+
+    override fun allocationSize(value: StickerPicture?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeStickerPicture.allocationSize(value)
+        }
+    }
+
+    override fun write(value: StickerPicture?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeStickerPicture.write(value, buf)
         }
     }
 }
@@ -9926,6 +12959,34 @@ public object FfiConverterSequenceTypeAccountDeviceInfo: FfiConverterRustBuffer<
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeAvatarInfo: FfiConverterRustBuffer<List<AvatarInfo>> {
+    override fun read(buf: ByteBuffer): List<AvatarInfo> {
+        val len = buf.getInt()
+        return List<AvatarInfo>(len) {
+            FfiConverterTypeAvatarInfo.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<AvatarInfo>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeAvatarInfo.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<AvatarInfo>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeAvatarInfo.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeBackgroundSendInfo: FfiConverterRustBuffer<List<BackgroundSendInfo>> {
     override fun read(buf: ByteBuffer): List<BackgroundSendInfo> {
         val len = buf.getInt()
@@ -9944,6 +13005,90 @@ public object FfiConverterSequenceTypeBackgroundSendInfo: FfiConverterRustBuffer
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeBackgroundSendInfo.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeChatInfo: FfiConverterRustBuffer<List<ChatInfo>> {
+    override fun read(buf: ByteBuffer): List<ChatInfo> {
+        val len = buf.getInt()
+        return List<ChatInfo>(len) {
+            FfiConverterTypeChatInfo.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ChatInfo>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeChatInfo.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ChatInfo>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeChatInfo.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeChatMessage: FfiConverterRustBuffer<List<ChatMessage>> {
+    override fun read(buf: ByteBuffer): List<ChatMessage> {
+        val len = buf.getInt()
+        return List<ChatMessage>(len) {
+            FfiConverterTypeChatMessage.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ChatMessage>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeChatMessage.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ChatMessage>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeChatMessage.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeChatReaction: FfiConverterRustBuffer<List<ChatReaction>> {
+    override fun read(buf: ByteBuffer): List<ChatReaction> {
+        val len = buf.getInt()
+        return List<ChatReaction>(len) {
+            FfiConverterTypeChatReaction.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ChatReaction>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeChatReaction.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ChatReaction>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeChatReaction.write(it, buf)
         }
     }
 }
@@ -10066,6 +13211,34 @@ public object FfiConverterSequenceTypeDocumentSummary: FfiConverterRustBuffer<Li
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeEmojiGroup: FfiConverterRustBuffer<List<EmojiGroup>> {
+    override fun read(buf: ByteBuffer): List<EmojiGroup> {
+        val len = buf.getInt()
+        return List<EmojiGroup>(len) {
+            FfiConverterTypeEmojiGroup.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<EmojiGroup>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeEmojiGroup.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<EmojiGroup>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeEmojiGroup.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeFolderFile: FfiConverterRustBuffer<List<FolderFile>> {
     override fun read(buf: ByteBuffer): List<FolderFile> {
         val len = buf.getInt()
@@ -10084,6 +13257,62 @@ public object FfiConverterSequenceTypeFolderFile: FfiConverterRustBuffer<List<Fo
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeFolderFile.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFoundPerson: FfiConverterRustBuffer<List<FoundPerson>> {
+    override fun read(buf: ByteBuffer): List<FoundPerson> {
+        val len = buf.getInt()
+        return List<FoundPerson>(len) {
+            FfiConverterTypeFoundPerson.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FoundPerson>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFoundPerson.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FoundPerson>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFoundPerson.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeGroupMember: FfiConverterRustBuffer<List<GroupMember>> {
+    override fun read(buf: ByteBuffer): List<GroupMember> {
+        val len = buf.getInt()
+        return List<GroupMember>(len) {
+            FfiConverterTypeGroupMember.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<GroupMember>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeGroupMember.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<GroupMember>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeGroupMember.write(it, buf)
         }
     }
 }
@@ -10122,6 +13351,34 @@ public object FfiConverterSequenceTypeMailboxEntry: FfiConverterRustBuffer<List<
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeNotice: FfiConverterRustBuffer<List<Notice>> {
+    override fun read(buf: ByteBuffer): List<Notice> {
+        val len = buf.getInt()
+        return List<Notice>(len) {
+            FfiConverterTypeNotice.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Notice>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeNotice.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Notice>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeNotice.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypePeerInfo: FfiConverterRustBuffer<List<PeerInfo>> {
     override fun read(buf: ByteBuffer): List<PeerInfo> {
         val len = buf.getInt()
@@ -10140,6 +13397,62 @@ public object FfiConverterSequenceTypePeerInfo: FfiConverterRustBuffer<List<Peer
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypePeerInfo.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypePersonInfo: FfiConverterRustBuffer<List<PersonInfo>> {
+    override fun read(buf: ByteBuffer): List<PersonInfo> {
+        val len = buf.getInt()
+        return List<PersonInfo>(len) {
+            FfiConverterTypePersonInfo.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<PersonInfo>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypePersonInfo.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<PersonInfo>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypePersonInfo.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypePublicGroup: FfiConverterRustBuffer<List<PublicGroup>> {
+    override fun read(buf: ByteBuffer): List<PublicGroup> {
+        val len = buf.getInt()
+        return List<PublicGroup>(len) {
+            FfiConverterTypePublicGroup.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<PublicGroup>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypePublicGroup.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<PublicGroup>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypePublicGroup.write(it, buf)
         }
     }
 }
@@ -10234,6 +13547,34 @@ public object FfiConverterSequenceTypeShareLinkInfo: FfiConverterRustBuffer<List
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeSharedGroup: FfiConverterRustBuffer<List<SharedGroup>> {
+    override fun read(buf: ByteBuffer): List<SharedGroup> {
+        val len = buf.getInt()
+        return List<SharedGroup>(len) {
+            FfiConverterTypeSharedGroup.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SharedGroup>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSharedGroup.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SharedGroup>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSharedGroup.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeSignalInfo: FfiConverterRustBuffer<List<SignalInfo>> {
     override fun read(buf: ByteBuffer): List<SignalInfo> {
         val len = buf.getInt()
@@ -10280,6 +13621,62 @@ public object FfiConverterSequenceTypeSkippedOp: FfiConverterRustBuffer<List<Ski
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeSkippedOp.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeStickerInfo: FfiConverterRustBuffer<List<StickerInfo>> {
+    override fun read(buf: ByteBuffer): List<StickerInfo> {
+        val len = buf.getInt()
+        return List<StickerInfo>(len) {
+            FfiConverterTypeStickerInfo.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<StickerInfo>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeStickerInfo.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<StickerInfo>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeStickerInfo.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeStickerPicture: FfiConverterRustBuffer<List<StickerPicture>> {
+    override fun read(buf: ByteBuffer): List<StickerPicture> {
+        val len = buf.getInt()
+        return List<StickerPicture>(len) {
+            FfiConverterTypeStickerPicture.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<StickerPicture>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeStickerPicture.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<StickerPicture>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeStickerPicture.write(it, buf)
         }
     }
 }
@@ -10378,6 +13775,86 @@ public object FfiConverterSequenceTypeUsageLine: FfiConverterRustBuffer<List<Usa
     
         
         FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The emoji to react to a message with.
+         */ fun `chatReactions`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_func_chat_reactions(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * A profile picture as WebP, or nothing for one that only a newer Sharely has.
+         */ fun `avatarPicture`(`number`: kotlin.UShort): kotlin.ByteArray? {
+            return FfiConverterOptionalByteArray.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_func_avatar_picture(
+    
+        
+        FfiConverterUShort.lower(`number`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The profile pictures to choose from.
+         */ fun `avatars`(): List<AvatarInfo> {
+            return FfiConverterSequenceTypeAvatarInfo.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_func_avatars(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * The emoji to pick from.
+         */ fun `chatEmoji`(): List<EmojiGroup> {
+            return FfiConverterSequenceTypeEmojiGroup.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_func_chat_emoji(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * One of Sharely's stickers as WebP, or nothing for one that only a newer Sharely has.
+         */ fun `stickerPicture`(`id`: kotlin.String): kotlin.ByteArray? {
+            return FfiConverterOptionalByteArray.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_func_sticker_picture(
+    
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Sharely's own stickers.
+         */ fun `stickers`(): List<StickerInfo> {
+            return FfiConverterSequenceTypeStickerInfo.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_func_stickers(
+    
+        _status)
 }
     )
     }

@@ -41,6 +41,8 @@ impl Desktop {
         std::thread::spawn(move || app.look_regularly());
         let app = self.clone();
         std::thread::spawn(move || app.follow_requests());
+        let app = self.clone();
+        std::thread::spawn(move || app.follow_chats());
     }
 
     /// End the background work and any receive in progress; what arrived is kept.
@@ -58,7 +60,7 @@ impl Desktop {
         }
     }
 
-    fn stopped(&self) -> bool {
+    pub(crate) fn stopped(&self) -> bool {
         self.stopped.load(Ordering::Acquire)
     }
 
@@ -222,6 +224,11 @@ impl Desktop {
 
     /// Download a mailbox share, unless that is already going on.
     pub(crate) fn receive_mailbox(&self, share: Vec<u8>, key: &str) -> Reply {
+        self.receive_share(share, key, None)
+    }
+
+    /// The same, or with `sender` a file that this account brought in a chat.
+    pub(crate) fn receive_share(&self, share: Vec<u8>, key: &str, sender: Option<String>) -> Reply {
         if !lock(&self.arriving).insert(share.clone()) {
             return Err(Failure {
                 kind: "busy",
@@ -229,9 +236,12 @@ impl Desktop {
             });
         }
         let received = self.downloads().and_then(|downloads| {
-            self.transfer_as(key, |watch| {
-                self.transfer_client
-                    .receive_from_mailbox(share.clone(), downloads, Some(watch))
+            let client = &self.transfer_client;
+            self.transfer_as(key, |watch| match sender {
+                Some(sender) => {
+                    client.receive_chat_file(sender, share.clone(), downloads, Some(watch))
+                }
+                None => client.receive_from_mailbox(share.clone(), downloads, Some(watch)),
             })
         });
         lock(&self.arriving).remove(&share);

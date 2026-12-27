@@ -43,6 +43,12 @@ struct NearbyView: View {
                         .foregroundStyle(.red)
                 }
                 Button("Find devices") { findDevices() }.disabled(state.busy)
+                // A tap on a face picks that device, and sends if a file is chosen.
+                Radar(peers: peers, selected: selectedPeer, looking: state.busy) { peer in
+                    guard !state.busy else { return }
+                    // To a stranger only with the button below, after what is said there.
+                    if select(peer) && picked != nil { send() }
+                }
                 // Known devices first; they proved who they are to this search.
                 ForEach(peers.sorted { ($0.name != nil) && ($1.name == nil) }, id: \.address) { peer in
                     let title = label(for: peer)
@@ -111,14 +117,18 @@ struct NearbyView: View {
         return peer.isOwnDevice ? "\(name) (my device)" : name
     }
 
-    /// Choose a found device, and send to whoever it proved to be.
-    private func select(_ peer: PeerInfo) {
+    /// Choose a found device, and send to whoever it proved to be. False for a stranger.
+    @discardableResult
+    private func select(_ peer: PeerInfo) -> Bool {
         selectedPeer = peer.address
         if peer.isOwnDevice && hasAccount {
             target = .own
         } else if let contactId = peer.contactId, contacts.contains(where: { $0.contactId == contactId }) {
             target = .contact(contactId)
+        } else {
+            return false
         }
+        return true
     }
 
     private func outcome(_ summary: ShareSummary, _ verb: String, checked: Bool) -> String {

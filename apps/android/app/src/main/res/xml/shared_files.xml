@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only synced-folder files can be handed to other apps, one at a time. -->
+<!-- Only files of synced folders and received ones can be handed to other apps, one at a time. -->
 <paths>
     <files-path name="folder-files" path="folder-files/" />
+    <files-path name="received" path="received/" />
 </paths>
