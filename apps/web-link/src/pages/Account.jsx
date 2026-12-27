@@ -12,6 +12,7 @@ import { SignIn } from "../components/account/SignIn.jsx";
 import { ReceiveNearby } from "../components/account/ReceiveNearby.jsx";
 import { NotificationSettings } from "../components/account/NotificationSettings.jsx";
 import { Screen, Tabs, useScreen } from "../components/account/Tabs.jsx";
+import { FileHistory } from "../components/account/FileHistory.jsx";
 import { RecentTransfers, TransferCard } from "../components/account/Transfers.jsx";
 import { Welcome } from "../components/account/Welcome.jsx";
 import { Connection, ConnectPopup } from "../components/Connection.jsx";
@@ -159,16 +160,18 @@ export default function Account() {
             </div>
             <Screen name="home" screen={screen}>
               <Welcome />
-              <RecentTransfers transfers={transfers} />
+              <RecentTransfers transfers={transfers} kept />
             </Screen>
             <Screen name="send-view" screen={screen}>
               {view.open && <SendFile view={view} radar={radar} nearby={nearby} target={target} actions={actions} onConnection={toConnection} />}
               <SharedLinks view={view} shown={screen === "send-view"} actions={actions} />
+              <FileHistory view={view} direction="sent" shown={screen === "send-view"} actions={actions} />
             </Screen>
             <Screen name="receive" screen={screen}>
               <ReceiveNearby radar={radar} nearby={nearby} avatar={view.avatar} open={view.open && screen === "receive"} onConnection={toConnection} />
               <OpenLink actions={actions} />
               <Inbox view={view} actions={actions} />
+              <FileHistory view={view} direction="received" shown={screen === "receive"} actions={actions} />
             </Screen>
             {(linked || returning) && (
               <Screen name="connection" screen={screen}>

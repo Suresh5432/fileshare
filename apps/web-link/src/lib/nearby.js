@@ -189,7 +189,7 @@ export function connectionOf({ me, peers, shared, connection, away }) {
 }
 
 /// `getSession()` resolves to the signed-in session with a fresh token, or null.
-export function createNearby({ say, transfers, getSession, open = openReceived }) {
+export function createNearby({ say, transfers, getSession, open = openReceived, onMoved }) {
   /// The connection to come back to, until that worked or failed.
   let back = recall();
   const label = back?.label ?? `${pick(FIRST)} ${pick(SECOND)}`;
@@ -809,7 +809,8 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
         say(`Waiting for ${peer.name} to download the file…`);
         await job.next("saved");
       }
-      say(`Sent ${file.name} to ${peer.name}.`, false, undefined, { kind: "sent", title: file.name, label: `sent to ${peer.name}`, figure: "100%", to: "home" });
+      say(`Sent ${file.name} to ${peer.name}.`, false, undefined, { kind: "sent", title: file.name, label: `sent to ${peer.name}`, figure: "100%", to: "send-view" });
+      onMoved?.({ direction: "sent", name: file.name, size: file.size, who: peer.name });
       meet(peer);
     } catch (error) {
       failure = Object.assign(error, { id: toHex(id) });
@@ -871,7 +872,8 @@ export function createNearby({ say, transfers, getSession, open = openReceived }
       transfer.end();
       transfer = null;
       say(onDisk ? `Saved ${file.name}.` : `${file.name} is in your downloads.`, false, undefined,
-        { kind: "received", title: file.name, label: onDisk ? "saved" : "in your downloads", figure: "100%", to: "home" });
+        { kind: "received", title: file.name, label: onDisk ? "saved" : "in your downloads", figure: "100%", to: "receive" });
+      onMoved?.({ direction: "received", name: file.name, size: file.size, who: from });
       meet(peer);
     } catch (error) {
       failure = error;

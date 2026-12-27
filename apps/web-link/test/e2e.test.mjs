@@ -569,6 +569,7 @@ test("links between the CLI, the server and browsers", { skip: !databaseUrl && "
       await waitFor("the key to be forgotten", () => chrome.evaluate(
         `document.getElementById("forget").hidden && document.getElementById("dashboard").hidden`));
       assert.equal(await text("history-list"), "", "the names of moved files are forgotten too");
+      assert.equal(await chrome.evaluate(`Object.keys(localStorage).some((key) => key.startsWith("sharely-files-"))`), false);
       await chrome.navigate("about:blank");
       await chrome.navigate(`${base}/l/dashboard`);
       await opened();

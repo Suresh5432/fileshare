@@ -60,6 +60,29 @@ test("a profile shows its picture to friends, and counts what is sent and receiv
   await waitFor("Save file", () => ben.evaluate(pressInMenu("#inbox li", "Save file")), 40);
   await waitFor("the file to be saved", () => ben.evaluate(`document.body.textContent.includes("secret-name.bin is in your downloads")`), 40);
 
+  // Both keep the file with the other's name, also after a reload, and not in the clear.
+  const listed = async () => {
+    assert.match(await text(ann, "#sent-files li"), new RegExp(`secret-name\\.bin.*To ${benName}.*Today`));
+    assert.match(await text(ben, "#received-files li"), new RegExp(`secret-name\\.bin.*From ${annName}.*Today`));
+    assert.equal(await text(ann, "#received-files li"), "");
+  };
+  await says(ann, "#sent-files", "secret-name.bin");
+  await says(ben, "#received-files", "secret-name.bin");
+  await listed();
+  await ann.navigate("about:blank");
+  await ben.navigate("about:blank");
+  await ann.navigate(`${base}/l/dashboard#send-view`);
+  await ben.navigate(`${base}/l/dashboard#receive`);
+  await says(ann, "#sent-files", "secret-name.bin");
+  await says(ben, "#received-files", "secret-name.bin");
+  await listed();
+  assert.equal(await ann.evaluate(`Object.keys(localStorage).some((key) => key.startsWith("sharely-files-"))
+    && !JSON.stringify(localStorage).includes("secret-name")`), true);
+  await waitFor("Clear history", () => ann.evaluate(pressInMenu("#sent-files", "Clear history")), 40);
+  await click(ann, "#sent-files .clear-files");
+  await says(ann, "#sent-files", "Nothing sent yet.");
+  await waitFor("the list to be gone", () => ann.evaluate(`!Object.keys(localStorage).some((key) => key.startsWith("sharely-files-"))`));
+
   await Promise.all([ann, ben].map((browser) => browser.navigate(`${base}/l/dashboard#home`)));
   // The old address leads to the same place.
   await Promise.all([ann, ben].map((browser) => browser.navigate(`${base}/l/profile`)));

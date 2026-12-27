@@ -2,8 +2,9 @@
 const PLACE = "sharely-chat-prefs";
 export const SIZES = { small: "Small", normal: "Normal", large: "Large" };
 export const LOOKS = { dots: "Dots", plain: "Plain", ocean: "Ocean", sunset: "Sunset", forest: "Forest" };
-/// `enter`: Enter sends. `words`: notifications say what was written.
-export const USUAL = { enter: true, size: "normal", look: "dots", sound: false, words: true, muted: [] };
+/// `enter`: Enter sends. `words`: notifications say what was written. `files`: those from
+/// friends and groups are saved as they come.
+export const USUAL = { enter: true, size: "normal", look: "dots", sound: false, words: true, files: true, muted: [] };
 
 let known = null;
 const listeners = new Set();
@@ -15,7 +16,7 @@ export function readPrefs(stored) {
     given = JSON.parse(stored);
   } catch { /* As if there were none. */ }
   const prefs = { ...USUAL };
-  for (const name of ["enter", "sound", "words"]) if (typeof given?.[name] === "boolean") prefs[name] = given[name];
+  for (const name of ["enter", "sound", "words", "files"]) if (typeof given?.[name] === "boolean") prefs[name] = given[name];
   if (Object.hasOwn(SIZES, given?.size ?? "")) prefs.size = given.size;
   if (Object.hasOwn(LOOKS, given?.look ?? "")) prefs.look = given.look;
   if (Array.isArray(given?.muted)) prefs.muted = given.muted.filter((key) => typeof key === "string");

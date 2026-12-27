@@ -106,7 +106,9 @@ browser itself: no push service is involved (ADR 0017).
 The server stores the number of the picture an account chose, and for each file sent or
 received in the web pages its direction, size, time and duration: no file name, and nobody
 else involved. The newest 500 are kept, and totals, until the user clears them or deletes
-the account. Friends, group members and people nearby see the picture (ADR 0016).
+the account. Friends, group members and people nearby see the picture (ADR 0016). The names of
+the files, and whom each went to or came from, are kept in that browser only, encrypted: the newest
+300, until the user clears them or signs out.
 
 ## Nearby on the web
 

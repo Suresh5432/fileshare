@@ -27,7 +27,7 @@ import { askGoogle, readAnswer } from "../src/lib/google.js";
 import { codeIn, newPair, newRoom, readFile as readOffer, readRoom, seal, sharedKey, spaced, toldOf, unseal } from "../src/lib/nearby.js";
 import { AVATARS } from "../src/lib/avatars.js";
 import { duration, speed } from "../src/lib/profile.js";
-import { isTrusted, listed, mergePeople } from "../src/lib/people.js";
+import { isInChat, isTrusted, listed, mergePeople } from "../src/lib/people.js";
 import { drawQr } from "../src/lib/qr.js";
 import { openSink } from "../src/lib/save.js";
 import { REACTIONS, readContent, readReaction } from "../src/lib/chat.js";
@@ -558,6 +558,11 @@ test("contacts follow the server's people and groups, and those added by hand st
   const known = mergePeople([], { people: [], groups: mixed }, "me").missing;
   assert.deepEqual(Object.fromEntries(known.map((one) => [one.user_id, one.from])), { d: "group", e: "public" });
   assert.deepEqual(["friend", "group", "public", undefined].map((from) => isTrusted({ contact: { from } })), [true, true, false, true]);
+  // A friend who was added by hand first has no `from`.
+  const friends = [{ user_id: "f", state: "friend" }, { user_id: "g", state: "asks" }];
+  assert.deepEqual([["friend", "a"], ["group", "a"], ["public", "f"], [undefined, "f"], [undefined, "g"], [undefined, undefined]]
+    .map(([from, user]) => isInChat({ contact: { from, user } }, friends)), [true, true, false, true, false, false]);
+  assert.deepEqual([isInChat({ device: {} }, friends), isInChat(null, friends)], [false, false], "one's own devices have no chat");
   assert.deepEqual([isTrusted({ device: {} }), isTrusted(null)], [true, false]);
 });
 

@@ -18,7 +18,10 @@ export const fill = (browser, fields, button) => browser.evaluate(`(() => {
 export const shown = (browser, id) => waitFor(id, () => visible(browser, `#${id}`), 40);
 
 /// Make an account in this browser, and stay on its page.
-export async function signUp(browser, base, username) {
+/// Files from chats wait for a click unless `files`, which is not the usual.
+export async function signUp(browser, base, username, { files = false } = {}) {
+  await browser.navigate(`${base}/privacy`);
+  await waitFor("the storage", () => browser.evaluate(`location.pathname === "/privacy" && (localStorage.setItem("sharely-chat-prefs", '{"files":${files}}'), true)`));
   await browser.navigate(`${base}/l/dashboard`);
   await shown(browser, "signin-form");
   await browser.evaluate(`[...document.querySelectorAll("button")].find((one) => one.textContent === "Create account").click()`);

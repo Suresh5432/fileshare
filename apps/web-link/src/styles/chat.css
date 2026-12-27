@@ -112,6 +112,8 @@
 .chat-file .badge { flex: none; display: grid; place-items: center; width: 36px; height: 42px; border-radius: 7px 12px 7px 7px; font-size: 9px; font-weight: 800; color: #fff; background: linear-gradient(135deg, #3350e0, #6238f0); }
 .chat-file-buttons { display: flex; gap: 8px; margin: 10px 0 2px; }
 .chat-file-buttons button { padding: 7px 14px; font-size: 14px; border-radius: 12px; }
+/* A bubble is light in both themes. */
+.chat-file-buttons .ghost, .chat-file-buttons .ghost:hover:not(:disabled) { color: #14193a; background: #e6eafc; border-color: #c3ccf5; }
 .chat-day { align-self: center; margin: 10px 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .chat-day span { display: block; padding: 5px 12px; border-radius: 9px; background: var(--glass-strong); box-shadow: 0 1px 1.5px rgb(20 28 90 / 14%); }
 .chat-day button { padding: 7px 14px; font-size: 13px; }
@@ -437,8 +439,8 @@
 .menu-switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left 0.2s; }
 [aria-checked="true"] .menu-switch i { background: var(--primary); }
 [aria-checked="true"] .menu-switch i::after { left: 19px; }
-#waiting .panel-head { flex-wrap: nowrap; }
-#waiting .menu-button { flex: none; }
+:is(#waiting, .moved-files) .panel-head { flex-wrap: nowrap; }
+:is(#waiting, .moved-files) .menu-button { flex: none; }
 .ask-delete { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; padding: 14px 16px; border-radius: 18px; border: 1px solid var(--field-border); background: var(--track); }
 .ask-delete p { flex: 1 1 240px; margin: 0; }
 .ask-delete button { width: auto; margin: 0; }

@@ -188,7 +188,7 @@ body.app #status { position: absolute; width: 1px; height: 1px; min-height: 0; m
   border: 1px solid var(--field-border);
   animation: rise 0.3s var(--ease) both;
 }
-.picked .badge, .transfer .badge, #links .badge, #inbox .badge {
+.picked .badge, .transfer .badge, #links .badge, #inbox .badge, .moved-files .badge {
   flex: none;
   display: grid;
   place-items: center;
@@ -371,7 +371,7 @@ body.app #status { position: absolute; width: 1px; height: 1px; min-height: 0; m
 .link-row { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 14px 0 0; font-size: 14px; }
 
 /* Links someone made, and one they were sent. */
-#links .words strong, #links .words small { display: block; }
+:is(#links, .moved-files) .words strong, :is(#links, .moved-files) .words small { display: block; }
 #links .link-code { flex-basis: 100%; min-width: 0; display: grid; justify-items: center; gap: 12px; padding: 6px 0; text-align: center; }
 #links .link-code .qr { width: min(240px, 100%); height: auto; }
 .created-name { margin: 4px 0 0; text-align: center; overflow-wrap: anywhere; }

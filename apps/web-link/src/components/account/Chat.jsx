@@ -22,19 +22,18 @@ const time = (at) => new Date(at * 1000).toLocaleTimeString(undefined, { hour: "
 const dayOf = (at) => new Date(at * 1000).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
 const still = async () => {};
 
-/// A file in the chat. It can be taken while it waits in the inbox.
-function FileBubble({ file, mine, inbox, actions }) {
-  const share = mine ? null : inbox.find((one) => file.shares.includes(one.share_id));
+/// A file in the chat. It can be taken while it waits in the inbox, as `share`.
+function FileBubble({ file, share, actions }) {
   return (
     <>
       <div className="chat-file">
         <span className="badge" aria-hidden="true">{badge(file.name)}</span>
         <div><strong>{file.name}</strong><small>{formatBytes(file.size)}{share?.saved ? " · in your downloads" : ""}</small></div>
       </div>
-      {share && (
+      {share && !share.saved && (
         <div className="chat-file-buttons">
-          <ActionButton className="save" action={() => actions.receive(share, still)}>{share.saved ? "Save again" : "Accept"}</ActionButton>
-          {!share.saved && <ActionButton className="ghost decline" action={() => actions.removeShare(share, still)}>Decline</ActionButton>}
+          <ActionButton className="save" action={() => actions.receive(share, still)}>Accept</ActionButton>
+          <ActionButton className="ghost decline" action={() => actions.removeShare(share, still)}>Decline</ActionButton>
         </div>
       )}
     </>
@@ -89,6 +88,7 @@ function Message({ message, before, who, me, chatKey, inbox, seen, actions, onEd
   const member = who.members.get(sender);
   const own = reactions.find((one) => one.sender === me)?.emoji;
   const react = (emoji) => actions.react(chatKey, message, emoji);
+  const share = file && !mine ? inbox.find((one) => file.shares.includes(one.share_id)) : null;
   const readable = text || sticker || file;
   const items = [
     ...(readable && !who.blocked ? REACTIONS.map((emoji) => ({ label: emoji, name: `React with ${emoji}`, quick: true, pressed: own === emoji, action: () => react(own === emoji ? null : emoji) })) : []),
@@ -96,6 +96,7 @@ function Message({ message, before, who, me, chatKey, inbox, seen, actions, onEd
       await navigator.clipboard.writeText(text);
       say("The message was copied.", false, "passing");
     } }] : []),
+    ...(share?.saved ? [{ label: "Save again", action: () => actions.receive(share, still) }] : []),
     ...(mine && text && who.canWrite ? [{ label: "Edit", action: () => onEdit(message) }] : []),
     { label: "Delete", danger: true, action: () => setAsking(true) },
   ];
@@ -107,7 +108,7 @@ function Message({ message, before, who, me, chatKey, inbox, seen, actions, onEd
           <div className={`bubble${sticker ? " with-sticker" : text && onlyEmoji(text) ? " large" : ""}`}>
             {who.group && !mine && first && <span className={`message-from colour-${colour(sender)}`}>{member ? personName(member) : "Someone who left"}</span>}
             {deleted ? <em>{mine ? "You deleted this message." : "This message was deleted."}</em>
-              : text ?? (sticker ? <Sticker id={sticker} /> : file ? <FileBubble file={file} mine={mine} inbox={inbox} actions={actions} />
+              : text ?? (sticker ? <Sticker id={sticker} /> : file ? <FileBubble file={file} share={share} actions={actions} />
                 : <em>This message was written before this browser joined, so it cannot be read here.</em>)}
             {typeof sticker === "object" && !mine && <ActionButton className="link keep-sticker" action={async () => {
               await actions.addSticker(sticker);

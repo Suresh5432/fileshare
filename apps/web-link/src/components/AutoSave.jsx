@@ -12,6 +12,6 @@ export function AutoSave({ onTurnOn }) {
       setAutosave(target.checked);
       setOn(target.checked);
       if (target.checked) onTurnOn?.();
-    }} note="From your own devices and people you added, while this page is open. Files from anyone else always ask first." /></div>
+    }} note="From your own devices, and from people you added who are nearby, while this page is open. Files from anyone else always ask first." /></div>
   );
 }

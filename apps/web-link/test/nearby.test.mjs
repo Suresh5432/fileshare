@@ -140,6 +140,16 @@ test("browsers nearby", { skip: !databaseUrl && "TEST_DATABASE_URL is not set" }
     await pick(a, "unasked.bin", 6000);
     await press(a, "Your device", ".send-nearby");
     await received(b, "unasked.bin", 6000);
+    // The account lists both, newest first, with who they went to and came from.
+    for (const [browser, screen, list, who] of [[a, "send-view", "sent-files", "To"], [b, "receive", "received-files", "From"]]) {
+      await browser.navigate(`${base}/l/dashboard#${screen}`);
+      const names = await waitFor("both files in the history", async () => {
+        const found = await browser.evaluate(`[...document.querySelectorAll("#${list} li")].map((row) => row.textContent)`);
+        return found.length === 2 && found;
+      });
+      assert.match(names[0], new RegExp(`unasked\\.bin.*${who} \\S`));
+      assert.match(names[1], new RegExp(`own\\.bin.*${who} \\S`));
+    }
   });
 
   for (const [name, open] of [["Firefox", openFirefox], ["WebKit", openWebKit]]) {

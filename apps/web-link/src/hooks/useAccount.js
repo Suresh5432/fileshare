@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as account from "../lib/account.js";
-import { autosaves, isSaved, keepSaved, markSaved } from "../lib/autosave.js";
+import { MOST_UNASKED, autosaves, isSaved, keepSaved, markSaved, setAside, startAnew } from "../lib/autosave.js";
 import { forgetSeed, loadSeed } from "../lib/keys.js";
 import { billingReturn, isPaid } from "../lib/plan.js";
 import { countTransfer, loadProfile } from "../lib/profile.js";
@@ -12,6 +12,7 @@ import { getCrypto } from "../lib/api.js";
 import { notifies } from "../lib/notify.js";
 import { forgetLinks, keepLink, nameLinks } from "../lib/shared-links.js";
 import { forgetLinked, keepLinked, loadLinked } from "../lib/linked-files.js";
+import { addFile, clearFiles, forgetFiles, loadFiles, removeFile } from "../lib/file-history.js";
 import { describeLink, downloadLink, failureText } from "../lib/download.js";
 import { openReceived } from "../lib/save.js";
 import { linkIn } from "../lib/sharely-link-core.js";
@@ -21,7 +22,7 @@ import * as people from "../lib/people.js";
 import { createNearby } from "../lib/nearby.js";
 import { createTransfers } from "../lib/transfers.js";
 
-const CLOSED = { open: false, id: null, devices: [], contacts: [], people: [], groups: [], avatar: null, inbox: [], linked: [], links: [], chats: {}, shown: { seen: true, online: true }, chat: null, direct: null, plan: null, created: null, login: null };
+const CLOSED = { open: false, id: null, devices: [], contacts: [], people: [], groups: [], avatar: null, inbox: [], linked: [], files: [], links: [], chats: {}, shown: { seen: true, online: true }, chat: null, direct: null, plan: null, created: null, login: null };
 /// Tokens last 15 minutes.
 const RENEW = 10 * 60 * 1000;
 /// How often to look for new files and requests while the page is in view.
@@ -32,7 +33,9 @@ const wait = (time) => new Promise((resolve) => { setTimeout(resolve, time); });
 /// holds the device's key, stays in a ref and never becomes part of what is drawn.
 export function useAccount(say) {
   const [transfers] = useState(() => createTransfers({ onDone: (done) => countTransfer(session.current, done) }));
-  const [nearby] = useState(() => createNearby({ say, transfers, getSession: async () => session.current }));
+  const [nearby] = useState(() => createNearby({
+    say, transfers, getSession: async () => session.current, onMoved: (file) => moved.current(session.current, file),
+  }));
   // `undefined` until the browser's storage has been read.
   const [stored, setStored] = useState(undefined);
   const [view, setView] = useState(CLOSED);
@@ -42,6 +45,8 @@ export function useAccount(say) {
   // The link made without an account, with what can delete it.
   const [guestLink, setGuestLink] = useState(null);
   const session = useRef(null);
+  // Adds a file to the history of what was sent and received.
+  const moved = useRef(null);
   // What is drawn, for work that began before it was.
   const viewed = useRef(view);
   useEffect(() => { viewed.current = view; }, [view]);
@@ -74,7 +79,7 @@ export function useAccount(say) {
     let renewed = Date.now();
     const renew = () => {
       const mine = session.current;
-      if (!mine || (document.hidden && !autosaves() && !notifies()) || Date.now() - renewed < RENEW) return;
+      if (!mine || (document.hidden && !autosaves() && !chatPrefs().files && !notifies()) || Date.now() - renewed < RENEW) return;
       renewed = Date.now();
       account.renew(mine).catch(() => { renewed = 0; });
     };
@@ -248,6 +253,12 @@ export function useAccount(say) {
       say("The payment is not confirmed yet. If you completed it, reload this page in a few minutes.");
     };
 
+    /// Show the history after a change to it.
+    const showFiles = async (work, mine = session.current) => update(mine, { files: await work(mine) });
+    moved.current = (mine, file) => {
+      if (mine && session.current === mine) showFiles(() => addFile(mine, file), mine).catch(() => {});
+    };
+
     const showLogin = async (mine = session.current) =>
       update(mine, { login: await account.loadLogin(mine) });
 
@@ -390,7 +401,9 @@ export function useAccount(say) {
           forgetNotes(mine);
           forgetLinks(mine);
           forgetLinked(mine);
+          forgetFiles(mine);
           setChatPrefs({ muted: [] });
+          startAnew();
           stickers.forgetStickers(mine);
         }
         direct.watch(null);
@@ -418,10 +431,18 @@ export function useAccount(say) {
         if (mine.seen) for (const [id, text, about] of news) if (text && !seen.has(id)) say(text, false, undefined, about);
         mine.seen = new Set(news.map(([id]) => id));
         // One after another, and each tried once: what fails or is cancelled waits for a click.
+        const aside = setAside(inbox.map((share) => share.share_id));
         for (const share of inbox) {
-          if (!autosaves() || session.current !== mine) return;
-          if (!people.isTrusted(share.sender) || share.saved || tried.has(share.share_id)) continue;
-          await this.receive(share, async () => {}).catch((error) => say(error.message, true));
+          if (session.current !== mine) return;
+          const id = share.share_id;
+          const wanted = !people.isBlocked(mine, share.sender?.contact?.user) && people.isInChat(share.sender, mine.people)
+            ? chatPrefs().files && !aside.has(id) && share.size_bytes <= MOST_UNASKED
+            : autosaves() && people.isTrusted(share.sender);
+          if (!wanted || share.saved || tried.has(id)) continue;
+          // Another tab may be saving it, or have done so.
+          await navigator.locks.request(`sharely-save-${id}`, { ifAvailable: true }, async (lock) => {
+            if (lock && !isSaved(id)) await this.receive(share, async () => {});
+          }).catch((error) => say(error.message, true));
         }
       },
       /// Save a waiting file. Returns whether it still waits for `remove`, as when the
@@ -431,11 +452,13 @@ export function useAccount(say) {
         if (saving.has(id)) throw new Error("That file is already being saved.");
         saving.add(id);
         tried.add(id);
-        const result = await account.receive(share, session.current, show).finally(() => saving.delete(id));
+        const mine = session.current;
+        const result = await account.receive(share, mine, show).finally(() => saving.delete(id));
         if (!result) {
           say("");
           return false;
         }
+        moved.current(mine, { direction: "received", name: result.name, size: share.size_bytes, who: share.sender?.name });
         if (!result.onDisk) {
           markSaved(id);
           setView((view) => ({ ...view, inbox: view.inbox.map((one) => (one.share_id === id ? { ...one, saved: true } : one)) }));
@@ -444,9 +467,12 @@ export function useAccount(say) {
           return true;
         }
         await dropShare(share, fold);
-        say(`Saved ${result.name}.`, false, undefined, { kind: "received", title: result.name, label: "saved", figure: "100%", to: "home" });
+        say(`Saved ${result.name}.`, false, undefined, { kind: "received", title: result.name, label: "saved", figure: "100%", to: "receive" });
         return false;
       },
+      showFiles: () => showFiles(loadFiles),
+      removeFile: (id) => showFiles((mine) => removeFile(mine, id)),
+      clearFiles: (direction) => showFiles((mine) => clearFiles(mine, direction)),
       /// Put back the files behind links that were opened earlier.
       async showLinked() {
         const mine = session.current;
@@ -486,6 +512,7 @@ export function useAccount(say) {
           }).catch((error) => { throw error?.name === "AbortError" ? error : new Error(failureText(error)); });
           if (session.current !== mine) return;
           changeLinked(id, { saved: true });
+          moved.current(mine, { direction: "received", name: link.name, size: meta.size_bytes });
           say(`${onDisk ? "Saved" : "Downloaded"} ${link.name}.`, false, undefined, { kind: "received", title: link.name, label: "saved from a link", figure: "100%", to: "receive" });
         } finally {
           saving.delete(id);
@@ -521,8 +548,9 @@ export function useAccount(say) {
           ? await people.sendToGroup(mine, file, to.slice("group:".length), show)
           : await account.send(mine, file, to, show);
         showPeople(mine);
+        moved.current(mine, { direction: "sent", name: file.name, size: file.size, who: receivers });
         say(`Sent ${file.name} to ${receivers}.`, false, undefined,
-          { kind: "sent", title: file.name, label: `sent to ${receivers}`, figure: "100%", to: chat.hasChat(mine, to) ? `people/${to}` : "home" });
+          { kind: "sent", title: file.name, label: `sent to ${receivers}`, figure: "100%", to: chat.hasChat(mine, to) ? `people/${to}` : "send-view" });
         if (!chat.hasChat(mine, to)) return;
         // The file has arrived either way; the chat only tells of it.
         await chat.sealMessage(mine, to, { file: { name: file.name, size: file.size, shares } })
@@ -808,7 +836,7 @@ export function useAccount(say) {
     if (!view.open) return undefined;
     let looking = false;
     const look = async () => {
-      if (looking || (document.hidden && !autosaves() && !notifies())) return;
+      if (looking || (document.hidden && !autosaves() && !chatPrefs().files && !notifies())) return;
       looking = true;
       // The next look tries again.
       await actions.look().catch(() => {});

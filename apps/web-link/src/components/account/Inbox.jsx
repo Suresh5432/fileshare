@@ -40,7 +40,7 @@ export function Inbox({ view: { open, inbox, linked }, actions }) {
   const switchAuto = () => {
     setAutosave(!auto);
     setAuto(!auto);
-    say(auto ? "Files wait here until you save them." : "Files from your own devices and people you added are now saved by themselves.", false, "passing");
+    say(auto ? "Files wait here until you save them." : "Files from your own devices and people you added nearby are now saved by themselves.", false, "passing");
     if (!auto) actions.look().catch(() => {});
   };
   return (
@@ -48,13 +48,13 @@ export function Inbox({ view: { open, inbox, linked }, actions }) {
       <div className="panel-head">
         <div>
           <h2>Inbox</h2>
-          <p className="meta">Files people sent you, and those from links you opened. Nothing is downloaded until you save it.</p>
+          <p className="meta">Files people sent you, and those from links you opened. New ones from friends and groups save by themselves, unless you switch that off in the chat settings.</p>
         </div>
         <Menu label="More for the inbox" items={[
           { label: "Save all", disabled: unsaved === 0, action: () => actions.saveAll() },
           { label: "Delete all", danger: true, disabled: count === 0, action: () => setAsking(true) },
           { label: "Save files automatically", checked: auto, action: switchAuto,
-            note: "From your own devices and people you added, while this page is open. Files from anyone else always ask first." },
+            note: "From your own devices, and from people you added who are nearby, while this page is open. Files in chats have their own switch in the chat settings." },
         ]} />
       </div>
       {asking && count > 0 && (
