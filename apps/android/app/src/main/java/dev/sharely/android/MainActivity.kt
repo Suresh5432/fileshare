@@ -169,6 +169,7 @@ class MainActivity : ComponentActivity() {
                     else -> navigation.open(Screen.HISTORY)
                 }
             }
+            Screen.CONNECTION -> ConnectionScreen(sharely, back, scan)
             Screen.CONTACTS -> ContactsScreen(sharely, navigation.scannedCode, { navigation.scannedCode = null }, back)
             null -> when (navigation.tab) {
                 Tab.HOME -> HomeScreen(sharely, { navigation.select(it) }, navigation::open, scan, navigation::openChat) { navigation.select(Kind.IMAGES, it) }
@@ -184,8 +185,7 @@ class MainActivity : ComponentActivity() {
         val server = Sharely.get(this).serverUrl?.let { Uri.parse(it).host }
         val address = Uri.parse(text)
         when {
-            address.scheme == "https" && address.host == server && address.path?.startsWith("/l/nearby") == true ->
-                startActivity(Intent(Intent.ACTION_VIEW, address))
+            address.scheme == "https" && address.host == server && address.path?.startsWith("/l/nearby") == true -> follow(uniffi.sharely_ffi.readNearbyCode(text))
             address.scheme == "https" && Regex("/l/[0-9a-f]{32}").matches(address.path.orEmpty()) -> {
                 navigation.scannedLink = text
                 navigation.open(Screen.LINKS)
@@ -195,6 +195,26 @@ class MainActivity : ComponentActivity() {
                 navigation.open(Screen.CONTACTS)
             }
             else -> toast("That is not a Sharely code.")
+        }
+    }
+
+    /** Go to whoever shows this code: to send to them, or to join their connection. */
+    private fun follow(code: uniffi.sharely_ffi.NearbyCode?) {
+        when (code) {
+            is uniffi.sharely_ffi.NearbyCode.Room -> {
+                Rooms.seek(code.code)
+                if (navigation.screen == Screen.SEND_TO) return
+                navigation.open(if (selection.files.isEmpty()) Screen.SELECT else Screen.SEND_TO)
+            }
+            is uniffi.sharely_ffi.NearbyCode.Connection -> {
+                navigation.open(Screen.CONNECTION)
+                lifecycleScope.launch {
+                    Rooms.enter(this@MainActivity, code, receiving = false)
+                    runCatching { io { Rooms.join(code.id) } }.onFailure { toast(it.userMessage()) }
+                    Rooms.leave(code)
+                }
+            }
+            null -> toast("That is not a Sharely code.")
         }
     }
 
@@ -212,6 +232,14 @@ class MainActivity : ComponentActivity() {
         val question by Asking.question.collectAsState()
         question?.takeIf { navigation.screen != Screen.RECEIVE }?.let {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { AskAboutFile() }
+        }
+        if (navigation.screen != Screen.RECEIVE) Column(Modifier.padding(horizontal = 12.dp)) { RoomQuestions() }
+        val room by Rooms.state.collectAsState()
+        room?.connection?.takeIf { navigation.screen != Screen.CONNECTION }?.let {
+            val names = room?.peers.orEmpty().filter { it.link == uniffi.sharely_ffi.NearbyLink.CONNECTED }.map { it.name }
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).card()) {
+                CardRow("Connected", namesOf(names), { navigation.open(Screen.CONNECTION) }, start = { Badge(Icons.People, Tint.green, MaterialTheme.shapes.extraSmall, tint = Tint.greenInk) }) { Drawing(Icons.Next, 18.dp) }
+            }
         }
         val news by Chats.notice.collectAsState()
         news?.let { notice ->

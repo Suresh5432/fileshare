@@ -41,6 +41,13 @@ struct HomeView: View {
                 }
                 Heading("More ways to share")
                 Card {
+                    NavigationLink(value: Place.connection) {
+                        CardRow(title: "Connect with others", detail: "Phones and computers send to each other") {
+                            Badge(symbol: "person.2", back: Color(hex: 0xDFF5E8), ink: Color(hex: 0x0B6B38))
+                        } end: { Forward() }
+                    }
+                    .buttonStyle(.plain)
+                    Divider().padding(.horizontal, 14)
                     NavigationLink(value: Place.links) {
                         CardRow(title: "Share with a link", detail: "For anyone, no app needed") {
                             Badge(symbol: "link", back: Color(hex: 0xE4E9FF), ink: Color(hex: 0x3347DD))

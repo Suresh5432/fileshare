@@ -31,12 +31,13 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
-import uniffi.sharely_ffi.ChatList
-import uniffi.sharely_ffi.PeerInfo
+
+/** Someone around this phone, and what a tap on them does. */
+data class OnRadar(val name: String, val avatar: UShort?, val pick: () -> Unit)
 
 /** Who is nearby, around this phone. */
 @Composable
-fun Radar(peers: List<PeerInfo>, chats: ChatList?, looking: Boolean, onPick: (PeerInfo) -> Unit) {
+fun Radar(peers: List<OnRadar>, looking: Boolean) {
     val line = MaterialTheme.colorScheme.outline
     val beam = MaterialTheme.colorScheme.primary
     BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1.08f), contentAlignment = Alignment.Center) {
@@ -67,15 +68,15 @@ fun Radar(peers: List<PeerInfo>, chats: ChatList?, looking: Boolean, onPick: (Pe
         peers.forEachIndexed { at, peer ->
             val turn = -PI / 2 + 2 * PI * at / peers.size + 0.5
             val far = if (peers.size > 5 && at % 2 == 1) 0.24f else 0.36f
-            val name = peer.name ?: peer.saidName ?: "Unknown device"
+            val name = peer.name
             Column(
                 Modifier
                     .offset(side * (far * cos(turn).toFloat()), side * (far * sin(turn).toFloat()))
                     .width(96.dp)
-                    .clickable(onClickLabel = "Send to $name") { onPick(peer) },
+                    .clickable(onClickLabel = "Send to $name") { peer.pick() },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Face(faceOf(peer, chats), name, 52.dp)
+                Face(peer.avatar, name, 52.dp)
                 Text(name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             }
         }

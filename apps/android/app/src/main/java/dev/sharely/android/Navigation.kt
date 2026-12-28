@@ -16,7 +16,7 @@ enum class Tab(val label: String, val icon: ImageVector) {
 }
 
 /** Screens that open over them and go back. */
-enum class Screen { SELECT, SEND_TO, SENDING, INVITE, RECEIVE, HISTORY, LINKS, FOLDERS, NOTES, DEVICES, ACCOUNT, SETTINGS, CONTACTS, NOTICES }
+enum class Screen { SELECT, SEND_TO, SENDING, INVITE, RECEIVE, HISTORY, LINKS, FOLDERS, NOTES, DEVICES, ACCOUNT, SETTINGS, CONTACTS, NOTICES, CONNECTION }
 
 /** Where the user is; it outlives a turn of the phone. */
 class Navigation : ViewModel() {

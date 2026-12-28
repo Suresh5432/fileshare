@@ -73,6 +73,8 @@ jobs:
       # Links and the dashboard in Chrome, Firefox and WebKit, with the real server and
       # the CLI.
       - run: cargo build -p sharely -p sharely-server
+      # A phone app without its screens, to meet the browsers nearby.
+      - run: cargo build -p sharely-ffi --example nearby
       - run: xvfb-run -a node --test apps/web-link/test/e2e.test.mjs
         env:
           PYTHON_BIN: /usr/bin/python3

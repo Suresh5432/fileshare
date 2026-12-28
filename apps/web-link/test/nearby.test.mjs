@@ -1,12 +1,14 @@
 // Nearby sharing end to end: the real server and PostgreSQL, and real browsers.
 //
-//   scripts/build-web-link.sh && cargo build -p sharely-server
+//   scripts/build-web-link.sh && cargo build -p sharely-server && cargo build -p sharely-ffi --example nearby
 //   TEST_DATABASE_URL=postgres://... node --test apps/web-link/test/nearby.test.mjs
 //
 // Skipped without TEST_DATABASE_URL. The browsers are those of e2e.test.mjs.
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { readFile, readdir } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { PASSWORD, fill, shown, signUp, startServer } from "./server.mjs";
@@ -115,6 +117,39 @@ test("browsers nearby", { skip: !databaseUrl && "TEST_DATABASE_URL is not set" }
     await received(blocked, "around.bin", size);
     await said(a, "Sent around.bin");
   });
+
+  // Chrome has WebRTC here, which the apps do not speak; `blocked` has none either.
+  for (const [name, browser] of [["with", b], ["without", blocked]]) {
+    await t.test(`the phone apps and a browser ${name} WebRTC exchange files`, async () => {
+      const folder = await mkdtemp(join(tmpdir(), "sharely-app-"));
+      const size = 2 * 1024 * 1024 + 77;
+      await writeFile(join(folder, "from-app.bin"), contents(size));
+      const code = name === "with" ? "APPQRS" : "APPTUV";
+      const app = spawn(join(process.env.CARGO_TARGET_DIR ?? new URL("../../../target", import.meta.url).pathname, "debug", "examples", "nearby"),
+        [base, folder, code, join(folder, "from-app.bin")], { stdio: ["ignore", "pipe", "inherit"] });
+      let told = "";
+      app.stdout.on("data", (some) => { told += some; });
+      try {
+        await browser.navigate("about:blank");
+        await browser.navigate(`${base}/l/nearby#${code}`);
+        await me(browser);
+        await press(browser, "from-app.bin", ".accept");
+        await received(browser, "from-app.bin", size);
+        await rm(join(browser.downloads, "from-app.bin"));
+        await waitFor("the app to know", () => told.includes("sent Done"), 40);
+        await pick(browser, "to-app.bin", size);
+        await waitFor("the app in the list", async () => (await rows(browser)).length === 1);
+        await browser.evaluate(`document.querySelector("#nearby-list .send-nearby").click()`);
+        await waitFor("the app to have it", () => told.includes("received Done"), 40);
+        const path = told.match(/received Done (.*) None/)[1];
+        assert.equal(digest(await readFile(path)), digest(contents(size)));
+        await said(browser, "Sent to-app.bin");
+      } finally {
+        app.kill("SIGKILL");
+        await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      }
+    });
+  }
 
   await t.test("two browsers of one account find and verify each other", async () => {
     const username = `near-${randomBytes(6).toString("hex")}`;

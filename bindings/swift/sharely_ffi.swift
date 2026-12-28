@@ -1156,6 +1156,333 @@ public func FfiConverterTypeKeyStore_lift(_ handle: UInt64) throws -> KeyStore {
 
 
 
+/**
+ * This device among those near it, until `close`.
+ */
+public protocol NearbyRoomsProtocol: AnyObject, Sendable {
+    
+    /**
+     * False if the offer is gone.
+     */
+    func accept(offerId: String)  -> Bool
+    
+    /**
+     * Stop a file that is on its way.
+     */
+    func cancel(fileId: String) 
+    
+    /**
+     * Ask someone to connect, or agree if they asked first.
+     */
+    func connect(peerId: String) throws 
+    
+    func decline(offerId: String) 
+    
+    /**
+     * End a connection with someone, decline one, or take back having asked.
+     */
+    func disconnect(peerId: String) 
+    
+    /**
+     * Join a connection by its ID. `joining` in the state tells how it goes.
+     */
+    func joinConnection(id: String) throws 
+    
+    /**
+     * Leave the connection with everyone, and stay near.
+     */
+    func leaveConnection() 
+    
+    /**
+     * The state once it is another than `version`, or after `millis` all the same.
+     */
+    func nextState(version: UInt64, millis: UInt32)  -> NearbyState
+    
+    /**
+     * Offer a file to someone, or send it at once to someone connected. Returns its id in
+     * the list. The file must stay until it is there.
+     */
+    func send(peerId: String, path: String) throws  -> String
+    
+    /**
+     * Send a file that failed once more.
+     */
+    func sendAgain(fileId: String) throws  -> String
+    
+    func state()  -> NearbyState
+    
+    /**
+     * Not be there any more. What is on its way stops.
+     */
+    func stop() 
+    
+    /**
+     * Go where whoever has `code` is, or with none to no room.
+     */
+    func useCode(code: String?) throws 
+    
+}
+/**
+ * This device among those near it, until `close`.
+ */
+open class NearbyRooms: NearbyRoomsProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_sharely_ffi_fn_clone_nearbyrooms(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_sharely_ffi_fn_free_nearbyrooms(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * False if the offer is gone.
+     */
+open func accept(offerId: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_nearbyrooms_accept(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(offerId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Stop a file that is on its way.
+     */
+open func cancel(fileId: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_nearbyrooms_cancel(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(fileId),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Ask someone to connect, or agree if they asked first.
+     */
+open func connect(peerId: String)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_nearbyrooms_connect(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(peerId),uniffiCallStatus
+    )
+}
+}
+    
+open func decline(offerId: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_nearbyrooms_decline(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(offerId),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * End a connection with someone, decline one, or take back having asked.
+     */
+open func disconnect(peerId: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_nearbyrooms_disconnect(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(peerId),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Join a connection by its ID. `joining` in the state tells how it goes.
+     */
+open func joinConnection(id: String)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_nearbyrooms_join_connection(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Leave the connection with everyone, and stay near.
+     */
+open func leaveConnection()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_nearbyrooms_leave_connection(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The state once it is another than `version`, or after `millis` all the same.
+     */
+open func nextState(version: UInt64, millis: UInt32) -> NearbyState  {
+    return try!  FfiConverterTypeNearbyState_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_nearbyrooms_next_state(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(version),
+        FfiConverterUInt32.lower(millis),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Offer a file to someone, or send it at once to someone connected. Returns its id in
+     * the list. The file must stay until it is there.
+     */
+open func send(peerId: String, path: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_nearbyrooms_send(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(peerId),
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Send a file that failed once more.
+     */
+open func sendAgain(fileId: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_nearbyrooms_send_again(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(fileId),uniffiCallStatus
+    )
+})
+}
+    
+open func state() -> NearbyState  {
+    return try!  FfiConverterTypeNearbyState_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_nearbyrooms_state(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Not be there any more. What is on its way stops.
+     */
+open func stop()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_nearbyrooms_stop(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Go where whoever has `code` is, or with none to no room.
+     */
+open func useCode(code: String?)throws   {try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_nearbyrooms_use_code(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(code),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNearbyRooms: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = NearbyRooms
+
+    public static func lift(_ handle: UInt64) throws -> NearbyRooms {
+        return NearbyRooms(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: NearbyRooms) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NearbyRooms {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: NearbyRooms, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNearbyRooms_lift(_ handle: UInt64) throws -> NearbyRooms {
+    return try FfiConverterTypeNearbyRooms.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeNearbyRooms_lower(_ value: NearbyRooms) -> UInt64 {
+    return FfiConverterTypeNearbyRooms.lower(value)
+}
+
+
+
+
+
+
 public protocol SharelyClientProtocol: AnyObject, Sendable {
     
     /**
@@ -2145,6 +2472,13 @@ public protocol SharelyClientProtocol: AnyObject, Sendable {
      * Choose a picture, or none. Friends, groups and people nearby see it.
      */
     func setAvatar(avatar: UInt16?) throws 
+    
+    /**
+     * Be there for others through the server, also without an account. `code` lets whoever
+     * has it find this device from another network. Received files go to `folder`. Files
+     * from the account's devices and from contacts are taken at once; others become offers.
+     */
+    func openNearby(visibility: NearbyVisibility, code: String?, folder: String) throws  -> NearbyRooms
     
     /**
      * What this account uses of its plan's server allowances. LAN and internet
@@ -4652,6 +4986,23 @@ open func setAvatar(avatar: UInt16?)throws   {try rustCallWithError(FfiConverter
         FfiConverterOptionUInt16.lower(avatar),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Be there for others through the server, also without an account. `code` lets whoever
+     * has it find this device from another network. Received files go to `folder`. Files
+     * from the account's devices and from contacts are taken at once; others become offers.
+     */
+open func openNearby(visibility: NearbyVisibility, code: String?, folder: String)throws  -> NearbyRooms  {
+    return try  FfiConverterTypeNearbyRooms_lift(try rustCallWithError(FfiConverterTypeSharelyError_lift) {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_method_sharelyclient_open_nearby(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeNearbyVisibility_lower(visibility),
+        FfiConverterOptionString.lower(code),
+        FfiConverterString.lower(folder),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -7873,6 +8224,455 @@ public func FfiConverterTypeMetPerson_lift(_ buf: RustBuffer) throws -> MetPerso
 }
 
 
+public struct NearbyFile: Equatable, Hashable {
+    public var id: String
+    public var sent: Bool
+    public var peerId: String
+    public var who: String
+    public var avatar: UInt16?
+    public var fileName: String
+    public var sizeBytes: UInt64
+    public var doneBytes: UInt64
+    public var bytesPerSecond: UInt64
+    public var status: NearbyFileStatus
+    public var error: String?
+    /**
+     * Where it is on this device.
+     */
+    public var path: String
+    /**
+     * Unix seconds.
+     */
+    public var at: UInt64
+    /**
+     * Whether it went between people who are connected.
+     */
+    public var inConnection: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, sent: Bool, peerId: String, who: String, avatar: UInt16?, fileName: String, sizeBytes: UInt64, doneBytes: UInt64, bytesPerSecond: UInt64, status: NearbyFileStatus, error: String?, 
+        /**
+         * Where it is on this device.
+         */path: String, 
+        /**
+         * Unix seconds.
+         */at: UInt64, 
+        /**
+         * Whether it went between people who are connected.
+         */inConnection: Bool) {
+        self.id = id
+        self.sent = sent
+        self.peerId = peerId
+        self.who = who
+        self.avatar = avatar
+        self.fileName = fileName
+        self.sizeBytes = sizeBytes
+        self.doneBytes = doneBytes
+        self.bytesPerSecond = bytesPerSecond
+        self.status = status
+        self.error = error
+        self.path = path
+        self.at = at
+        self.inConnection = inConnection
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension NearbyFile: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNearbyFile: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NearbyFile {
+        return
+            try NearbyFile(
+                id: FfiConverterString.read(from: &buf), 
+                sent: FfiConverterBool.read(from: &buf), 
+                peerId: FfiConverterString.read(from: &buf), 
+                who: FfiConverterString.read(from: &buf), 
+                avatar: FfiConverterOptionUInt16.read(from: &buf), 
+                fileName: FfiConverterString.read(from: &buf), 
+                sizeBytes: FfiConverterUInt64.read(from: &buf), 
+                doneBytes: FfiConverterUInt64.read(from: &buf), 
+                bytesPerSecond: FfiConverterUInt64.read(from: &buf), 
+                status: FfiConverterTypeNearbyFileStatus.read(from: &buf), 
+                error: FfiConverterOptionString.read(from: &buf), 
+                path: FfiConverterString.read(from: &buf), 
+                at: FfiConverterUInt64.read(from: &buf), 
+                inConnection: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NearbyFile, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterBool.write(value.sent, into: &buf)
+        FfiConverterString.write(value.peerId, into: &buf)
+        FfiConverterString.write(value.who, into: &buf)
+        FfiConverterOptionUInt16.write(value.avatar, into: &buf)
+        FfiConverterString.write(value.fileName, into: &buf)
+        FfiConverterUInt64.write(value.sizeBytes, into: &buf)
+        FfiConverterUInt64.write(value.doneBytes, into: &buf)
+        FfiConverterUInt64.write(value.bytesPerSecond, into: &buf)
+        FfiConverterTypeNearbyFileStatus.write(value.status, into: &buf)
+        FfiConverterOptionString.write(value.error, into: &buf)
+        FfiConverterString.write(value.path, into: &buf)
+        FfiConverterUInt64.write(value.at, into: &buf)
+        FfiConverterBool.write(value.inConnection, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNearbyFile_lift(_ buf: RustBuffer) throws -> NearbyFile {
+    return try FfiConverterTypeNearbyFile.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeNearbyFile_lower(_ value: NearbyFile) -> RustBuffer {
+    return FfiConverterTypeNearbyFile.lower(value)
+}
+
+
+/**
+ * A file someone wants to send, for the user to take or not.
+ */
+public struct NearbyOffer: Equatable, Hashable {
+    public var id: String
+    public var peerId: String
+    public var from: String
+    public var fileName: String
+    public var sizeBytes: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, peerId: String, from: String, fileName: String, sizeBytes: UInt64) {
+        self.id = id
+        self.peerId = peerId
+        self.from = from
+        self.fileName = fileName
+        self.sizeBytes = sizeBytes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension NearbyOffer: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNearbyOffer: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NearbyOffer {
+        return
+            try NearbyOffer(
+                id: FfiConverterString.read(from: &buf), 
+                peerId: FfiConverterString.read(from: &buf), 
+                from: FfiConverterString.read(from: &buf), 
+                fileName: FfiConverterString.read(from: &buf), 
+                sizeBytes: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NearbyOffer, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.peerId, into: &buf)
+        FfiConverterString.write(value.from, into: &buf)
+        FfiConverterString.write(value.fileName, into: &buf)
+        FfiConverterUInt64.write(value.sizeBytes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNearbyOffer_lift(_ buf: RustBuffer) throws -> NearbyOffer {
+    return try FfiConverterTypeNearbyOffer.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeNearbyOffer_lower(_ value: NearbyOffer) -> RustBuffer {
+    return FfiConverterTypeNearbyOffer.lower(value)
+}
+
+
+public struct NearbyPeer: Equatable, Hashable {
+    public var id: String
+    public var name: String
+    /**
+     * What it runs on, when the name does not say so.
+     */
+    public var device: String?
+    public var avatar: UInt16?
+    public var kind: NearbyKind
+    /**
+     * The account it is signed in to, which it cannot make up.
+     */
+    public var username: String?
+    public var isFriend: Bool
+    /**
+     * Whether it came by the code of this device, or this one by its code.
+     */
+    public var byCode: Bool
+    public var link: NearbyLink
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, name: String, 
+        /**
+         * What it runs on, when the name does not say so.
+         */device: String?, avatar: UInt16?, kind: NearbyKind, 
+        /**
+         * The account it is signed in to, which it cannot make up.
+         */username: String?, isFriend: Bool, 
+        /**
+         * Whether it came by the code of this device, or this one by its code.
+         */byCode: Bool, link: NearbyLink) {
+        self.id = id
+        self.name = name
+        self.device = device
+        self.avatar = avatar
+        self.kind = kind
+        self.username = username
+        self.isFriend = isFriend
+        self.byCode = byCode
+        self.link = link
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension NearbyPeer: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNearbyPeer: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NearbyPeer {
+        return
+            try NearbyPeer(
+                id: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                device: FfiConverterOptionString.read(from: &buf), 
+                avatar: FfiConverterOptionUInt16.read(from: &buf), 
+                kind: FfiConverterTypeNearbyKind.read(from: &buf), 
+                username: FfiConverterOptionString.read(from: &buf), 
+                isFriend: FfiConverterBool.read(from: &buf), 
+                byCode: FfiConverterBool.read(from: &buf), 
+                link: FfiConverterTypeNearbyLink.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NearbyPeer, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterOptionString.write(value.device, into: &buf)
+        FfiConverterOptionUInt16.write(value.avatar, into: &buf)
+        FfiConverterTypeNearbyKind.write(value.kind, into: &buf)
+        FfiConverterOptionString.write(value.username, into: &buf)
+        FfiConverterBool.write(value.isFriend, into: &buf)
+        FfiConverterBool.write(value.byCode, into: &buf)
+        FfiConverterTypeNearbyLink.write(value.link, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNearbyPeer_lift(_ buf: RustBuffer) throws -> NearbyPeer {
+    return try FfiConverterTypeNearbyPeer.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeNearbyPeer_lower(_ value: NearbyPeer) -> RustBuffer {
+    return FfiConverterTypeNearbyPeer.lower(value)
+}
+
+
+public struct NearbyState: Equatable, Hashable {
+    /**
+     * Changes with everything else here. For `next_state`.
+     */
+    public var version: UInt64
+    public var status: NearbyStatus
+    /**
+     * What others see this device as.
+     */
+    public var me: String
+    /**
+     * Whether the server can tell who is on the same network.
+     */
+    public var seesNetwork: Bool
+    /**
+     * Whoever types or scans it finds this device from anywhere.
+     */
+    public var code: String?
+    /**
+     * The code as a web address, for a QR code.
+     */
+    public var codeUrl: String?
+    /**
+     * The ID of the connection this device is in.
+     */
+    public var connection: String?
+    public var connectionUrl: String?
+    /**
+     * Whether a connection is being joined.
+     */
+    public var joining: Bool
+    public var peers: [NearbyPeer]
+    public var offers: [NearbyOffer]
+    /**
+     * Newest first.
+     */
+    public var files: [NearbyFile]
+    /**
+     * The last thing to tell the user, and its number, by which a new one is known.
+     */
+    public var word: String
+    public var wordNumber: UInt64
+    public var wordIsError: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Changes with everything else here. For `next_state`.
+         */version: UInt64, status: NearbyStatus, 
+        /**
+         * What others see this device as.
+         */me: String, 
+        /**
+         * Whether the server can tell who is on the same network.
+         */seesNetwork: Bool, 
+        /**
+         * Whoever types or scans it finds this device from anywhere.
+         */code: String?, 
+        /**
+         * The code as a web address, for a QR code.
+         */codeUrl: String?, 
+        /**
+         * The ID of the connection this device is in.
+         */connection: String?, connectionUrl: String?, 
+        /**
+         * Whether a connection is being joined.
+         */joining: Bool, peers: [NearbyPeer], offers: [NearbyOffer], 
+        /**
+         * Newest first.
+         */files: [NearbyFile], 
+        /**
+         * The last thing to tell the user, and its number, by which a new one is known.
+         */word: String, wordNumber: UInt64, wordIsError: Bool) {
+        self.version = version
+        self.status = status
+        self.me = me
+        self.seesNetwork = seesNetwork
+        self.code = code
+        self.codeUrl = codeUrl
+        self.connection = connection
+        self.connectionUrl = connectionUrl
+        self.joining = joining
+        self.peers = peers
+        self.offers = offers
+        self.files = files
+        self.word = word
+        self.wordNumber = wordNumber
+        self.wordIsError = wordIsError
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension NearbyState: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNearbyState: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NearbyState {
+        return
+            try NearbyState(
+                version: FfiConverterUInt64.read(from: &buf), 
+                status: FfiConverterTypeNearbyStatus.read(from: &buf), 
+                me: FfiConverterString.read(from: &buf), 
+                seesNetwork: FfiConverterBool.read(from: &buf), 
+                code: FfiConverterOptionString.read(from: &buf), 
+                codeUrl: FfiConverterOptionString.read(from: &buf), 
+                connection: FfiConverterOptionString.read(from: &buf), 
+                connectionUrl: FfiConverterOptionString.read(from: &buf), 
+                joining: FfiConverterBool.read(from: &buf), 
+                peers: FfiConverterSequenceTypeNearbyPeer.read(from: &buf), 
+                offers: FfiConverterSequenceTypeNearbyOffer.read(from: &buf), 
+                files: FfiConverterSequenceTypeNearbyFile.read(from: &buf), 
+                word: FfiConverterString.read(from: &buf), 
+                wordNumber: FfiConverterUInt64.read(from: &buf), 
+                wordIsError: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NearbyState, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.version, into: &buf)
+        FfiConverterTypeNearbyStatus.write(value.status, into: &buf)
+        FfiConverterString.write(value.me, into: &buf)
+        FfiConverterBool.write(value.seesNetwork, into: &buf)
+        FfiConverterOptionString.write(value.code, into: &buf)
+        FfiConverterOptionString.write(value.codeUrl, into: &buf)
+        FfiConverterOptionString.write(value.connection, into: &buf)
+        FfiConverterOptionString.write(value.connectionUrl, into: &buf)
+        FfiConverterBool.write(value.joining, into: &buf)
+        FfiConverterSequenceTypeNearbyPeer.write(value.peers, into: &buf)
+        FfiConverterSequenceTypeNearbyOffer.write(value.offers, into: &buf)
+        FfiConverterSequenceTypeNearbyFile.write(value.files, into: &buf)
+        FfiConverterString.write(value.word, into: &buf)
+        FfiConverterUInt64.write(value.wordNumber, into: &buf)
+        FfiConverterBool.write(value.wordIsError, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNearbyState_lift(_ buf: RustBuffer) throws -> NearbyState {
+    return try FfiConverterTypeNearbyState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeNearbyState_lower(_ value: NearbyState) -> RustBuffer {
+    return FfiConverterTypeNearbyState.lower(value)
+}
+
+
 public struct Notice: Equatable, Hashable {
     public var kind: NoticeKind
     /**
@@ -10369,6 +11169,501 @@ public func FfiConverterTypeInternetMode_lift(_ buf: RustBuffer) throws -> Inter
 
 
 
+/**
+ * What a code, typed or scanned, leads to.
+ */
+
+public enum NearbyCode: Equatable, Hashable {
+    
+    /**
+     * Someone who receives.
+     */
+    case room(code: String
+    )
+    case connection(id: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension NearbyCode: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNearbyCode: FfiConverterRustBuffer {
+    typealias SwiftType = NearbyCode
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NearbyCode {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .room(code: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 2: return .connection(id: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: NearbyCode, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .room(code):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(code, into: &buf)
+            
+        
+        case let .connection(id):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(id, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNearbyCode_lift(_ buf: RustBuffer) throws -> NearbyCode {
+    return try FfiConverterTypeNearbyCode.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeNearbyCode_lower(_ value: NearbyCode) -> RustBuffer {
+    return FfiConverterTypeNearbyCode.lower(value)
+}
+
+
+
+
+public enum NearbyFileStatus: Equatable, Hashable {
+    
+    /**
+     * The other side has not answered yet, or is getting ready.
+     */
+    case waiting
+    case moving
+    case done
+    case failed
+    case cancelled
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension NearbyFileStatus: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNearbyFileStatus: FfiConverterRustBuffer {
+    typealias SwiftType = NearbyFileStatus
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NearbyFileStatus {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .waiting
+        
+        case 2: return .moving
+        
+        case 3: return .done
+        
+        case 4: return .failed
+        
+        case 5: return .cancelled
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: NearbyFileStatus, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .waiting:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .moving:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .done:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .failed:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .cancelled:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNearbyFileStatus_lift(_ buf: RustBuffer) throws -> NearbyFileStatus {
+    return try FfiConverterTypeNearbyFileStatus.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeNearbyFileStatus_lower(_ value: NearbyFileStatus) -> RustBuffer {
+    return FfiConverterTypeNearbyFileStatus.lower(value)
+}
+
+
+
+
+public enum NearbyKind: Equatable, Hashable {
+    
+    /**
+     * Another device of this account.
+     */
+    case own
+    case contact
+    case stranger
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension NearbyKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNearbyKind: FfiConverterRustBuffer {
+    typealias SwiftType = NearbyKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NearbyKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .own
+        
+        case 2: return .contact
+        
+        case 3: return .stranger
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: NearbyKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .own:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .contact:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .stranger:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNearbyKind_lift(_ buf: RustBuffer) throws -> NearbyKind {
+    return try FfiConverterTypeNearbyKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeNearbyKind_lower(_ value: NearbyKind) -> RustBuffer {
+    return FfiConverterTypeNearbyKind.lower(value)
+}
+
+
+
+/**
+ * How far a connection with someone is.
+ */
+
+public enum NearbyLink: Equatable, Hashable {
+    
+    case none
+    /**
+     * This device asked them.
+     */
+    case asked
+    /**
+     * They ask this device.
+     */
+    case asks
+    /**
+     * Files go both ways without asking each time.
+     */
+    case connected
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension NearbyLink: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNearbyLink: FfiConverterRustBuffer {
+    typealias SwiftType = NearbyLink
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NearbyLink {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .none
+        
+        case 2: return .asked
+        
+        case 3: return .asks
+        
+        case 4: return .connected
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: NearbyLink, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .none:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .asked:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .asks:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .connected:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNearbyLink_lift(_ buf: RustBuffer) throws -> NearbyLink {
+    return try FfiConverterTypeNearbyLink.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeNearbyLink_lower(_ value: NearbyLink) -> RustBuffer {
+    return FfiConverterTypeNearbyLink.lower(value)
+}
+
+
+
+
+public enum NearbyStatus: Equatable, Hashable {
+    
+    case joining
+    case on
+    /**
+     * The server is out of reach. It is tried again.
+     */
+    case lost
+    case off
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension NearbyStatus: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNearbyStatus: FfiConverterRustBuffer {
+    typealias SwiftType = NearbyStatus
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NearbyStatus {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .joining
+        
+        case 2: return .on
+        
+        case 3: return .lost
+        
+        case 4: return .off
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: NearbyStatus, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .joining:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .on:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .lost:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .off:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNearbyStatus_lift(_ buf: RustBuffer) throws -> NearbyStatus {
+    return try FfiConverterTypeNearbyStatus.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeNearbyStatus_lower(_ value: NearbyStatus) -> RustBuffer {
+    return FfiConverterTypeNearbyStatus.lower(value)
+}
+
+
+
+/**
+ * Who finds this device through the server.
+ */
+
+public enum NearbyVisibility: Equatable, Hashable {
+    
+    case everyone
+    case contacts
+    case friends
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension NearbyVisibility: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNearbyVisibility: FfiConverterRustBuffer {
+    typealias SwiftType = NearbyVisibility
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NearbyVisibility {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .everyone
+        
+        case 2: return .contacts
+        
+        case 3: return .friends
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: NearbyVisibility, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .everyone:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .contacts:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .friends:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNearbyVisibility_lift(_ buf: RustBuffer) throws -> NearbyVisibility {
+    return try FfiConverterTypeNearbyVisibility.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeNearbyVisibility_lower(_ value: NearbyVisibility) -> RustBuffer {
+    return FfiConverterTypeNearbyVisibility.lower(value)
+}
+
+
+
 
 public enum NoticeKind: Equatable, Hashable {
     
@@ -11353,6 +12648,30 @@ fileprivate struct FfiConverterOptionTypeStoreProductsInfo: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeNearbyCode: FfiConverterRustBuffer {
+    typealias SwiftType = NearbyCode?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeNearbyCode.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeNearbyCode.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceBool: FfiConverterRustBuffer {
     typealias SwiftType = [Bool]
 
@@ -11853,6 +13172,81 @@ fileprivate struct FfiConverterSequenceTypeMetPerson: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeNearbyFile: FfiConverterRustBuffer {
+    typealias SwiftType = [NearbyFile]
+
+    public static func write(_ value: [NearbyFile], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeNearbyFile.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [NearbyFile] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [NearbyFile]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeNearbyFile.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeNearbyOffer: FfiConverterRustBuffer {
+    typealias SwiftType = [NearbyOffer]
+
+    public static func write(_ value: [NearbyOffer], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeNearbyOffer.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [NearbyOffer] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [NearbyOffer]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeNearbyOffer.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeNearbyPeer: FfiConverterRustBuffer {
+    typealias SwiftType = [NearbyPeer]
+
+    public static func write(_ value: [NearbyPeer], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeNearbyPeer.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [NearbyPeer] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [NearbyPeer]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeNearbyPeer.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeNotice: FfiConverterRustBuffer {
     typealias SwiftType = [Notice]
 
@@ -12298,6 +13692,27 @@ public func stickers() -> [StickerInfo]  {
     )
 })
 }
+/**
+ * A new code to receive with.
+ */
+public func newNearbyCode() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_func_new_nearby_code(uniffiCallStatus
+    )
+})
+}
+/**
+ * Read a code as typed, or the web address in a QR code. `None` if it is neither.
+ */
+public func readNearbyCode(text: String) -> NearbyCode?  {
+    return try!  FfiConverterOptionTypeNearbyCode.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sharely_ffi_fn_func_read_nearby_code(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -12333,6 +13748,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_func_stickers() != 19275) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_func_new_nearby_code() != 9558) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_func_read_nearby_code() != 64809) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_backgrounduploader_enqueue() != 47221) {
@@ -12863,6 +14284,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_set_avatar() != 24182) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sharely_ffi_checksum_method_sharelyclient_open_nearby() != 45396) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_usage() != 8519) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -12876,6 +14300,45 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_method_transferwatch_is_cancelled() != 61295) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_nearbyrooms_accept() != 10058) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_nearbyrooms_cancel() != 58004) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_nearbyrooms_connect() != 60773) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_nearbyrooms_decline() != 42747) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_nearbyrooms_disconnect() != 17373) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_nearbyrooms_join_connection() != 21492) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_nearbyrooms_leave_connection() != 64368) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_nearbyrooms_next_state() != 36205) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_nearbyrooms_send() != 35883) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_nearbyrooms_send_again() != 52451) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_nearbyrooms_state() != 7067) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_nearbyrooms_stop() != 12405) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sharely_ffi_checksum_method_nearbyrooms_use_code() != 14386) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sharely_ffi_checksum_constructor_sharelyclient_new() != 43306) {

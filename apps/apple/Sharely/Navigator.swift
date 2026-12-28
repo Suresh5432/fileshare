@@ -3,7 +3,7 @@ import SwiftUI
 enum Tab: Hashable { case home, chats, people, me }
 
 /// A screen reached from a tab.
-enum Place: Hashable { case history, links, notes, folders, devices, account, settings, contacts, notices }
+enum Place: Hashable { case history, links, notes, folders, devices, account, settings, contacts, notices, connection }
 
 /// What covers the tabs until it is closed.
 enum Over: String, Identifiable {
@@ -74,7 +74,19 @@ final class Navigator: ObservableObject {
         guard let url = URL(string: text), url.scheme == "https" else { return "That is not a Sharely code." }
         let server = Sharely.shared.serverUrl.flatMap { URL(string: $0)?.host }
         if url.host == server, url.path.hasPrefix("/l/nearby") {
-            UIApplication.shared.open(url)
+            switch readNearbyCode(text: text) {
+            case .room(let code)?:
+                Rooms.shared.seek(code)
+                if Selection.shared.files.isEmpty { select(.images) } else if steps.last != .to { send(at: .to) }
+            case .connection(let id)?:
+                open(.connection, in: .home)
+                let user = UUID()
+                Rooms.shared.enter(user, receiving: false)
+                Rooms.shared.join(id)
+                Rooms.shared.leave(user)
+            case nil:
+                return "That is not a Sharely code."
+            }
             return nil
         }
         let id = url.path.dropFirst(3)
@@ -115,6 +127,7 @@ extension View {
             case .account: AccountPage(settings: false)
             case .settings: AccountPage(settings: true)
             case .notices: NoticesView()
+            case .connection: ConnectionView()
             case .contacts: ContactsView().navigationTitle("My code and contacts")
             }
         }

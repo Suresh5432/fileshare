@@ -1245,6 +1245,11 @@ RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_profile(uint64_t ptr, Rust
 void uniffi_sharely_ffi_fn_method_sharelyclient_set_avatar(uint64_t ptr, RustBuffer avatar, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_OPEN_NEARBY
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_OPEN_NEARBY
+uint64_t uniffi_sharely_ffi_fn_method_sharelyclient_open_nearby(uint64_t ptr, RustBuffer visibility, RustBuffer code, RustBuffer folder, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_FETCH_USAGE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_FETCH_USAGE
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_fetch_usage(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -1315,6 +1320,81 @@ void uniffi_sharely_ffi_fn_method_transferwatch_cancel(uint64_t ptr, RustCallSta
 int8_t uniffi_sharely_ffi_fn_method_transferwatch_is_cancelled(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_CLONE_NEARBYROOMS
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_CLONE_NEARBYROOMS
+uint64_t uniffi_sharely_ffi_fn_clone_nearbyrooms(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_FREE_NEARBYROOMS
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_FREE_NEARBYROOMS
+void uniffi_sharely_ffi_fn_free_nearbyrooms(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_ACCEPT
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_ACCEPT
+int8_t uniffi_sharely_ffi_fn_method_nearbyrooms_accept(uint64_t ptr, RustBuffer offer_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_CANCEL
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_CANCEL
+void uniffi_sharely_ffi_fn_method_nearbyrooms_cancel(uint64_t ptr, RustBuffer file_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_CONNECT
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_CONNECT
+void uniffi_sharely_ffi_fn_method_nearbyrooms_connect(uint64_t ptr, RustBuffer peer_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_DECLINE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_DECLINE
+void uniffi_sharely_ffi_fn_method_nearbyrooms_decline(uint64_t ptr, RustBuffer offer_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_DISCONNECT
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_DISCONNECT
+void uniffi_sharely_ffi_fn_method_nearbyrooms_disconnect(uint64_t ptr, RustBuffer peer_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_JOIN_CONNECTION
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_JOIN_CONNECTION
+void uniffi_sharely_ffi_fn_method_nearbyrooms_join_connection(uint64_t ptr, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_LEAVE_CONNECTION
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_LEAVE_CONNECTION
+void uniffi_sharely_ffi_fn_method_nearbyrooms_leave_connection(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_NEXT_STATE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_NEXT_STATE
+RustBuffer uniffi_sharely_ffi_fn_method_nearbyrooms_next_state(uint64_t ptr, uint64_t version, uint32_t millis, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_SEND
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_SEND
+RustBuffer uniffi_sharely_ffi_fn_method_nearbyrooms_send(uint64_t ptr, RustBuffer peer_id, RustBuffer path, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_SEND_AGAIN
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_SEND_AGAIN
+RustBuffer uniffi_sharely_ffi_fn_method_nearbyrooms_send_again(uint64_t ptr, RustBuffer file_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_STATE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_STATE
+RustBuffer uniffi_sharely_ffi_fn_method_nearbyrooms_state(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_STOP
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_STOP
+void uniffi_sharely_ffi_fn_method_nearbyrooms_stop(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_USE_CODE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_NEARBYROOMS_USE_CODE
+void uniffi_sharely_ffi_fn_method_nearbyrooms_use_code(uint64_t ptr, RustBuffer code, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_FUNC_QR_CODE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_FUNC_QR_CODE
 RustBuffer uniffi_sharely_ffi_fn_func_qr_code(RustBuffer text, RustCallStatus *_Nonnull out_status
@@ -1352,6 +1432,17 @@ RustBuffer uniffi_sharely_ffi_fn_func_sticker_picture(RustBuffer id, RustCallSta
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_FUNC_STICKERS
 RustBuffer uniffi_sharely_ffi_fn_func_stickers(RustCallStatus *_Nonnull out_status
     
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_FUNC_NEW_NEARBY_CODE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_FUNC_NEW_NEARBY_CODE
+RustBuffer uniffi_sharely_ffi_fn_func_new_nearby_code(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_FUNC_READ_NEARBY_CODE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_FUNC_READ_NEARBY_CODE
+RustBuffer uniffi_sharely_ffi_fn_func_read_nearby_code(RustBuffer text, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_FFI_SHARELY_FFI_RUSTBUFFER_ALLOC
@@ -1653,6 +1744,18 @@ uint16_t uniffi_sharely_ffi_checksum_func_sticker_picture(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_FUNC_STICKERS
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_FUNC_STICKERS
 uint16_t uniffi_sharely_ffi_checksum_func_stickers(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_FUNC_NEW_NEARBY_CODE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_FUNC_NEW_NEARBY_CODE
+uint16_t uniffi_sharely_ffi_checksum_func_new_nearby_code(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_FUNC_READ_NEARBY_CODE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_FUNC_READ_NEARBY_CODE
+uint16_t uniffi_sharely_ffi_checksum_func_read_nearby_code(void
     
 );
 #endif
@@ -2712,6 +2815,12 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_set_avatar(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_OPEN_NEARBY
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_OPEN_NEARBY
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_open_nearby(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_FETCH_USAGE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_FETCH_USAGE
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_usage(void
@@ -2739,6 +2848,84 @@ uint16_t uniffi_sharely_ffi_checksum_method_transferwatch_cancel(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_TRANSFERWATCH_IS_CANCELLED
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_TRANSFERWATCH_IS_CANCELLED
 uint16_t uniffi_sharely_ffi_checksum_method_transferwatch_is_cancelled(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_NEARBYROOMS_ACCEPT
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_NEARBYROOMS_ACCEPT
+uint16_t uniffi_sharely_ffi_checksum_method_nearbyrooms_accept(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_NEARBYROOMS_CANCEL
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_NEARBYROOMS_CANCEL
+uint16_t uniffi_sharely_ffi_checksum_method_nearbyrooms_cancel(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_NEARBYROOMS_CONNECT
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_NEARBYROOMS_CONNECT
+uint16_t uniffi_sharely_ffi_checksum_method_nearbyrooms_connect(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_NEARBYROOMS_DECLINE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_NEARBYROOMS_DECLINE
+uint16_t uniffi_sharely_ffi_checksum_method_nearbyrooms_decline(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_NEARBYROOMS_DISCONNECT
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_NEARBYROOMS_DISCONNECT
+uint16_t uniffi_sharely_ffi_checksum_method_nearbyrooms_disconnect(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_NEARBYROOMS_JOIN_CONNECTION
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_NEARBYROOMS_JOIN_CONNECTION
+uint16_t uniffi_sharely_ffi_checksum_method_nearbyrooms_join_connection(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_NEARBYROOMS_LEAVE_CONNECTION
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_NEARBYROOMS_LEAVE_CONNECTION
+uint16_t uniffi_sharely_ffi_checksum_method_nearbyrooms_leave_connection(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_NEARBYROOMS_NEXT_STATE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_NEARBYROOMS_NEXT_STATE
+uint16_t uniffi_sharely_ffi_checksum_method_nearbyrooms_next_state(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_NEARBYROOMS_SEND
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_NEARBYROOMS_SEND
+uint16_t uniffi_sharely_ffi_checksum_method_nearbyrooms_send(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_NEARBYROOMS_SEND_AGAIN
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_NEARBYROOMS_SEND_AGAIN
+uint16_t uniffi_sharely_ffi_checksum_method_nearbyrooms_send_again(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_NEARBYROOMS_STATE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_NEARBYROOMS_STATE
+uint16_t uniffi_sharely_ffi_checksum_method_nearbyrooms_state(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_NEARBYROOMS_STOP
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_NEARBYROOMS_STOP
+uint16_t uniffi_sharely_ffi_checksum_method_nearbyrooms_stop(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_NEARBYROOMS_USE_CODE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_NEARBYROOMS_USE_CODE
+uint16_t uniffi_sharely_ffi_checksum_method_nearbyrooms_use_code(void
     
 );
 #endif

@@ -47,6 +47,9 @@ sealed interface Receiver {
         val trust: Trust,
     ) : Receiver { override val id get() = "nearby-${device.toHex()}" }
 
+    /** A browser or phone that was met through the server, on this network or by a code. */
+    data class InRoom(override val name: String, override val avatar: UShort?, val peer: String, val known: Boolean) : Receiver { override val id get() = "room-$peer" }
+
     /** A friend or a group; it shows in their chat. */
     data class InChat(override val name: String, override val avatar: UShort?, val key: String) : Receiver { override val id get() = "chat-$key" }
     data class ToContact(val contact: ContactInfo) : Receiver {
@@ -67,6 +70,9 @@ sealed interface Receiver {
     /** Straight to one device over the internet, past the server. */
     data class Direct(override val name: String, val device: ByteArray) : Receiver { override val id get() = "direct-${device.toHex()}" }
 }
+
+/** A device that nobody can vouch for. */
+val Receiver.isStranger get() = this is Receiver.Nearby && trust == Trust.Anyone || this is Receiver.InRoom && !known
 
 /** Whom a nearby device has to prove to be. */
 sealed interface Trust {
@@ -121,9 +127,12 @@ object Outgoing {
 
     /** False if something is still on its way. */
     @Synchronized
-    fun start(context: Context, files: List<PickedFile>, to: Receiver): Boolean {
-        if (files.isEmpty() || current.value?.running == true) return false
-        current.value = Sending(files.mapIndexed { at, file -> OutgoingFile(at, file, to) })
+    fun start(context: Context, files: List<PickedFile>, to: Receiver): Boolean = start(context, files, listOf(to))
+
+    @Synchronized
+    fun start(context: Context, files: List<PickedFile>, to: List<Receiver>): Boolean {
+        if (files.isEmpty() || to.isEmpty() || current.value?.running == true) return false
+        current.value = Sending(to.flatMap { one -> files.map { it to one } }.mapIndexed { at, (file, one) -> OutgoingFile(at, file, one) })
         TransferService.start(context, TransferService.OP_SEND)
         return true
     }
@@ -212,7 +221,7 @@ object Outgoing {
                 copy = context.copyToCache(file.file.uri)
                 // A provider need not tell the size beforehand.
                 if (file.file.size <= 0) copy.length().let { size -> change(file.id) { it.copy(file = it.file.copy(size = size)) } }
-                note = send(context, client, copy, file.to, watch)
+                note = send(context, client, copy, file.to, watch, meter)
             } catch (_: SharelyException.Cancelled) {
                 stage = Stage.STOPPED
             } catch (error: Exception) {
@@ -231,10 +240,11 @@ object Outgoing {
         }
     }
 
-    private fun send(context: Context, client: SharelyClient, copy: File, to: Receiver, watch: TransferWatch): String? {
+    private fun send(context: Context, client: SharelyClient, copy: File, to: Receiver, watch: TransferWatch, listener: TransferListener): String? {
         val path = copy.absolutePath
         when (to) {
             is Receiver.Nearby -> sendNearby(context, client, path, to, watch)
+            is Receiver.InRoom -> Rooms.sendAndWait(context, path, to.peer, watch, listener)
             is Receiver.InChat -> client.sendChatFile(to.key, path, CHUNK_SIZE, watch)
             is Receiver.Direct -> client.sendFileOverInternet(path, CHUNK_SIZE, to.device, INTERNET_WAIT_SECONDS.toUInt(), watch)
             else -> {

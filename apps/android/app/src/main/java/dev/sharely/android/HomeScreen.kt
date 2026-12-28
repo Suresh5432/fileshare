@@ -105,6 +105,7 @@ fun HomeScreen(sharely: Sharely, onKind: (Kind) -> Unit, onOpen: (Screen) -> Uni
             }
             Heading("More ways to share")
             Column(Modifier.fillMaxWidth().card()) {
+                LinkRow("Connect with others", Icons.People, Tint.green, Tint.greenInk, "Phones and computers send to each other") { onOpen(Screen.CONNECTION) }
                 LinkRow("Share with a link", Icons.Link, Tint.blue, Tint.blueInk, "For anyone, no app needed") { onOpen(Screen.LINKS) }
             }
             val space = remember { runCatching { StatFs(Environment.getDataDirectory().path) }.getOrNull() }

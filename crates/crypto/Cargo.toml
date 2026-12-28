@@ -9,10 +9,13 @@ argon2 = { version = "0.5", default-features = false, features = ["alloc", "zero
 blake3 = { workspace = true }
 chacha20poly1305 = { workspace = true }
 ed25519-dalek = { version = "3", features = ["zeroize"] }
+hkdf = "0.13"
 hpke = { version = "0.15", default-features = false, features = ["x25519", "alloc", "chacha", "getrandom"] }
+p256 = { version = "0.14", default-features = false, features = ["ecdh"] }
 proto = { version = "0.1.0", path = "../proto" }
 rand = { workspace = true }
 rand_core = { version = "0.6", features = ["getrandom"] }
+sha2 = { version = "0.11", default-features = false }
 zeroize = { workspace = true }
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = { workspace = true }

@@ -154,7 +154,7 @@ struct SelectView: View {
 
     /// To the person the user started from, or else to the choice of people.
     private func next() {
-        if let to = nav.sendTo, Outgoing.shared.start(selection.files, to: to) {
+        if let to = nav.sendTo, Outgoing.shared.start(selection.files, to: [to]) {
             selection.files = []
             nav.sendTo = nil
             nav.steps = [.sending]

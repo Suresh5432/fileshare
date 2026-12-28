@@ -12,7 +12,10 @@ struct SendToView: View {
     @State private var devices: [AccountDeviceInfo] = []
     @State private var contacts: [ContactInfo] = []
     @State private var groups: [RecipientGroupInfo] = []
-    @State private var stranger: PeerInfo?
+    @ObservedObject private var rooms = Rooms.shared
+    @State private var here = UUID()
+    /// Who gets the files once the user confirms that they are the right ones.
+    @State private var strangers: [Receiver] = []
     @State private var problem: String?
     /// Why nobody nearby can be found, while that lasts.
     @State private var unreachable: String?
@@ -21,14 +24,28 @@ struct SendToView: View {
     private var verb: String { invite ? "Invite" : "Send" }
     private var friends: [ChatInfo] { (chats.list?.chats ?? []).filter { $0.canWrite && !$0.blocked } }
 
+    /// On the same Wi-Fi the phones find each other by themselves, and are faster that way.
+    private var near: [Receiver] {
+        peers.map(nearby) + (rooms.state?.peers ?? []).filter { one in !peers.contains { $0.isSame(one) } }.map {
+            .room(name: $0.name, avatar: $0.avatar, peer: $0.id, known: $0.kind != .stranger || $0.link == .connected)
+        }
+    }
+
     var body: some View {
-        Page {
-            Card { Radar(peers: peers, looking: true, pick: pick).padding(8) }
-            Hint(peers.isEmpty
-                ? "Looking for people nearby. Ask them to open Sharely and tap Receive, on the same Wi-Fi."
+        let near = self.near
+        return Page {
+            RoomQuestions()
+            Card { Radar(peers: near.map { to in OnRadar(id: to.id, name: to.name, avatar: to.avatar) { ask([to]) } }, looking: true).padding(8) }
+            Hint(near.isEmpty
+                ? "Looking for people nearby. Ask them to open Sharely and tap Receive, or to open sharely.shop on a computer."
                 : invite ? "Tap a picture to send them the same files." : "Tap a picture to send.")
-            if let problem = problem ?? unreachable { Hint(problem, isError: true) }
+            if !invite && near.count > 1 {
+                Button("Send to all \(near.count)") { ask(near) }.buttonStyle(PillStyle(strong: true))
+            }
+            // Without a Wi-Fi of its own the server may still know who is near.
+            if let problem = problem ?? (near.isEmpty ? unreachable : nil) { Hint(problem, isError: true) }
             if !invite && outgoing.running { Button("See what is being sent") { nav.steps = [.sending] }.buttonStyle(PillStyle()) }
+            if rooms.state != nil { SeekCode() }
             friendsPart
             mine
             contactsPart
@@ -37,14 +54,23 @@ struct SendToView: View {
         .navigationTitle(invite ? "Invite people" : "Send to")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .navigationBarTrailing) { ScanButton() } }
+        .onAppear { rooms.enter(here, receiving: false) }
+        .onDisappear { rooms.leave(here) }
         .task { await load() }
         .task { await look() }
-        .alert("Send to a device you do not know?", isPresented: shown($stranger), presenting: stranger) { peer in
-            Button("Send") { send(nearby(peer)) }
+        .alert(
+            strangers.count > 1 ? "Send to all \(strangers.count)?" : "Send to a device you do not know?",
+            isPresented: Binding(get: { !strangers.isEmpty }, set: { if !$0 { strangers = [] } })
+        ) {
+            let all = strangers
+            Button("Send") { send(all) }
             Button("Cancel", role: .cancel) {}
-        } message: { peer in
-            Text(peer.saidName.map { "It calls itself \($0), but " } ?? "")
-                + Text("Sharely cannot check whose device this is. Send only if the person is beside you.")
+        } message: {
+            Text(
+                strangers.count > 1
+                    ? "They are \(namesOf(strangers.map(\.name))). You do not know them all, and nothing proves the names they give."
+                    : "It calls itself \(strangers.first?.name ?? ""), but Sharely cannot check whose device this is. Send only if you know it."
+            )
         }
     }
 
@@ -174,16 +200,19 @@ struct SendToView: View {
         )
     }
 
-    private func pick(_ peer: PeerInfo) {
-        if !peer.isOwnDevice && peer.contactId == nil { stranger = peer } else { send(nearby(peer)) }
+    private func ask(_ to: [Receiver]) {
+        if to.contains(where: \.isStranger) { strangers = to } else { send(to) }
     }
 
-    private func send(_ to: Receiver) {
+    private func send(_ to: Receiver) { send([to]) }
+
+    private func send(_ all: [Receiver]) {
         if invite {
+            guard let to = all.first else { return }
             if outgoing.invite(to) { nav.steps = [.sending] } else { problem = "\(to.name) gets these files already." }
             return
         }
-        if outgoing.start(Selection.shared.files, to: to) {
+        if outgoing.start(Selection.shared.files, to: all) {
             Selection.shared.files = []
             nav.steps = [.sending]
         } else {
