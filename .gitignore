@@ -1,3 +1,4 @@
+deploy/downloads/
 /target
 *.sqlite
 **/.gradle/
@@ -11,4 +12,3 @@ apps/web-link/public/sharely_link.wasm
 # Production secrets (deploy/production.env.example is the template).
 deploy/production.env
 deploy/backups/
-deploy/downloads/
