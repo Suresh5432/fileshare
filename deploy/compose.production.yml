@@ -16,6 +16,9 @@ services:
       SHARELY_ENV: production
       SHARELY_TRUST_PROXY: "1"
       LISTEN_ADDR: 0.0.0.0:8080
+    volumes:
+      # Key files, such as those for push delivery. Git and image builds leave them out.
+      - ./keys:/run/sharely-keys:ro
     expose:
       - "8080"
     restart: unless-stopped

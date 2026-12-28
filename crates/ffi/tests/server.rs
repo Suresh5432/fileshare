@@ -1092,6 +1092,37 @@ fn an_account_contact_and_a_group_reach_every_device() {
 }
 
 #[test]
+fn a_file_from_a_device_added_meanwhile_names_its_sender() {
+    let Some((_runtime, url)) = start_server() else {
+        return;
+    };
+    let phone = registered("met-phone", &url);
+    let laptop = SharelyClient::new(database("met-laptop")).unwrap();
+    laptop.connect_server(url.clone()).unwrap();
+    pair(&phone, &laptop);
+    phone.refresh_account().unwrap();
+
+    // The laptop adds a tablet, which sends a file before the phone hears of it.
+    let tablet = SharelyClient::new(database("met-tablet")).unwrap();
+    tablet.connect_server(url).unwrap();
+    pair(&laptop, &tablet);
+    let directory = std::env::temp_dir().join(format!("sharely-ffi-met-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let source = directory.join("plan.txt");
+    std::fs::write(&source, b"the plan").unwrap();
+    tablet
+        .send_to_own_devices_via_mailbox(source.to_string_lossy().into_owned(), 65_536)
+        .unwrap();
+    assert_eq!(phone.own_account().unwrap().unwrap().devices.len(), 2);
+
+    let inbox = phone.mailbox_inbox().unwrap();
+    assert_eq!(inbox.len(), 1);
+    assert!(inbox[0].sender_name.is_some());
+    assert_eq!(inbox[0].file_name.as_deref(), Some("plan.txt"));
+    assert_eq!(phone.own_account().unwrap().unwrap().devices.len(), 3);
+}
+
+#[test]
 fn a_deleted_account_is_gone_from_the_server_and_this_device() {
     let Some((_runtime, url)) = start_server() else {
         return;

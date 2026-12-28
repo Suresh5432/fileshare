@@ -2,6 +2,9 @@ deploy/downloads
 target
 .git
 .idea
+deploy/production.env
+deploy/backups
+deploy/keys
 bindings
 apps/android
 apps/apple

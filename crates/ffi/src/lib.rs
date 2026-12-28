@@ -648,6 +648,8 @@ pub struct SharelyClient {
     chat: Mutex<chat::ChatState>,
     /// Names of files that wait, so that each header is fetched once.
     inbox_names: Mutex<HashMap<[u8; 16], String>>,
+    /// Waiting shares from unknown senders for which the account was already looked up.
+    inbox_strangers: Mutex<HashSet<[u8; 16]>>,
 }
 
 #[uniffi::export]
@@ -674,6 +676,7 @@ impl SharelyClient {
             internet_mode: Mutex::new(InternetMode::Relayed),
             chat: Mutex::default(),
             inbox_names: Mutex::default(),
+            inbox_strangers: Mutex::default(),
         }))
     }
 
@@ -705,6 +708,7 @@ impl SharelyClient {
             internet_mode: Mutex::new(InternetMode::Relayed),
             chat: Mutex::default(),
             inbox_names: Mutex::default(),
+            inbox_strangers: Mutex::default(),
         }))
     }
 
@@ -1568,6 +1572,7 @@ impl SharelyClient {
         let entries = server
             .mailbox_inbox(&self.device.keys)
             .map_err(network_error)?;
+        self.meet_new_senders(&entries)?;
         let (folder_shares, senders) = {
             let engine = self.engine.lock().map_err(operation_error)?;
             let senders = entries
@@ -4006,6 +4011,32 @@ impl SharelyClient {
 }
 
 impl SharelyClient {
+    /// Look the account up again if a file waits from a device this one does not know. It
+    /// may be one of the account's own, added while this one was closed. Once for each
+    /// file: those from strangers stay unknown. Best effort, as the file waits either way.
+    fn meet_new_senders(&self, waiting: &[sharely_net::InboxEntry]) -> Result<(), SharelyError> {
+        let strangers = {
+            let engine = self.engine.lock().map_err(operation_error)?;
+            if engine.own_devices().map_err(operation_error)?.is_none() {
+                return Ok(());
+            }
+            let mut strangers = HashSet::new();
+            for entry in waiting {
+                let known = engine.known_device(&entry.sender_device);
+                if known.map_err(operation_error)?.is_none() {
+                    strangers.insert(entry.share_id);
+                }
+            }
+            strangers
+        };
+        let looked_up =
+            strangers.is_subset(&*self.inbox_strangers.lock().map_err(operation_error)?);
+        if looked_up || self.sync_own_account().is_ok() {
+            *self.inbox_strangers.lock().map_err(operation_error)? = strangers;
+        }
+        Ok(())
+    }
+
     /// `author` is the account that sent it, if its sender need not be a contact.
     /// The name of a file that waits, from its header. Nothing if that cannot be fetched
     /// now or is not genuine: the file is listed all the same.

@@ -562,6 +562,7 @@ impl SharelyClient {
             internet_mode: Mutex::new(InternetMode::Relayed),
             chat: Mutex::default(),
             inbox_names: Mutex::default(),
+            inbox_strangers: Mutex::default(),
         };
         keeper.connect_server(self.server()?.base_url().to_owned())?;
         Ok((keeper, user))
