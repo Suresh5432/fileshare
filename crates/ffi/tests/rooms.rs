@@ -102,7 +102,8 @@ impl Server {
 
 /// Wait until something is so, and give it back.
 fn until<T>(rooms: &NearbyRooms, what: &str, find: impl Fn(&NearbyState) -> Option<T>) -> T {
-    let late = Instant::now() + Duration::from_secs(40);
+    // 60 MB through a debug build took 40 seconds on a busy computer.
+    let late = Instant::now() + Duration::from_secs(120);
     let mut state = rooms.state();
     loop {
         if let Some(found) = find(&state) {

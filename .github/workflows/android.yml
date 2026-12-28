@@ -44,6 +44,11 @@ jobs:
           ANDROID_USER_HOME: /home/runner/.android
           SHARELY_DEFAULT_SERVER: ${{ vars.SHARELY_DEFAULT_SERVER }}
           SHARELY_ANDROID_VERSION_CODE: ${{ github.run_number }}
+          # Push wake-ups, not secret (docs/operations/RUNBOOK.md).
+          SHARELY_FCM_PROJECT_ID: ${{ vars.SHARELY_FCM_PROJECT_ID }}
+          SHARELY_FCM_APP_ID: ${{ vars.SHARELY_FCM_APP_ID }}
+          SHARELY_FCM_API_KEY: ${{ vars.SHARELY_FCM_API_KEY }}
+          SHARELY_FCM_SENDER_ID: ${{ vars.SHARELY_FCM_SENDER_ID }}
       # For trying the app on a phone; not for the store (android-signed-release.yml).
       - uses: actions/upload-artifact@v7
         with:
