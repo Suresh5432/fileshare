@@ -717,6 +717,9 @@ internal interface UniffiCallbackInterfaceKeyStoreMethod0 : com.sun.jna.Callback
 internal interface UniffiCallbackInterfaceKeyStoreMethod1 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`sealed`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
+internal interface UniffiCallbackInterfaceStrangerAskerMethod0 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`file`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,)
+}
 internal interface UniffiCallbackInterfaceTransferListenerMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`progress`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
@@ -758,6 +761,25 @@ internal open class UniffiVTableCallbackInterfaceKeyStore(
         `uniffiClone` = other.`uniffiClone`
         `seal` = other.`seal`
         `unseal` = other.`unseal`
+    }
+
+}
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "take")
+internal open class UniffiVTableCallbackInterfaceStrangerAsker(
+    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+    @JvmField internal var `take`: UniffiCallbackInterfaceStrangerAskerMethod0? = null,
+) : Structure() {
+    class UniffiByValue(
+        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+        `take`: UniffiCallbackInterfaceStrangerAskerMethod0? = null,
+    ): UniffiVTableCallbackInterfaceStrangerAsker(`uniffiFree`,`uniffiClone`,`take`,), Structure.ByValue
+
+   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceStrangerAsker) {
+        `uniffiFree` = other.`uniffiFree`
+        `uniffiClone` = other.`uniffiClone`
+        `take` = other.`take`
     }
 
 }
@@ -893,6 +915,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_dismiss_account_notice(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_dismiss_mailbox_share(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_document_last_seq(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_entitlement(
@@ -948,6 +972,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_receive_clipboard(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_asking(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_from_contacts(
     ): Int
@@ -1109,7 +1135,21 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_sign_out(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_sign_out_needs_password(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_clear_notices(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_earlier_notices(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_look_for_notices(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_note(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_notice_choices(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_see_notices(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_set_notice_choices(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_accept_person(
     ): Int
@@ -1155,6 +1195,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_usage(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_strangerasker_take(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_transferlistener_progress(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_transferwatch_cancel(
@@ -1186,6 +1228,7 @@ internal object UniffiLib {
         uniffiEnsureInitialized()
         uniffiCallbackInterfaceBackgroundUploader.register(this)
         uniffiCallbackInterfaceKeyStore.register(this)
+        uniffiCallbackInterfaceStrangerAsker.register(this)
         uniffiCallbackInterfaceTransferListener.register(this)
         
     }
@@ -1285,6 +1328,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_dismiss_account_notice(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_dismiss_mailbox_share(`ptr`: Long,`shareId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_document_last_seq(`ptr`: Long,`docId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_fetch_entitlement(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -1340,6 +1385,8 @@ internal object UniffiLib {
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_receive_clipboard(`ptr`: Long,`waitSeconds`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_receive_file(`ptr`: Long,`outputDirectory`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`watch`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_receive_file_asking(`ptr`: Long,`outputDirectory`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`asker`: Long,`watch`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_receive_file_from_contacts(`ptr`: Long,`outputDirectory`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`watch`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1501,8 +1548,22 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_sign_out(`ptr`: Long,`password`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_sign_out_needs_password(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_clear_notices(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_earlier_notices(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_look_for_notices(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_note(`ptr`: Long,`notice`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_notice_choices(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_see_notices(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_set_notice_choices(`ptr`: Long,`choices`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_accept_person(`ptr`: Long,`userId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_ask_person(`ptr`: Long,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1547,6 +1608,14 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_fetch_usage(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_clone_strangerasker(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_sharely_ffi_fn_free_strangerasker(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_init_callback_vtable_strangerasker(`vtable`: UniffiVTableCallbackInterfaceStrangerAsker,
+    ): Unit
+    external fun uniffi_sharely_ffi_fn_method_strangerasker_take(`ptr`: Long,`file`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
     external fun uniffi_sharely_ffi_fn_clone_transferlistener(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_sharely_ffi_fn_free_transferlistener(`handle`: Long,uniffi_out_err: Pointer, 
@@ -1830,6 +1899,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_dismiss_account_notice() and 0xFFFF) != 53867) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_dismiss_mailbox_share() and 0xFFFF) != 47430) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_document_last_seq() and 0xFFFF) != 11257) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1912,6 +1984,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file() and 0xFFFF) != 31090) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_asking() and 0xFFFF) != 9138) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_from_contacts() and 0xFFFF) != 60676) {
@@ -2151,10 +2226,31 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_sign_in_with_password() and 0xFFFF) != 55438) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_sign_out() and 0xFFFF) != 13682) {
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_sign_out() and 0xFFFF) != 10198) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_sign_out_needs_password() and 0xFFFF) != 16905) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_clear_notices() and 0xFFFF) != 63818) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_earlier_notices() and 0xFFFF) != 56172) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_look_for_notices() and 0xFFFF) != 15384) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_note() and 0xFFFF) != 50612) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_notice_choices() and 0xFFFF) != 48159) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_see_notices() and 0xFFFF) != 26639) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_set_notice_choices() and 0xFFFF) != 60898) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_accept_person() and 0xFFFF) != 16843) {
@@ -2221,6 +2317,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_usage() and 0xFFFF) != 8519) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_strangerasker_take() and 0xFFFF) != 13116) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_transferlistener_progress() and 0xFFFF) != 57776) {
@@ -3691,6 +3790,12 @@ public interface SharelyClientInterface {
      */
     fun `dismissAccountNotice`()
     
+    /**
+     * Take a share off this device's inbox without fetching it. Other recipients keep
+     * theirs; the server deletes its copy once nobody waits for it.
+     */
+    fun `dismissMailboxShare`(`shareId`: kotlin.ByteArray)
+    
     fun `documentLastSeq`(`docId`: kotlin.ByteArray): kotlin.ULong
     
     /**
@@ -3836,6 +3941,14 @@ public interface SharelyClientInterface {
      * reports progress and can cancel, as for the other receives.
      */
     fun `receiveFile`(`outputDirectory`: kotlin.String, `deviceId`: kotlin.ByteArray, `watch`: TransferWatch? = null): ShareSummary
+    
+    /**
+     * Receive one share: at once from a device `receive_file_from_known_devices` would
+     * take it from, and from any other only if `asker` says so. Returns nothing if it does
+     * not. `asker` is asked on the calling thread and may take its time, and the client can
+     * be used meanwhile; it has to answer once `watch` is cancelled.
+     */
+    fun `receiveFileAsking`(`outputDirectory`: kotlin.String, `deviceId`: kotlin.ByteArray, `asker`: StrangerAsker, `watch`: TransferWatch? = null): ShareSummary?
     
     /**
      * Receive one share, accepting it only from a device of a saved contact.
@@ -4317,15 +4430,44 @@ public interface SharelyClientInterface {
     
     /**
      * Take this device out of the account, which its password can bring back. Contacts,
-     * received files and notes stay here.
+     * received files and notes stay here. `password` is not looked at where
+     * `sign_out_needs_password` says so.
      */
     fun `signOut`(`password`: kotlin.String)
+    
+    /**
+     * Whether `sign_out` asks for the password: not on the device whose key the password
+     * opens, which only steps aside.
+     */
+    fun `signOutNeedsPassword`(): kotlin.Boolean
+    
+    fun `clearNotices`()
+    
+    /**
+     * The last notices, the newest first.
+     */
+    fun `earlierNotices`(): List<EarlierNotice>
     
     /**
      * Every chat, and what the user was not told of yet. The first look on a device tells
      * of nothing: what waits then is no news.
      */
     fun `lookForNotices`(): Looked
+    
+    /**
+     * List something the app tells of itself, such as a file that came. Returns whether
+     * the user wants to be interrupted by it.
+     */
+    fun `note`(`notice`: Notice): kotlin.Boolean
+    
+    fun `noticeChoices`(): NoticeChoices
+    
+    /**
+     * The user opened the list.
+     */
+    fun `seeNotices`()
+    
+    fun `setNoticeChoices`(`choices`: NoticeChoices)
     
     fun `acceptPerson`(`userId`: kotlin.String)
     
@@ -5209,6 +5351,24 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     
 
     
+    /**
+     * Take a share off this device's inbox without fetching it. Other recipients keep
+     * theirs; the server deletes its copy once nobody waits for it.
+     */
+    @Throws(SharelyException::class)override fun `dismissMailboxShare`(`shareId`: kotlin.ByteArray)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_dismiss_mailbox_share(
+        it,
+        
+        FfiConverterByteArray.lower(`shareId`),_status)
+}
+    }
+    
+    
+
+    
     @Throws(SharelyException::class)override fun `documentLastSeq`(`docId`: kotlin.ByteArray): kotlin.ULong {
             return FfiConverterULong.lift(
     callWithHandle {
@@ -5712,6 +5872,30 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
         
         FfiConverterString.lower(`outputDirectory`),
         FfiConverterByteArray.lower(`deviceId`),
+        FfiConverterOptionalTypeTransferWatch.lower(`watch`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Receive one share: at once from a device `receive_file_from_known_devices` would
+     * take it from, and from any other only if `asker` says so. Returns nothing if it does
+     * not. `asker` is asked on the calling thread and may take its time, and the client can
+     * be used meanwhile; it has to answer once `watch` is cancelled.
+     */
+    @Throws(SharelyException::class)override fun `receiveFileAsking`(`outputDirectory`: kotlin.String, `deviceId`: kotlin.ByteArray, `asker`: StrangerAsker, `watch`: TransferWatch?): ShareSummary? {
+            return FfiConverterOptionalTypeShareSummary.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_receive_file_asking(
+        it,
+        
+        FfiConverterString.lower(`outputDirectory`),
+        FfiConverterByteArray.lower(`deviceId`),
+        FfiConverterTypeStrangerAsker.lower(`asker`),
         FfiConverterOptionalTypeTransferWatch.lower(`watch`),_status)
 }
     }
@@ -7284,7 +7468,8 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     
     /**
      * Take this device out of the account, which its password can bring back. Contacts,
-     * received files and notes stay here.
+     * received files and notes stay here. `password` is not looked at where
+     * `sign_out_needs_password` says so.
      */
     @Throws(SharelyException::class)override fun `signOut`(`password`: kotlin.String)
         = 
@@ -7297,6 +7482,54 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
 }
     }
     
+    
+
+    
+    /**
+     * Whether `sign_out` asks for the password: not on the device whose key the password
+     * opens, which only steps aside.
+     */
+    @Throws(SharelyException::class)override fun `signOutNeedsPassword`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_sign_out_needs_password(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(SharelyException::class)override fun `clearNotices`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_clear_notices(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The last notices, the newest first.
+     */
+    @Throws(SharelyException::class)override fun `earlierNotices`(): List<EarlierNotice> {
+            return FfiConverterSequenceTypeEarlierNotice.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_earlier_notices(
+        it,
+        _status)
+}
+    }
+    )
+    }
     
 
     
@@ -7315,6 +7548,69 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
     }
     )
     }
+    
+
+    
+    /**
+     * List something the app tells of itself, such as a file that came. Returns whether
+     * the user wants to be interrupted by it.
+     */
+    @Throws(SharelyException::class)override fun `note`(`notice`: Notice): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_note(
+        it,
+        
+        FfiConverterTypeNotice.lower(`notice`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(SharelyException::class)override fun `noticeChoices`(): NoticeChoices {
+            return FfiConverterTypeNoticeChoices.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_notice_choices(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The user opened the list.
+     */
+    @Throws(SharelyException::class)override fun `seeNotices`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_see_notices(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
+    @Throws(SharelyException::class)override fun `setNoticeChoices`(`choices`: NoticeChoices)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_set_notice_choices(
+        it,
+        
+        FfiConverterTypeNoticeChoices.lower(`choices`),_status)
+}
+    }
+    
     
 
     
@@ -7745,6 +8041,329 @@ public object FfiConverterTypeSharelyClient: FfiConverter<SharelyClient, Long> {
     override fun allocationSize(value: SharelyClient) = 8UL
 
     override fun write(value: SharelyClient, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * Asks the user whether to take a file, for `receive_file_asking`.
+ */
+public interface StrangerAsker {
+    
+    fun `take`(`file`: OfferedFile): kotlin.Boolean
+    
+    companion object
+}
+
+/**
+ * Asks the user whether to take a file, for `receive_file_asking`.
+ */
+open class StrangerAskerImpl: Disposable, AutoCloseable, StrangerAsker
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_sharely_ffi_fn_free_strangerasker(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_sharely_ffi_fn_clone_strangerasker(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
+        }
+    }
+
+    override fun `take`(`file`: OfferedFile): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_strangerasker_take(
+        it,
+        
+        FfiConverterTypeOfferedFile.lower(`file`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+
+// Put the implementation in an object so we don't pollute the top-level namespace
+internal object uniffiCallbackInterfaceStrangerAsker {
+    internal object `take`: UniffiCallbackInterfaceStrangerAskerMethod0 {
+        override fun callback(`uniffiHandle`: Long,`file`: RustBuffer.ByValue,`uniffiOutReturn`: ByteByReference,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeStrangerAsker.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`take`(
+                    FfiConverterTypeOfferedFile.lift(`file`),
+                )
+            }
+            val writeReturn = { value: kotlin.Boolean -> uniffiOutReturn.setValue(FfiConverterBoolean.lower(value)) }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
+
+    internal object uniffiFree: UniffiCallbackInterfaceFree {
+        override fun callback(handle: Long) {
+            FfiConverterTypeStrangerAsker.handleMap.remove(handle)
+        }
+    }
+
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypeStrangerAsker.handleMap.clone(handle)
+        }
+    }
+
+    internal var vtable = UniffiVTableCallbackInterfaceStrangerAsker.UniffiByValue(
+        uniffiFree,
+        uniffiClone,
+        `take`,
+    )
+
+    // Registers the foreign callback with the Rust side.
+    // This method is generated for each callback interface.
+    internal fun register(lib: UniffiLib) {
+        lib.uniffi_sharely_ffi_fn_init_callback_vtable_strangerasker(vtable)
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStrangerAsker: FfiConverter<StrangerAsker, Long> {
+    internal val handleMap = UniffiHandleMap<StrangerAsker>()
+
+    override fun lower(value: StrangerAsker): Long {
+        if (value is StrangerAskerImpl) {
+             // Rust-implemented object.  Clone the handle and return it
+            return value.uniffiCloneHandle()
+         } else {
+            // Kotlin object, generate a new vtable handle and return that.
+            return handleMap.insert(value)
+         }
+    }
+
+    override fun lift(value: Long): StrangerAsker {
+        if ((value and 1.toLong()) == 0.toLong()) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return StrangerAskerImpl(UniffiWithHandle, value)
+        } else {
+            // Kotlin-generated handle, get the object from the handle map
+            return handleMap.remove(value)
+        }
+    }
+
+    override fun read(buf: ByteBuffer): StrangerAsker {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: StrangerAsker) = 8UL
+
+    override fun write(value: StrangerAsker, buf: ByteBuffer) {
         buf.putLong(lower(value))
     }
 }
@@ -9476,6 +10095,73 @@ public object FfiConverterTypeDocumentSyncReport: FfiConverterRustBuffer<Documen
 
 
 
+/**
+ * One line of the list behind the bell.
+ */
+data class EarlierNotice (
+    var `kind`: NoticeKind
+    , 
+    var `chat`: kotlin.String?
+    , 
+    var `title`: kotlin.String
+    , 
+    var `text`: kotlin.String
+    , 
+    /**
+     * Unix seconds.
+     */
+    var `at`: kotlin.ULong
+    , 
+    /**
+     * Whether the list was opened since.
+     */
+    var `seen`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeEarlierNotice: FfiConverterRustBuffer<EarlierNotice> {
+    override fun read(buf: ByteBuffer): EarlierNotice {
+        return EarlierNotice(
+            FfiConverterTypeNoticeKind.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: EarlierNotice) = (
+            FfiConverterTypeNoticeKind.allocationSize(value.`kind`) +
+            FfiConverterOptionalString.allocationSize(value.`chat`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`text`) +
+            FfiConverterULong.allocationSize(value.`at`) +
+            FfiConverterBoolean.allocationSize(value.`seen`)
+    )
+
+    override fun write(value: EarlierNotice, buf: ByteBuffer) {
+            FfiConverterTypeNoticeKind.write(value.`kind`, buf)
+            FfiConverterOptionalString.write(value.`chat`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`text`, buf)
+            FfiConverterULong.write(value.`at`, buf)
+            FfiConverterBoolean.write(value.`seen`, buf)
+    }
+}
+
+
+
 data class EmojiGroup (
     var `name`: kotlin.String
     , 
@@ -10025,6 +10711,9 @@ public object FfiConverterTypeLoginInfo: FfiConverterRustBuffer<LoginInfo> {
 data class Looked (
     var `chats`: ChatList
     , 
+    /**
+     * Only of the kinds the user wants to be told of.
+     */
     var `notices`: List<Notice>
     
 ){
@@ -10075,6 +10764,12 @@ data class MailboxEntry (
      */
     var `senderName`: kotlin.String?
     , 
+    /**
+     * The file's name, once the sender's signature proved it. `None` when the sender is
+     * not known here, as then nothing tells whether it is genuine.
+     */
+    var `fileName`: kotlin.String?
+    , 
     var `sizeBytes`: kotlin.ULong
     , 
     var `chunkCount`: kotlin.UInt
@@ -10103,6 +10798,7 @@ public object FfiConverterTypeMailboxEntry: FfiConverterRustBuffer<MailboxEntry>
             FfiConverterByteArray.read(buf),
             FfiConverterByteArray.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterOptionalString.read(buf),
@@ -10113,6 +10809,7 @@ public object FfiConverterTypeMailboxEntry: FfiConverterRustBuffer<MailboxEntry>
             FfiConverterByteArray.allocationSize(value.`shareId`) +
             FfiConverterByteArray.allocationSize(value.`senderDeviceId`) +
             FfiConverterOptionalString.allocationSize(value.`senderName`) +
+            FfiConverterOptionalString.allocationSize(value.`fileName`) +
             FfiConverterULong.allocationSize(value.`sizeBytes`) +
             FfiConverterUInt.allocationSize(value.`chunkCount`) +
             FfiConverterOptionalString.allocationSize(value.`folderTitle`)
@@ -10122,6 +10819,7 @@ public object FfiConverterTypeMailboxEntry: FfiConverterRustBuffer<MailboxEntry>
             FfiConverterByteArray.write(value.`shareId`, buf)
             FfiConverterByteArray.write(value.`senderDeviceId`, buf)
             FfiConverterOptionalString.write(value.`senderName`, buf)
+            FfiConverterOptionalString.write(value.`fileName`, buf)
             FfiConverterULong.write(value.`sizeBytes`, buf)
             FfiConverterUInt.write(value.`chunkCount`, buf)
             FfiConverterOptionalString.write(value.`folderTitle`, buf)
@@ -10243,6 +10941,8 @@ public object FfiConverterTypeMetPerson: FfiConverterRustBuffer<MetPerson> {
 
 
 data class Notice (
+    var `kind`: NoticeKind
+    , 
     /**
      * The chat a message is in; none for a request or an invitation.
      */
@@ -10267,6 +10967,7 @@ data class Notice (
 public object FfiConverterTypeNotice: FfiConverterRustBuffer<Notice> {
     override fun read(buf: ByteBuffer): Notice {
         return Notice(
+            FfiConverterTypeNoticeKind.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
@@ -10274,15 +10975,124 @@ public object FfiConverterTypeNotice: FfiConverterRustBuffer<Notice> {
     }
 
     override fun allocationSize(value: Notice) = (
+            FfiConverterTypeNoticeKind.allocationSize(value.`kind`) +
             FfiConverterOptionalString.allocationSize(value.`chat`) +
             FfiConverterString.allocationSize(value.`title`) +
             FfiConverterString.allocationSize(value.`text`)
     )
 
     override fun write(value: Notice, buf: ByteBuffer) {
+            FfiConverterTypeNoticeKind.write(value.`kind`, buf)
             FfiConverterOptionalString.write(value.`chat`, buf)
             FfiConverterString.write(value.`title`, buf)
             FfiConverterString.write(value.`text`, buf)
+    }
+}
+
+
+
+/**
+ * What may interrupt. All of it is listed behind the bell either way.
+ */
+data class NoticeChoices (
+    var `messages`: kotlin.Boolean
+    , 
+    var `files`: kotlin.Boolean
+    , 
+    var `people`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNoticeChoices: FfiConverterRustBuffer<NoticeChoices> {
+    override fun read(buf: ByteBuffer): NoticeChoices {
+        return NoticeChoices(
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: NoticeChoices) = (
+            FfiConverterBoolean.allocationSize(value.`messages`) +
+            FfiConverterBoolean.allocationSize(value.`files`) +
+            FfiConverterBoolean.allocationSize(value.`people`)
+    )
+
+    override fun write(value: NoticeChoices, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`messages`, buf)
+            FfiConverterBoolean.write(value.`files`, buf)
+            FfiConverterBoolean.write(value.`people`, buf)
+    }
+}
+
+
+
+/**
+ * A file someone unknown wants to send, for the user to take or not.
+ */
+data class OfferedFile (
+    var `deviceId`: kotlin.ByteArray
+    , 
+    /**
+     * What the other device calls itself. Nothing proves it; `people_met` knows whose
+     * device it is, if it is in an account.
+     */
+    var `saidName`: kotlin.String
+    , 
+    /**
+     * Made safe; empty if the sender gave none.
+     */
+    var `fileName`: kotlin.String
+    , 
+    /**
+     * At most; the last chunk may be shorter.
+     */
+    var `sizeBytes`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeOfferedFile: FfiConverterRustBuffer<OfferedFile> {
+    override fun read(buf: ByteBuffer): OfferedFile {
+        return OfferedFile(
+            FfiConverterByteArray.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: OfferedFile) = (
+            FfiConverterByteArray.allocationSize(value.`deviceId`) +
+            FfiConverterString.allocationSize(value.`saidName`) +
+            FfiConverterString.allocationSize(value.`fileName`) +
+            FfiConverterULong.allocationSize(value.`sizeBytes`)
+    )
+
+    override fun write(value: OfferedFile, buf: ByteBuffer) {
+            FfiConverterByteArray.write(value.`deviceId`, buf)
+            FfiConverterString.write(value.`saidName`, buf)
+            FfiConverterString.write(value.`fileName`, buf)
+            FfiConverterULong.write(value.`sizeBytes`, buf)
     }
 }
 
@@ -12006,6 +12816,47 @@ public object FfiConverterTypeInternetMode : FfiConverterRustBuffer<InternetMode
 
 
 
+enum class NoticeKind {
+    
+    MESSAGE,
+    /**
+     * A file that came or went.
+     */
+    FILE,
+    /**
+     * A friend request or an invitation to a group.
+     */
+    PEOPLE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNoticeKind: FfiConverterRustBuffer<NoticeKind> {
+    override fun read(buf: ByteBuffer) = try {
+        NoticeKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: NoticeKind) = 4UL
+
+    override fun write(value: NoticeKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
 enum class PersonState {
     
     FRIEND,
@@ -12864,6 +13715,38 @@ public object FfiConverterOptionalTypePresenceInfo: FfiConverterRustBuffer<Prese
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeShareSummary: FfiConverterRustBuffer<ShareSummary?> {
+    override fun read(buf: ByteBuffer): ShareSummary? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeShareSummary.read(buf)
+    }
+
+    override fun allocationSize(value: ShareSummary?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeShareSummary.allocationSize(value)
+        }
+    }
+
+    override fun write(value: ShareSummary?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeShareSummary.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeSharedGroup: FfiConverterRustBuffer<SharedGroup?> {
     override fun read(buf: ByteBuffer): SharedGroup? {
         if (buf.get().toInt() == 0) {
@@ -13314,6 +14197,34 @@ public object FfiConverterSequenceTypeDocumentSummary: FfiConverterRustBuffer<Li
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeDocumentSummary.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeEarlierNotice: FfiConverterRustBuffer<List<EarlierNotice>> {
+    override fun read(buf: ByteBuffer): List<EarlierNotice> {
+        val len = buf.getInt()
+        return List<EarlierNotice>(len) {
+            FfiConverterTypeEarlierNotice.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<EarlierNotice>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeEarlierNotice.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<EarlierNotice>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeEarlierNotice.write(it, buf)
         }
     }
 }

@@ -712,37 +712,28 @@ impl ShareEngine {
         watch: &Watch,
     ) -> Result<ReceivedShare> {
         watch.check()?;
-        let sender_record = match connection.receive().await? {
-            Some(WireMessage::Identify { device }) => device,
-            message => anyhow::bail!("expected Identify, received {message:?}"),
-        };
+        let offer = read_offer(connection, me, trust).await?;
+        self.receive_offered(connection, offer, output_for, me, watch)
+            .await
+    }
+
+    /// Accept a share that `read_offer` read, and receive it as `receive_file_watched`
+    /// does.
+    pub async fn receive_offered<C: AsyncConnection>(
+        &self,
+        connection: &mut C,
+        offer: OfferedShare,
+        output_for: impl FnOnce(&ShareHeader) -> Result<std::path::PathBuf>,
+        me: &LocalDevice,
+        watch: &Watch,
+    ) -> Result<ReceivedShare> {
+        let OfferedShare {
+            header,
+            sender: sender_record,
+            manifest,
+            key,
+        } = offer;
         let sender = envelope::public_keys(&sender_record)?;
-        check_transport_identity(connection, &sender_record)?;
-        trust.check(&sender)?;
-        connection
-            .send(&WireMessage::Identify {
-                device: me.record(),
-            })
-            .await?;
-
-        let header = match connection.receive().await? {
-            Some(WireMessage::Offer { header }) => header,
-            message => anyhow::bail!("expected Offer, received {message:?}"),
-        };
-        anyhow::ensure!(header.kind == ShareKind::File, "share is not a file");
-        anyhow::ensure!(
-            header.cipher == CipherId::ChaCha20Poly1305,
-            "unsupported chunk cipher"
-        );
-        anyhow::ensure!(header.chunk_size > 0, "invalid chunk size");
-        anyhow::ensure!(header.chunk_count <= 1_000_000, "too many chunks");
-        anyhow::ensure!(
-            header.chunk_size <= 16 * 1024 * 1024 - 64,
-            "chunk size exceeds the transport frame limit"
-        );
-
-        let key = envelope::open_header(&header, &me.keys, &sender)?;
-        let manifest = open_file_manifest(&header, &key);
         let output = output_for(&header)?;
         let output = output.as_path();
         let (bitmap, resuming) = self.begin_receive(&header, &key, me, output)?;
@@ -875,6 +866,74 @@ impl ShareEngine {
             manifest,
         })
     }
+}
+
+/// A share someone offers, before anything of it is taken.
+pub struct OfferedShare {
+    pub header: ShareHeader,
+    pub sender: DeviceRecord,
+    /// The file's name and type, if the sender gave them.
+    pub manifest: Option<FileManifest>,
+    key: Zeroizing<KeyBytes>,
+}
+
+/// Meet the device on the other end of `connection` and read what it offers. Nothing is
+/// kept yet: `ShareEngine::receive_offered` takes the share, `decline_offer` refuses it.
+pub async fn read_offer<C: AsyncConnection>(
+    connection: &mut C,
+    me: &LocalDevice,
+    trust: &TrustPolicy,
+) -> Result<OfferedShare> {
+    let sender_record = match connection.receive().await? {
+        Some(WireMessage::Identify { device }) => device,
+        message => anyhow::bail!("expected Identify, received {message:?}"),
+    };
+    let sender = envelope::public_keys(&sender_record)?;
+    check_transport_identity(connection, &sender_record)?;
+    trust.check(&sender)?;
+    connection
+        .send(&WireMessage::Identify {
+            device: me.record(),
+        })
+        .await?;
+
+    let header = match connection.receive().await? {
+        Some(WireMessage::Offer { header }) => header,
+        message => anyhow::bail!("expected Offer, received {message:?}"),
+    };
+    anyhow::ensure!(header.kind == ShareKind::File, "share is not a file");
+    anyhow::ensure!(
+        header.cipher == CipherId::ChaCha20Poly1305,
+        "unsupported chunk cipher"
+    );
+    anyhow::ensure!(header.chunk_size > 0, "invalid chunk size");
+    anyhow::ensure!(header.chunk_count <= 1_000_000, "too many chunks");
+    anyhow::ensure!(
+        header.chunk_size <= 16 * 1024 * 1024 - 64,
+        "chunk size exceeds the transport frame limit"
+    );
+
+    let key = envelope::open_header(&header, &me.keys, &sender)?;
+    let manifest = open_file_manifest(&header, &key);
+    Ok(OfferedShare {
+        header,
+        sender: sender_record,
+        manifest,
+        key,
+    })
+}
+
+/// Tell the sender that the user does not want what it offers.
+pub async fn decline_offer<C: AsyncConnection>(
+    connection: &mut C,
+    offer: &OfferedShare,
+) -> Result<()> {
+    connection
+        .send(&WireMessage::Decline {
+            share_id: offer.header.id,
+            reason: "the other person said no".into(),
+        })
+        .await
 }
 
 /// Once a share is complete, move it from its share file (`received_file_name`,

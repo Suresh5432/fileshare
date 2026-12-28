@@ -187,6 +187,7 @@ fn a_file_reaches_an_offline_contact_through_the_mailbox() {
     assert_eq!(inbox.len(), 1);
     assert_eq!(inbox[0].share_id, sent.share_id);
     assert_eq!(inbox[0].sender_name.as_deref(), Some("Alice"));
+    assert_eq!(inbox[0].file_name.as_deref(), Some("report.pdf"));
     assert_eq!(inbox[0].sender_device_id, alice.device_info().device_id);
     assert!(alice.mailbox_inbox().unwrap().is_empty());
 
@@ -232,6 +233,24 @@ fn a_file_reaches_an_offline_contact_through_the_mailbox() {
 
     // The only recipient has it, so the server deleted it.
     assert!(bob.mailbox_inbox().unwrap().is_empty());
+
+    // What Bob does not want goes without being fetched, and only once.
+    let unwanted = alice
+        .send_to_contact_via_mailbox(
+            source.to_string_lossy().into_owned(),
+            65_536,
+            bob_contact.clone(),
+        )
+        .unwrap();
+    assert!(
+        alice
+            .dismiss_mailbox_share(unwanted.share_id.clone())
+            .is_err()
+    );
+    bob.dismiss_mailbox_share(unwanted.share_id.clone())
+        .unwrap();
+    assert!(bob.mailbox_inbox().unwrap().is_empty());
+    assert!(bob.dismiss_mailbox_share(unwanted.share_id).is_err());
     assert!(matches!(
         bob.receive_from_mailbox(
             sent.share_id,

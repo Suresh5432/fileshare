@@ -149,14 +149,20 @@ impl SharelyClient {
                             .engine
                             .lock()
                             .map_err(|_| anyhow::anyhow!("engine lock poisoned"))?;
-                        let receiving = receive_share(
-                            &engine,
-                            &self.device,
-                            PathBuf::from(&output_directory),
-                            &mut connection,
-                            &trust,
-                            watch,
-                        );
+                        let receiving = async {
+                            let offer =
+                                sharely_core::read_offer(&mut connection, &self.device, &trust)
+                                    .await?;
+                            receive_share(
+                                &engine,
+                                &self.device,
+                                PathBuf::from(&output_directory),
+                                &mut connection,
+                                offer,
+                                watch,
+                            )
+                            .await
+                        };
                         unless_cancelled(watch, receiving).await
                     };
                     // The receipt was this side's last message: let the sender read it

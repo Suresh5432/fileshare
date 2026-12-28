@@ -62,6 +62,7 @@ pub(crate) fn waiting(entry: &MailboxEntry) -> Value {
     json!({
         "share": hex(&entry.share_id),
         "from": entry.sender_name,
+        "name": entry.file_name,
         "size": entry.size_bytes,
     })
 }

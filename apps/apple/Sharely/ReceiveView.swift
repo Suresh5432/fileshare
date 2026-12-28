@@ -59,15 +59,19 @@ final class Incoming: ObservableObject {
     /// No longer wait. A file that is coming in still does.
     func leave() {
         leaving = true
-        if moving == nil { watch?.cancel() }
+        if moving == nil { cancel() }
     }
 
     /// Wait anew, by a changed rule.
     func again() {
-        if moving == nil { watch?.cancel() }
+        if moving == nil { cancel() }
     }
 
-    func cancel() { watch?.cancel() }
+    func cancel() {
+        watch?.cancel()
+        // Whoever waits for an answer gets one.
+        Asking.shared.reply(false)
+    }
 
     private func listen() async {
         let device = self.device
@@ -84,16 +88,26 @@ final class Incoming: ObservableObject {
             self.watch = watch
             let began = Date()
             do {
-                extraTime = ExtraTime { watch.cancel() }
-                let summary = try await Sharely.shared.wait { client -> ShareSummary in
+                extraTime = ExtraTime {
+                    watch.cancel()
+                    Asking.shared.reply(false)
+                }
+                let summary = try await Sharely.shared.wait { client -> ShareSummary? in
                     try knownOnly
                         ? client.receiveFileFromKnownDevices(outputDirectory: folder, deviceId: device, watch: watch)
-                        : client.receiveFile(outputDirectory: folder, deviceId: device, watch: watch)
+                        : client.receiveFileAsking(outputDirectory: folder, deviceId: device, asker: Asker(), watch: watch)
                 }
                 failures = 0
                 problem = nil
+                // Nothing when the user declined it.
+                guard let summary else {
+                    extraTime?.end()
+                    continue
+                }
                 let from = summary.peerContactName ?? (knownOnly ? "one of your devices" : "a device nearby")
-                arrived.insert(Arrived(summary, from: from), at: 0)
+                let one = Arrived(summary, from: from)
+                arrived.insert(one, at: 0)
+                await Bell.shared.fileCame(one.url.lastPathComponent, from: from)
             } catch {
                 if watch.isCancelled() {
                     // Stopped by hand or by iOS in the background; the screen starts it again.
@@ -103,7 +117,7 @@ final class Incoming: ObservableObject {
                     failures = Date().timeIntervalSince(began) < 1 ? failures + 1 : 0
                     let said = describe(error)
                     problem = knownOnly && said.contains("not trusted")
-                        ? "A device you do not know tried to send, and was refused. To let it, turn off \"Only from people I know\"."
+                        ? "A device you do not know tried to send, and was refused. To let it, choose Everyone under \"Who can send to you\"."
                         : said
                     if failures == 3 {
                         extraTime?.end()
@@ -129,8 +143,11 @@ struct ReceiveView: View {
     /// The list outlives the screen; only what came since it was opened is news.
     @State private var openedAt = Date()
     @StateObject private var state = ActionState()
-    @AppStorage(AppSettings.knownDevicesOnlyKey) private var knownOnly = true
+    @AppStorage(AppSettings.knownDevicesOnlyKey) private var knownOnly = false
     @State private var inbox: [MailboxEntry] = []
+    /// What the user is asked about deleting.
+    @State private var deleting: [MailboxEntry] = []
+    private var savable: [MailboxEntry] { inbox.filter { $0.senderName != nil } }
     @State private var requests = DirectRequests.waiting
     @Environment(\.scenePhase) private var phase
 
@@ -170,6 +187,7 @@ struct ReceiveView: View {
                 Text(incoming.waiting ? "Ready to receive" : "Not waiting").font(.title2.bold())
                 Hint("On the other phone, tap Send, pick files and tap your picture. Both need the same Wi-Fi, and Sharely open.")
             }
+            AskAboutFile()
             if let problem = incoming.problem { Hint(problem, isError: true) }
             if !incoming.waiting { Button("Try again") { incoming.start() }.buttonStyle(PillStyle()) }
             if state.busy || state.message != nil {
@@ -179,13 +197,9 @@ struct ReceiveView: View {
             waitingFiles
             arrivedFiles
             Card {
-                Toggle(isOn: $knownOnly) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Only from people I know").font(.body.weight(.semibold))
-                        Text(knownOnly ? "Your devices, friends and contacts" : "Anyone on this Wi-Fi can send to you now")
-                            .font(.footnote)
-                            .foregroundStyle(knownOnly ? Color.secondary : Color.red)
-                    }
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Who can send to you").font(.body.weight(.semibold))
+                    WhoCanSend(knownOnly: $knownOnly)
                 }
                 .padding(14)
             }
@@ -210,15 +224,34 @@ struct ReceiveView: View {
     @ViewBuilder
     private var waitingFiles: some View {
         if !inbox.isEmpty {
-            Heading("Waiting for you")
+            Heading(text: "Waiting for you") {
+                if savable.count > 1 { Button("Save all") { fetch(savable) }.disabled(state.busy) }
+            }
             Rows(inbox) { entry in
+                let from = "From \(entry.senderName ?? "an unknown device")"
                 CardRow(
-                    title: "From \(entry.senderName ?? "an unknown device")",
-                    detail: formatBytes(entry.sizeBytes) + (entry.senderName == nil ? " · Add the sender as a contact first" : "")
-                ) { KindBadge(kind: .files) } end: {
-                    Button("Save") { fetch(entry) }.buttonStyle(PillStyle()).disabled(state.busy || entry.senderName == nil)
+                    title: entry.fileName ?? from,
+                    detail: [
+                        entry.fileName == nil ? nil : from, formatBytes(entry.sizeBytes),
+                        entry.senderName == nil ? "Add the sender as a contact first" : nil,
+                    ].compactMap { $0 }.joined(separator: " · ")
+                ) { KindBadge(kind: entry.fileName.map(Kind.of(name:)) ?? .files) } end: {
+                    if entry.senderName != nil {
+                        Button("Save") { fetch([entry]) }.buttonStyle(PillStyle()).disabled(state.busy)
+                    }
+                    Button { deleting = [entry] } label: { Image(systemName: "trash") }
+                        .accessibilityLabel("Delete \(entry.fileName ?? "this file")")
+                        .disabled(state.busy)
                 }
             }
+            .confirmationDialog(
+                deleting.count == 1 ? "Delete \(deleting[0].fileName ?? "this file")?" : "Delete all \(deleting.count) files?",
+                isPresented: Binding(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } }), titleVisibility: .visible
+            ) {
+                let chosen = deleting
+                Button("Delete", role: .destructive) { delete(chosen) }
+            } message: { Text("What was not saved on this phone cannot be brought back from here.") }
+            if inbox.count > 1 { Button("Delete all", role: .destructive) { deleting = inbox }.disabled(state.busy) }
         }
     }
 
@@ -328,7 +361,9 @@ struct ReceiveView: View {
     }
 
     private func got(_ summary: ShareSummary, from: String) {
-        incoming.arrived.insert(.init(summary, from: from), at: 0)
+        let one = Incoming.Arrived(summary, from: from)
+        incoming.arrived.insert(one, at: 0)
+        Task { await Bell.shared.fileCame(one.url.lastPathComponent, from: from) }
     }
 
     private func accept(_ request: DirectRequest) {
@@ -345,16 +380,37 @@ struct ReceiveView: View {
         }
     }
 
-    private func fetch(_ entry: MailboxEntry) {
+    private func fetch(_ entries: [MailboxEntry]) {
         state.perform("Downloading…") {
             let folder = Sharely.directory("received").path
             let watch = state.watchTransfer("Downloading")
-            let summary = try await sharely.wait {
-                try $0.receiveFromMailbox(shareId: entry.shareId, outputDirectory: folder, watch: watch)
+            var failed: Error?
+            for entry in entries {
+                do {
+                    let summary = try await sharely.wait {
+                        try $0.receiveFromMailbox(shareId: entry.shareId, outputDirectory: folder, watch: watch)
+                    }
+                    inbox.removeAll { $0.shareId == entry.shareId }
+                    got(summary, from: entry.senderName ?? "a device")
+                } catch {
+                    // One that failed stays in the inbox and does not hold up the others.
+                    if watch.isCancelled() { throw error }
+                    failed = error
+                }
             }
-            inbox.removeAll { $0.shareId == entry.shareId }
-            got(summary, from: entry.senderName ?? "a device")
+            if let failed { throw failed }
             return "Received."
+        }
+    }
+
+    /// Take files off the inbox without saving them.
+    private func delete(_ entries: [MailboxEntry]) {
+        state.perform("Deleting…") {
+            for entry in entries {
+                try await sharely.call { try $0.dismissMailboxShare(shareId: entry.shareId) }
+                inbox.removeAll { $0.shareId == entry.shareId }
+            }
+            return nil
         }
     }
 }

@@ -94,15 +94,21 @@ final class BackgroundWork: @unchecked Sendable {
         // Forget the ones that are gone, so the list cannot grow.
         var announced = Set(UserDefaults.standard.stringArray(forKey: Self.announcedKey) ?? []).intersection(ids)
         defer { UserDefaults.standard.set(Array(announced), forKey: Self.announcedKey) }
+        let wanted = (try? sharely.callNow { try $0.noticeChoices().files }) ?? true
         for entry in waiting where !isStopped {
             let sender = entry.senderName ?? ""
             if AppSettings.receiveByItself || fromChats.contains(entry.shareId), let file = try receive(entry) {
-                Notices.show(id: entry.shareId.hex, title: "Received \(file) from \(sender)", text: "It is in the Files app, in the folder Sharely.")
+                let notice = Notice(kind: .file, chat: nil, title: file, text: "From \(sender)")
+                _ = try? sharely.callNow { try $0.note(notice: notice) }
+                if wanted {
+                    Notices.show(id: entry.shareId.hex, title: "Received \(file) from \(sender)", text: "It is in the Files app, in the folder Sharely.")
+                }
             } else if !announced.contains(entry.shareId.hex) {
                 announced.insert(entry.shareId.hex)
+                guard wanted else { continue }
                 Notices.show(
                     id: entry.shareId.hex, title: "\(sender) sent you a file",
-                    text: "\(formatBytes(entry.sizeBytes)). It waits in your inbox."
+                    text: "\(entry.fileName.map { "\($0), " } ?? "")\(formatBytes(entry.sizeBytes)). It waits in your inbox."
                 )
             }
         }

@@ -31,6 +31,14 @@ struct Salt {
     salt: String,
 }
 
+/// Set while this device is signed out but still the one whose key the password opens.
+const PARKED: &str = "login.parked";
+
+#[derive(Deserialize)]
+struct Claimed {
+    claimed: bool,
+}
+
 #[derive(Deserialize)]
 struct Opened {
     lock: String,
@@ -410,8 +418,18 @@ impl SharelyClient {
         self.set_login(email, login.username, password, code)
     }
 
+    /// Whether `sign_out` asks for the password: not on the device whose key the password
+    /// opens, which only steps aside.
+    pub fn sign_out_needs_password(&self) -> Result<bool, SharelyError> {
+        let me = self.device.keys.public().device_id();
+        Ok(!self
+            .login()?
+            .is_some_and(|login| login.key_device == hex(&me)))
+    }
+
     /// Take this device out of the account, which its password can bring back. Contacts,
-    /// received files and notes stay here.
+    /// received files and notes stay here. `password` is not looked at where
+    /// `sign_out_needs_password` says so.
     pub fn sign_out(&self, password: String) -> Result<(), SharelyError> {
         let me = self.device.keys.public().device_id();
         let Some(login) = self.login()? else {
@@ -419,16 +437,25 @@ impl SharelyClient {
                 "This account has no password yet, so nothing could bring this device back. Set one first.",
             );
         };
-        let (keeper, user) = self.unlock(&login.username, &password)?;
         if login.key_device == hex(&me) {
-            return refuse(
-                "The account's password was set on this device, which holds its key. Set the password again on another device, then sign out here.",
-            );
+            // Its key lets the others in, so it stays in the account, and the server notes
+            // that nobody uses it now.
+            let _: Value = self
+                .server()?
+                .authorized(&self.device.keys, "POST", "/v1/login/park", None)
+                .map_err(network_error)?;
+            let user = self.own_user_id()?;
+            let engine = self.engine.lock().map_err(operation_error)?;
+            engine
+                .set_setting(PARKED, &hex(&user))
+                .map_err(operation_error)?;
+        } else {
+            let (keeper, user) = self.unlock(&login.username, &password)?;
+            keeper.join_account(user.to_vec())?;
+            keeper.sync_documents(0)?;
+            keeper.revoke_device(me.to_vec())?;
+            keeper.sync_documents(0)?;
         }
-        keeper.join_account(user.to_vec())?;
-        keeper.sync_documents(0)?;
-        keeper.revoke_device(me.to_vec())?;
-        keeper.sync_documents(0)?;
         self.server()?.sign_out();
         self.forget_chats();
         self.engine
@@ -450,6 +477,21 @@ impl SharelyClient {
     fn check_no_account(&self) -> Result<(), SharelyError> {
         if self.own_account()?.is_some() {
             return refuse("This device is already in an account.");
+        }
+        Ok(())
+    }
+
+    /// The server still lets a device in that was signed out but keeps the account's key.
+    /// Nothing of the account is shown on it meanwhile.
+    pub(crate) fn check_not_parked(&self) -> Result<(), SharelyError> {
+        let engine = self.engine.lock().map_err(operation_error)?;
+        if engine.own_devices().map_err(operation_error)?.is_none()
+            && engine
+                .setting(PARKED)
+                .map_err(operation_error)?
+                .is_some_and(|user| !user.is_empty())
+        {
+            return refuse("You are signed out.");
         }
         Ok(())
     }
@@ -519,6 +561,7 @@ impl SharelyClient {
             uploader: Mutex::default(),
             internet_mode: Mutex::new(InternetMode::Relayed),
             chat: Mutex::default(),
+            inbox_names: Mutex::default(),
         };
         keeper.connect_server(self.server()?.base_url().to_owned())?;
         Ok((keeper, user))
@@ -534,6 +577,25 @@ impl SharelyClient {
     ) -> Result<AccountInfo, SharelyError> {
         let account = keeper.join_account(user.to_vec())?;
         let me = self.device.keys.public().device_id();
+        let parked = |engine: &ShareEngine| engine.setting(PARKED).map_err(operation_error);
+        let was_parked = parked(&*self.engine.lock().map_err(operation_error)?)?;
+        if keeper.device.keys.public().device_id() == me
+            && was_parked.is_some_and(|user_id| user_id == hex(&user))
+        {
+            // This device was signed out here. A browser that signed in since may be using
+            // its key, and two of them would take each other's files.
+            let claimed: Claimed = keeper
+                .server()?
+                .authorized(&keeper.device.keys, "POST", "/v1/login/claim", None)
+                .map_err(network_error)?;
+            if !claimed.claimed {
+                return refuse(
+                    "A browser took this device's place in the account when it signed in. Sign out there first, then sign in here.",
+                );
+            }
+            let engine = self.engine.lock().map_err(operation_error)?;
+            engine.set_setting(PARKED, "").map_err(operation_error)?;
+        }
         // Here already, after an answer that was lost or while the server holds its place.
         if !account.devices.iter().any(|one| one.device_id == me) {
             keeper.sync_documents(0)?;

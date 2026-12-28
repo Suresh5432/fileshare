@@ -259,6 +259,8 @@ private struct ProfileSheet: View {
     @State private var code = ""
     /// The address a code went to.
     @State private var sentTo: String?
+    /// Not on the device whose key the password opens: that one only steps aside.
+    @State private var asksPassword = true
 
     private var title: String {
         switch kind {
@@ -282,6 +284,10 @@ private struct ProfileSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
         }
         .tint(Color.sharely)
+        .task {
+            guard kind == .signOut else { return }
+            asksPassword = (try? await Sharely.shared.call { try $0.signOutNeedsPassword() }) ?? true
+        }
     }
 
     private var pictures: some View {
@@ -311,11 +317,13 @@ private struct ProfileSheet: View {
                     .textContentType(.emailAddress)
             }
             if kind == .password && login == nil { PlainField("Username", text: $username).textContentType(.username) }
-            SecureField(kind == .password ? "New password" : "Your password", text: $password)
-                .textContentType(kind == .password ? .newPassword : .password)
+            if asksPassword {
+                SecureField(kind == .password ? "New password" : "Your password", text: $password)
+                    .textContentType(kind == .password ? .newPassword : .password)
+            }
             if sentTo != nil { TextField("Code from the email", text: $code).keyboardType(.numberPad).textContentType(.oneTimeCode) }
             ActionButton(kind == .signOut ? "Sign out" : "Save", state: state) { save() }
-                .disabled(state.busy || password.isEmpty || (asksEmail && email.isEmpty))
+                .disabled(state.busy || (asksPassword && password.isEmpty) || (asksEmail && email.isEmpty))
         } footer: {
             if kind == .signOut {
                 Text("This device leaves the account. Received files, contacts and notes stay on it, and your password brings it back.")

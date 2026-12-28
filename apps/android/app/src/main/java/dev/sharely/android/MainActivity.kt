@@ -161,6 +161,14 @@ class MainActivity : ComponentActivity() {
             Screen.NOTES -> NotesScreen(sharely, back)
             Screen.DEVICES -> AccountScreen(sharely, devicesOnly = true, onBack = back)
             Screen.ACCOUNT -> AccountScreen(sharely, devicesOnly = false, onBack = back)
+            Screen.SETTINGS -> AccountScreen(sharely, devicesOnly = false, onBack = back, startsAtSettings = true)
+            Screen.NOTICES -> NoticesScreen(sharely, back, { navigation.open(Screen.SETTINGS) }) { one ->
+                when {
+                    one.chat != null -> navigation.openChat(one.chat!!)
+                    one.kind == uniffi.sharely_ffi.NoticeKind.PEOPLE -> navigation.show(Tab.PEOPLE)
+                    else -> navigation.open(Screen.HISTORY)
+                }
+            }
             Screen.CONTACTS -> ContactsScreen(sharely, navigation.scannedCode, { navigation.scannedCode = null }, back)
             null -> when (navigation.tab) {
                 Tab.HOME -> HomeScreen(sharely, { navigation.select(it) }, navigation::open, scan, navigation::openChat) { navigation.select(Kind.IMAGES, it) }
@@ -200,6 +208,10 @@ class MainActivity : ComponentActivity() {
                     Pill("Open") { navigation.open(Screen.RECEIVE) }
                 }
             }
+        }
+        val question by Asking.question.collectAsState()
+        question?.takeIf { navigation.screen != Screen.RECEIVE }?.let {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { AskAboutFile() }
         }
         val news by Chats.notice.collectAsState()
         news?.let { notice ->

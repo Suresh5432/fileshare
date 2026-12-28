@@ -6,6 +6,7 @@ struct ContentView: View {
     @State private var requests = DirectRequests.waiting
     @ObservedObject private var nav = Navigator.shared
     @ObservedObject private var chats = Chats.shared
+    @ObservedObject private var asking = Asking.shared
 
     var body: some View {
         if let message = Sharely.shared.openError {
@@ -104,6 +105,8 @@ struct ContentView: View {
                 Button("Open") { nav.over = .receive }.buttonStyle(PillStyle(strong: true))
             }
             .modifier(OnTop())
+        } else if asking.file != nil, nav.over != .receive {
+            AskAboutFile().padding(.horizontal, 12)
         } else if let notice = chats.notice {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {

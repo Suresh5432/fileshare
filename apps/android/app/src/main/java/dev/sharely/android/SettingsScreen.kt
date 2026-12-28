@@ -46,16 +46,8 @@ fun SettingsScreen(sharely: Sharely) {
             Text("Look", style = MaterialTheme.typography.titleSmall)
             Segments(Look.names, Look.of(context)) { Look.choose(context, it) }
         }
-        InfoCard {
-            Text("Nearby receiving", style = MaterialTheme.typography.titleSmall)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(checked = state.knownDevicesOnly, onCheckedChange = {
-                    settingsViewModel.setKnownDevicesOnly(it)
-                })
-                Text("  Accept only from my devices and contacts")
-            }
-            Text("When it is off, anyone on the same Wi-Fi can send to you while the Receive screen is open.", style = MaterialTheme.typography.bodySmall)
-        }
+        WhoCanSend(state.knownDevicesOnly, settingsViewModel::setKnownDevicesOnly)
+        NoticeSwitches(sharely)
         InfoCard {
             Text("Transfer notifications", style = MaterialTheme.typography.titleSmall)
             Text(if (notificationsGranted) "Allowed. Sharely can show foreground transfer notifications." else "Off. Android may hide transfer notifications while receiving.")

@@ -14,8 +14,8 @@ enum AppSettings {
     static let favouriteChatsKey = "sharely.favourite-chats"
     static let welcomedKey = "sharely.welcomed"
 
-    /// Where the Nearby screen's own switch starts.
-    static var knownDevicesOnly: Bool { flag(knownDevicesOnlyKey, default: true) }
+    /// Otherwise someone unknown can offer a file, and the user is asked.
+    static var knownDevicesOnly: Bool { flag(knownDevicesOnlyKey, default: false) }
     static var crashReporting: Bool { flag(crashReportingKey, default: false) }
 
     static var backgroundDocumentSync: Bool { flag(backgroundDocumentSyncKey, default: false) }

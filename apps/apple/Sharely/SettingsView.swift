@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 struct SettingsView: View {
-    @AppStorage(AppSettings.knownDevicesOnlyKey) private var knownDevicesOnly = true
+    @AppStorage(AppSettings.knownDevicesOnlyKey) private var knownDevicesOnly = false
     @AppStorage(AppSettings.backgroundDocumentSyncKey) private var backgroundDocumentSync = false
     @AppStorage(AppSettings.receiveByItselfKey) private var receiveByItself = false
     @AppStorage(AppSettings.pushKey) private var push = true
@@ -22,13 +22,8 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.segmented)
             }
-            Section {
-                Toggle("Accept only from my devices and contacts", isOn: $knownDevicesOnly)
-            } header: {
-                Text("Nearby receiving")
-            } footer: {
-                Text("When it is off, anyone on the same Wi-Fi can send to you while the Receive screen is open.")
-            }
+            Section { WhoCanSend(knownOnly: $knownDevicesOnly) } header: { Text("Who can send to you") }
+            NoticeSwitches()
             Section {
                 Toggle("Receive files by itself", isOn: $receiveByItself)
                 Toggle("Sync notes and folders", isOn: $backgroundDocumentSync)

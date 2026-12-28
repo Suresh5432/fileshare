@@ -31,6 +31,7 @@ data class IncomingRequest(
 object IncomingFiles {
     private const val CHANNEL_ID = "incoming"
     private const val PREFERENCE = "incoming_requests"
+    private const val OFFER = "offer"
 
     private val current = MutableStateFlow<List<IncomingRequest>>(emptyList())
     val requests: StateFlow<List<IncomingRequest>> = current
@@ -71,7 +72,7 @@ object IncomingFiles {
                 )
                 if (!isCurrent(request)) continue
                 update(context) { waiting -> waiting.filterNot { it.sender == request.sender } + request }
-                if (!appVisible) {
+                if (!appVisible && wanted(client)) {
                     notify(
                         context,
                         tag = "request-${request.sender}",
@@ -91,14 +92,28 @@ object IncomingFiles {
         // Files of a synced folder open from the folder. A stranger's cannot be received.
         val entry = sharely.client.mailboxInbox().firstOrNull { it.shareId.toHex() == shareId } ?: return
         val sender = entry.senderName ?: return
-        if (entry.folderTitle != null) return
+        if (entry.folderTitle != null || !wanted(sharely.client)) return
         notify(
             context,
             tag = "share-$shareId",
             title = "$sender sent you a file",
-            text = "${formatBytes(entry.sizeBytes)}. It waits in your inbox.",
+            text = "${entry.fileName?.let { "$it, " }.orEmpty()}${formatBytes(entry.sizeBytes)}. It waits in your inbox.",
         )
     }
+
+    /** Whether the user wants to be told of files. */
+    private fun wanted(client: uniffi.sharely_ffi.SharelyClient) = runCatching { client.noticeChoices().files }.getOrDefault(true)
+
+    /** Someone nearby offers a file while no screen shows the question. */
+    fun tellOffer(context: Context, file: uniffi.sharely_ffi.OfferedFile) {
+        if (appVisible) return
+        notify(context, OFFER, "${file.saidName.ifBlank { "A device nearby" }} wants to send you a file", "Open Sharely to accept or decline ${file.fileName.ifEmpty { "it" }}.")
+    }
+
+    fun forgetOffer(context: Context) = manager(context).cancel(OFFER, NOTIFICATION_ID)
+
+    fun tellSaved(context: Context, share: String, name: String, from: String) =
+        notify(context, "share-$share", name, "$from. It is saved in Downloads.")
 
     /** The user answered this request, either way. */
     fun remove(context: Context, request: IncomingRequest) {

@@ -61,6 +61,7 @@ fun ReceiveScreen(sharely: Sharely, openedAt: Long, onClose: () -> Unit, onAll: 
     val strangers = state.arrived.mapNotNull { it.stranger }
     LaunchedEffect(strangers.size) { Met.look(context, strangers) }
     var asked by remember { mutableStateOf(setOf<String>()) }
+    var deleting by remember { mutableStateOf(emptyList<uniffi.sharely_ffi.MailboxEntry>()) }
     val connected = incoming != null || arrived.isNotEmpty()
     // It only shows the progress outside the app, so receiving works without it too.
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -110,6 +111,7 @@ fun ReceiveScreen(sharely: Sharely, openedAt: Long, onClose: () -> Unit, onAll: 
                 Hint("On the other phone, tap Send, pick files and tap your picture. Both need the same Wi-Fi.")
             }
             state.message?.let { Hint(it, state.isError) }
+            AskAboutFile()
 
             requests.forEach { request ->
                 InfoCard {
@@ -122,14 +124,23 @@ fun ReceiveScreen(sharely: Sharely, openedAt: Long, onClose: () -> Unit, onAll: 
                 }
             }
             if (state.inbox.isNotEmpty()) {
-                Heading("Waiting for you")
+                val savable = state.inbox.count { it.senderName != null }
+                Heading("Waiting for you", if (savable > 1 && !state.fetching) "Save all" else null, vm::fetchAll)
                 RowsCard(state.inbox) { entry ->
+                    val from = "From ${entry.senderName ?: "an unknown device"}"
                     CardRow(
-                        "From ${entry.senderName ?: "an unknown device"}",
-                        formatBytes(entry.sizeBytes) + if (entry.senderName == null) " · Add the sender as a contact first" else "",
-                        start = { KindBadge(Kind.FILES) },
-                    ) { Pill("Save", strong = false, enabled = !state.fetching && entry.senderName != null) { vm.fetch(entry) } }
+                        entry.fileName ?: from,
+                        listOfNotNull(
+                            from.takeIf { entry.fileName != null }, formatBytes(entry.sizeBytes),
+                            "Add the sender as a contact first".takeIf { entry.senderName == null },
+                        ).joinToString(" · "),
+                        start = { KindBadge(entry.fileName?.let { Kind.of(mediaTypeOf(it)) } ?: Kind.FILES) },
+                    ) {
+                        if (entry.senderName != null) Pill("Save", strong = false, enabled = !state.fetching) { vm.fetch(entry) }
+                        IconAction(Icons.Close, "Delete ${entry.fileName ?: "this file"}", { deleting = listOf(entry) }, enabled = !state.fetching)
+                    }
                 }
+                if (state.inbox.size > 1 && !state.fetching) TextButton(onClick = { deleting = state.inbox }) { Text("Delete all", color = MaterialTheme.colorScheme.error) }
             }
             if (connected) {
                 Heading("Details", "View all", onAll)
@@ -168,15 +179,34 @@ fun ReceiveScreen(sharely: Sharely, openedAt: Long, onClose: () -> Unit, onAll: 
                     .forEach { one -> AddFriend(one) { asked = asked + one.userId.orEmpty() } }
             }
 
-            Column(Modifier.fillMaxWidth().card()) {
-                CardRow(
-                    "Only from people I know",
-                    if (state.knownOnly) "Your devices, friends and contacts" else "Anyone on this Wi-Fi can send to you now",
-                    isError = !state.knownOnly,
-                    start = { Badge(Icons.People, Tint.green, MaterialTheme.shapes.extraSmall, tint = Tint.greenInk) },
-                ) { Switch(checked = state.knownOnly, onCheckedChange = vm::setKnownOnly) }
-            }
+            WhoCanSend(state.knownOnly, vm::setKnownOnly)
         }
+    }
+    if (deleting.isNotEmpty()) {
+        ConfirmDialog(
+            title = if (deleting.size == 1) "Delete ${deleting[0].fileName ?: "this file"}?" else "Delete all ${deleting.size} files?",
+            text = "They were not saved on this phone, and cannot be brought back from here.".let { if (deleting.size == 1) it.replace("They were", "It was") else it },
+            confirm = "Delete",
+            onConfirm = {
+                vm.delete(deleting)
+                deleting = emptyList()
+            },
+            onDismiss = { deleting = emptyList() },
+        )
+    }
+}
+
+/** Who finds this phone nearby: everyone, whose files are asked about first, or people the user knows. */
+@Composable
+fun WhoCanSend(knownOnly: Boolean, onChange: (Boolean) -> Unit) {
+    InfoCard {
+        Text("Who can send to you", style = MaterialTheme.typography.titleSmall)
+        Segments(listOf("Everyone nearby", "People I know"), if (knownOnly) 1 else 0) { onChange(it == 1) }
+        Text(
+            if (knownOnly) "Only your devices, friends and contacts can send. Others on this Wi-Fi are refused."
+            else "Your devices, friends and contacts send at once. For anyone else on this Wi-Fi you are asked first.",
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }
 

@@ -264,6 +264,13 @@ typedef void (*UniffiCallbackInterfaceKeyStoreMethod1)(uint64_t, RustBuffer, Rus
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_STRANGER_ASKER_METHOD0
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_STRANGER_ASKER_METHOD0
+typedef void (*UniffiCallbackInterfaceStrangerAskerMethod0)(uint64_t, RustBuffer, int8_t* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
 #ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_TRANSFER_LISTENER_METHOD0
 #define UNIFFI_FFIDEF_CALLBACK_INTERFACE_TRANSFER_LISTENER_METHOD0
 typedef void (*UniffiCallbackInterfaceTransferListenerMethod0)(uint64_t, RustBuffer, void* _Nonnull, 
@@ -288,6 +295,15 @@ typedef struct UniffiVTableCallbackInterfaceKeyStore {
     UniffiCallbackInterfaceKeyStoreMethod0 _Nonnull seal;
     UniffiCallbackInterfaceKeyStoreMethod1 _Nonnull unseal;
 } UniffiVTableCallbackInterfaceKeyStore;
+
+#endif
+#ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_STRANGER_ASKER
+#define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_STRANGER_ASKER
+typedef struct UniffiVTableCallbackInterfaceStrangerAsker {
+    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
+    UniffiCallbackInterfaceClone _Nonnull uniffiClone;
+    UniffiCallbackInterfaceStrangerAskerMethod0 _Nonnull take;
+} UniffiVTableCallbackInterfaceStrangerAsker;
 
 #endif
 #ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_TRANSFER_LISTENER
@@ -534,6 +550,11 @@ RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_discover_peers(uint64_t pt
 void uniffi_sharely_ffi_fn_method_sharelyclient_dismiss_account_notice(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_DISMISS_MAILBOX_SHARE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_DISMISS_MAILBOX_SHARE
+void uniffi_sharely_ffi_fn_method_sharelyclient_dismiss_mailbox_share(uint64_t ptr, RustBuffer share_id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_DOCUMENT_LAST_SEQ
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_DOCUMENT_LAST_SEQ
 uint64_t uniffi_sharely_ffi_fn_method_sharelyclient_document_last_seq(uint64_t ptr, RustBuffer doc_id, RustCallStatus *_Nonnull out_status
@@ -672,6 +693,11 @@ RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_receive_clipboard(uint64_t
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_RECEIVE_FILE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_RECEIVE_FILE
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_receive_file(uint64_t ptr, RustBuffer output_directory, RustBuffer device_id, RustBuffer watch, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_RECEIVE_FILE_ASKING
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_RECEIVE_FILE_ASKING
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_receive_file_asking(uint64_t ptr, RustBuffer output_directory, RustBuffer device_id, uint64_t asker, RustBuffer watch, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_RECEIVE_FILE_FROM_CONTACTS
@@ -1074,9 +1100,44 @@ RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_sign_in_with_password(uint
 void uniffi_sharely_ffi_fn_method_sharelyclient_sign_out(uint64_t ptr, RustBuffer password, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SIGN_OUT_NEEDS_PASSWORD
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SIGN_OUT_NEEDS_PASSWORD
+int8_t uniffi_sharely_ffi_fn_method_sharelyclient_sign_out_needs_password(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_CLEAR_NOTICES
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_CLEAR_NOTICES
+void uniffi_sharely_ffi_fn_method_sharelyclient_clear_notices(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_EARLIER_NOTICES
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_EARLIER_NOTICES
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_earlier_notices(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_LOOK_FOR_NOTICES
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_LOOK_FOR_NOTICES
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_look_for_notices(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_NOTE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_NOTE
+int8_t uniffi_sharely_ffi_fn_method_sharelyclient_note(uint64_t ptr, RustBuffer notice, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_NOTICE_CHOICES
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_NOTICE_CHOICES
+RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_notice_choices(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SEE_NOTICES
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SEE_NOTICES
+void uniffi_sharely_ffi_fn_method_sharelyclient_see_notices(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SET_NOTICE_CHOICES
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_SET_NOTICE_CHOICES
+void uniffi_sharely_ffi_fn_method_sharelyclient_set_notice_choices(uint64_t ptr, RustBuffer choices, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_ACCEPT_PERSON
@@ -1187,6 +1248,26 @@ void uniffi_sharely_ffi_fn_method_sharelyclient_set_avatar(uint64_t ptr, RustBuf
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_FETCH_USAGE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_SHARELYCLIENT_FETCH_USAGE
 RustBuffer uniffi_sharely_ffi_fn_method_sharelyclient_fetch_usage(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_CLONE_STRANGERASKER
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_CLONE_STRANGERASKER
+uint64_t uniffi_sharely_ffi_fn_clone_strangerasker(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_FREE_STRANGERASKER
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_FREE_STRANGERASKER
+void uniffi_sharely_ffi_fn_free_strangerasker(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_INIT_CALLBACK_VTABLE_STRANGERASKER
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_INIT_CALLBACK_VTABLE_STRANGERASKER
+void uniffi_sharely_ffi_fn_init_callback_vtable_strangerasker(const UniffiVTableCallbackInterfaceStrangerAsker* _Nonnull vtable
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_STRANGERASKER_TAKE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_METHOD_STRANGERASKER_TAKE
+int8_t uniffi_sharely_ffi_fn_method_strangerasker_take(uint64_t ptr, RustBuffer file, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_FN_CLONE_TRANSFERLISTENER
@@ -1797,6 +1878,12 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_dismiss_account_notice
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_DISMISS_MAILBOX_SHARE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_DISMISS_MAILBOX_SHARE
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_dismiss_mailbox_share(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_DOCUMENT_LAST_SEQ
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_DOCUMENT_LAST_SEQ
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_document_last_seq(void
@@ -1962,6 +2049,12 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_receive_clipboard(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_RECEIVE_FILE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_RECEIVE_FILE
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_RECEIVE_FILE_ASKING
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_RECEIVE_FILE_ASKING
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_receive_file_asking(void
     
 );
 #endif
@@ -2445,9 +2538,51 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_sign_out(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SIGN_OUT_NEEDS_PASSWORD
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SIGN_OUT_NEEDS_PASSWORD
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_sign_out_needs_password(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_CLEAR_NOTICES
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_CLEAR_NOTICES
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_clear_notices(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_EARLIER_NOTICES
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_EARLIER_NOTICES
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_earlier_notices(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_LOOK_FOR_NOTICES
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_LOOK_FOR_NOTICES
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_look_for_notices(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_NOTE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_NOTE
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_note(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_NOTICE_CHOICES
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_NOTICE_CHOICES
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_notice_choices(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SEE_NOTICES
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SEE_NOTICES
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_see_notices(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SET_NOTICE_CHOICES
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_SET_NOTICE_CHOICES
+uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_set_notice_choices(void
     
 );
 #endif
@@ -2580,6 +2715,12 @@ uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_set_avatar(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_FETCH_USAGE
 #define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_SHARELYCLIENT_FETCH_USAGE
 uint16_t uniffi_sharely_ffi_checksum_method_sharelyclient_fetch_usage(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_STRANGERASKER_TAKE
+#define UNIFFI_FFIDEF_UNIFFI_SHARELY_FFI_CHECKSUM_METHOD_STRANGERASKER_TAKE
+uint16_t uniffi_sharely_ffi_checksum_method_strangerasker_take(void
     
 );
 #endif

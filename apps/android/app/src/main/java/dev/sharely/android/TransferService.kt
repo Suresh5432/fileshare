@@ -50,6 +50,7 @@ class TransferService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_CANCEL) {
             watches.forEach { it.cancel() }
+            Asking.answer(false)
             Outgoing.stopAll()
             if (running.get() == 0) stopSelf()
             return START_NOT_STICKY
@@ -134,6 +135,11 @@ class TransferService : Service() {
         val file = File(summary.path)
         val saved = runCatching { addToDownloads(file, summary.mediaType) }.isSuccess
         result(operation, summary, file, null, saved = saved)
+        val name = summary.fileName.ifEmpty { file.name }
+        val from = summary.peerContactName?.let { "From $it" } ?: "Received"
+        if (Bell.fileCame(this, name, if (saved) "$from, saved in Downloads" else from) && !IncomingFiles.appVisible) {
+            IncomingFiles.tellSaved(this, summary.shareId.toHex(), name, from)
+        }
     }
 
     /** Until the user leaves or stops it, or it fails time and again. */
@@ -145,8 +151,9 @@ class TransferService : Service() {
             val began = SystemClock.elapsedRealtime()
             try {
                 val one = if (knownOnly) sharelyReceiveKnown(directory, deviceId, watch)
-                else sharelyReceiveAny(directory, deviceId, watch)
-                deliver(OP_NEARBY, one)
+                else sharelyReceiveAsking(directory, deviceId, watch)
+                // Nothing when the user declined it.
+                one?.let { deliver(OP_NEARBY, it) }
                 failures = 0
             } catch (error: SharelyException.Cancelled) {
                 throw error
@@ -162,8 +169,10 @@ class TransferService : Service() {
     private fun sharelyReceiveKnown(directory: File, deviceId: ByteArray, watch: TransferWatch): ShareSummary =
         Sharely.get(this).client.receiveFileFromKnownDevices(directory.absolutePath, deviceId, watch)
 
-    private fun sharelyReceiveAny(directory: File, deviceId: ByteArray, watch: TransferWatch): ShareSummary =
-        Sharely.get(this).client.receiveFile(directory.absolutePath, deviceId, watch)
+    private fun sharelyReceiveAsking(directory: File, deviceId: ByteArray, watch: TransferWatch): ShareSummary? {
+        Asking.context = applicationContext
+        return Sharely.get(this).client.receiveFileAsking(directory.absolutePath, deviceId, Asking, watch)
+    }
 
     /**
      * Shows a receive's progress in the notification and on the open screens,
@@ -249,12 +258,13 @@ class TransferService : Service() {
     override fun onDestroy() {
         // A receive still blocked in the client stops at its next chunk.
         watches.forEach { it.cancel() }
+        Asking.answer(false)
         scope.cancel()
         super.onDestroy()
     }
 
     companion object {
-        private const val REFUSED = "A device you do not know tried to send, and was refused. To let it, turn off \"Only from people I know\"."
+        private const val REFUSED = "A device you do not know tried to send, and was refused. To let it, choose Everyone under \"Who can send to you\"."
         const val ACTION_RESULT = "dev.sharely.android.TRANSFER_RESULT"
         private const val ACTION_CANCEL = "dev.sharely.android.TRANSFER_CANCEL"
         const val EXTRA_SAVED = "saved"
@@ -310,7 +320,10 @@ class TransferService : Service() {
         /** No longer wait for nearby devices. A file that is coming in still does. */
         fun stopWaiting() {
             leaving = true
-            if (!arriving) runCatching { nearby?.cancel() }
+            if (!arriving) {
+                runCatching { nearby?.cancel() }
+                Asking.answer(false)
+            }
         }
 
         /** Cancel the running transfers. Chunks already received are kept. */
