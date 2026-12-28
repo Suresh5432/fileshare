@@ -108,17 +108,17 @@ fun Face(avatar: UShort?, name: String, size: Dp = 42.dp, online: Boolean = fals
 }
 
 /** A picked picture, the right way up and no larger than it has to be. */
-private fun Context.readPicture(uri: Uri): Bitmap {
+internal fun Context.readPicture(uri: Uri, most: Int = 512): Bitmap {
     if (Build.VERSION.SDK_INT >= 28) {
         return ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            decoder.setTargetSampleSize((maxOf(info.size.width, info.size.height) / 512).coerceAtLeast(1))
+            decoder.setTargetSampleSize((maxOf(info.size.width, info.size.height) / most).coerceAtLeast(1))
         }
     }
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
     val options = BitmapFactory.Options().apply {
-        inSampleSize = (maxOf(bounds.outWidth, bounds.outHeight) / 512).coerceAtLeast(1)
+        inSampleSize = (maxOf(bounds.outWidth, bounds.outHeight) / most).coerceAtLeast(1)
     }
     return contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
         ?: error("That picture cannot be opened.")

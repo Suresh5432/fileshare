@@ -51,7 +51,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 let checked = (try? DirectRequests.check(announce: !active)) != nil
                 DispatchQueue.main.async { done(checked ? .newData : .failed) }
             }
-        case "mailbox_share", "sync_doc":
+        case "chat" where active:
+            // The open app hears of messages and requests by itself.
+            done(.noData)
+        case "chat", "mailbox_share", "sync_doc":
             let timer = Task {
                 try await Task.sleep(nanoseconds: UInt64(BackgroundWork.pushSeconds * 1_000_000_000))
                 BackgroundWork.shared.stop()

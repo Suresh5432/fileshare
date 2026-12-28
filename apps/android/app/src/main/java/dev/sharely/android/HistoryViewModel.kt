@@ -17,6 +17,9 @@ data class HistoryUiState(
     val transfers: List<TransferRecord> = emptyList(),
     /** Files on their way to the server while the user does something else. */
     val uploads: List<BackgroundSendInfo> = emptyList(),
+    /** What all devices of the account sent and received; null until it is asked for. */
+    val everywhere: List<uniffi.sharely_ffi.AccountTransfer>? = null,
+    val olderEverywhere: Boolean = false,
     val busy: Boolean = false,
     val message: String? = null,
     val isError: Boolean = false,
@@ -28,6 +31,7 @@ class HistoryRepository(context: Context, private val sharely: Sharely) {
 
     suspend fun transfers(): List<TransferRecord> = io { sharely.client.transferHistory(HISTORY_LIMIT) }
 
+    suspend fun everywhere(before: Long?) = io { sharely.client.accountHistory(before) }
     suspend fun uploads(): List<BackgroundSendInfo> = io { sharely.client.backgroundSends() }
     suspend fun resumeUploads() = io { sharely.client.resumeBackgroundSends() }
     suspend fun cancelUpload(send: BackgroundSendInfo) = io {
@@ -71,7 +75,16 @@ class HistoryViewModel(private val repository: HistoryRepository) : ViewModel() 
         private set
 
     fun refresh() = perform(null) {
-        state = state.copy(transfers = repository.transfers(), uploads = repository.uploads())
+        val transfers = repository.transfers()
+        val uploads = repository.uploads()
+        state = state.copy(transfers = transfers, uploads = uploads)
+        null
+    }
+
+    fun everywhere(older: Boolean = false) = perform("Loading…") {
+        val known = state.everywhere.takeIf { older }.orEmpty()
+        val page = repository.everywhere(known.lastOrNull()?.id)
+        state = state.copy(everywhere = known + page.transfers, olderEverywhere = page.more)
         null
     }
 
@@ -107,13 +120,15 @@ class HistoryViewModel(private val repository: HistoryRepository) : ViewModel() 
 
     fun resumeUploads() = perform("Uploading…") {
         repository.resumeUploads()
-        state = state.copy(uploads = repository.uploads())
+        val uploads = repository.uploads()
+        state = state.copy(uploads = uploads)
         null
     }
 
     fun cancelUpload(send: BackgroundSendInfo) = perform("Cancelling…") {
         repository.cancelUpload(send)
-        state = state.copy(uploads = repository.uploads())
+        val uploads = repository.uploads()
+        state = state.copy(uploads = uploads)
         "Cancelled. Nobody gets that file."
     }
 

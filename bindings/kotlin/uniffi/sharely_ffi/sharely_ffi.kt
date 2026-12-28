@@ -1191,6 +1191,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_remove_own_sticker(
     ): Int
+    external fun uniffi_sharely_ffi_checksum_method_sharelyclient_account_history(
+    ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_clear_profile_history(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_sharelyclient_profile(
@@ -1208,6 +1210,10 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sharely_ffi_checksum_method_transferwatch_cancel(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_transferwatch_is_cancelled(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_transferwatch_is_paused(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_transferwatch_set_paused(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_nearbyrooms_accept(
     ): Int
@@ -1228,6 +1234,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sharely_ffi_checksum_method_nearbyrooms_send(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_nearbyrooms_send_again(
+    ): Int
+    external fun uniffi_sharely_ffi_checksum_method_nearbyrooms_set_paused(
     ): Int
     external fun uniffi_sharely_ffi_checksum_method_nearbyrooms_state(
     ): Int
@@ -1632,6 +1640,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_remove_own_sticker(`ptr`: Long,`picture`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sharely_ffi_fn_method_sharelyclient_account_history(`ptr`: Long,`before`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_clear_profile_history(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sharely_ffi_fn_method_sharelyclient_profile(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -1668,6 +1678,10 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_sharely_ffi_fn_method_transferwatch_is_cancelled(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Byte
+    external fun uniffi_sharely_ffi_fn_method_transferwatch_is_paused(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_sharely_ffi_fn_method_transferwatch_set_paused(`ptr`: Long,`paused`: Byte,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sharely_ffi_fn_clone_nearbyrooms(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_sharely_ffi_fn_free_nearbyrooms(`handle`: Long,uniffi_out_err: Pointer, 
@@ -1692,6 +1706,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_nearbyrooms_send_again(`ptr`: Long,`fileId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sharely_ffi_fn_method_nearbyrooms_set_paused(`ptr`: Long,`fileId`: RustBuffer.ByValue,`paused`: Byte,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sharely_ffi_fn_method_nearbyrooms_state(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sharely_ffi_fn_method_nearbyrooms_stop(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -2381,6 +2397,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_remove_own_sticker() and 0xFFFF) != 61556) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_account_history() and 0xFFFF) != 31734) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sharely_ffi_checksum_method_sharelyclient_clear_profile_history() and 0xFFFF) != 3240) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2406,6 +2425,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_transferwatch_is_cancelled() and 0xFFFF) != 61295) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_transferwatch_is_paused() and 0xFFFF) != 59142) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_transferwatch_set_paused() and 0xFFFF) != 37740) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_nearbyrooms_accept() and 0xFFFF) != 10058) {
@@ -2436,6 +2461,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_nearbyrooms_send_again() and 0xFFFF) != 52451) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sharely_ffi_checksum_method_nearbyrooms_set_paused() and 0xFFFF) != 54994) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sharely_ffi_checksum_method_nearbyrooms_state() and 0xFFFF) != 7067) {
@@ -3739,6 +3767,11 @@ public interface NearbyRoomsInterface {
      */
     fun `sendAgain`(`fileId`: kotlin.String): kotlin.String
     
+    /**
+     * Hold back a file that is on its way, or let it go on. What was begun still finishes.
+     */
+    fun `setPaused`(`fileId`: kotlin.String, `paused`: kotlin.Boolean)
+    
     fun `state`(): NearbyState
     
     /**
@@ -4028,6 +4061,23 @@ open class NearbyRooms: Disposable, AutoCloseable, NearbyRoomsInterface
     }
     )
     }
+    
+
+    
+    /**
+     * Hold back a file that is on its way, or let it go on. What was begun still finishes.
+     */override fun `setPaused`(`fileId`: kotlin.String, `paused`: kotlin.Boolean)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_nearbyrooms_set_paused(
+        it,
+        
+        FfiConverterString.lower(`fileId`),
+        FfiConverterBoolean.lower(`paused`),_status)
+}
+    }
+    
     
 
     override fun `state`(): NearbyState {
@@ -5186,6 +5236,11 @@ public interface SharelyClientInterface {
     fun `ownStickers`(): List<StickerPicture>
     
     fun `removeOwnSticker`(`picture`: kotlin.ByteArray)
+    
+    /**
+     * What all devices of the account sent and received, a page at a time.
+     */
+    fun `accountHistory`(`before`: kotlin.Long?): AccountHistory
     
     /**
      * Clear the totals and the list of transfers that the server keeps for the account.
@@ -8571,6 +8626,24 @@ open class SharelyClient: Disposable, AutoCloseable, SharelyClientInterface
 
     
     /**
+     * What all devices of the account sent and received, a page at a time.
+     */
+    @Throws(SharelyException::class)override fun `accountHistory`(`before`: kotlin.Long?): AccountHistory {
+            return FfiConverterTypeAccountHistory.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SharelyException) { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_sharelyclient_account_history(
+        it,
+        
+        FfiConverterOptionalLong.lower(`before`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Clear the totals and the list of transfers that the server keeps for the account.
      */
     @Throws(SharelyException::class)override fun `clearProfileHistory`()
@@ -9474,6 +9547,13 @@ public interface TransferWatchInterface {
     
     fun `isCancelled`(): kotlin.Boolean
     
+    fun `isPaused`(): kotlin.Boolean
+    
+    /**
+     * Hold the transfer before its next chunk, or let it go on. `cancel` ends a held one.
+     */
+    fun `setPaused`(`paused`: kotlin.Boolean)
+    
     companion object
 }
 
@@ -9623,6 +9703,35 @@ open class TransferWatch: Disposable, AutoCloseable, TransferWatchInterface
     }
     
 
+    override fun `isPaused`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_transferwatch_is_paused(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Hold the transfer before its next chunk, or let it go on. `cancel` ends a held one.
+     */override fun `setPaused`(`paused`: kotlin.Boolean)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sharely_ffi_fn_method_transferwatch_set_paused(
+        it,
+        
+        FfiConverterBoolean.lower(`paused`),_status)
+}
+    }
+    
+    
+
     
 
     
@@ -9706,6 +9815,50 @@ public object FfiConverterTypeAccountDeviceInfo: FfiConverterRustBuffer<AccountD
 
 
 
+data class AccountHistory (
+    /**
+     * Newest first.
+     */
+    var `transfers`: List<AccountTransfer>
+    , 
+    /**
+     * Whether there are older ones: ask for those before the last one's id.
+     */
+    var `more`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAccountHistory: FfiConverterRustBuffer<AccountHistory> {
+    override fun read(buf: ByteBuffer): AccountHistory {
+        return AccountHistory(
+            FfiConverterSequenceTypeAccountTransfer.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AccountHistory) = (
+            FfiConverterSequenceTypeAccountTransfer.allocationSize(value.`transfers`) +
+            FfiConverterBoolean.allocationSize(value.`more`)
+    )
+
+    override fun write(value: AccountHistory, buf: ByteBuffer) {
+            FfiConverterSequenceTypeAccountTransfer.write(value.`transfers`, buf)
+            FfiConverterBoolean.write(value.`more`, buf)
+    }
+}
+
+
+
 /**
  * The account this device belongs to, from its verified device chain.
  */
@@ -9742,6 +9895,69 @@ public object FfiConverterTypeAccountInfo: FfiConverterRustBuffer<AccountInfo> {
     override fun write(value: AccountInfo, buf: ByteBuffer) {
             FfiConverterByteArray.write(value.`userId`, buf)
             FfiConverterSequenceTypeAccountDeviceInfo.write(value.`devices`, buf)
+    }
+}
+
+
+
+/**
+ * A finished transfer of any of the account's devices. The server knows neither the file
+ * nor the other person.
+ */
+data class AccountTransfer (
+    var `id`: kotlin.Long
+    , 
+    /**
+     * "sent" or "received".
+     */
+    var `direction`: kotlin.String
+    , 
+    var `sizeBytes`: kotlin.ULong
+    , 
+    var `durationMs`: kotlin.ULong
+    , 
+    /**
+     * Seconds since 1970.
+     */
+    var `finishedAt`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAccountTransfer: FfiConverterRustBuffer<AccountTransfer> {
+    override fun read(buf: ByteBuffer): AccountTransfer {
+        return AccountTransfer(
+            FfiConverterLong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AccountTransfer) = (
+            FfiConverterLong.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`direction`) +
+            FfiConverterULong.allocationSize(value.`sizeBytes`) +
+            FfiConverterULong.allocationSize(value.`durationMs`) +
+            FfiConverterLong.allocationSize(value.`finishedAt`)
+    )
+
+    override fun write(value: AccountTransfer, buf: ByteBuffer) {
+            FfiConverterLong.write(value.`id`, buf)
+            FfiConverterString.write(value.`direction`, buf)
+            FfiConverterULong.write(value.`sizeBytes`, buf)
+            FfiConverterULong.write(value.`durationMs`, buf)
+            FfiConverterLong.write(value.`finishedAt`, buf)
     }
 }
 
@@ -11629,6 +11845,11 @@ data class NearbyFile (
     , 
     var `status`: NearbyFileStatus
     , 
+    /**
+     * Held back on this device; see `set_paused`.
+     */
+    var `paused`: kotlin.Boolean
+    , 
     var `error`: kotlin.String?
     , 
     /**
@@ -11671,6 +11892,7 @@ public object FfiConverterTypeNearbyFile: FfiConverterRustBuffer<NearbyFile> {
             FfiConverterULong.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterTypeNearbyFileStatus.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterULong.read(buf),
@@ -11689,6 +11911,7 @@ public object FfiConverterTypeNearbyFile: FfiConverterRustBuffer<NearbyFile> {
             FfiConverterULong.allocationSize(value.`doneBytes`) +
             FfiConverterULong.allocationSize(value.`bytesPerSecond`) +
             FfiConverterTypeNearbyFileStatus.allocationSize(value.`status`) +
+            FfiConverterBoolean.allocationSize(value.`paused`) +
             FfiConverterOptionalString.allocationSize(value.`error`) +
             FfiConverterString.allocationSize(value.`path`) +
             FfiConverterULong.allocationSize(value.`at`) +
@@ -11706,6 +11929,7 @@ public object FfiConverterTypeNearbyFile: FfiConverterRustBuffer<NearbyFile> {
             FfiConverterULong.write(value.`doneBytes`, buf)
             FfiConverterULong.write(value.`bytesPerSecond`, buf)
             FfiConverterTypeNearbyFileStatus.write(value.`status`, buf)
+            FfiConverterBoolean.write(value.`paused`, buf)
             FfiConverterOptionalString.write(value.`error`, buf)
             FfiConverterString.write(value.`path`, buf)
             FfiConverterULong.write(value.`at`, buf)
@@ -12804,10 +13028,15 @@ data class ShareLinkInfo (
     var `linkId`: kotlin.ByteArray
     , 
     /**
-     * The full link, key included. Only `create_share_link` returns it: the key
-     * is never stored, so a lost link cannot be rebuilt, only deleted.
+     * The full link, key included. The server does not know it. The device that made the
+     * link keeps it, sealed with its key; on others there is none.
      */
     var `url`: kotlin.String?
+    , 
+    /**
+     * The file's name, known where `url` is.
+     */
+    var `name`: kotlin.String?
     , 
     var `sizeBytes`: kotlin.ULong
     , 
@@ -12839,6 +13068,7 @@ public object FfiConverterTypeShareLinkInfo: FfiConverterRustBuffer<ShareLinkInf
         return ShareLinkInfo(
             FfiConverterByteArray.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterString.read(buf),
@@ -12850,6 +13080,7 @@ public object FfiConverterTypeShareLinkInfo: FfiConverterRustBuffer<ShareLinkInf
     override fun allocationSize(value: ShareLinkInfo) = (
             FfiConverterByteArray.allocationSize(value.`linkId`) +
             FfiConverterOptionalString.allocationSize(value.`url`) +
+            FfiConverterOptionalString.allocationSize(value.`name`) +
             FfiConverterULong.allocationSize(value.`sizeBytes`) +
             FfiConverterUInt.allocationSize(value.`chunkCount`) +
             FfiConverterString.allocationSize(value.`expiresAt`) +
@@ -12860,6 +13091,7 @@ public object FfiConverterTypeShareLinkInfo: FfiConverterRustBuffer<ShareLinkInf
     override fun write(value: ShareLinkInfo, buf: ByteBuffer) {
             FfiConverterByteArray.write(value.`linkId`, buf)
             FfiConverterOptionalString.write(value.`url`, buf)
+            FfiConverterOptionalString.write(value.`name`, buf)
             FfiConverterULong.write(value.`sizeBytes`, buf)
             FfiConverterUInt.write(value.`chunkCount`, buf)
             FfiConverterString.write(value.`expiresAt`, buf)
@@ -15312,6 +15544,34 @@ public object FfiConverterSequenceTypeAccountDeviceInfo: FfiConverterRustBuffer<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeAccountDeviceInfo.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeAccountTransfer: FfiConverterRustBuffer<List<AccountTransfer>> {
+    override fun read(buf: ByteBuffer): List<AccountTransfer> {
+        val len = buf.getInt()
+        return List<AccountTransfer>(len) {
+            FfiConverterTypeAccountTransfer.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<AccountTransfer>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeAccountTransfer.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<AccountTransfer>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeAccountTransfer.write(it, buf)
         }
     }
 }

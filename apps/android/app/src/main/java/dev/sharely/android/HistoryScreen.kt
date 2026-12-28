@@ -70,9 +70,17 @@ fun HistoryScreen(sharely: Sharely, onBack: () -> Unit) {
             TopLine("Files", onBack) { if (state.transfers.isNotEmpty()) Pill("Clear", strong = false, enabled = !state.busy) { clearing = true } }
         }
         Page {
-            Segments(listOf("All", "Sent", "Received"), only) { only = it }
+            Segments(listOf("All", "Sent", "Received", "All devices"), only) {
+                only = it
+                chosen = emptySet()
+                if (it == 3) historyViewModel.everywhere()
+            }
             // Above the list, which can be long.
             state.message?.let { Hint(it, state.isError) }
+            if (only == 3) {
+                Everywhere(state, onOlder = { historyViewModel.everywhere(older = true) })
+                return@Page
+            }
             if (state.uploads.isNotEmpty()) {
                 Heading("Uploading", "Go on") { historyViewModel.resumeUploads() }
                 RowsCard(state.uploads) { send ->
@@ -155,6 +163,27 @@ fun HistoryScreen(sharely: Sharely, onBack: () -> Unit) {
             onDismiss = { clearing = false },
         )
     }
+}
+
+/** What all devices of the account sent and received. The server knows no names. */
+@Composable
+private fun Everywhere(state: HistoryUiState, onOlder: () -> Unit) {
+    val all = state.everywhere ?: return
+    if (all.isEmpty()) Hint("Nothing here yet.")
+    all.groupBy { dayName(it.finishedAt) }.forEach { (day, transfers) ->
+        Heading(day)
+        RowsCard(transfers) { one ->
+            val sent = one.direction == "sent"
+            val seconds = (one.durationMs.toLong() / 1000).coerceAtLeast(1)
+            CardRow(
+                "${formatBytes(one.sizeBytes)} ${if (sent) "sent" else "received"}",
+                "in ${DateUtils.formatElapsedTime(seconds)} · ${DateUtils.getRelativeTimeSpanString(one.finishedAt * 1000)}",
+                start = { Badge(if (sent) Icons.Upload else Icons.Receive, Tint.green, androidx.compose.material3.MaterialTheme.shapes.extraSmall, tint = Tint.greenInk) },
+            ) {}
+        }
+    }
+    if (state.olderEverywhere) Pill("Show older", strong = false, enabled = !state.busy, onClick = onOlder)
+    Hint("From every device and browser of your account. Your server knows only the size and time, not the file or who it went to.")
 }
 
 /** [met] is what a device that is no contact is called, if that is known. */

@@ -9,6 +9,7 @@ use sharely_server::payments::stripe::StripeConfig;
 use sharely_server::payments::{PaymentConfig, Payments};
 use sharely_server::{AppState, migrate, router};
 use sqlx::postgres::PgPoolOptions;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, OnceLock};
 
 fn database(name: &str) -> String {
@@ -374,6 +375,11 @@ fn a_share_link_opens_once_for_anyone_with_it() {
         "staging is cleaned"
     );
 
+    // Listed with its name and address on this device, and only there.
+    let listed = alice.list_share_links().unwrap();
+    assert_eq!(listed[0].url, link.url);
+    assert_eq!(listed[0].name.as_deref(), Some("photo of us.jpg"));
+
     // Someone with no account and no server set opens it.
     let stranger = SharelyClient::new(database("link-stranger")).unwrap();
     let downloads = directory.join("downloads");
@@ -397,7 +403,18 @@ fn a_share_link_opens_once_for_anyone_with_it() {
     let listed = alice.list_share_links().unwrap();
     let mine = listed.iter().find(|l| l.link_id == link.link_id).unwrap();
     assert_eq!(mine.download_count, 1);
-    assert_eq!(mine.url, None);
+    assert_eq!(mine.url, link.url);
+    // Whoever reads the database does not get the link.
+    let key = link_url.split("k=").nth(1).unwrap().split('&').next();
+    let folder = std::env::temp_dir().join(format!(
+        "sharely-ffi-server-{}-alice-link",
+        std::process::id()
+    ));
+    for file in std::fs::read_dir(folder).unwrap() {
+        let bytes = std::fs::read(file.unwrap().path()).unwrap();
+        let key = key.unwrap().as_bytes();
+        assert!(!bytes.windows(key.len()).any(|part| part == key));
+    }
 
     // A link with an altered key fails without leaving a partial file behind.
     let second = alice
@@ -2447,6 +2464,83 @@ fn watched(cancel_after: Option<u32>) -> (Arc<Recorder>, Arc<TransferWatch>) {
     let watch = TransferWatch::new(Some(recorder.clone()));
     recorder.watch.set(watch.clone()).ok().unwrap();
     (recorder, watch)
+}
+
+/// Pauses its watch once a chunk is in.
+struct Pauser {
+    chunks: std::sync::atomic::AtomicU32,
+    watch: OnceLock<Arc<TransferWatch>>,
+}
+
+impl TransferListener for Pauser {
+    fn progress(&self, progress: TransferProgress) {
+        let before = self.chunks.swap(progress.chunks_done, Ordering::SeqCst);
+        if progress.chunks_done == 1 && before == 0 {
+            self.watch.get().unwrap().set_paused(true);
+        }
+    }
+}
+
+#[test]
+fn a_paused_transfer_leaves_the_rest_of_the_app_usable() {
+    let Some((_runtime, url)) = start_server() else {
+        return;
+    };
+    let alice = registered("alice-pause", &url);
+    let bob = registered("bob-pause", &url);
+    let bob_contact = add_as_contact(&alice, &bob, "Bob");
+    add_as_contact(&bob, &alice, "Alice");
+    let directory = std::env::temp_dir().join(format!("sharely-ffi-pause-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    std::fs::create_dir_all(&directory).unwrap();
+    let source = directory.join("video.bin");
+    std::fs::write(&source, vec![7u8; 300_000]).unwrap();
+    let sent = alice
+        .send_to_contact_via_mailbox(source.to_string_lossy().into_owned(), 65_536, bob_contact)
+        .unwrap();
+
+    let pauser = Arc::new(Pauser {
+        chunks: Default::default(),
+        watch: OnceLock::new(),
+    });
+    let watch = TransferWatch::new(Some(pauser.clone()));
+    pauser.watch.set(watch.clone()).ok().unwrap();
+    let output = directory.join("bob").to_string_lossy().into_owned();
+    std::thread::scope(|scope| {
+        let receiving =
+            scope.spawn(|| bob.receive_from_mailbox(sent.share_id, output, Some(watch.clone())));
+        while !watch.is_paused() {
+            assert!(!receiving.is_finished());
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert_eq!(pauser.chunks.load(Ordering::SeqCst), 1);
+        // Neither reading nor writing waits for it.
+        let asked = std::time::Instant::now();
+        assert_eq!(bob.list_contacts().unwrap().len(), 1);
+        bob.clear_transfer_history().unwrap();
+        assert!(asked.elapsed() < std::time::Duration::from_secs(2));
+        watch.set_paused(false);
+        let summary = receiving.join().unwrap().unwrap();
+        assert_eq!(std::fs::read(summary.path).unwrap(), vec![7u8; 300_000]);
+    });
+
+    // The server counts it for the account, whichever device it was.
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let history = loop {
+        let history = bob.account_history(None).unwrap();
+        if !history.transfers.is_empty() {
+            break history;
+        }
+        assert!(std::time::Instant::now() < until, "not counted");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    };
+    assert_eq!(history.transfers[0].direction, "received");
+    assert_eq!(history.transfers[0].size_bytes, 300_000);
+    assert!(!history.more);
+    let older = bob.account_history(Some(history.transfers[0].id)).unwrap();
+    assert!(older.transfers.is_empty());
+    std::fs::remove_dir_all(directory).unwrap();
 }
 
 #[test]

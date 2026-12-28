@@ -158,7 +158,10 @@ object Chats {
 
     private fun tell(context: Context, news: Notice) {
         if (IncomingFiles.appVisible) {
-            if (news.chat == null || news.chat != open) notice.value = news
+            if (news.chat == null || news.chat != open) {
+                notice.value = news
+                if (news.chat != null) ChatLook.chime(context)
+            }
             return
         }
         val manager = context.getSystemService(NotificationManager::class.java)

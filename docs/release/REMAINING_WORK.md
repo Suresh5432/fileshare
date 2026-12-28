@@ -150,17 +150,28 @@ These are not counted in the table above. Done so far:
 - [x] **Who can see you** (Everyone or People I know) holds for the rooms too, and the phone is
       there while on Send as well as Receive. "Send to all" sends to everyone nearby at once.
 
-Open, most useful first:
+- [x] **Push for messages, requests and invitations.** The server queues a wake-up without
+      content (`chat`) for the devices of whoever it is for; the app then looks and shows
+      its own notice. Tested in `crates/server/tests/chat.rs`. It reaches phones only once the
+      Google and Apple push credentials are set up.
+- [x] **Contacts.** Found friends are shown by the name in the address book, and others can be
+      invited: the phone's mail or messages open with the text, and the user sends it.
+- [x] **Chat files and links.** A waiting file can be declined; an opened link is saved in
+      Downloads (Android) or the Files app (iPhone); links made on the device keep their name
+      and address there, sealed with its key, to copy, share or show as a QR.
+- [x] **Chat comforts.** Keep a sticker, reaction counts, text size, background, a sound while
+      the app is open, a look at a file before it goes, and "Try again" for what did not go.
+- [x] **Pause and resume** for direct, nearby and chat transfers
+      (`TransferWatch::set_paused`, `NearbyRooms::set_paused`). Transfers have their own
+      database connection now, so chats and lists no longer wait for one. What the phone
+      uploads in the background has no pause, only cancel.
+- [x] **The account's history from all devices** (size, direction and time: the server knows
+      no names), and **a QR code read from a saved picture**.
 
-- [ ] Push for messages and friend requests while the app is closed (needs the server to
-      queue one).
-- [ ] Invite contacts who have no account, and show contacts' own names.
-- [ ] Decline a file in a chat; an opened link saves by itself; a QR and a kept list for
-      links made.
-- [ ] Chat comforts: keep a sticker, reaction counts, text size and
-      background, sound switch, see a file before it goes, retry a failed message.
-- [ ] The account's history from all devices,
-      pause and resume, a QR read from a saved picture.
+The iPhone parts of these were compiled by CI only. On an Android phone (2026-12-28), with
+a browser on the other side: nearby files both ways, the shared connection, pause, chats,
+reactions, declining, text size and background, links and the account history. Not tried
+on a phone: stickers, invitations, and a QR code from a picture.
 
 ## Audit findings to fix (2026-12-22)
 

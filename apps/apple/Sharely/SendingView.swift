@@ -67,7 +67,7 @@ struct SendingView: View {
         ConnectedCard(
             from: [Party(name: "You", avatar: myself.profile?.avatar)],
             to: people.map { Party(name: $0.name, avatar: $0.avatar) },
-            moving: outgoing.running,
+            moving: outgoing.running && !outgoing.paused,
             symbol: !outgoing.running && allSent ? "checkmark" : "square.and.arrow.up",
             status: status(to, people.count),
             items: "\(outgoing.sent) of \(outgoing.files.count)", size: size, speed: speed
@@ -85,6 +85,7 @@ struct SendingView: View {
     }
 
     private func status(_ to: Receiver, _ people: Int) -> String {
+        if outgoing.paused { return "Paused" }
         if outgoing.running { return people > 1 ? "Sending to \(to.name)" : "Sending files" }
         if allSent { return outgoing.files.count == 1 ? "File sent" : "Files sent" }
         return "\(outgoing.files.count - outgoing.sent) not sent"
@@ -105,6 +106,7 @@ struct SendingView: View {
     private var speed: String {
         if outgoing.files.contains(where: { $0.stage == .sent && $0.note != nil }) { return "–" }
         if !outgoing.running { return allSent ? "Done" : "–" }
+        if outgoing.paused { return "–" }
         return outgoing.bytesPerSecond > 0 ? "\(formatBytes(outgoing.bytesPerSecond))/s" : "…"
     }
 
@@ -128,6 +130,11 @@ struct SendingView: View {
             isError: one.stage == .failed, progress: going ? one.fraction : nil
         ) { FilePicture(file: one.file, size: 60) } end: {
             if going {
+                // What the phone uploads in the background goes by itself.
+                if moving {
+                    Button { outgoing.pause(!outgoing.paused) } label: { Image(systemName: outgoing.paused ? "play.fill" : "pause.fill") }
+                        .accessibilityLabel("\(outgoing.paused ? "Go on with" : "Pause") \(one.file.name)")
+                }
                 Button { outgoing.stop(one.id) } label: { Image(systemName: "xmark") }
                     .accessibilityLabel("Do not send \(one.file.name)")
             } else if one.stage == .sent {
@@ -141,7 +148,7 @@ struct SendingView: View {
         switch one.stage {
         case .waiting: return "Waiting\(size)"
         case .sending:
-            if one.done > 0 { return one.file.size.map { " / \(formatBytes($0))" } ?? "" }
+            if one.done > 0 { return (one.file.size.map { " / \(formatBytes($0))" } ?? "") + (outgoing.paused ? " · Paused" : "") }
             switch one.to {
             case .direct: return "Waiting for them to accept…"
             case .nearby: return "Connecting…"

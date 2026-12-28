@@ -22,6 +22,8 @@ data class LinksUiState(
     val deleting: ShareLinkInfo? = null,
     val openUrl: String = "",
     val opened: OpenedLink? = null,
+    /** Whether it could not be put in Downloads. */
+    val unsaved: Boolean = false,
     val busy: Boolean = false,
     val message: String? = null,
     val isError: Boolean = false,
@@ -52,7 +54,14 @@ class LinksRepository(context: Context, private val sharely: Sharely) {
     }
 
     suspend fun open(url: String): OpenedLink = io {
-        sharely.client.openShareLink(url, File(appContext.cacheDir, "opened").absolutePath)
+        // Kept in the app too, where Files shows it.
+        sharely.client.openShareLink(url, File(appContext.filesDir, "received").absolutePath)
+    }
+
+    /** Whether it is in Downloads now. */
+    suspend fun keep(opened: OpenedLink): Boolean = io {
+        val file = File(opened.path)
+        android.os.Build.VERSION.SDK_INT >= 29 && runCatching { appContext.addToDownloads(file, mediaTypeOf(file.name)) }.isSuccess
     }
 
     suspend fun delete(linkId: ByteArray) {
@@ -63,7 +72,6 @@ class LinksRepository(context: Context, private val sharely: Sharely) {
         io {
             val file = File(opened.path)
             appContext.copyToUri(file, uri)
-            file.delete()
         }
     }
 }
@@ -84,7 +92,8 @@ class LinksViewModel(private val repository: LinksRepository) : ViewModel() {
     fun refresh() {
         if (!repository.serverConfigured()) return
         perform("Loading links…") {
-            state = state.copy(links = repository.links())
+            val links = repository.links()
+            state = state.copy(links = links)
             null
         }
     }
@@ -105,14 +114,15 @@ class LinksViewModel(private val repository: LinksRepository) : ViewModel() {
         if (url.isBlank()) return
         perform("Downloading and decrypting…") {
             val opened = repository.open(url)
-            state = state.copy(opened = opened, openUrl = "")
-            "Downloaded ${opened.fileName} (${formatBytes(opened.sizeBytes)})."
+            val saved = repository.keep(opened)
+            state = state.copy(opened = opened, unsaved = !saved, openUrl = "")
+            "${opened.fileName} (${formatBytes(opened.sizeBytes)}) is " + if (saved) "saved in Downloads, in the folder Sharely." else "here. Save it to keep it outside the app."
         }
     }
 
     fun saveOpened(opened: OpenedLink, uri: Uri) = perform("Saving…") {
         repository.save(opened, uri)
-        state = state.copy(opened = null)
+        state = state.copy(unsaved = false)
         "Saved."
     }
 

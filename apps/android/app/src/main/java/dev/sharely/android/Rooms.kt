@@ -124,6 +124,7 @@ object Rooms {
     fun join(id: String) = rooms?.joinConnection(id) ?: error("Sharely is not connected to its server yet. Try again.")
     fun part() = rooms?.leaveConnection()
     fun cancel(file: String) = rooms?.cancel(file)
+    fun pause(file: String, on: Boolean) = rooms?.setPaused(file, on)
     fun again(file: String) = rooms?.sendAgain(file)
 
     /** Send to everyone connected. Blocks while the files are copied. */
@@ -143,10 +144,15 @@ object Rooms {
             val rooms = rooms ?: error("Sharely is not connected to its server.")
             val id = rooms.send(peer, path)
             var version = 0UL
+            var held = false
             while (true) {
                 val now = rooms.nextState(version, 300u)
                 version = now.version
                 if (watch.isCancelled()) rooms.cancel(id)
+                if (watch.isPaused() != held && now.files.any { it.id == id && it.status == NearbyFileStatus.MOVING }) {
+                    held = !held
+                    rooms.setPaused(id, held)
+                }
                 val file = now.files.firstOrNull { it.id == id } ?: error("Nearby was turned off.")
                 when (file.status) {
                     NearbyFileStatus.DONE -> return

@@ -31,7 +31,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import java.io.File
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import uniffi.sharely_ffi.NearbyCode
 import uniffi.sharely_ffi.NearbyFile
 import uniffi.sharely_ffi.NearbyFileStatus
@@ -125,15 +127,16 @@ private fun Together(state: NearbyState) {
     Column(Modifier.fillMaxSize()) {
         Page(Modifier.weight(1f)) {
             val speed = moving.sumOf { it.bytesPerSecond.toLong() }
+            val held = moving.isNotEmpty() && moving.all { it.paused }
             ConnectedCard(
                 from = listOf(Party("You", myFace())),
                 to = people.map { Party(it.name, it.avatar) },
-                moving = moving.isNotEmpty(),
-                icon = if (moving.isEmpty()) Icons.Done else Icons.Upload,
-                status = if (moving.isEmpty()) "Connected to ${namesOf(people.map { it.name })}" else "Files are on their way",
+                moving = moving.isNotEmpty() && !held,
+                icon = if (held) Icons.Pause else if (moving.isEmpty()) Icons.Done else Icons.Upload,
+                status = if (moving.isEmpty()) "Connected to ${namesOf(people.map { it.name })}" else if (held) "Paused" else "Files are on their way",
                 items = "${done.size} of ${files.size}",
                 size = formatBytes(files.sumOf { it.sizeBytes }),
-                speed = if (moving.isEmpty()) "–" else if (speed > 0) "${formatBytes(speed.toULong())}/s" else "…",
+                speed = if (moving.isEmpty() || held) "–" else if (speed > 0) "${formatBytes(speed.toULong())}/s" else "…",
             )
             StatusLine(action)
             state.connection?.let { id ->
@@ -185,7 +188,7 @@ fun RoomFileRow(one: NearbyFile, saved: Boolean) {
         strong = if (moving) formatBytes(one.doneBytes) else null,
         detail = when (one.status) {
             NearbyFileStatus.WAITING -> "$way · waiting"
-            NearbyFileStatus.MOVING -> " / $size · $way"
+            NearbyFileStatus.MOVING -> " / $size · " + if (one.paused) "Paused" else way
             NearbyFileStatus.DONE -> if (saved) "$way · $size" else "$way · Could not be put in Downloads. It is kept in the app."
             NearbyFileStatus.FAILED -> one.error ?: "Failed"
             NearbyFileStatus.CANCELLED -> "$way · stopped"
@@ -199,7 +202,10 @@ fun RoomFileRow(one: NearbyFile, saved: Boolean) {
         },
     ) {
         when (one.status) {
-            NearbyFileStatus.WAITING, NearbyFileStatus.MOVING -> IconAction(Icons.Close, "Stop ${one.fileName}", { Rooms.cancel(one.id) })
+            NearbyFileStatus.WAITING, NearbyFileStatus.MOVING -> {
+                if (moving) IconAction(if (one.paused) Icons.Play else Icons.Pause, if (one.paused) "Go on with ${one.fileName}" else "Pause ${one.fileName}", { Rooms.pause(one.id, !one.paused) })
+                IconAction(Icons.Close, "Stop ${one.fileName}", { Rooms.cancel(one.id) })
+            }
             NearbyFileStatus.DONE -> Box(Modifier.padding(end = 8.dp)) {
                 if (one.sent) Drawing(Icons.Done, 20.dp, MaterialTheme.colorScheme.primary)
                 else Pill("Open", strong = false) { context.openReceived(File(one.path), one.fileName) }
@@ -211,7 +217,7 @@ fun RoomFileRow(one: NearbyFile, saved: Boolean) {
 
 /** Files that someone unknown offers through the server, and people who want to connect. */
 @Composable
-fun RoomQuestions() {
+fun RoomQuestions(onConnected: () -> Unit) {
     val now by Rooms.state.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -220,7 +226,13 @@ fun RoomQuestions() {
             Text("${peer.name} wants to connect", style = MaterialTheme.typography.titleMedium)
             Text("Then files go both ways without asking each time, until one of you leaves.", style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Pill("Connect") { scope.launch { runCatching { io { Rooms.connect(peer.id) } }.onFailure { context.toast(it.userMessage()) } } }
+                Pill("Connect") {
+                    scope.launch {
+                        runCatching { io { Rooms.connect(peer.id) } }.onFailure { context.toast(it.userMessage()) }.onSuccess {
+                            withTimeoutOrNull(10_000) { Rooms.state.first { it?.connection != null } }?.let { onConnected() }
+                        }
+                    }
+                }
                 Pill("Decline", strong = false) { Rooms.disconnect(peer.id) }
             }
         }

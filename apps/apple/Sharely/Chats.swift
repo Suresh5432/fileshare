@@ -1,3 +1,4 @@
+import AudioToolbox
 import Foundation
 import SwiftUI
 
@@ -91,7 +92,11 @@ final class Chats: ObservableObject {
         let looked = try await Sharely.shared.call { try $0.lookForNotices() }
         list = looked.chats
         changes += 1
-        if let news = looked.notices.last(where: { $0.chat == nil || $0.chat != open }) { notice = news }
+        if let news = looked.notices.last(where: { $0.chat == nil || $0.chat != open }) {
+            notice = news
+            // The usual sound of a message that came.
+            if news.chat != nil && AppSettings.chatSound { AudioServicesPlaySystemSound(1007) }
+        }
         // Files go on arriving while the screens are used.
         Task { await saveFiles() }
     }
@@ -127,6 +132,44 @@ final class Chats: ObservableObject {
         }
         return Set(try Sharely.shared.callNow { try $0.chatFilesToSave() })
     }
+}
+
+/// What did not go. Text stays in its field instead.
+@MainActor
+final class Unsent: ObservableObject {
+    static let shared = Unsent()
+
+    struct One: Identifiable {
+        let id = UUID()
+        let chat: String
+        let what: String
+        let why: String
+        let work: (SharelyClient) throws -> Void
+    }
+
+    @Published var list: [One] = []
+
+    /// Send `what` to a chat. If it does not go, it waits there to be tried again.
+    func send(_ what: String, to chat: String, _ state: ActionState, _ work: @escaping (SharelyClient) throws -> Void) {
+        state.perform("Sending \(what)…") {
+            do {
+                try await Sharely.shared.call(work)
+            } catch {
+                self.list.append(One(chat: chat, what: what, why: describe(error), work: work))
+                return nil
+            }
+            try await Chats.shared.look()
+            return nil
+        }
+    }
+
+    func again(_ one: One, _ state: ActionState) {
+        guard !state.busy else { return }
+        forget(one)
+        send(one.what, to: one.chat, state, one.work)
+    }
+
+    func forget(_ one: One) { list.removeAll { $0.id == one.id } }
 }
 
 extension ActionState {

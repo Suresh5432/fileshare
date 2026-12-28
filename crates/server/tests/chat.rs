@@ -472,3 +472,67 @@ async fn messages_are_edited_deleted_and_reacted_to() {
     write(&app, &ben, to_ann, "new").await;
     assert_eq!(read(&app, &ann, to_ben).await, ["new"]);
 }
+
+/// How often a phone was woken, or is about to be, to look at its chats.
+async fn woken(pool: &sqlx::PgPool, who: &Someone) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM push_notifications
+         WHERE kind = 'chat' AND payload = '{}' AND device_id = decode($1, 'hex')",
+    )
+    .bind(&who.device)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn phones_are_woken_for_requests_messages_and_invitations() {
+    let (Some(app), Some(pool)) = (app().await, pool().await) else {
+        return;
+    };
+    let (ann, ben) = (someone(&app, "ann").await, someone(&app, "ben").await);
+    let phone = json!({ "platform": "fcm", "token": format!("token-{}", ben.device) });
+    let (status, said) = call(
+        &app,
+        Method::PUT,
+        "/v1/push/registration",
+        Some(&ben.token),
+        Some(phone),
+    )
+    .await;
+    assert!(status.is_success(), "{said}");
+    let delivered = async || {
+        sqlx::query(
+            "UPDATE push_notifications SET delivered_at = now() WHERE device_id = decode($1, 'hex')",
+        )
+        .bind(&ben.device)
+        .execute(&pool)
+        .await
+        .unwrap();
+    };
+
+    befriend(&app, &ann, &ben).await;
+    assert_eq!(woken(&pool, &ben).await, 1);
+    // One is enough while it is on its way.
+    write(&app, &ann, ("friend", &ben.user), "one").await;
+    assert_eq!(woken(&pool, &ben).await, 1);
+    delivered().await;
+    write(&app, &ann, ("friend", &ben.user), "two").await;
+    assert_eq!(woken(&pool, &ben).await, 2);
+    delivered().await;
+    let group =
+        json!({ "name": "Trip", "members": [ben.user], "public": false, "admin_only": false });
+    let (status, said) = post(&app, &ann, "/v1/groups", group).await;
+    assert_eq!(status, StatusCode::CREATED, "{said}");
+    assert_eq!(woken(&pool, &ben).await, 3);
+    delivered().await;
+
+    // Not the writer's own phones, nor one that is signed out.
+    write(&app, &ben, ("friend", &ann.user), "three").await;
+    assert_eq!(woken(&pool, &ben).await, 3);
+    assert_eq!(woken(&pool, &ann).await, 0);
+    let (status, _) = post(&app, &ben, "/v1/login/park", json!({})).await;
+    assert_eq!(status, StatusCode::OK);
+    write(&app, &ann, ("friend", &ben.user), "four").await;
+    assert_eq!(woken(&pool, &ben).await, 3);
+}

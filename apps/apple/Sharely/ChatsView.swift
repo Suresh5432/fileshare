@@ -170,6 +170,8 @@ struct RoomView: View {
     let key: String
     private let sharely = Sharely.shared
     @ObservedObject private var chats = Chats.shared
+    @ObservedObject private var unsent = Unsent.shared
+    @AppStorage(AppSettings.chatLookKey) private var look = 0
     @StateObject private var state = ActionState()
     @State private var messages: [ChatMessage] = []
     @State private var more = false
@@ -191,7 +193,9 @@ struct RoomView: View {
         asks
             .sheet(item: $sheet) { $0 }
             .fileImporter(isPresented: $picking, allowedContentTypes: [.item]) { result in
-                if case .success(let url) = result { send(file: url) }
+                if case .success(let url) = result {
+                    sheet = .file(url, to: chat?.name ?? "this chat") { send(file: url) }
+                }
             }
             .onAppear { draft = Self.drafts[key] ?? "" }
             .onChange(of: draft) { Self.drafts[key] = $0 }
@@ -214,7 +218,7 @@ struct RoomView: View {
                             Bubble(
                                 message: message, seen: message.id <= (chat?.seen ?? 0),
                                 named: chat?.group != nil && !message.mine && before?.sender != message.sender,
-                                menu: { choosing = message }, save: { save(message, $0) }
+                                menu: { choosing = message }, save: { save(message, $0) }, decline: { decline($0) }
                             )
                         }
                         .id(message.id)
@@ -231,7 +235,7 @@ struct RoomView: View {
 
     private var framed: some View {
         conversation
-            .background(Color.page.ignoresSafeArea())
+            .background { backdrop.ignoresSafeArea() }
             .safeAreaInset(edge: .bottom) { foot }
             .navigationTitle(chat?.name ?? "Chat")
             .navigationBarTitleDisplayMode(.inline)
@@ -251,6 +255,33 @@ struct RoomView: View {
                 }
                 ToolbarItem(placement: .navigationBarTrailing) { if let chat { menu(chat) } }
             }
+    }
+
+    private var backdrop: some View {
+        let colors: [Color]
+        switch look {
+        case 1: colors = [Color(hex: 0x38BDF8).opacity(0.28), Color(hex: 0x3350E0).opacity(0.26)]
+        case 2: colors = [Color(hex: 0xFB923C).opacity(0.28), Color(hex: 0xDB2777).opacity(0.24)]
+        case 3: colors = [Color(hex: 0x4ADE80).opacity(0.26), Color(hex: 0x0D9488).opacity(0.28)]
+        default: colors = [.clear, .clear]
+        }
+        return ZStack {
+            Color.page
+            LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
+    }
+
+    /// What did not go, to try again.
+    private var failed: some View {
+        ForEach(unsent.list.filter { $0.chat == key }) { one in
+            HStack {
+                Text("Not sent: \(one.what). \(one.why)").font(.footnote).foregroundStyle(.red)
+                Spacer(minLength: 8)
+                Button("Try again") { unsent.again(one, state) }.disabled(state.busy)
+                Button { unsent.forget(one) } label: { Image(systemName: "xmark") }.accessibilityLabel("Forget it")
+            }
+            .font(.footnote)
+        }
     }
 
     private var asks: some View {
@@ -273,6 +304,7 @@ struct RoomView: View {
     private var foot: some View {
         VStack(alignment: .leading, spacing: 6) {
             StatusLine(state: state)
+            failed
             if let chat, !chat.canWrite {
                 Text(chat.blocked ? "You blocked them. Unblock them in the menu to write." : "Only the admin can write in this group.")
                     .font(.footnote)
@@ -306,6 +338,14 @@ struct RoomView: View {
     private func choices(_ message: ChatMessage) -> some View {
         let writes = chat?.canWrite ?? false
         if writes { Button("React") { sheet = .reactions(key: key, message: message, state: state) } }
+        if !message.mine, let sticker = message.sticker, let picture = sticker.picture {
+            Button("Keep this sticker") {
+                state.perform("Keeping the sticker…") {
+                    _ = try await sharely.call { try $0.addOwnSticker(picture: picture, words: sticker.words) }
+                    return "It is with your stickers now."
+                }
+            }
+        }
         if let text = message.text {
             Button("Copy") { UIPasteboard.general.string = text }
             if message.mine && writes {
@@ -424,16 +464,20 @@ struct RoomView: View {
     private func send(_ sticker: StickerPicture) {
         let key = key
         sheet = nil
-        state.change("Sending…") { try $0.sendChatSticker(key: key, sticker: sticker) }
+        unsent.send("the sticker", to: key, state) { try $0.sendChatSticker(key: key, sticker: sticker) }
     }
 
     private func send(file url: URL) {
         let key = key
-        state.change("Sending \(url.lastPathComponent)…") { client in
+        unsent.send(url.lastPathComponent, to: key, state) { client in
             let source = try Sharely.copyPicked(url)
             defer { try? FileManager.default.removeItem(at: source.deletingLastPathComponent()) }
             try client.sendChatFile(key: key, sourcePath: source.path, chunkSize: chunkSize)
         }
+    }
+
+    private func decline(_ share: Data) {
+        state.change("Declining…", said: "It is not taken on this phone.") { try $0.dismissMailboxShare(shareId: share) }
     }
 
     private func save(_ message: ChatMessage, _ share: Data) {
@@ -465,6 +509,8 @@ private struct Bubble: View {
     let named: Bool
     let menu: () -> Void
     let save: (Data) -> Void
+    let decline: (Data) -> Void
+    @AppStorage(AppSettings.chatSizeKey) private var size = 1
 
     private var loose: Bool { message.sticker != nil && !message.deleted }
     private var ink: Color { message.mine && !loose ? .white : .primary }
@@ -492,7 +538,7 @@ private struct Bubble: View {
             .accessibilityAction(named: "React, edit or delete") { if !message.deleted { menu() } }
             if !message.reactions.isEmpty {
                 Button(action: menu) {
-                    Text(Set(message.reactions.map(\.emoji)).sorted().joined())
+                    Text(reactions)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 2)
                         .background(Color.card, in: Capsule())
@@ -501,6 +547,23 @@ private struct Bubble: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: message.mine ? .trailing : .leading)
+    }
+
+    /// Each emoji once, with how many chose it.
+    private var reactions: String {
+        Dictionary(grouping: message.reactions, by: \.emoji)
+            .map { ($0.key, $0.value.count) }
+            .sorted { $0.0 < $1.0 }
+            .map { $0.1 > 1 ? "\($0.0) \($0.1)" : $0.0 }
+            .joined(separator: " ")
+    }
+
+    private var letters: Font {
+        switch size {
+        case 0: return .subheadline
+        case 2: return .title3
+        default: return .body
+        }
     }
 
     private var ticks: String {
@@ -513,7 +576,7 @@ private struct Bubble: View {
         if message.deleted {
             Text("Message deleted").italic()
         } else if let text = message.text {
-            Text(text)
+            Text(text).font(letters)
         } else if let sticker = message.sticker {
             if let image = Pictures.sticker(sticker) {
                 Image(uiImage: image).resizable().scaledToFit().frame(width: 150, height: 155)
@@ -527,7 +590,10 @@ private struct Bubble: View {
             if let path = file.savedPath, FileManager.default.fileExists(atPath: path) {
                 ShareLink(item: URL(fileURLWithPath: path)) { Label("Open or save", systemImage: "square.and.arrow.up") }
             } else if let share = file.waitingShare {
-                Button("Save") { save(share) }.bold()
+                HStack(spacing: 20) {
+                    Button("Save") { save(share) }.bold()
+                    Button("Decline") { decline(share) }
+                }
             }
         } else {
             Text("Written before this device joined the account.").italic()

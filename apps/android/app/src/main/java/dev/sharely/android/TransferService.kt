@@ -147,6 +147,7 @@ class TransferService : Service() {
         var failures = 0
         while (!leaving) {
             arriving = false
+            held.value = false
             update("Ready to receive from nearby devices")
             val began = SystemClock.elapsedRealtime()
             try {
@@ -324,6 +325,17 @@ class TransferService : Service() {
                 runCatching { nearby?.cancel() }
                 Asking.answer(false)
             }
+        }
+
+        private val held = MutableStateFlow(false)
+
+        /** Whether the file that arrives from nearby is held back. */
+        val isPaused: StateFlow<Boolean> = held
+
+        /** Hold a nearby sender's file, or let it go on. */
+        fun pause(on: Boolean) {
+            if (on && !arriving) return
+            runCatching { nearby?.setPaused(on) }.onSuccess { held.value = on }
         }
 
         /** Cancel the running transfers. Chunks already received are kept. */

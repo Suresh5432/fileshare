@@ -150,7 +150,7 @@ class MainActivity : ComponentActivity() {
                 invite = true,
             )
             Screen.SENDING -> SendingScreen(back, navigation::openChat, { navigation.open(Screen.INVITE) }) { navigation.open(Screen.HISTORY) }
-            Screen.RECEIVE -> ReceiveScreen(sharely, navigation.receivingSince, back, onAll = { navigation.open(Screen.HISTORY) }) { files ->
+            Screen.RECEIVE -> ReceiveScreen(sharely, navigation.receivingSince, back, onConnected = { navigation.open(Screen.CONNECTION) }, onAll = { navigation.open(Screen.HISTORY) }) { files ->
                 selection.files.clear()
                 selection.files.addAll(files)
                 navigation.open(Screen.SEND_TO)
@@ -233,7 +233,7 @@ class MainActivity : ComponentActivity() {
         question?.takeIf { navigation.screen != Screen.RECEIVE }?.let {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { AskAboutFile() }
         }
-        if (navigation.screen != Screen.RECEIVE) Column(Modifier.padding(horizontal = 12.dp)) { RoomQuestions() }
+        if (navigation.screen != Screen.RECEIVE) Column(Modifier.padding(horizontal = 12.dp)) { RoomQuestions { navigation.open(Screen.CONNECTION) } }
         val room by Rooms.state.collectAsState()
         room?.connection?.takeIf { navigation.screen != Screen.CONNECTION }?.let {
             val names = room?.peers.orEmpty().filter { it.link == uniffi.sharely_ffi.NearbyLink.CONNECTED }.map { it.name }

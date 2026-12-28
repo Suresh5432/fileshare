@@ -459,11 +459,9 @@ impl SharelyClient {
         }
         self.server()?.sign_out();
         self.forget_chats();
-        self.engine
-            .lock()
-            .map_err(operation_error)?
-            .forget_own_account()
-            .map_err(operation_error)
+        let engine = self.engine.lock().map_err(operation_error)?;
+        crate::keep_links(&engine, &self.device, &[])?;
+        engine.forget_own_account().map_err(operation_error)
     }
 }
 
@@ -555,6 +553,7 @@ impl SharelyClient {
         let engine = ShareEngine::open(":memory:").map_err(operation_error)?;
         let device = engine.act_as(keys).map_err(operation_error)?;
         let keeper = Self {
+            database: ":memory:".into(),
             engine: Mutex::new(engine),
             device,
             recent_peers: Mutex::default(),

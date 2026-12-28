@@ -2,7 +2,8 @@
 //! Notification service (iOS and macOS).
 //!
 //! Pushes are content-free wake-ups: the payload says what kind of thing is
-//! waiting (a mailbox share, a clipboard item, a document change), and the app
+//! waiting (a mailbox share, a chat message or request, a clipboard item, a document
+//! change), and the app
 //! fetches it with its own sign-in. Configure either provider or both:
 //!
 //! - FCM: `SHARELY_FCM_SERVICE_ACCOUNT_FILE`, a Google service-account JSON key
@@ -206,9 +207,9 @@ impl HttpPushSender {
         };
         let access = self.fcm_access_token(config, key).await?;
         // High priority wakes a sleeping phone at once, and Google lowers it for apps
-        // that use it without showing the user anything: only for files offered.
+        // that use it without showing the user anything: only for what it shows.
         let priority = match payload["kind"].as_str() {
-            Some("mailbox_share" | "signal") => "high",
+            Some("mailbox_share" | "signal" | "chat") => "high",
             _ => "normal",
         };
         // FCM data values must be strings.

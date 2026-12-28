@@ -141,14 +141,8 @@ impl SharelyClient {
                             return Err(error);
                         }
                     };
-                    // The engine stays locked for the whole transfer, as on the LAN. The
-                    // future runs in `block_on` on this thread and no other task of this
-                    // runtime takes the lock, so holding it across awaits cannot deadlock.
                     let received = {
-                        let engine = self
-                            .engine
-                            .lock()
-                            .map_err(|_| anyhow::anyhow!("engine lock poisoned"))?;
+                        let engine = self.transfer_engine()?;
                         let receiving = async {
                             let offer =
                                 sharely_core::read_offer(&mut connection, &self.device, &trust)
@@ -293,14 +287,8 @@ impl SharelyClient {
                             return Err(error);
                         }
                     };
-                    // The engine stays locked for the whole transfer, as on the LAN. The
-                    // future runs in `block_on` on this thread and no other task of this
-                    // runtime takes the lock, so holding it across awaits cannot deadlock.
                     let sent = {
-                        let engine = self
-                            .engine
-                            .lock()
-                            .map_err(|_| anyhow::anyhow!("engine lock poisoned"))?;
+                        let engine = self.transfer_engine()?;
                         let sending = engine.send_file_watched(
                             &mut connection,
                             Path::new(&source_path),

@@ -355,6 +355,9 @@ pub async fn ask(
     .await
     .map_err(database_error)?;
     transaction.commit().await.map_err(database_error)?;
+    if !refused {
+        crate::chat::wake(&state, me.as_slice(), std::slice::from_ref(&them)).await;
+    }
     Ok(Json(Asked {
         user_id: hex(&them),
         username: found.get("username"),
@@ -820,12 +823,18 @@ pub async fn create_group(
     .map_err(database_error)?;
     invite(&mut transaction, &auth, group_id, &request.members).await?;
     transaction.commit().await.map_err(database_error)?;
+    crate::chat::wake(&state, me.as_slice(), &invited(&request.members)).await;
     Ok((
         StatusCode::CREATED,
         Json(GroupCreated {
             group_id: hex(group_id),
         }),
     ))
+}
+
+fn invited(members: &[String]) -> Vec<Vec<u8>> {
+    let members = members.iter().filter_map(|one| user(one).ok());
+    members.map(|one| one.to_vec()).collect()
 }
 
 #[derive(Debug, Deserialize)]
@@ -851,6 +860,7 @@ pub async fn invite_more(
         .ok_or_else(no_group)?;
     invite(&mut transaction, &auth, &group_id, &request.members).await?;
     transaction.commit().await.map_err(database_error)?;
+    crate::chat::wake(&state, me(&auth)?.as_slice(), &invited(&request.members)).await;
     Ok(StatusCode::NO_CONTENT)
 }
 

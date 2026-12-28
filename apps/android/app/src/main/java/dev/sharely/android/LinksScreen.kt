@@ -12,7 +12,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
@@ -85,8 +87,9 @@ fun LinksScreen(sharely: Sharely, chosen: PickedFile?, scanned: String?, onScann
         }
         state.createdUrl?.let { url ->
             InfoCard {
-                Text("Share this link now: it cannot be shown again.", style = MaterialTheme.typography.titleSmall)
+                Text("Your link is ready", style = MaterialTheme.typography.titleSmall)
                 Text(url, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                QrImage(url)
                 Row {
                     TextButton(onClick = { context.copyText("Sharely link", url) }) { Text("Copy") }
                     TextButton(onClick = { context.shareText(url) }) { Text("Share") }
@@ -101,12 +104,24 @@ fun LinksScreen(sharely: Sharely, chosen: PickedFile?, scanned: String?, onScann
             androidx.compose.runtime.key(link.linkId.toHex()) {
                 SwipeToDelete(enabled = !state.busy, onDelete = { linksViewModel.requestDelete(link) }) {
                     InfoCard {
-                        Text(formatBytes(link.sizeBytes), style = MaterialTheme.typography.titleSmall)
+                        var code by remember { androidx.compose.runtime.mutableStateOf(false) }
+                        Text(link.name ?: formatBytes(link.sizeBytes), style = MaterialTheme.typography.titleSmall)
+                        if (link.name != null) Text(formatBytes(link.sizeBytes), style = MaterialTheme.typography.bodySmall)
                         Text(
                             "Downloads: ${link.downloadCount}/${link.maxDownloads?.toString() ?: "unlimited"} · until ${link.expiresAt.take(10)}",
                             style = MaterialTheme.typography.bodySmall,
                         )
-                        TextButton(enabled = !state.busy, onClick = { linksViewModel.requestDelete(link) }) { Text("Delete") }
+                        val url = link.url
+                        if (url != null && code) QrImage(url)
+                        Row {
+                            if (url != null) {
+                                TextButton(onClick = { context.copyText("Sharely link", url) }) { Text("Copy") }
+                                TextButton(onClick = { context.shareText(url) }) { Text("Share") }
+                                TextButton(onClick = { code = !code }) { Text(if (code) "Hide QR" else "QR") }
+                            }
+                            TextButton(enabled = !state.busy, onClick = { linksViewModel.requestDelete(link) }) { Text("Delete") }
+                        }
+                        if (url == null) Text("Made on another device, which keeps the link itself.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -123,7 +138,8 @@ fun LinksScreen(sharely: Sharely, chosen: PickedFile?, scanned: String?, onScann
             linksViewModel.openLink()
         }
         state.opened?.let { link ->
-            WideButton("Save ${link.fileName}…", enabled = !state.busy) {
+            WideButton("Open ${link.fileName}", enabled = !state.busy) { context.openReceived(File(link.path), link.fileName) }
+            if (state.unsaved) WideButton("Save ${link.fileName}…", enabled = !state.busy) {
                 val file = File(link.path)
                 saver.launch(ReceivedFile(file, mediaTypeOf(file.name)))
             }

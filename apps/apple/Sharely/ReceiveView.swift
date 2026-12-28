@@ -33,6 +33,8 @@ final class Incoming: ObservableObject {
 
     @Published private(set) var waiting = false
     @Published private(set) var moving: Moving?
+    /// Whether that file is held back.
+    @Published private(set) var paused = false
     @Published var arrived: [Arrived] = []
     @Published private(set) var problem: String?
     private var watch: TransferWatch?
@@ -50,6 +52,7 @@ final class Incoming: ObservableObject {
             await listen()
             waiting = false
             moving = nil
+            paused = false
             watch = nil
             // The rule changed, or the screen was opened again, while it stopped.
             if !leaving && problem == nil { start() }
@@ -67,6 +70,13 @@ final class Incoming: ObservableObject {
         if moving == nil { cancel() }
     }
 
+    /// Hold the file that is coming in, or let it go on.
+    func pause(_ on: Bool) {
+        guard moving != nil else { return }
+        watch?.setPaused(paused: on)
+        paused = on
+    }
+
     func cancel() {
         watch?.cancel()
         // Whoever waits for an answer gets one.
@@ -79,6 +89,7 @@ final class Incoming: ObservableObject {
         var failures = 0
         while !leaving {
             moving = nil
+            paused = false
             let knownOnly = AppSettings.knownDevicesOnly
             var extraTime: ExtraTime?
             let watch = TransferWatch(listener: Meter { [weak self] done, total, speed in
@@ -356,10 +367,12 @@ struct ReceiveView: View {
             if let now = incoming.moving {
                 Card {
                     FileRow(
-                        name: "Receiving a file", strong: formatBytes(now.done), detail: " / \(formatBytes(now.total))", progress: now.fraction
+                        name: "Receiving a file", strong: formatBytes(now.done), detail: " / \(formatBytes(now.total))\(incoming.paused ? " · Paused" : "")", progress: now.fraction
                     ) {
                         Badge(symbol: "tray.and.arrow.down", back: Color(hex: 0xDFF5E8), ink: Color(hex: 0x0B6B38), size: 60)
                     } end: {
+                        Button { incoming.pause(!incoming.paused) } label: { Image(systemName: incoming.paused ? "play.fill" : "pause.fill") }
+                            .accessibilityLabel(incoming.paused ? "Go on" : "Pause")
                         Button { incoming.cancel() } label: { Image(systemName: "xmark") }.accessibilityLabel("Stop receiving")
                     }
                 }

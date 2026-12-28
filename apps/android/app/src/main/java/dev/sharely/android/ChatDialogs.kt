@@ -124,6 +124,10 @@ internal fun MessageDialog(vm: ChatsViewModel, chat: ChatInfo, message: ChatMess
             }
         }
         message.reactions.forEach { Text("${it.emoji} ${it.name}", style = MaterialTheme.typography.bodyMedium) }
+        val picture = message.sticker?.picture
+        if (picture != null && !message.mine) {
+            TextButton(onClick = { act("Keeping the sticker…") { client.addOwnSticker(picture, message.sticker?.words) } }) { Text("Keep this sticker") }
+        }
         val text = message.text
         if (text != null) {
             TextButton(onClick = {
@@ -144,6 +148,7 @@ internal fun MessageDialog(vm: ChatsViewModel, chat: ChatInfo, message: ChatMess
 @Composable
 internal fun ChatSettingsDialog(vm: ChatsViewModel, onDismiss: () -> Unit) {
     val context = LocalContext.current
+    ChatLook.load(context)
     val client = Sharely.get(context).client
     val chats by Chats.list.collectAsState()
     var settings by remember { mutableStateOf<ChatSettings?>(null) }
@@ -158,11 +163,16 @@ internal fun ChatSettingsDialog(vm: ChatsViewModel, onDismiss: () -> Unit) {
                 client.setChatSettings(now)
                 client.setChatShown(seen, online)
             }
-            "Saved."
+            null
         }
     }) {
         CheckRow("Save files automatically", now.saveFiles) { settings = now.copy(saveFiles = it) }
         Text("Files from friends and groups go to Downloads, in the folder Sharely.", style = MaterialTheme.typography.bodySmall)
+        Text("Text size")
+        Segments(ChatLook.sizes, ChatLook.size) { ChatLook.set(context, size = it) }
+        Text("Background")
+        Segments(ChatLook.looks, ChatLook.look) { ChatLook.set(context, look = it) }
+        CheckRow("Sound for new messages while Sharely is open", ChatLook.sound) { ChatLook.set(context, sound = it) }
         CheckRow("Show what was written in notifications", now.showWords) { settings = now.copy(showWords = it) }
         CheckRow("Show others when I have seen a message", seen) { seen = it }
         CheckRow("Show friends when I am online", online) { online = it }
