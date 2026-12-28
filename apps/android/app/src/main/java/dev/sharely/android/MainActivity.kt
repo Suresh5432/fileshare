@@ -80,6 +80,7 @@ class MainActivity : ComponentActivity() {
                 runCatching { io { sharely.client.resumeBackgroundSends() } }
                 runCatching { io { sharely.flushCrashReports() } }
                 runCatching { io { sharely.registerPush() } }
+                runCatching { io { Updates.look(applicationContext) } }
             }
             SharelyTheme {
                 Box(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -239,6 +240,14 @@ class MainActivity : ComponentActivity() {
             val names = room?.peers.orEmpty().filter { it.link == uniffi.sharely_ffi.NearbyLink.CONNECTED }.map { it.name }
             Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).card()) {
                 CardRow("Connected", namesOf(names), { navigation.open(Screen.CONNECTION) }, start = { Badge(Icons.People, Tint.green, MaterialTheme.shapes.extraSmall, tint = Tint.greenInk) }) { Drawing(Icons.Next, 18.dp) }
+            }
+        }
+        val update by Updates.notice.collectAsState()
+        update?.takeIf { navigation.screen == null && navigation.tab == Tab.HOME }?.let { version ->
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).card()) {
+                CardRow("Sharely $version is out", "Download it from the website and install it. Your files stay.", { Updates.open(this@MainActivity) }, start = { Badge(Icons.Receive, Tint.blue, MaterialTheme.shapes.extraSmall, tint = Tint.blueInk) }) {
+                    IconAction(Icons.Close, "Not now", { Updates.putAway(this@MainActivity) })
+                }
             }
         }
         val news by Chats.notice.collectAsState()

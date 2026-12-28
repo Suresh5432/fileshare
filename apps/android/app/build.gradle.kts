@@ -45,9 +45,15 @@ android {
         versionName = androidVersionName
         fcmSettings.forEach { (name, value) -> buildConfigField("String", name, "\"$value\"") }
         buildConfigField("String", "DEFAULT_SERVER", "\"$defaultServer\"")
+        // What the shared core is built for (scripts/build-android-native.sh). Libraries
+        // bring files for others, where the app would install and not start.
+        ndk.abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
     }
 
     sourceSets["main"].java.srcDir(rootProject.file("../../bindings/kotlin"))
+
+    // People download the whole APK from the website: compressed, it is less than half.
+    packaging.jniLibs.useLegacyPackaging = true
 
     buildFeatures {
         compose = true
