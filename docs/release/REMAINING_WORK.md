@@ -46,12 +46,12 @@ sessions; the server enforces both (section 1.5).
 | Area | Done | Open |
 |---|---|---|
 | 1. Shared work | 51 | 3 |
-| 2. Android | 28 | 4 |
+| 2. Android | 29 | 4 |
 | 3. iOS (optional) | 7 | 3 |
 | 4. Web (option A / B) | 2 / 11 | 1 / 0 |
 | 5. macOS and Windows | 10 | 5 |
 
-In total 109 items are done and 16 are open.
+In total 110 items are done and 16 are open.
 
 ### Left for the first release
 
@@ -609,6 +609,10 @@ release version values still need to be chosen.
       to a third party. The server deletes reports after 30 days. Disclosed in
       `PRIVACY_DISCLOSURES.md` and `STORE_LISTING.md`. Not yet tried on a device; iOS
       has no crash reporting.
+
+- [x] New versions (`Updates.kt`): the app is offered on the website, not in a store, so it
+      asks the website for the newest version when it opens and shows a card on the Home
+      tab. Tried on a phone with a stand-in list.
 
 ### Store submission
 

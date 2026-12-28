@@ -273,7 +273,8 @@ serves that folder at `/download/`; an app missing from the list shows "Coming s
    ```
 
 The Mac and Windows apps look at `/download/latest.json` for a new version
-(`SHARELY_UPDATE_URL`). The Android app does not update itself: people download it again.
+(`SHARELY_UPDATE_URL`). The Android app reads `apps.json` when it opens and says when
+a newer version is there; people then download it again and install it over the old one.
 Neither desktop app is signed with Apple or Microsoft, so both systems warn at first.
 
 ## Database migrations
