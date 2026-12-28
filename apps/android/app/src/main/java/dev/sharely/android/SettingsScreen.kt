@@ -13,6 +13,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +64,12 @@ fun SettingsScreen(sharely: Sharely) {
                     )
                 }) { Text("Open notification settings") }
             }
+        }
+        InfoCard {
+            val newer by Updates.newer.collectAsState()
+            Text("Version", style = MaterialTheme.typography.titleSmall)
+            Text(newer?.let { "${BuildConfig.VERSION_NAME}. Version $it is out." } ?: BuildConfig.VERSION_NAME)
+            if (newer != null) TextButton(onClick = { Updates.open(context) }) { Text("Get the new version") }
         }
         InfoCard {
             Text("Server", style = MaterialTheme.typography.titleSmall)
