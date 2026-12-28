@@ -1,7 +1,7 @@
+deploy/downloads
 target
 .git
 .idea
-deploy/downloads
 bindings
 apps/android
 apps/apple
