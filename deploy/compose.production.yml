@@ -35,6 +35,8 @@ services:
       - "443:443/udp"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The apps people download from the website.
+      - ./downloads:/srv/downloads:ro
       - caddy-data:/data
       - caddy-config:/config
     depends_on:

@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
+import { offered, thisDevice } from "../src/lib/downloads.js";
 
 const dist = new URL("../dist/", import.meta.url);
 const files = await readdir(dist);
@@ -49,4 +50,22 @@ test("the deletion page explains and asks, and the others say they need JavaScri
   assert.ok(pages.delete.includes("Delete your account"));
   assert.match(pages.delete, /<input(?=[^>]*name="contact")[^>]*\srequired/);
   for (const name of ["dashboard", "nearby", "index", "delete"]) assert.match(pages[name], /<noscript>/, name);
+});
+
+test("every device is named on the home page, and only plain file names are offered", () => {
+  for (const device of ["android", "windows", "mac", "iphone", "linux"]) assert.ok(pages.home.includes(`data-device="${device}"`), device);
+  assert.deepEqual(offered({
+    android: { file: "sharely-0.2.0.apk", version: "0.2.0", bytes: 43 },
+    windows: { file: "../secret" }, mac: { file: "//elsewhere.example/x" }, linux: null,
+  }), { android: { url: "/download/sharely-0.2.0.apk", version: "0.2.0", bytes: 43 } });
+});
+
+test("a browser is told which download is for its own device", () => {
+  const of = (userAgent, maxTouchPoints = 0) => thisDevice({ userAgent, maxTouchPoints });
+  assert.equal(of("Mozilla/5.0 (Linux; Android 14; I2012) Chrome/140"), "android");
+  assert.equal(of("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"), "iphone");
+  assert.equal(of("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", 5), "iphone");
+  assert.equal(of("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"), "mac");
+  assert.equal(of("Mozilla/5.0 (Windows NT 10.0; Win64; x64)"), "windows");
+  assert.equal(of("Mozilla/5.0 (X11; Linux x86_64)"), "linux");
 });
