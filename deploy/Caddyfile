@@ -17,5 +17,19 @@
 		Strict-Transport-Security "max-age=31536000"
 		-Server
 	}
-	reverse_proxy {$SHARELY_UPSTREAM:server:8080}
+	# The apps, from deploy/downloads (scripts/publish-downloads.sh).
+	handle_path /download/* {
+		root * /srv/downloads
+		@list path *.json
+		header @list Cache-Control no-cache
+		@app path *.apk *.exe *.dmg *.gz
+		header @app Content-Disposition attachment
+		@android path *.apk
+		header @android Content-Type application/vnd.android.package-archive
+		header X-Content-Type-Options nosniff
+		file_server
+	}
+	handle {
+		reverse_proxy {$SHARELY_UPSTREAM:server:8080}
+	}
 }

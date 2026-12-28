@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Carousel } from "../components/Carousel.jsx";
 import { Decoded } from "../components/Decoded.jsx";
 import { DevicesIcon, LinkIcon, NearbyIcon, PauseIcon } from "../components/Icons.jsx";
+import { Downloads } from "../components/Downloads.jsx";
 import { Magnetic } from "../components/Magnetic.jsx";
 import { Scene } from "../components/Scene.jsx";
 import { ThemeToggle } from "../components/Theme.jsx";
@@ -49,7 +50,7 @@ function Hero() {
         </p>
         <div className="hero-actions">
           <Magnetic className="button" href="/l/dashboard#send-view">Share a file</Magnetic>
-          <Magnetic className="button ghost" href="#how">See how it works</Magnetic>
+          <Magnetic className="button ghost" href="#download">Get the app</Magnetic>
         </div>
         <ul className="trust">
           <li>End-to-end encrypted</li>
@@ -115,6 +116,8 @@ export default function Home() {
           </div>
           <Carousel cards={FEATURES} />
         </section>
+
+        <Downloads />
 
         <section className="wrap section">
           <div className="panel cta">

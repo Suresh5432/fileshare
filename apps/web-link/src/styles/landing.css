@@ -105,6 +105,14 @@ body.site { display: block; place-items: normal; padding: 0; }
 }
 .orb svg { width: 26px; height: 26px; }
 
+/* Every device, and how it gets the app. */
+.downloads { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 20px; margin: 0; padding: 0; list-style: none; }
+.panel.download { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; padding: 30px; }
+.panel.download h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 6px; font-size: 22px; letter-spacing: -0.015em; }
+.download .badge { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 650; letter-spacing: 0; color: var(--link); box-shadow: inset 0 0 0 1px var(--field-border); }
+.download p { margin: 0; color: var(--muted); }
+.download .soon { font-weight: 650; }
+
 .panel.cta { padding: 70px 40px; border-radius: var(--radius-xl); text-align: center; }
 .cta p { max-width: 560px; margin: 0 auto 30px; font-size: 18px; color: var(--muted); }
 
