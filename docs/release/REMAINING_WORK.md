@@ -152,8 +152,8 @@ These are not counted in the table above. Done so far:
 
 - [x] **Push for messages, requests and invitations.** The server queues a wake-up without
       content (`chat`) for the devices of whoever it is for; the app then looks and shows
-      its own notice. Tested in `crates/server/tests/chat.rs`. It reaches phones only once the
-      Google and Apple push credentials are set up.
+      its own notice. Tested in `crates/server/tests/chat.rs`. It reaches Android phones since
+      2026-12-28; iPhones only once the Apple push credentials are set up.
 - [x] **Contacts.** Found friends are shown by the name in the address book, and others can be
       invited: the phone's mail or messages open with the text, and the user sends it.
 - [x] **Chat files and links.** A waiting file can be declined; an opened link is saved in
@@ -575,7 +575,10 @@ release version values still need to be chosen.
       app sync, or fetch who sent a file and show a notification. Settings → Wake-ups
       turns it off. It needs a Firebase project: its key on the server and the
       `SHARELY_FCM_*` settings in the build (RUNBOOK); without them the app builds and
-      works as before. Not yet tried on a device or against Google.
+      works as before. On at `https://sharely.shop` and tried on a phone (vivo I2012, Android
+      14) on 2026-12-28: a file sent from the website was announced within two seconds. A
+      file from a device added to the account meanwhile stayed silent; the core now looks
+      the account up again when a file waits from a device it does not know.
 - [x] Internet transfers in the Inbox tab: send straight to one device of the account
       or a contact, which gets a notification and accepts it there. Either side can
       cancel, also while waiting. Not yet tried on a device.
