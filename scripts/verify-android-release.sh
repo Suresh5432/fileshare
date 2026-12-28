@@ -22,10 +22,10 @@ echo "APK SHA-256: $(sha256sum "$APK" | awk '{print $1}')"
 
 if command -v aapt2 >/dev/null 2>&1; then
   aapt2 dump badging "$APK" |
-    rg '^(package:|sdkVersion:|targetSdkVersion:)'
+    grep -E '^(package:|sdkVersion:|targetSdkVersion:)'
 elif command -v aapt >/dev/null 2>&1; then
   aapt dump badging "$APK" |
-    rg '^(package:|sdkVersion:|targetSdkVersion:)'
+    grep -E '^(package:|sdkVersion:|targetSdkVersion:)'
 else
   echo "aapt/aapt2 is required for package identity verification" >&2
   exit 2

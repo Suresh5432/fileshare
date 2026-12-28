@@ -7,3 +7,7 @@
 # Keep the bridge types intact in the minified release APK.
 -keep class com.sun.jna.** { *; }
 -keep interface com.sun.jna.** { *; }
+
+# JNA can also draw on desktop windows (AWT), which Android does not have. The app never
+# calls that part.
+-dontwarn java.awt.**
