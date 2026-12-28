@@ -48,12 +48,15 @@ sessions; the server enforces both (section 1.5).
 | 1. Shared work | 51 | 3 |
 | 2. Android | 28 | 4 |
 | 3. iOS (optional) | 7 | 3 |
-| 4. Web (option A / B) | 2 / 10 | 1 / 1 |
+| 4. Web (option A / B) | 2 / 11 | 1 / 0 |
 | 5. macOS and Windows | 10 | 5 |
 
-In total 108 items are done and 17 are open.
+In total 109 items are done and 16 are open.
 
 ### Left for the first release
+
+Decided on 2026-12-28: the apps are first offered on the website itself, not in Google
+Play. The store items below stay open for later.
 
 The first release is Android, free, with the web download page (option A). That
 leaves 8 open items: the open ones in sections 1 (3), 2 (4) and 4 option A (1). iOS
@@ -744,8 +747,9 @@ mailbox and links only.
       `apps/web-link/test/people.test.mjs`). Not built: notifications once the page is
       closed (web push). The symbol (`apps/web-link/src/logo.svg`)
       is on the web only; the apps still have their earlier icons.
-- [ ] Download links on the web home page for Android, iPhone, Mac and Windows, with the
-      one for the visitor's own device first. Each goes in once that app is released.
+- [x] Downloads on the web home page for Android, Windows and Mac, with the visitor's own
+      device first; iPhone and Linux are led to the web app. The page lists what
+      `deploy/downloads/apps.json` names ("App downloads" in the runbook).
 
 ## 5. macOS and Windows
 

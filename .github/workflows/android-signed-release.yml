@@ -59,6 +59,8 @@ jobs:
           SHARELY_UPLOAD_KEY_ALIAS: ${{ secrets.SHARELY_UPLOAD_KEY_ALIAS }}
           SHARELY_UPLOAD_STORE_PASSWORD: ${{ secrets.SHARELY_UPLOAD_STORE_PASSWORD }}
           SHARELY_UPLOAD_KEY_PASSWORD: ${{ secrets.SHARELY_UPLOAD_KEY_PASSWORD }}
+      # apksigner and aapt2 are not on the path by themselves.
+      - run: echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
       - run: scripts/verify-android-release.sh apps/android/app/build/outputs/apk/release/app-release.apk
       - run: scripts/verify-android-bundle.sh apps/android/app/build/outputs/bundle/release/app-release.aab
       - run: |
