@@ -256,6 +256,26 @@ The smoke test requires `/healthz`, `/readyz` and `/metrics` (with the token, an
 `401` without it). For an `https` URL it also requires HSTS and an HTTP-to-HTTPS
 redirect.
 
+## App downloads
+
+The website's home page offers the apps that `deploy/downloads/apps.json` names. Caddy
+serves that folder at `/download/`; an app missing from the list shows "Coming soon".
+
+1. Run `android-signed-release` with a version (`x.y.z`) and the version code
+   x * 1000000 + y * 1000 + z, and `desktop-release` with the same version. Both take
+   their signing keys from the repository's secrets. Keep a copy of the keys elsewhere:
+   without them, installed apps cannot be updated.
+2. Download both artifacts, try the apps, and put them in the folder:
+
+   ```sh
+   scripts/publish-downloads.sh deploy/downloads android 0.2.0 app-release.apk
+   scripts/publish-downloads.sh deploy/downloads desktop 0.2.0 sharely-desktop-0.2.0/
+   ```
+
+The Mac and Windows apps look at `/download/latest.json` for a new version
+(`SHARELY_UPDATE_URL`). The Android app does not update itself: people download it again.
+Neither desktop app is signed with Apple or Microsoft, so both systems warn at first.
+
 ## Database migrations
 
 The server applies migrations at startup. Before deployment:
