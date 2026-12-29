@@ -117,6 +117,7 @@ jobs:
           if [ "$RUNNER_OS" = Linux ]; then
             # A desktop with nothing on it but a keyring.
             Xvfb :99 -screen 0 1280x800x24 &
+            timeout 30 bash -c 'until test -S /tmp/.X11-unix/X99; do sleep 0.2; done'
             export DISPLAY=:99 XDG_RUNTIME_DIR="$RUNNER_TEMP"
             eval "$(dbus-launch --sh-syntax)"
             printf 'throwaway\n' | gnome-keyring-daemon --unlock --components=secrets
