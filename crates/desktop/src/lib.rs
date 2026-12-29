@@ -119,6 +119,9 @@ impl Desktop {
         keystore: Arc<dyn KeyStore>,
     ) -> Result<Self, Failure> {
         std::fs::create_dir_all(data)?;
+        // Notes and chats are in it, and other users of the computer can read a new folder.
+        #[cfg(unix)]
+        std::fs::set_permissions(data, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
         let settings = Settings::load(&data.join("settings.json"), downloads)?;
         let open = || {
             SharelyClient::with_keystore(

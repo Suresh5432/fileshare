@@ -98,7 +98,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev \
-            libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils xvfb gnome-keyring dbus-x11
+            libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils \
+            xvfb gnome-keyring dbus-x11 xdotool
       - run: cargo fmt -- --check
       - run: cargo clippy --locked -- -D warnings
       - name: Windows' firewall rules, on this throwaway machine
@@ -127,6 +128,10 @@ jobs:
           for _ in $(seq 45); do test -s "$data/sharely.sqlite" && break; sleep 1; done
           kill -0 "$app"
           test -s "$data/sharely.sqlite"
+          if [ "$RUNNER_OS" = Linux ]; then
+            # Its own window, not the message that it could not open.
+            xdotool search --sync --onlyvisible --name '^Sharely$'
+          fi
           kill "$app"
       - name: Let it through the firewall, as the app does when started as administrator
         if: runner.os == 'Windows'

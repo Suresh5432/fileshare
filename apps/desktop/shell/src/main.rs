@@ -349,12 +349,12 @@ fn main() {
                     std::thread::spawn(move || notify(handle, desktop));
                 }
                 Err(error) => {
+                    // Waiting for the answer here would keep the message from appearing.
                     app.dialog()
                         .message(error.to_string())
                         .title("Sharely could not open")
                         .kind(MessageDialogKind::Error)
-                        .blocking_show();
-                    std::process::exit(1);
+                        .show(|_| std::process::exit(1));
                 }
             }
             Ok(())

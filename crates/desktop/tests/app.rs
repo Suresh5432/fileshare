@@ -87,6 +87,17 @@ fn settings_and_the_device_survive_a_restart() {
     assert_eq!(before["account"], Value::Null);
     assert_eq!(before["settings"]["knownOnly"], true, "the safe default");
 
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = std::fs::metadata(mac.folder.join("data")).unwrap();
+        assert_eq!(
+            folder.permissions().mode() & 0o777,
+            0o700,
+            "for the user only"
+        );
+    }
+
     let refused = mac.fails("set_server", json!({ "url": "http://example.org" }));
     assert!(refused.contains("only for localhost"), "{refused}");
     assert_eq!(
