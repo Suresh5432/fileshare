@@ -14,12 +14,19 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["dmg", "nsis"],
+    "targets": ["dmg", "nsis", "deb", "appimage"],
     "category": "Utility",
     "shortDescription": "Send files between your devices, end to end encrypted",
     "icon": ["icons/icon.png", "icons/icon.icns", "icons/icon.ico"],
     "macOS": { "minimumSystemVersion": "11.0", "signingIdentity": "-" },
-    "windows": { "nsis": { "installMode": "currentUser" } }
+    "windows": { "nsis": { "installMode": "currentUser" } },
+    "linux": {
+      "deb": {
+        "section": "net",
+        "depends": ["libayatana-appindicator3-1"],
+        "recommends": ["gnome-keyring | kwalletmanager"]
+      }
+    }
   },
   "plugins": {
     "updater": { "pubkey": "", "endpoints": [], "requireSignedVersion": true }

@@ -239,16 +239,18 @@ pub fn computer_name() -> String {
 }
 
 /// This system's key store for `Desktop::open`.
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 pub struct SystemKeyStore;
 
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 impl KeyStore for SystemKeyStore {
     fn seal(&self, plaintext: Vec<u8>) -> Result<Vec<u8>, SharelyError> {
         #[cfg(windows)]
         let sealed = keystore::dpapi::seal(&plaintext);
         #[cfg(target_os = "macos")]
         let sealed = keystore::keychain::seal(&plaintext);
+        #[cfg(target_os = "linux")]
+        let sealed = keystore::keyring::seal(&plaintext);
         sealed.map_err(|error| SharelyError::Operation(format!("{error:#}")))
     }
 
@@ -257,6 +259,8 @@ impl KeyStore for SystemKeyStore {
         let seed = keystore::dpapi::unseal(&sealed);
         #[cfg(target_os = "macos")]
         let seed = keystore::keychain::unseal(&sealed);
+        #[cfg(target_os = "linux")]
+        let seed = keystore::keyring::unseal(&sealed);
         seed.map(|seed| seed.to_vec())
             .map_err(|error| SharelyError::Operation(format!("{error:#}")))
     }

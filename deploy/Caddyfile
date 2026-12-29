@@ -22,7 +22,7 @@
 		root * /srv/downloads
 		@list path *.json
 		header @list Cache-Control no-cache
-		@app path *.apk *.exe *.dmg *.gz
+		@app path *.apk *.exe *.dmg *.gz *.deb *.AppImage
 		header @app Content-Disposition attachment
 		@android path *.apk
 		header @android Content-Type application/vnd.android.package-archive

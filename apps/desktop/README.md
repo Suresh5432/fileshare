@@ -1,4 +1,4 @@
-# Desktop app (macOS and Windows)
+# Desktop app (macOS, Windows and Linux)
 
 | Part | Where | What it does |
 |---|---|---|
@@ -7,25 +7,28 @@
 | Shell | `shell/` | The Tauri window: passes calls on, and does what needs the system (file dialogs, clipboard, opening pages, showing files). |
 
 The shell is outside the repository's Cargo workspace, with its own `Cargo.lock`, since
-Tauri needs a system web view. The device's key is sealed by the macOS Keychain or
-Windows DPAPI (`crates/keystore`, ADR 0003). There is no key store for Linux yet, so the
-shell does not build there.
+Tauri needs a system web view. The device's key is sealed by the macOS Keychain,
+Windows DPAPI or the Linux desktop's keyring (`crates/keystore`, ADR 0003).
 
 ## Build
 
-On macOS or Windows, with Rust and Node:
+With Rust and Node (on Linux also `libwebkit2gtk-4.1-dev`, `libayatana-appindicator3-dev`,
+`librsvg2-dev`, `patchelf` and `xdg-utils`):
 
 ```sh
 cd apps/desktop/shell
 npx @tauri-apps/cli@2 dev     # run it
-npx @tauri-apps/cli@2 build   # make the .dmg or the installer
+npx @tauri-apps/cli@2 build   # make the .dmg, the installer, or the .deb and AppImage
 ```
 
-`.github/workflows/desktop.yml` builds both for every pull request and keeps the results as
+`.github/workflows/desktop.yml` builds them for every pull request and keeps the results as
 artifacts. They are unsigned: macOS and Windows warn before opening them.
 
 An unsigned macOS build is a new program to the Keychain each time it is built, so macOS
 asks before a rebuilt app may read the key an earlier build made.
+
+On Linux, build on the oldest Ubuntu to support (22.04 in CI): the result does not run on
+older systems. `scripts/test-linux-keyring.sh` tests the key store with a keyring of its own.
 
 ## Release and update
 

@@ -20,6 +20,13 @@ rand = { workspace = true }
 security-framework = "3"
 zeroize = { workspace = true }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+anyhow = { workspace = true }
+chacha20poly1305 = { workspace = true }
+rand = { workspace = true }
+secret-service = { version = "6", features = ["crypto-rust"] }
+zeroize = { workspace = true }
+
 # For the tests of `sealed`, which run everywhere.
 [dev-dependencies]
 anyhow = { workspace = true }

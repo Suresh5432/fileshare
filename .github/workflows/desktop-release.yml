@@ -22,6 +22,10 @@ jobs:
           - os: windows-latest
             options: --bundles nsis
             targets: x86_64-pc-windows-msvc
+          # The oldest Ubuntu there is: what it builds runs on newer systems, not on older.
+          - os: ubuntu-22.04
+            options: --bundles deb,appimage
+            targets: x86_64-unknown-linux-gnu
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -41,6 +45,13 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
+      - name: What Tauri needs on Linux
+        if: runner.os == 'Linux'
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils
       - name: Check the settings
         run: |
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
@@ -60,7 +71,8 @@ jobs:
       - run: |
           mkdir "$RUNNER_TEMP/release"
           find target -path '*/release/bundle/*' -type f \( -name '*.dmg' -o -name '*.app.tar.gz' \
-            -o -name '*.app.tar.gz.sig' -o -name '*-setup.exe' -o -name '*-setup.exe.sig' \) \
+            -o -name '*.app.tar.gz.sig' -o -name '*-setup.exe' -o -name '*-setup.exe.sig' \
+            -o -name '*.deb' -o -name '*.deb.sig' -o -name '*.AppImage' -o -name '*.AppImage.sig' \) \
             -exec cp {} "$RUNNER_TEMP/release/" \;
           ls -l "$RUNNER_TEMP/release"
       - uses: actions/upload-artifact@v7
