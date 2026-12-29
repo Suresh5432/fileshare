@@ -10,7 +10,9 @@ const DEVICES = [
     first: "Drag Sharely to Applications and open it. If macOS stops it, allow it in System Settings, under Privacy & Security." },
   { id: "iphone", name: "iPhone and iPad", about: "Works in Safari, nothing to install.", web: true,
     first: "To keep it at hand, press Share in Safari, then Add to Home Screen." },
-  { id: "linux", name: "Linux", about: "Works in your browser, nothing to install.", web: true },
+  { id: "linux", name: "Linux", about: "Ubuntu 22.04, Debian 12 or newer. The AppImage runs on most others.", web: true,
+    file: "Download for Ubuntu and Debian", others: { "linux-appimage": "AppImage for other Linux" },
+    first: "Open the downloaded file to install it. An AppImage first needs permission to run, in its file properties." },
 ];
 
 const megabytes = (bytes) => (bytes ? `${Math.max(1, Math.round(bytes / 1e6))} MB` : "");
@@ -31,7 +33,7 @@ export function Downloads() {
         <p className="lead">Free, for everything you own. Sign in with the same account and they find each other.</p>
       </div>
       <ul className="downloads">
-        {devices.map(({ id, name, about, file, first, web }) => {
+        {devices.map(({ id, name, about, file, others = {}, first, web }) => {
           const app = apps?.[id];
           return (
             <li key={id} className="panel download" data-device={id}>
@@ -39,11 +41,14 @@ export function Downloads() {
                 <h3>{name}{id === here && <span className="badge">This device</span>}</h3>
                 <p>{about}</p>
               </div>
-              {web && <a className="button ghost" href="/l/dashboard">Open in the browser</a>}
               {app && <a className="button" href={app.url} download>{file}</a>}
+              {Object.entries(others).map(([kind, label]) => apps?.[kind] && (
+                <a key={kind} className="button ghost" href={apps[kind].url} download>{label}</a>
+              ))}
+              {web && <a className="button ghost" href="/l/dashboard">Open in the browser</a>}
               {!web && !app && <p className="soon">{apps ? "Coming soon" : "Checking…"}</p>}
               {app && <p className="note">{[app.version && `Version ${app.version}`, megabytes(app.bytes)].filter(Boolean).join(" · ")}</p>}
-              {first && (web || app) && <p className="note">{first}</p>}
+              {first && (app || (web && !file)) && <p className="note">{first}</p>}
             </li>
           );
         })}

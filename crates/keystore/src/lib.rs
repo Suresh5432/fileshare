@@ -2,8 +2,7 @@
 //! `ShareEngine::load_or_create_sealed_identity` (ADR 0003). The phone apps have
 //! their own, in Kotlin and Swift.
 //!
-//! Windows and macOS have one each, with the same `seal` and `unseal`. Elsewhere only
-//! the tests of `sealed` are built.
+//! Windows, macOS and Linux have one each, with the same `seal` and `unseal`.
 
 #[cfg(windows)]
 pub mod dpapi;
@@ -11,5 +10,8 @@ pub mod dpapi;
 #[cfg(target_os = "macos")]
 pub mod keychain;
 
-#[cfg(any(target_os = "macos", test))]
+#[cfg(target_os = "linux")]
+pub mod keyring;
+
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 mod sealed;

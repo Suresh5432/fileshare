@@ -19,6 +19,11 @@ test("the update manifest names a signed package for each system", async (t) => 
   await writeFile(join(folder, "Sharely_0.2.0_x64-setup.exe"), "windows");
   await assert.rejects(run("0.2.0", folder, base), /sig/, "unsigned");
   await writeFile(join(folder, "Sharely_0.2.0_x64-setup.exe.sig"), "windows signature");
+  for (const name of ["Sharely_0.2.0_amd64.deb", "Sharely_0.2.0_amd64.AppImage"]) {
+    await assert.rejects(run("0.2.0", folder, base), /expected one/, `without ${name}`);
+    await writeFile(join(folder, name), "linux");
+    await writeFile(join(folder, `${name}.sig`), `${name} signature`);
+  }
   const manifest = JSON.parse((await run("0.2.0", folder, base)).stdout);
   assert.equal(manifest.version, "0.2.0");
   assert.deepEqual(manifest.platforms["darwin-x86_64"], manifest.platforms["darwin-aarch64"]);
@@ -26,5 +31,11 @@ test("the update manifest names a signed package for each system", async (t) => 
     signature: "windows signature",
     url: "https://example.org/desktop/Sharely_0.2.0_x64-setup.exe",
   });
+  for (const [kind, name] of [["", "AppImage"], ["-appimage", "AppImage"], ["-deb", "deb"]]) {
+    assert.deepEqual(manifest.platforms[`linux-x86_64${kind}`], {
+      signature: `Sharely_0.2.0_amd64.${name} signature`,
+      url: `https://example.org/desktop/Sharely_0.2.0_amd64.${name}`,
+    });
+  }
   await assert.rejects(run("0.2.0", folder, "http://example.org"), /usage/);
 });

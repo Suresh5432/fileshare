@@ -25,8 +25,14 @@ async function platform(ending) {
 // One build of the Mac app is for both kinds of processor.
 const mac = await platform(".app.tar.gz");
 const windows = await platform("-setup.exe");
+// An app installed from the package updates from one, and an AppImage from an AppImage.
+const appimage = await platform(".AppImage");
+const deb = await platform(".deb");
 console.log(JSON.stringify({
   version,
   pub_date: new Date().toISOString(),
-  platforms: { "darwin-aarch64": mac, "darwin-x86_64": mac, "windows-x86_64": windows },
+  platforms: {
+    "darwin-aarch64": mac, "darwin-x86_64": mac, "windows-x86_64": windows,
+    "linux-x86_64": appimage, "linux-x86_64-appimage": appimage, "linux-x86_64-deb": deb,
+  },
 }, null, 2));

@@ -72,8 +72,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Windows always; macOS only when the change can affect the app.
-        os: ${{ fromJSON(needs.changes.outputs.desktop == 'true' && '["macos-latest", "windows-latest"]' || '["windows-latest"]') }}
+        # Windows and Linux always; macOS only when the change can affect the app.
+        os: ${{ fromJSON(needs.changes.outputs.desktop == 'true' && '["macos-latest", "windows-latest", "ubuntu-22.04"]' || '["windows-latest", "ubuntu-22.04"]') }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -92,6 +92,14 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
+      - name: What Tauri needs on Linux
+        if: runner.os == 'Linux'
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils \
+            xvfb gnome-keyring dbus-x11 xdotool
       - run: cargo fmt -- --check
       - run: cargo clippy --locked -- -D warnings
       - name: Windows' firewall rules, on this throwaway machine
@@ -104,7 +112,16 @@ jobs:
           case "$RUNNER_OS" in
             macOS) data="$HOME/Library/Application Support/dev.sharely.desktop" ;;
             Windows) data="$(cygpath "$LOCALAPPDATA")/dev.sharely.desktop" ;;
+            Linux) data="$HOME/.local/share/dev.sharely.desktop" ;;
           esac
+          if [ "$RUNNER_OS" = Linux ]; then
+            # A desktop with nothing on it but a keyring.
+            Xvfb :99 -screen 0 1280x800x24 &
+            timeout 30 bash -c 'until test -S /tmp/.X11-unix/X99; do sleep 0.2; done'
+            export DISPLAY=:99 XDG_RUNTIME_DIR="$RUNNER_TEMP"
+            eval "$(dbus-launch --sh-syntax)"
+            printf 'throwaway\n' | gnome-keyring-daemon --unlock --components=secrets
+          fi
           target/release/Sharely &
           app=$!
           sleep 15
@@ -112,6 +129,10 @@ jobs:
           for _ in $(seq 45); do test -s "$data/sharely.sqlite" && break; sleep 1; done
           kill -0 "$app"
           test -s "$data/sharely.sqlite"
+          if [ "$RUNNER_OS" = Linux ]; then
+            # Its own window, not the message that it could not open.
+            xdotool search --sync --onlyvisible --name '^Sharely$'
+          fi
           kill "$app"
       - name: Let it through the firewall, as the app does when started as administrator
         if: runner.os == 'Windows'
@@ -126,4 +147,6 @@ jobs:
           path: |
             apps/desktop/shell/target/release/bundle/dmg/*.dmg
             apps/desktop/shell/target/release/bundle/nsis/*.exe
+            apps/desktop/shell/target/release/bundle/deb/*.deb
+            apps/desktop/shell/target/release/bundle/appimage/*.AppImage
           if-no-files-found: error

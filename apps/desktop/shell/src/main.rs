@@ -219,7 +219,11 @@ fn open(app: &AppHandle) -> Result<Desktop, Box<dyn Error>> {
     let paths = app.path();
     // Not the roaming folder on Windows: the key opens only on this computer.
     let data = paths.app_local_data_dir()?;
-    let downloads = paths.download_dir()?.join("Sharely");
+    // A bare Linux desktop may name no downloads folder.
+    let downloads = paths
+        .download_dir()
+        .or_else(|_| paths.home_dir().map(|home| home.join("Downloads")))?
+        .join("Sharely");
     let name = sharely_desktop::computer_name();
     let keystore = Arc::new(sharely_desktop::SystemKeyStore);
     sharely_desktop::crash::watch(&data, &app.package_info().version.to_string());
@@ -345,12 +349,12 @@ fn main() {
                     std::thread::spawn(move || notify(handle, desktop));
                 }
                 Err(error) => {
+                    // Waiting for the answer here would keep the message from appearing.
                     app.dialog()
                         .message(error.to_string())
                         .title("Sharely could not open")
                         .kind(MessageDialogKind::Error)
-                        .blocking_show();
-                    std::process::exit(1);
+                        .show(|_| std::process::exit(1));
                 }
             }
             Ok(())
