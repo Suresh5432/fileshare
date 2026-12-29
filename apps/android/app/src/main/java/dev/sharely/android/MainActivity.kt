@@ -100,6 +100,8 @@ class MainActivity : ComponentActivity() {
                         return@Box
                     }
                     LaunchedEffect(Unit) { Myself.refresh(this@MainActivity) }
+                    val chats by Chats.list.collectAsState()
+                    if (chats != null) AskForNotices()
                     Column {
                         Notices()
                         Box(Modifier.weight(1f)) { Where(sharely) }
