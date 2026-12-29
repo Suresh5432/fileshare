@@ -34,81 +34,41 @@ sessions; the server enforces both (section 1.5).
 
 | Target | What exists | State |
 |---|---|---|
-| Android (Play Store) | Compose app with tabs for Nearby, Inbox, People, Links, Clipboard, Notes, Folders, History, Settings and Account; keys sealed by Android Keystore | Feature-complete prototype; store submission and device testing remain open |
-| iOS (optional) | SwiftUI app with the same tabs; keys sealed by the Keychain | Never run on a device; no App Store work started |
+| Android | Compose app with tabs for Nearby, Inbox, People, Links, Clipboard, Notes, Folders, History, Settings and Account; keys sealed by Android Keystore | Offered on the website, used on one phone; the device matrix remains open |
+| iOS (optional) | SwiftUI app with the same tabs; keys sealed by the Keychain | Never run on a device and not offered; iPhones use the web app |
 | Web | Share-link download page at `/l/<link_id>` and a first account dashboard at `/l/dashboard` (`apps/web-link`, React built with Vite) | Download page built, tested in Chromium, Firefox and WebKitGTK; the dashboard starts or joins an account, adds and removes devices, keeps contacts, exchanges files with them and its other devices, manages links by name, opens links it is given, connects several people nearby to share files both ways, and shows and upgrades the plan |
-| macOS | Desktop app (`apps/desktop`) with the phone apps' screens; key sealed by the Keychain | Built and started in CI, never used on a real Mac; unsigned |
-| Windows | The same desktop app; key sealed by DPAPI | Built and started in CI, never used on a real PC; unsigned |
+| macOS | Desktop app (`apps/desktop`) with the phone apps' screens; key sealed by the Keychain | Built and started in CI, offered on the website; never used on a real Mac; unsigned |
+| Windows | The same desktop app; key sealed by DPAPI | Built and started in CI, offered on the website; never used on a real PC; unsigned |
 | Server | Accounts, sign-in, mailbox, links, clipboard, document sync, billing, rate limits, device and session caps, crash reports, account deletion | Running at `https://sharely.shop` on one small machine with its own PostgreSQL (section 1.6); object storage and push delivery need provider credentials |
 
 ## Where things stand
 
-| Area | Done | Open |
-|---|---|---|
-| 1. Shared work | 51 | 3 |
-| 2. Android | 29 | 4 |
-| 3. iOS (optional) | 7 | 3 |
-| 4. Web (option A / B) | 2 / 11 | 1 / 0 |
-| 5. macOS and Windows | 10 | 5 |
+| Area | Done | Open | Not planned |
+|---|---|---|---|
+| 1. Shared work | 51 | 3 | 0 |
+| 2. Android | 29 | 1 | 3 |
+| 3. iOS (optional) | 7 | 0 | 3 |
+| 4. Web (option A / B) | 2 / 11 | 1 / 0 | 0 |
+| 5. macOS and Windows | 12 | 1 | 2 |
 
-In total 110 items are done and 16 are open.
+In total 112 items are done, 6 are open and 8 are not planned.
 
-### Left for the first release
-
-Decided on 2026-12-28: the apps are first offered on the website itself, not in Google
-Play. The store items below stay open for later.
-
-The first release is Android, free, with the web download page (option A). That
-leaves 8 open items: the open ones in sections 1 (3), 2 (4) and 4 option A (1). iOS
-and the desktop apps come later. None of the 8 is
-code.
-
-- Needs accounts, hosting or hardware:
-  - the apps run on physical phones, the device matrix (1.7, section 2), and a large
-    download in Safari on an iPhone (section 4, option A);
-  - Play Console account and signing, the store forms, and the internal, closed and
-    production tracks (section 2).
-- Can wait until after a free launch:
-  - the payment provider sandbox runs (1.4), since paid plans stay off;
-  - the self-hosted relay (1.2); internet transfers use n0's relays until then.
+Decided on 2026-12-28: nothing that has to be paid for. The apps are offered on the
+website, not in Google Play or the App Store, and iPhones and iPads use the web app. The
+items this rules out are marked "Not planned (paid)" below.
 
 ### Left to finish the whole project
 
-All 16 open items, grouped by what each one needs. The first 8 are the first
-release above; the other 8 are the later targets.
+None of the 6 is code that is missing today:
 
-| Target | Open | Code | Hosting or infrastructure | Accounts, stores or signing | Physical devices |
-|---|---|---|---|---|---|
-| First release (Android, server, download page) | 8 | 0 | 1 | 4 | 3 |
-| iOS | 3 | 0 | 0 | 2 | 1 |
-| Full web app | 0 | 0 | 0 | 0 | 0 |
-| macOS and Windows | 5 | 0 | 0 | 4 | 1 |
-| Total | 16 | 0 | 1 | 10 | 5 |
-
-First release (8):
-
-- Code (0): done.
-- Hosting (1): the self-hosted relay (can wait until after launch).
-- Accounts and stores (4): Play Console account, upload key and Play App Signing;
-  the store forms and listing; the internal, closed and production tracks; the
-  payment provider sandbox runs (can wait until after launch).
-- Devices (3): a large download in Safari on an iPhone; both apps run on physical phones, and the Android device matrix.
-
-iOS (3):
-
-- Accounts (2): Apple Developer account, signing, the App Store Connect listing and
-  privacy labels; TestFlight, then App Store review.
-- Devices (1): LAN discovery on a real iPhone, which needs Apple's multicast
-  entitlement.
-
-Full web app (0): built. It goes live with the server, like the download page.
-
-macOS and Windows (5):
-
-- Code (0): done.
-- Devices (1): the local-network permission, tried on a Mac.
-- Signing and distribution (4): Apple Developer ID signing and notarization; a DMG or
-  Mac App Store build; a Windows code-signing certificate; an MSIX or installer.
+- Needs a device to try it on:
+  - the apps on physical phones and the device matrix (1.7, section 2);
+  - a large download in Safari on an iPhone (section 4, option A);
+  - the Mac app finding devices nearby (section 5).
+- Can wait:
+  - the payment provider sandbox runs (1.4), while paid plans stay off;
+  - the self-hosted relay (1.2): internet transfers use n0's free relays, and the
+    present server has too little memory for one.
 
 ## Website features the phone apps lack (2026-12-27)
 
@@ -495,7 +455,9 @@ Tracked in `LAUNCH_AUDIT.md`: external cryptographic review, real-device evidenc
 provider sandbox evidence and release-signing evidence.
 
 - [ ] Run both apps on physical phones and record the results
-      (`DEVICE_MATRIX.md`). Nothing has been tried on a real device.
+      (`DEVICE_MATRIX.md`). The Android app is used on one phone (vivo I2012, Android 14):
+      sign-in, sending and receiving, saving, chat and push notifications work there. The
+      matrix itself has not been run, and the iPhone app has never run on a phone.
 
 ### 1.8 The website's features in the apps
 
@@ -616,14 +578,14 @@ release version values still need to be chosen.
 
 ### Store submission
 
-- [ ] Play Console account, upload key and Play App Signing.
-- [ ] Privacy policy URL, account-deletion URL, Data Safety form (including Google
+- Not planned (paid): Play Console account, upload key and Play App Signing.
+- Not planned (paid): Privacy policy URL, account-deletion URL, Data Safety form (including Google
       Play services ML Kit for QR scanning), content rating, screenshots and feature
       graphic (`STORE_LISTING.md`). Written: the listing text, draft Data Safety and
       content-rating answers, the icon and the feature graphic. Left: the two URLs,
       screenshots from a phone, and entering it all in the Play Console.
 - [ ] Device matrix run on physical phones (`DEVICE_MATRIX.md`).
-- [ ] Internal track, then closed testing, then production.
+- Not planned (paid): Internal track, then closed testing, then production.
 
 ## 3. iOS (optional App Store target)
 
@@ -657,12 +619,12 @@ The SwiftUI app mirrors the Android tabs and builds for the simulator in CI.
 - [x] StoreKit purchases (Account → Plan), sent to the server for verification;
       transactions arriving later are delivered from app start. Not yet run on a
       device or against the sandbox.
-- [ ] LAN discovery on a real iPhone. The local-network prompt text is set, but UDP
+- Not planned (paid): LAN discovery on a real iPhone. The local-network prompt text is set, but UDP
       broadcast needs Apple's multicast networking entitlement
       (`com.apple.developer.networking.multicast`), which must be requested from
       Apple.
-- [ ] Apple Developer account, signing, App Store Connect listing and privacy labels.
-- [ ] TestFlight, then App Store review.
+- Not planned (paid): Apple Developer account, signing, App Store Connect listing and privacy labels.
+- Not planned (paid): TestFlight, then App Store review.
 
 ## 4. Web
 
@@ -803,8 +765,9 @@ been used on a real Mac or PC yet.
       (`Info.plist`), and when no device is found the Nearby screen leads to the
       setting. No entitlement is needed outside the App Store's sandbox. Left: check on
       a Mac that macOS asks and discovery then works.
-- [ ] Apple Developer account, Developer ID signing and notarization.
-- [ ] DMG for direct download, or a sandboxed build for the Mac App Store.
+- Not planned (paid): Apple Developer account, Developer ID signing and notarization.
+- [x] DMG for direct download: on the website since 2026-12-28, unsigned, so macOS asks
+      the user to allow it once.
 
 ### Windows
 
@@ -818,26 +781,17 @@ been used on a real Mac or PC yet.
       (`crates/desktop/src/firewall.rs`). CI tests the rules on Windows; the
       administrator prompt itself has not been tried on a real PC. Uninstalling leaves
       the rule behind.
-- [ ] Code-signing certificate.
-- [ ] MSIX or installer, for the Microsoft Store or direct download.
+- Not planned (paid): Code-signing certificate.
+- [x] Installer for direct download: on the website since 2026-12-28, unsigned, so Windows
+      warns about an unknown maker.
 
 ## 6. Suggested order
 
-1. Run the Android app on physical phones and fix what turns up (section 1.7).
-   Nothing has run on a real device yet, so this is the largest unknown.
-2. Get a domain and deploy the server with managed Postgres and object storage; set
-   up backups and monitoring; publish the privacy, support and account-deletion pages;
-   host the web download page (1.6, section 4 option A).
-3. Try a large download in Safari on an iPhone.
-4. Play Store: Console account and signing, Data Safety and the listing, the internal
-   track, then closed testing and production.
-5. After launch, as wanted:
-   - a Firebase project, to turn on push wake-ups in the Android app;
-   - a self-hosted relay (1.2);
-   - payments: configure the providers and run their sandboxes (1.4);
-   - iOS (section 3);
-   - the shared desktop app for macOS and Windows (section 5);
-   - the full web app (section 4 option B).
+1. Try the Mac and Windows apps on real computers.
+2. Try a large download in Safari on an iPhone.
+3. Run the device matrix with a second Android phone (section 1.7).
+4. When there is a larger server: the self-hosted relay (1.2).
+5. If paid plans are ever wanted: the providers and their sandboxes (1.4).
 
 ## Needs you, not code
 

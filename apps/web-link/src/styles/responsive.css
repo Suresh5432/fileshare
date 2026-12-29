@@ -31,6 +31,8 @@
   }
   .tabs a { flex-direction: column; gap: 3px; padding: 8px 2px; font-size: 11px; }
   .tabs a:hover { transform: none; }
+  /* At the foot of a phone's screen a filled Send tab looked like the button that sends. */
+  .tabs a[aria-current="page"] { color: var(--link); background: var(--track); box-shadow: none; }
   .friends { grid-template-columns: minmax(0, 1fr); }
   .friends.chatting .chat-list, .chat-none { display: none; }
   .panel.chat-list { height: auto; min-height: calc(100dvh - 222px); }

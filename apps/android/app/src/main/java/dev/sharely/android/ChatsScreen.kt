@@ -180,9 +180,9 @@ private class Favourites(context: android.content.Context) {
     }
 }
 
-/** Asks once, when there is something to be told about; later it is under Settings. */
+/** Asks once, as soon as there is an account to be told about; later it is under Settings. */
 @Composable
-private fun AskForNotices() {
+fun AskForNotices() {
     val context = LocalContext.current
     val ask = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
     LaunchedEffect(Unit) {
@@ -205,7 +205,6 @@ private fun ChatListPane(vm: ChatsViewModel, onSignIn: () -> Unit, onOpen: (Stri
     val context = LocalContext.current
     val favourites = remember { Favourites(context) }
     var only by remember { mutableStateOf(0) }
-    if (known != null) AskForNotices()
     Column(Modifier.fillMaxSize()) {
         TopLine("Chats") {
             if (known != null) {
