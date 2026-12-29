@@ -39,6 +39,7 @@ sessions; the server enforces both (section 1.5).
 | Web | Share-link download page at `/l/<link_id>` and a first account dashboard at `/l/dashboard` (`apps/web-link`, React built with Vite) | Download page built, tested in Chromium, Firefox and WebKitGTK; the dashboard starts or joins an account, adds and removes devices, keeps contacts, exchanges files with them and its other devices, manages links by name, opens links it is given, connects several people nearby to share files both ways, and shows and upgrades the plan |
 | macOS | Desktop app (`apps/desktop`) with the phone apps' screens; key sealed by the Keychain | Built and started in CI, offered on the website; never used on a real Mac; unsigned |
 | Windows | The same desktop app; key sealed by DPAPI | Built and started in CI, offered on the website; never used on a real PC; unsigned |
+| Linux | The same desktop app, as a `.deb` and an AppImage; key sealed by the desktop's keyring | Built and started in CI; not on the website yet |
 | Server | Accounts, sign-in, mailbox, links, clipboard, document sync, billing, rate limits, device and session caps, crash reports, account deletion | Running at `https://sharely.shop` on one small machine with its own PostgreSQL (section 1.6); object storage and push delivery need provider credentials |
 
 ## Where things stand
@@ -49,9 +50,9 @@ sessions; the server enforces both (section 1.5).
 | 2. Android | 29 | 1 | 3 |
 | 3. iOS (optional) | 7 | 0 | 3 |
 | 4. Web (option A / B) | 2 / 11 | 1 / 0 | 0 |
-| 5. macOS and Windows | 12 | 1 | 2 |
+| 5. macOS, Windows and Linux | 13 | 1 | 2 |
 
-In total 112 items are done, 6 are open and 8 are not planned.
+In total 113 items are done, 6 are open and 8 are not planned.
 
 Decided on 2026-12-28: nothing that has to be paid for. The apps are offered on the
 website, not in Google Play or the App Store, and iPhones and iPads use the web app. The
@@ -717,7 +718,7 @@ mailbox and links only.
       device first; iPhone and Linux are led to the web app. The page lists what
       `deploy/downloads/apps.json` names ("App downloads" in the runbook).
 
-## 5. macOS and Windows
+## 5. macOS, Windows and Linux
 
 Both share one desktop app, `apps/desktop` (Tauri, since the core is Rust). It has not
 been used on a real Mac or PC yet.
@@ -784,6 +785,13 @@ been used on a real Mac or PC yet.
 - Not planned (paid): Code-signing certificate.
 - [x] Installer for direct download: on the website since 2026-12-28, unsigned, so Windows
       warns about an unknown maker.
+
+### Linux
+
+- [x] The desktop app on Linux: the key is kept in the desktop's keyring
+      (`crates/keystore/src/keyring.rs`, ADR 0003), and `desktop.yml` and
+      `desktop-release.yml` build a `.deb` and an AppImage on Ubuntu 22.04. The website
+      offers both once a release with them is published.
 
 ## 6. Suggested order
 
