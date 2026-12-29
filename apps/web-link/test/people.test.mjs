@@ -405,7 +405,8 @@ test("people and groups", { skip }, async (t) => {
     await said(ben, "Dinner at eight");
     await holds(ben, "#messages .message", "edited");
     await holds(ben, "#messages .reactions button", "❤️");
-    assert.equal(await ann.evaluate(`document.getElementById("chat-text").value`), "");
+    // Emptied once the server has answered, which can be after Ben sees the change.
+    await waitFor("the box to be empty", () => ann.evaluate(`document.getElementById("chat-text").value === ""`));
     await inMessage(ann, "Dinner at", "Delete");
     await waitFor("the question", () => ann.evaluate(`(() => { const yes = document.querySelector(".message-ask .danger"); yes?.click(); return Boolean(yes); })()`));
     await holds(ben, "#messages .message", "This message was deleted.");
