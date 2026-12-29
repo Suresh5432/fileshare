@@ -43,12 +43,12 @@ fn on_own_thread<T: Send>(work: impl FnOnce() -> Result<T> + Send) -> Result<T> 
 }
 
 fn connect() -> Result<SecretService<'static>> {
-    SecretService::connect(EncryptionType::Dh).map_err(|error| match error {
-        Error::Unavailable => anyhow!(
-            "Sharely keeps this device's key in the desktop's keyring, and none is running. \
+    // Whatever D-Bus calls it, nobody answered for the keyring. The app shows this text.
+    SecretService::connect(EncryptionType::Dh).map_err(|_| {
+        anyhow!(
+            "Sharely keeps this device's key in the desktop's keyring, and none answered. \
              Install gnome-keyring or KWallet, sign in again and open Sharely."
-        ),
-        error => anyhow!(error).context("could not open the keyring"),
+        )
     })
 }
 
