@@ -49,7 +49,7 @@ jobs:
         with:
           sparse-checkout: scripts/check-server-metrics.py
           sparse-checkout-cone-mode: false
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v6
         if: env.METRICS_TOKEN != ''
         with:
           path: metrics
@@ -64,7 +64,7 @@ jobs:
           scripts/check-server-metrics.py metrics/last current || status=$?
           cp current metrics/last
           exit "$status"
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v6
         if: always() && env.METRICS_TOKEN != '' && hashFiles('metrics/last') != ''
         with:
           path: metrics
